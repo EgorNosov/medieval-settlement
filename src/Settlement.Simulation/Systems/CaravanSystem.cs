@@ -52,8 +52,8 @@ public sealed class CaravanSystem : ISimulationSystem
     {
         var w = c.World;
         var trade = w.Defs.Trade;
-        if (w.Caravans.Count > 0 || w.Day - w.LastCaravanDay < trade.IntervalDays) return;
-        if (!trade.Seasons.Contains(w.Season.Id)) return;
+        if (w.Caravans.Count > 0 || !trade.Seasons.Contains(w.Season.Id)) return;
+        if (!WhoComes(w, out var faction)) return;
         var post = w.Buildings
             .Where(b => w.Defs.Building(b.DefId).TradePost && w.IsComplete(b.Id))
             .OrderBy(b => b.Id.Value)
@@ -66,10 +66,34 @@ public sealed class CaravanSystem : ISimulationSystem
         var path = Pathfinder.FindPath(w.Nav, entry, access);
         if (path is null) return;
 
-        var caravan = new Caravan(w.NextCaravanId++, entry, entry, post.Id) { Path = path };
-        foreach (var g in trade.Goods) caravan.Goods[g.Resource] = g.Amount;
+        var caravan = new Caravan(w.NextCaravanId++, entry, entry, post.Id) { Path = path, Faction = faction };
+        var factionGoods = faction is null ? null : w.Defs.Factions.First(f => f.Id == faction).Goods;
+        if (factionGoods is { Count: > 0 })
+            foreach (var (res, n) in factionGoods.OrderBy(kv => kv.Key, StringComparer.Ordinal)) caravan.Goods[res] = n;
+        else
+            foreach (var g in trade.Goods) caravan.Goods[g.Resource] = g.Amount;
         w.Caravans.Add(caravan);
         c.Events.Publish(new CaravanSpawned(caravan));
+    }
+
+    /// <summary>
+    /// Whether a caravan is due today and whose it is. Without factions: every intervalDays, nobody's.
+    /// With factions: only factions at peace send merchants; those with a trade agreement come every
+    /// tradeAgreementIntervalDays, the rest every intervalDays, taking turns.
+    /// </summary>
+    private static bool WhoComes(GameWorld w, out string? faction)
+    {
+        faction = null;
+        var since = w.Day - w.LastCaravanDay;
+        if (!w.Defs.Diplomacy.Enabled || w.Diplomacy.Factions.Count == 0) return since >= w.Defs.Trade.IntervalDays;
+        var atPeace = w.Diplomacy.Factions.Where(f => f.Stance == Diplomacy.Stance.Peace).ToList();
+        var partners = atPeace.Where(f => f.TradeAgreement).ToList();
+        List<Diplomacy.Faction> pool;
+        if (partners.Count > 0 && since >= w.Defs.Diplomacy.TradeAgreementIntervalDays) pool = partners;
+        else if (atPeace.Count > 0 && since >= w.Defs.Trade.IntervalDays) pool = atPeace;
+        else return false;
+        faction = pool[w.NextCaravanId % pool.Count].Id;
+        return true;
     }
 
     /// <summary>The walkable map-edge cell in the post's area closest to it.</summary>
@@ -105,6 +129,8 @@ public sealed class CaravanSystem : ISimulationSystem
                 if (!Walk(c, caravan)) return false;
                 var record = Exchange(w, caravan);
                 w.LastTrade = record;
+                if (caravan.Faction is { } id && w.Diplomacy.Get(id) is { } partner && (record.Sold.Count > 0 || record.Bought.Count > 0))
+                    DiplomacyRules.ChangeAttitude(partner, w.Defs.Diplomacy.TradeVisitAttitude);
                 c.Events.Publish(new CaravanTraded(caravan.Id, record));
                 caravan.Phase = CaravanPhase.Trading;
                 caravan.Timer = w.Defs.Trade.StaySeconds;
@@ -197,7 +223,7 @@ public sealed class CaravanSystem : ISimulationSystem
             var units = Math.Min(caravan.Goods.GetValueOrDefault(resource), order.Amount - w.StockTotal(resource));
             for (var i = 0; i < units; i++)
             {
-                var price = basePrice * trade.Markup * market.Buy(resource);
+                var price = basePrice * DiplomacyRules.Markup(w, caravan.Faction) * market.Buy(resource);
                 // Pay from the balance, topping it up with coins from storage.
                 while (market.CoinBalance + 1e-9 < price && Take(w, near, currency, 1) == 1)
                 {

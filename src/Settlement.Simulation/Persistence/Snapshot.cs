@@ -1,8 +1,10 @@
+using System.Text.Json;
 using System.Security.Cryptography;
 using Settlement.Core.Defs;
 using Settlement.Core.Time;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Construction;
+using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Farming;
 using Settlement.Simulation.Military;
@@ -84,7 +86,7 @@ public static class Snapshot
             {
                 Id = c.Id, Position = c.Position, PreviousPosition = c.PreviousPosition, Exit = c.Exit, Post = c.Post.Value,
                 Phase = c.Phase, Path = c.Path?.ToList(), PathIndex = c.PathIndex, Timer = c.Timer,
-                Goods = new(c.Goods, StringComparer.Ordinal),
+                Goods = new(c.Goods, StringComparer.Ordinal), Faction = c.Faction,
             }).ToList(),
             LastCaravanDay = w.LastCaravanDay,
             LastTrade = w.LastTrade,
@@ -99,7 +101,7 @@ public static class Snapshot
             {
                 Id = r.Id, EventId = r.EventId, Enemy = r.Enemy, Exit = r.Exit, StartSeconds = r.StartSeconds,
                 Members = r.Members.ToList(), Phase = r.Phase, Killed = r.Killed, InitialCount = r.InitialCount,
-                Stolen = new(r.Stolen, StringComparer.Ordinal),
+                Stolen = new(r.Stolen, StringComparer.Ordinal), Faction = r.Faction,
             }).ToList(),
             Squads = w.Squads.Values.Select(q => new SquadData
             {
@@ -110,6 +112,7 @@ public static class Snapshot
             LastThreatDay = w.LastThreatDay,
             ForcedEvents = w.ForcedEvents.ToList(),
             LastEventRollDay = w.LastEventRollDay,
+            Diplomacy = CopyDiplomacy(w.Diplomacy),
         };
         return new SaveModel { Seed = w.Seed, Tick = sim.Clock.CurrentTick, MapFingerprint = MapFingerprint(w.Map), World = d };
     }
@@ -345,6 +348,7 @@ public static class Snapshot
             var caravan = new Caravan(c.Id, c.Position, c.Exit, new BuildingId(c.Post))
             {
                 PreviousPosition = c.PreviousPosition, Phase = c.Phase, Path = c.Path?.ToList(), PathIndex = c.PathIndex, Timer = c.Timer,
+                Faction = c.Faction,
             };
             foreach (var (k, v) in c.Goods) caravan.Goods[k] = v;
             w.Caravans.Add(caravan);
@@ -366,7 +370,7 @@ public static class Snapshot
         }
         foreach (var r in d.Raids)
         {
-            var raid = new Raid(r.Id, r.EventId, r.Enemy, r.Exit, r.StartSeconds) { Phase = r.Phase, Killed = r.Killed, InitialCount = r.InitialCount };
+            var raid = new Raid(r.Id, r.EventId, r.Enemy, r.Exit, r.StartSeconds) { Phase = r.Phase, Killed = r.Killed, InitialCount = r.InitialCount, Faction = r.Faction };
             raid.Members.AddRange(r.Members);
             foreach (var (k, v) in r.Stolen) raid.Stolen[k] = v;
             w.Raids.Add(raid);
@@ -382,6 +386,7 @@ public static class Snapshot
         w.LastThreatDay = d.LastThreatDay;
         w.ForcedEvents.AddRange(d.ForcedEvents);
         w.LastEventRollDay = d.LastEventRollDay;
+        RestoreDiplomacy(w, d.Diplomacy);
 
         w.RefreshNavigation();
     }
@@ -441,5 +446,29 @@ public static class Snapshot
         var values = new ushort[bytes.Length / 2];
         for (var i = 0; i < values.Length; i++) values[i] = (ushort)(bytes[2 * i] | (bytes[2 * i + 1] << 8));
         return values;
+    }
+
+    /// <summary>A deep copy, so a snapshot never shares mutable state with the running world.</summary>
+    private static DiplomacyState CopyDiplomacy(DiplomacyState state) =>
+        JsonSerializer.Deserialize<DiplomacyState>(JsonSerializer.Serialize(state, SaveFile.Json), SaveFile.Json)!;
+
+    /// <summary>
+    /// Saved factions replace the fresh ones the world started with; a faction the game data no longer
+    /// knows means the save belongs to other game data. Without saved diplomacy (a migrated format-1 file)
+    /// the factions start fresh.
+    /// </summary>
+    private static void RestoreDiplomacy(GameWorld w, DiplomacyState? saved)
+    {
+        if (saved is null) { w.Diplomacy.LastDay = w.Day; return; }
+        var state = CopyDiplomacy(saved);
+        foreach (var f in state.Factions)
+        {
+            if (w.Defs.Factions.All(x => x.Id != f.Id)) throw new KeyNotFoundException($"unknown faction '{f.Id}'");
+            f.Relations = new SortedDictionary<string, double>(f.Relations, StringComparer.Ordinal);
+        }
+        // Factions added to the game data since the save join at their starting values.
+        foreach (var fresh in w.Diplomacy.Factions)
+            if (state.Get(fresh.Id) is null) state.Factions.Add(fresh);
+        w.Diplomacy = state;
     }
 }

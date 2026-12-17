@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Settlement.Game.Bridge;
 using Settlement.Simulation.Buildings;
@@ -33,6 +34,8 @@ public partial class WorldView : Node2D
     private Node2D _settlerLayer = null!;
     private Node2D _caravanLayer = null!;
     private Node2D _enemyLayer = null!;
+    private Node2D _factionLayer = null!;
+    private readonly Dictionary<string, FactionMarkerView> _factionMarkers = new();
     private string _tintSource = "";
     private GameSimulation _sim = null!;
     private BuildingId? _selected;
@@ -44,6 +47,8 @@ public partial class WorldView : Node2D
     public int SettlerViewCount => _settlers.Count;
     public int CaravanViewCount => _caravans.Count;
     public int EnemyViewCount => _enemies.Count;
+    /// <summary>Faction banners on the map edge (faction id → view).</summary>
+    public IReadOnlyDictionary<string, FactionMarkerView> FactionMarkers => _factionMarkers;
     /// <summary>Settler discs currently drawn (hidden and garrisoned settlers are not).</summary>
     public int VisibleSettlerCount { get; private set; }
     public TerrainView Terrain => _terrain;
@@ -63,7 +68,9 @@ public partial class WorldView : Node2D
         _settlerLayer = new Node2D { Name = "Settlers", ZIndex = 4 };
         _caravanLayer = new Node2D { Name = "Caravans", ZIndex = 4 };
         _enemyLayer = new Node2D { Name = "Enemies", ZIndex = 5 };
+        _factionLayer = new Node2D { Name = "Factions", ZIndex = 3 };
         AddChild(_terrain);
+        AddChild(_factionLayer);
         AddChild(_roadLayer);
         AddChild(_buildingLayer);
         AddChild(_settlerLayer);
@@ -99,6 +106,17 @@ public partial class WorldView : Node2D
         foreach (var r in sim.World.Roads) AddRoad(r);
         foreach (var s in sim.World.Settlers) AddSettler(s);
         foreach (var c in sim.World.Caravans) AddCaravan(c);
+        foreach (var v in _factionMarkers.Values) v.QueueFree();
+        _factionMarkers.Clear();
+        foreach (var f in sim.World.Diplomacy.Factions)
+        {
+            var def = sim.World.Defs.Factions.First(x => x.Id == f.Id);
+            var marker = FactionMarkerView.Create(Units.ParseColour(def.Color), def.Settlement);
+            marker.Name = "Faction_" + f.Id;
+            marker.Position = Units.ToPixels(f.Home);
+            _factionLayer.AddChild(marker);
+            _factionMarkers[f.Id] = marker;
+        }
 
         _subscriptions.Add(sim.Events.Subscribe<BuildingPlaced>(e => AddBuilding(e.Building)));
         _subscriptions.Add(sim.Events.Subscribe<BuildingMoved>(e => _buildings[e.Building.Id].Place(e.Building.Position, e.Building.Rotation)));
@@ -137,6 +155,8 @@ public partial class WorldView : Node2D
         VisibleSettlerCount = visible;
 
         SyncEnemies(world, alpha);
+        foreach (var f in world.Diplomacy.Factions)
+            if (_factionMarkers.TryGetValue(f.Id, out var marker)) marker.SetWar(f.Stance == Settlement.Simulation.Diplomacy.Stance.War);
 
         foreach (var b in world.Buildings)
         {
@@ -269,7 +289,8 @@ public partial class WorldView : Node2D
 
     private void AddCaravan(Caravan c)
     {
-        var view = new CaravanView { Name = "Caravan" + c.Id, Position = Units.ToPixels(c.Position) };
+        var owner = c.Faction is { } f ? _sim!.World.Defs.Factions.FirstOrDefault(x => x.Id == f)?.Settlement ?? "" : "";
+        var view = new CaravanView { Name = "Caravan" + c.Id, Position = Units.ToPixels(c.Position), Merchant = owner };
         _caravanLayer.AddChild(view);
         _caravans[c.Id] = view;
     }

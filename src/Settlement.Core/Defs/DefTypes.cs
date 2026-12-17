@@ -292,6 +292,7 @@ public sealed record DefSet
     public MilitarySettings Military { get; init; } = new();
     public ThreatSettings Threats { get; init; } = new();
     public CreativeSettings Creative { get; init; } = new();
+    public DiplomacySettings Diplomacy { get; init; } = new() { Enabled = false };
 }
 
 /// <summary>Creative mode (creative.json, GDD §13).</summary>

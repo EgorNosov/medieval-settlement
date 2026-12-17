@@ -1,0 +1,82 @@
+using Settlement.Core.Defs;
+using Settlement.Simulation.Diplomacy;
+
+namespace Settlement.Simulation.World;
+
+/// <summary>
+/// Rules of diplomacy shared by the diplomacy commands and systems (GDD §9). All numbers come from
+/// diplomacy.json; these functions only apply them to the state.
+/// </summary>
+public static class DiplomacyRules
+{
+    public const double MinAttitude = -100, MaxAttitude = 100;
+
+    public static FactionDef Def(GameWorld w, Faction f) => w.Defs.Factions.First(d => d.Id == f.Id);
+    public static string Name(GameWorld w, string faction) => w.Defs.Factions.FirstOrDefault(d => d.Id == faction)?.Name ?? faction;
+
+    public static void ChangeAttitude(Faction f, double delta) =>
+        f.Attitude = Math.Clamp(f.Attitude + delta, MinAttitude, MaxAttitude);
+
+    /// <summary>Strength the faction keeps in peacetime.</summary>
+    public static double PeacetimeStrength(GameWorld w, Faction f) => f.Population * Def(w, f).MilitaryShare;
+
+    /// <summary>Coins asked for peace: more for a strong enemy.</summary>
+    public static int PeaceTribute(GameWorld w, Faction f) =>
+        (int)Math.Ceiling(f.Strength * w.Defs.Diplomacy.PeaceTributePerStrength);
+
+    /// <summary>Value of goods in coins (coins count one each); goods the faction wants count double.</summary>
+    public static double Value(GameWorld w, Faction f, string resource, int amount)
+    {
+        var price = resource == w.Defs.Trade.Currency ? 1 : w.Defs.Resource(resource).Price;
+        return price * amount * (Def(w, f).Wants.Contains(resource) ? 2 : 1);
+    }
+
+    /// <summary>Attitude a gift would bring.</summary>
+    public static double GiftAttitude(GameWorld w, Faction f, string resource, int amount) =>
+        Math.Min(w.Defs.Diplomacy.MaxGiftAttitude, Value(w, f, resource, amount) / w.Defs.Diplomacy.GiftValuePerPoint);
+
+    /// <summary>Markup of a faction's merchants: lower with a trade agreement.</summary>
+    public static double Markup(GameWorld w, string? faction)
+    {
+        var markup = w.Defs.Trade.Markup;
+        if (faction is not null && w.Diplomacy.Get(faction) is { TradeAgreement: true })
+            markup = 1 + (markup - 1) * (1 - w.Defs.Diplomacy.TradeAgreementDiscount);
+        return markup;
+    }
+
+    /// <summary>Puts the player and the faction at war; drops treaties and the faction's requests and offers.</summary>
+    public static void DeclareWar(GameWorld w, Faction f, bool byPlayer)
+    {
+        var d = w.Defs.Diplomacy;
+        f.Stance = Stance.War;
+        f.StanceSince = w.Day;
+        f.TradeAgreement = false;
+        f.Alliance = false;
+        f.Attitude = d.WarAttitude;
+        f.LastWarRaidDay = -1;
+        w.Diplomacy.Requests.RemoveAll(r => r.Faction == f.Id);
+        w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id);
+        if (byPlayer)
+        {
+            // Friends of the victim take offence, its enemies are pleased.
+            foreach (var other in w.Diplomacy.Factions.Where(o => o.Id != f.Id))
+                ChangeAttitude(other, -d.WarDeclaredReaction * other.Relations.GetValueOrDefault(f.Id) / 100);
+        }
+        w.Log("diplomacy", byPlayer
+            ? $"Ви оголосили війну: {Def(w, f).Name}."
+            : $"{Def(w, f).Name} оголошує вам війну!");
+    }
+
+    public static void MakePeace(GameWorld w, Faction f)
+    {
+        f.Stance = Stance.Peace;
+        f.StanceSince = w.Day;
+        f.Attitude = Math.Max(f.Attitude, w.Defs.Diplomacy.PeaceAttitude);
+        w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id && o.Kind == OfferKind.Peace);
+        w.Log("diplomacy", $"Укладено мир: {Def(w, f).Name}.");
+    }
+
+    /// <summary>Whether the goods are in storage (not reserved for work).</summary>
+    public static bool HasGoods(GameWorld w, string resource, int amount) =>
+        w.Storages().Sum(x => x.Storage.Available(resource)) >= amount;
+}

@@ -4,8 +4,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using Settlement.Core.Geometry;
+using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
 using Settlement.Game.UI;
+using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Persistence;
 using Settlement.Simulation.Military;
@@ -825,6 +827,103 @@ public partial class AutoTest : Node
         await ClickButton("military");
 
         await Release();
+        await Diplomacy();
+    }
+
+    /// <summary>
+    /// Stage 7: faction banners, the diplomacy panel, gifts and a trade agreement, war (and its war band),
+    /// peace and an answer to a faction's request or offer. Runs on the game loaded from slot 1.
+    /// </summary>
+    private async Task Diplomacy()
+    {
+        var hud = _main.Hud;
+        var world = _main.Sim.World;
+        var factions = world.Diplomacy.Factions;
+        var d = world.Defs.Diplomacy;
+        string Name(Faction f) => world.Defs.Factions.First(x => x.Id == f.Id).Name;
+
+        Check("faction banners stand on the map edge", factions.Count == world.Defs.Factions.Count && factions.Count > 1
+            && factions.All(f => _main.WorldView.FactionMarkers.TryGetValue(f.Id, out var m) && m.Position == Units.ToPixels(f.Home)));
+
+        await ClickButton("diplomacy");
+        await Frames(15);
+        Check("diplomacy panel shows the first faction", hud.DiplomacyPanel.Visible && hud.SelectedFaction == factions[0]
+            && hud.DiplomacyBody.Text.Contains(Name(factions[0])), hud.DiplomacyBody.Text);
+        await ClickButton("dip:next");
+        await Frames(5);
+        Check("next faction", hud.SelectedFaction == factions[1] && hud.DiplomacyBody.Text.Contains(Name(factions[1])));
+        await ClickButton("dip:prev");
+        await Frames(5);
+
+        // Gifts of whatever the village has most of, until the faction trusts it enough for a trade agreement.
+        var friend = factions[0];
+        await ClickButton("dip:trade");
+        await Step();
+        if (friend.Attitude < d.TradeAgreementFrom)
+            Check("a treaty without trust is refused", !friend.TradeAgreement && hud.StatusLabel.Text.Contains("Неможливо"), hud.StatusLabel.Text);
+        var best = hud.GiftResource;
+        for (var i = 0; i < 30; i++)
+        {
+            if (hud.GiftResource is { } r && world.StockTotal(r) > world.StockTotal(best ?? r)) best = r;
+            await ClickButton("dip:gift_next");
+        }
+        for (var i = 0; i < 40 && hud.GiftResource != best; i++) await ClickButton("dip:gift_next");
+        var before = friend.Attitude;
+        var stock = world.StockTotal(best!);
+        var expected = DiplomacyRules.GiftAttitude(world, friend, best!, 10);
+        await ClickButton("dip:gift");
+        await Step();
+        Check("gift raises the attitude and leaves the storehouse", Math.Abs(friend.Attitude - before - expected) < 1e-6 && world.StockTotal(best!) == stock - 10,
+            $"{best}: {before:0.0} -> {friend.Attitude:0.0}, stock {stock} -> {world.StockTotal(best!)}");
+        for (var i = 0; i < 12 && friend.Attitude < d.TradeAgreementFrom && world.StockTotal(best!) >= 10; i++)
+        {
+            await ClickButton("dip:gift");
+            await Step();
+        }
+        await ClickButton("dip:trade");
+        await Step();
+        await Frames(15);
+        Check("trade agreement signed", friend.TradeAgreement && hud.Buttons["dip:trade"].Text.Contains("Розірвати"), $"attitude {friend.Attitude:0.0}");
+        await Shot("34_diplomacy");
+
+        // War on the second faction: its banner turns red, its war band comes.
+        var foe = factions[1];
+        await ClickButton("dip:next");
+        await ClickButton("dip:war");
+        await Step();
+        await Frames(15);
+        Check("war declared", foe.Stance == Stance.War && _main.WorldView.FactionMarkers[foe.Id].AtWar && hud.DiplomacyBody.Text.Contains("ВІЙНА"));
+        world.ThreatsEnabled = true;
+        var band = await StepUntil(() => world.Raids.Any(r => r.Faction == foe.Id), (int)(world.Defs.Calendar.SecondsPerDay * 10 * (d.WarFirstRaidDays + 1)));
+        await Frames(15);
+        var warrior = world.Defs.Enemy(d.WarEnemy).Name;
+        Check("the enemy's war band arrives", band && hud.AlertLabel.Text.Contains(warrior), hud.AlertLabel.Text);
+        await Shot("35_war_band");
+
+        var tribute = DiplomacyRules.PeaceTribute(world, foe);
+        var coins = world.StockTotal(world.Defs.Trade.Currency);
+        await ClickButton("dip:peace");
+        await Step();
+        if (coins >= tribute)
+            Check("peace bought with a tribute", foe.Stance == Stance.Peace && world.StockTotal(world.Defs.Trade.Currency) == coins - tribute);
+        else
+            Check("peace without the tribute is refused", foe.Stance == Stance.War && hud.StatusLabel.Text.Contains("Неможливо"), $"{coins} < {tribute}");
+
+        // Factions write to the player now and then: answer the first appeal.
+        var appeal = await StepUntil(() => world.Diplomacy.Requests.Count + world.Diplomacy.Offers.Count > 0, (int)(world.Defs.Calendar.SecondsPerDay * 10 * 20));
+        await Frames(15);
+        Check("a faction's request or offer is listed", appeal && hud.Appeals.Count > 0 && hud.Buttons["dip:no0"].IsVisibleInTree()
+            && hud.AppealsBody.Text.StartsWith("1."), hud.AppealsBody.Text);
+        if (hud.Appeals.Count > 0)
+        {
+            var (id, isOffer) = hud.Appeals[0];
+            await Shot("36_appeal");
+            await ClickButton("dip:no0");
+            await Step();
+            Check("answered appeal is gone", isOffer ? world.Diplomacy.Offers.All(o => o.Id != id) : world.Diplomacy.Requests.All(r => r.Id != id));
+        }
+        await ClickButton("diplomacy");
+        Check("diplomacy panel closes", !hud.DiplomacyPanel.Visible);
     }
 
     private static string StateJson(GameSimulation sim) => SaveFile.ToJson(Snapshot.Capture(sim));

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Settlement.Core.Defs;
 using Settlement.Simulation.Engine;
@@ -38,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 1;
+    public const int FormatVersion = 2;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -83,12 +84,29 @@ public static class SaveFile
         try
         {
             var json = Decompress(body);
-            // Future format versions migrate the JSON here, one version at a time (v1 → v2 → …).
-            return JsonSerializer.Deserialize<SaveModel>(json, Json) ?? throw new JsonException("empty body");
+            var root = JsonNode.Parse(json)?.AsObject() ?? throw new JsonException("empty body");
+            // Older files are brought up to date one version at a time (v1 → v2 → …).
+            for (var version = Math.Max(1, header.Version); version < FormatVersion; version++) Migrate(version, root);
+            return root.Deserialize<SaveModel>(Json) ?? throw new JsonException("empty body");
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or NotSupportedException)
         {
             throw new SaveException(SaveError.Corrupted, "The save body cannot be read: " + ex.Message, ex);
+        }
+    }
+
+    /// <summary>Changes a format-<paramref name="from"/> body into format <paramref name="from"/> + 1.</summary>
+    private static void Migrate(int from, JsonObject root)
+    {
+        switch (from)
+        {
+            case 1:
+                // v2 adds factions and diplomacy (stage 7). A v1 game gets the factions at their
+                // starting values; caravans and raids of v1 belong to no faction.
+                if (root["World"] is JsonObject world) world["Diplomacy"] = null;
+                break;
+            default:
+                throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");
         }
     }
 

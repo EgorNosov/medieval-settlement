@@ -11,10 +11,14 @@ public class TradeTests
 {
     private static readonly Vec2 PostPos = new(70, 80);
 
-    /// <summary>A village with a finished trading post; the next caravan is due now.</summary>
+    /// <summary>
+    /// A village with a finished trading post; the next caravan is due now. No factions: these tests are
+    /// about the market, so the caravans bring the common goods of trade.json (faction caravans: DiplomacyTests).
+    /// </summary>
     private static (EconomyFixture F, BuildingId Post) Market(int wood = 100, int coins = 0)
     {
         var f = new EconomyFixture(settlers: 0, wood: wood, stone: 0, forest: false);
+        f.World.Diplomacy.Factions.Clear();
         if (coins > 0) f.World.AddToStorages("coins", coins, EconomyFixture.StorePos);
         f.World.CompleteResearch("commerce");
         var post = f.World.AddBuilding("trading_post", PostPos, 0, complete: true).Id;

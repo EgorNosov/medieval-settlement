@@ -1,0 +1,76 @@
+{
+  // Independent factions and diplomacy (stage 7, GDD §9). Attitude to the player runs from -100 to 100.
+  "enabled": true,
+
+  "attitudeDriftPerDay": 0.05,   // share of the gap to the faction's baseAttitude closed each day
+  "giftValuePerPoint": 4,        // coins of goods' value per attitude point (wanted goods count double)
+  "maxGiftAttitude": 25,
+  "tradeVisitAttitude": 2,       // per caravan visit
+  "tradeAgreementFrom": 20,
+  "allianceFrom": 60,
+  "breakTreatyAttitude": -30,
+  "warBelow": -50,               // aggressive factions declare war at or below this
+  "warAttitude": -80,
+  "peaceAttitude": -20,
+  "warDeclaredReaction": 20,     // others' attitude change × their relation to the victim (-1..1)
+
+  "tradeAgreementDiscount": 0.2, // merchants' markup is lowered by this share
+  "tradeAgreementIntervalDays": 2, // their caravans come this often (others: trade.json intervalDays)
+  "aidMinAttitude": 50,
+  "aidCooldownDays": 8,
+  "aidAttitudeCost": 10,
+  "aidGoods": { "bread": 30, "wood": 40, "coins": 20 },
+
+  "requestChancePerDay": 0.2,
+  "requestDays": 5,
+  "requestAmountPer10": 6,       // units asked per 10 of the faction's population
+  "requestDoneAttitude": 15,
+  "requestRefusedAttitude": -8,
+  "requestExpiredAttitude": -12,
+  "requestPayShare": 0.5,        // the faction pays this share of the base price
+  "offerChancePerDay": 0.15,
+  "offerDays": 4,
+  "supportAttitude": 15,
+  "opposeAttitude": -15,
+
+  "warRaidEveryDays": 6,
+  "warFirstRaidDays": 2,
+  "warEnemy": "warrior",
+  "strengthPerWarrior": 5,
+  "maxWarBand": 12,
+  "strengthPerKill": 4,
+  "peaceTributePerStrength": 2,
+  "peaceOfferAfterDays": 18,
+  "peaceOfferBelowStrength": 0.5,
+
+  "growthPerDay": 0.01,
+  "strengthRecoveryPerDay": 0.05,
+  "wealthPerPersonPerDay": 0.2,
+  "relationDriftPerDay": 0.03,
+  "factionWarChancePerDay": 0.2,
+  "factionWarMinDays": 6,
+  "factionWarMaxDays": 14,
+  "factionWarLossPerDay": 0.04,
+  "relationNoisePerDay": 6,
+
+  "factions": [
+    { "id": "lypova", "name": "Вільне місто Ліпова", "settlement": "Ліпова", "race": "human", "color": "#d9b44a",
+      "description": "Купецьке місто. Любить торгівлю, не любить війн.",
+      "baseAttitude": 15, "aggression": 0, "population": 120, "militaryShare": 0.1, "wealth": 400,
+      "wants": [ "bread", "clothes" ], "side": "east",
+      "goods": { "tools": 14, "iron": 20, "clothes": 10, "grain": 40, "stone": 40 },
+      "relations": { "chornogor": -40, "lisovyky": 10 } },
+    { "id": "chornogor", "name": "Баронство Чорногор", "settlement": "Чорногор", "race": "human", "color": "#8a2f2f",
+      "description": "Гордий барон з дружиною. Шанує силу, швидко ображається.",
+      "baseAttitude": -15, "aggression": 0.8, "population": 80, "militaryShare": 0.35, "wealth": 150,
+      "wants": [ "weapons", "iron", "horses" ], "side": "north",
+      "goods": { "iron": 25, "weapons": 6, "horses": 4, "stone": 50 },
+      "relations": { "lypova": -40, "lisovyky": -60 } },
+    { "id": "lisovyky", "name": "Лісові общини", "settlement": "Зелений Яр", "race": "human", "color": "#4f8a3a",
+      "description": "Мисливці й травники з пущі. Мирні, але пам'ятають кривди.",
+      "baseAttitude": 5, "aggression": 0.2, "population": 50, "militaryShare": 0.25, "wealth": 60,
+      "wants": [ "tools", "grain" ], "side": "west",
+      "goods": { "wood": 60, "berries": 40, "flax": 30, "bows": 6 },
+      "relations": { "lypova": 10, "chornogor": -60 } }
+  ]
+}

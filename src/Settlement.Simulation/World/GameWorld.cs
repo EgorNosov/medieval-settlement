@@ -4,6 +4,7 @@ using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Climate;
 using Settlement.Simulation.Construction;
 using Settlement.Simulation.Creative;
+using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Economy;
 using Settlement.Simulation.Farming;
 using Settlement.Simulation.Military;
@@ -69,6 +70,52 @@ public sealed class GameWorld
         Nav.MinCost = (float)Math.Min(cheapestTerrain, cheapestTerrain / fastestRoad);
         EnemyNav.MinCost = Nav.MinCost;
         RecomputeNav(0, 0, map.Width - 1, map.Height - 1);
+        SetUpFactions();
+    }
+
+    /// <summary>The factions of diplomacy.json at their starting values, each homed on its map edge.</summary>
+    private void SetUpFactions()
+    {
+        if (!Defs.Diplomacy.Enabled) return;
+        foreach (var def in Defs.Factions)
+        {
+            var f = new Faction
+            {
+                Id = def.Id,
+                Home = SideEntry(def.Side),
+                Attitude = def.BaseAttitude,
+                Population = def.Population,
+                Strength = def.Population * def.MilitaryShare,
+                Wealth = def.Wealth,
+            };
+            foreach (var other in Defs.Factions.Where(o => o.Id != def.Id))
+                f.Relations[other.Id] = def.Relations.GetValueOrDefault(other.Id, other.Relations.GetValueOrDefault(def.Id));
+            Diplomacy.Factions.Add(f);
+        }
+    }
+
+    /// <summary>
+    /// The walkable cell on one map edge ("north" = top row) nearest to that edge's middle, from which the
+    /// start is reachable; if that edge has none, the reachable edge cell nearest to the start.
+    /// </summary>
+    private Vec2 SideEntry(string side)
+    {
+        var start = Map.StartPosition;
+        var region = Nav.RegionOf(start);
+        var cells = side switch
+        {
+            "north" => Enumerable.Range(0, Map.Width).Select(x => (x, y: 0)),
+            "south" => Enumerable.Range(0, Map.Width).Select(x => (x, y: Map.Height - 1)),
+            "west" => Enumerable.Range(0, Map.Height).Select(y => (x: 0, y)),
+            _ => Enumerable.Range(0, Map.Height).Select(y => (x: Map.Width - 1, y)),
+        };
+        var middle = side is "north" or "south" ? Map.Width / 2.0 : Map.Height / 2.0;
+        var best = cells
+            .Where(c => EnemyNav.IsWalkable(c.x, c.y) && (region < 0 || Nav.RegionOf(c.x, c.y) == region))
+            .OrderBy(c => Math.Abs((side is "north" or "south" ? c.x : c.y) - middle)).ThenBy(c => c.x).ThenBy(c => c.y)
+            .Select(c => (Vec2?)Map.CellCenter(c.x, c.y))
+            .FirstOrDefault();
+        return best ?? EdgeEntry(start) ?? start;
     }
 
     public DefDatabase Defs { get; }
@@ -90,6 +137,8 @@ public sealed class GameWorld
     public CreativeState Creative { get; } = new();
     public ResearchState Research { get; } = new();
     public Market Market { get; } = new();
+    /// <summary>Factions, their requests and offers (stage 7).</summary>
+    public DiplomacyState Diplomacy { get; internal set; } = new();
     /// <summary>Player trade orders by resource.</summary>
     public SortedDictionary<string, TradeOrder> TradeOrders { get; } = new(StringComparer.Ordinal);
     public List<Caravan> Caravans { get; } = [];
@@ -725,6 +774,30 @@ public sealed class GameWorld
     }
 
     internal bool RemoveEnemy(int id) => _enemies.Remove(id);
+
+    /// <summary>Where raiders head and migrants arrive: the storehouse nearest to the start.</summary>
+    public Vec2 SettlementHeart() =>
+        StoragesByDistance(Map.StartPosition).Select(x => AccessPoint(x.Building.Id)).FirstOrDefault(p => p is not null)
+        ?? Map.StartPosition;
+
+    /// <summary>
+    /// Puts a band of <paramref name="count"/> enemies in a small cluster at <paramref name="entry"/>.
+    /// The caller publishes <c>EnemySpawned</c> for its members and <c>RaidArrived</c>.
+    /// </summary>
+    internal Raid StartRaid(string eventId, string enemy, Vec2 entry, int count, double startSeconds, string? faction = null)
+    {
+        var raid = new Raid(NextRaidId++, eventId, enemy, entry, startSeconds) { Faction = faction, InitialCount = count };
+        Raids.Add(raid);
+        for (var i = 0; i < count; i++)
+        {
+            // Overlapping is fine.
+            var angle = i * 2.4;
+            var p = entry + new Vec2(Math.Cos(angle), Math.Sin(angle)) * (1 + i * 0.4);
+            if (!Map.InWorldBounds(p) || !EnemyNav.IsWalkable(p)) p = entry;
+            raid.Members.Add(AddEnemy(enemy, raid.Id, p).Id);
+        }
+        return raid;
+    }
 
     /// <summary>Takes up to <paramref name="amount"/> from the storages nearest to a point; returns what was taken.</summary>
     internal int TakeFromStorages(string resource, int amount, Vec2 near)
