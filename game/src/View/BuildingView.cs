@@ -28,6 +28,9 @@ public partial class BuildingView : Node2D
     private int _level = 1;
     private float? _upgradeProgress;
     private string _note = "";
+    private float _fire;
+    private float _hp = 1f;
+    private string _badge = "";
 
     public static BuildingView Create(BuildingDef def)
     {
@@ -90,6 +93,27 @@ public partial class BuildingView : Node2D
     {
         get => _note;
         set { if (_note == value) return; _note = value; QueueRedraw(); }
+    }
+
+    /// <summary>Fire intensity 0..1 (0 = not burning).</summary>
+    public float Fire
+    {
+        get => _fire;
+        set { if (Mathf.IsEqualApprox(_fire, value, 0.01f)) return; _fire = value; QueueRedraw(); }
+    }
+
+    /// <summary>Share of hit points left; a bar is drawn while damaged.</summary>
+    public float HpShare
+    {
+        get => _hp;
+        set { if (Mathf.IsEqualApprox(_hp, value, 0.005f)) return; _hp = value; QueueRedraw(); }
+    }
+
+    /// <summary>Small text at the corner (soldiers in a tower: "2/3").</summary>
+    public string Badge
+    {
+        get => _badge;
+        set { if (_badge == value) return; _badge = value; QueueRedraw(); }
     }
 
     public void SetDef(BuildingDef def)
@@ -181,6 +205,31 @@ public partial class BuildingView : Node2D
             var ns = font.GetStringSize(_note, HorizontalAlignment.Left, -1, 14).X;
             DrawString(font, new Vector2(-ns / 2, -d / 2 - 8), _note, HorizontalAlignment.Left, -1, 14, Colors.White);
         }
+
+        if (_ghost == GhostState.None && _fire > 0)
+        {
+            // Glow over the roof and orange-yellow tongues, more and taller as the fire grows.
+            DrawRect(rect, new Color(1f, 0.35f, 0.05f, 0.25f + 0.35f * _fire));
+            var count = 3 + (int)(_fire * 5);
+            for (var i = 0; i < count; i++)
+            {
+                var x = -w / 2 + w * (i + 0.5f) / count;
+                var h = (10 + 18 * _fire) * (0.7f + 0.3f * ((i * 7) % 3) / 2f);
+                var baseY = d / 4;
+                DrawColoredPolygon([new Vector2(x - 5, baseY), new Vector2(x + 5, baseY), new Vector2(x, baseY - h)], new Color(0.95f, 0.45f, 0.1f, 0.9f));
+                DrawColoredPolygon([new Vector2(x - 2, baseY), new Vector2(x + 2, baseY), new Vector2(x, baseY - h * 0.6f)], new Color(1f, 0.85f, 0.3f, 0.95f));
+            }
+        }
+
+        if (_ghost == GhostState.None && _hp < 0.999f && _siteProgress is null)
+        {
+            var bar = new Rect2(-w / 2, d / 2 + 9, w, 3);
+            DrawRect(bar, new Color(0, 0, 0, 0.6f));
+            DrawRect(bar with { Size = new Vector2(w * Mathf.Clamp(_hp, 0, 1), 3) }, new Color(0.9f, 0.3f, 0.2f));
+        }
+
+        if (_badge.Length > 0 && _ghost == GhostState.None)
+            DrawString(font, new Vector2(w / 2 + 2, -d / 2 + 10), _badge, HorizontalAlignment.Left, -1, 11, new Color(0.8f, 0.9f, 1f));
 
         if (_warning.Length > 0 && _ghost == GhostState.None)
         {

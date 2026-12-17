@@ -513,6 +513,8 @@ public sealed record UnitDef : ICombatStats
 {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
+    /// <summary>Letter drawn on the soldier's disc.</summary>
+    public string Label { get; init; } = "";
     public double Hp { get; init; }
     public double Attack { get; init; }
     public double Defense { get; init; }

@@ -5,6 +5,7 @@ using Settlement.Game.Bridge;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Farming;
+using Settlement.Simulation.Military;
 using Settlement.Simulation.Trade;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.Roads;
@@ -22,6 +23,8 @@ public partial class WorldView : Node2D
     private readonly Dictionary<RoadId, RoadView> _roads = new();
     private readonly Dictionary<SettlerId, SettlerView> _settlers = new();
     private readonly Dictionary<int, CaravanView> _caravans = new();
+    private readonly Dictionary<int, EnemyView> _enemies = new();
+    private readonly List<int> _gone = [];
     private readonly Dictionary<string, Color> _resourceColours = new();
     private readonly List<IDisposable> _subscriptions = [];
     private TerrainView _terrain = null!;
@@ -29,15 +32,20 @@ public partial class WorldView : Node2D
     private Node2D _buildingLayer = null!;
     private Node2D _settlerLayer = null!;
     private Node2D _caravanLayer = null!;
+    private Node2D _enemyLayer = null!;
     private string _tintSource = "";
     private GameSimulation _sim = null!;
     private BuildingId? _selected;
     private SettlerId? _selectedSettler;
+    private int? _selectedEnemy;
 
     public int BuildingViewCount => _buildings.Count;
     public int RoadViewCount => _roads.Count;
     public int SettlerViewCount => _settlers.Count;
     public int CaravanViewCount => _caravans.Count;
+    public int EnemyViewCount => _enemies.Count;
+    /// <summary>Settler discs currently drawn (hidden and garrisoned settlers are not).</summary>
+    public int VisibleSettlerCount { get; private set; }
     public TerrainView Terrain => _terrain;
 
     /// <summary>Number of terrain cells redrawn after harvesting (for the automated test).</summary>
@@ -45,6 +53,7 @@ public partial class WorldView : Node2D
 
     public BuildingView? GetBuildingView(BuildingId id) => _buildings.GetValueOrDefault(id);
     public SettlerView? GetSettlerView(SettlerId id) => _settlers.GetValueOrDefault(id);
+    public EnemyView? GetEnemyView(int id) => _enemies.GetValueOrDefault(id);
 
     public override void _Ready()
     {
@@ -53,11 +62,13 @@ public partial class WorldView : Node2D
         _buildingLayer = new Node2D { Name = "Buildings", ZIndex = 2 };
         _settlerLayer = new Node2D { Name = "Settlers", ZIndex = 4 };
         _caravanLayer = new Node2D { Name = "Caravans", ZIndex = 4 };
+        _enemyLayer = new Node2D { Name = "Enemies", ZIndex = 5 };
         AddChild(_terrain);
         AddChild(_roadLayer);
         AddChild(_buildingLayer);
         AddChild(_settlerLayer);
         AddChild(_caravanLayer);
+        AddChild(_enemyLayer);
     }
 
     public void Bind(GameSimulation sim)
@@ -69,6 +80,9 @@ public partial class WorldView : Node2D
         foreach (var v in _settlers.Values) v.QueueFree();
         foreach (var v in _caravans.Values) v.QueueFree();
         _caravans.Clear();
+        foreach (var v in _enemies.Values) v.QueueFree();
+        _enemies.Clear();
+        _selectedEnemy = null;
         _tintSource = "";
         _buildings.Clear();
         _roads.Clear();
@@ -105,13 +119,23 @@ public partial class WorldView : Node2D
 
         // Settlers move once per tick; draw them between the last two ticks for smooth motion.
         var alpha = _sim.Clock.Alpha;
+        var visible = 0;
         foreach (var s in world.Settlers)
         {
             if (!_settlers.TryGetValue(s.Id, out var view)) continue;
             var p = s.PreviousPosition + (s.Position - s.PreviousPosition) * alpha;
             view.Position = Units.ToPixels(p);
             view.Cargo = s.HasCargo ? _resourceColours.GetValueOrDefault(s.CargoResource!, Colors.White) : null;
+            // Settlers hiding in buildings and soldiers in towers are not on the map.
+            view.Visible = !s.Sheltered;
+            if (view.Visible) visible++;
+            view.Soldier = s.Soldier is { } soldier ? world.Defs.Unit(soldier.Unit) is { Label.Length: > 0 } unit ? unit.Label : soldier.Unit[..1] : null;
+            view.Sick = s.Disease is not null;
+            view.Health = (float)s.Health;
         }
+        VisibleSettlerCount = visible;
+
+        SyncEnemies(world, alpha);
 
         foreach (var b in world.Buildings)
         {
@@ -121,6 +145,10 @@ public partial class WorldView : Node2D
                 ? (state.Unreachable ? "!" : "")
                 : Units.IsQuiet(state.Status) ? "" : "!";
             view.Level = state.Level;
+            var def = world.Defs.Building(b.DefId);
+            view.Fire = (float)state.Fire;
+            view.HpShare = def.Hp > 0 ? (float)(state.Hp / def.Hp) : 1f;
+            view.Badge = def.Defense is { } defense && state.Site is null ? $"{state.Garrison.Count}/{defense.Garrison}" : "";
             view.UpgradeProgress = state.Upgrade is { } up ? (float)up.Progress : null;
             if (state.Field is { } field)
             {
@@ -150,6 +178,43 @@ public partial class WorldView : Node2D
         if (_selected is { } old && _buildings.TryGetValue(old, out var oldView)) oldView.Selected = false;
         _selected = id;
         if (id is { } now && _buildings.TryGetValue(now, out var view)) view.Selected = true;
+    }
+
+    public void SetSelectedEnemy(int? id)
+    {
+        if (_selectedEnemy is { } old && _enemies.TryGetValue(old, out var oldView)) oldView.Selected = false;
+        _selectedEnemy = id;
+        if (id is { } now && _enemies.TryGetValue(now, out var view)) view.Selected = true;
+    }
+
+    /// <summary>Enemies come and go without an event in some paths (tests); mirror the list each frame.</summary>
+    private void SyncEnemies(GameWorld world, double alpha)
+    {
+        foreach (var e in world.Enemies)
+        {
+            var def = world.Defs.Enemy(e.DefId);
+            if (!_enemies.TryGetValue(e.Id, out var view))
+            {
+                view = EnemyView.Create(Units.ParseColour(def.Color), def.Label, def.Name, def.Hp);
+                view.Name = "Enemy" + e.Id;
+                _enemyLayer.AddChild(view);
+                _enemies[e.Id] = view;
+                view.Selected = _selectedEnemy == e.Id;
+            }
+            view.Position = Units.ToPixels(e.PreviousPosition + (e.Position - e.PreviousPosition) * alpha);
+            view.HpShare = (float)(e.Hp / def.Hp);
+            view.Loot = e.LootResource is { } loot && e.LootAmount > 0 ? _resourceColours.GetValueOrDefault(loot, Colors.White) : null;
+        }
+        if (_enemies.Count == world.EnemyCount) return;
+        _gone.Clear();
+        foreach (var id in _enemies.Keys)
+            if (world.GetEnemy(id) is null) _gone.Add(id);
+        foreach (var id in _gone)
+        {
+            _enemies.Remove(id, out var view);
+            view!.QueueFree();
+            if (_selectedEnemy == id) _selectedEnemy = null;
+        }
     }
 
     public void SetSelectedSettler(SettlerId? id)

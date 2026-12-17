@@ -18,6 +18,7 @@ public static class InputActions
     public const string Speed3 = "speed_3";
     public const string Demolish = "tool_demolish";
     public const string Road = "tool_road";
+    public const string DebugPanel = "debug_panel";
 
     public static void Register()
     {
@@ -34,6 +35,7 @@ public static class InputActions
         Add(Speed3, Key.Key3);
         Add(Demolish, Key.X);
         Add(Road, Key.R);
+        Add(DebugPanel, Key.F9);
     }
 
     private static void Add(string action, params Key[] keys)

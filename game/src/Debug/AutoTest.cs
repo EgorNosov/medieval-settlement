@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Godot;
 using Settlement.Core.Geometry;
 using Settlement.Game.Controls;
+using Settlement.Simulation.Military;
 using Settlement.Simulation.World;
 
 namespace Settlement.Game.Debug;
@@ -590,6 +591,238 @@ public partial class AutoTest : Node
         Check("trade panel shows the last caravan", hud.TradePanel.Visible && hud.TradeBody.Text.Contains("Остання каравана"), hud.TradeBody.Text);
         await Shot("19_trade");
         await ClickButton("trade");
+
+        await Threats();
+    }
+
+    /// <summary>
+    /// Stage 5: barracks and training, squad orders by clicks, a forced wolf raid fought off by an
+    /// attack order, fire and disease shown on the map, a wall drawn as a line, a tower garrison,
+    /// retreat and disbanding.
+    /// </summary>
+    private async Task Threats()
+    {
+        // A fresh map: its start camp holds just enough wood and stone for a barracks and a tower.
+        await ClickButton("newmap");
+        await Frames(3);
+        var sim = _main.Sim;
+        var world = sim.World;
+        _s = world.Map.StartPosition;
+        var cam = _main.Camera;
+        var hud = _main.Hud;
+        var view = _main.WorldView;
+        sim.Clock.Pause();
+        await TapKey(Key.Escape);
+        var storePos = world.Storages().First().Building.Position;
+
+        await ClickButton("military");
+        await Frames(15);
+        Check("army panel opens without squads", hud.MilitaryPanel.Visible && hud.MilitaryBody.Text.Contains("Загонів немає"), hud.MilitaryBody.Text);
+        await ClickButton("military");
+
+        // ---- Barracks and a tower ----
+        if (FindFreeSpot(world, "barracks", storePos) is not { } barracksAt) { Fail("barracks spot", "none"); return; }
+        cam.CenterOn(Bridge.Units.ToPixels(barracksAt));
+        await Frames(2);
+        await ClickButton("build:barracks");
+        await ClickWorld(barracksAt);
+        if (FindFreeSpot(world, "watchtower", barracksAt) is not { } towerAt) { Fail("tower spot", "none"); return; }
+        cam.CenterOn(Bridge.Units.ToPixels(towerAt));
+        await Frames(2);
+        await ClickButton("build:watchtower");
+        await ClickWorld(towerAt);
+        await TapKey(Key.Escape);
+        var barracks = world.Buildings.LastOrDefault(b => b.DefId == "barracks");
+        var tower = world.Buildings.LastOrDefault(b => b.DefId == "watchtower");
+        Check("barracks and tower sites placed", barracks is not null && tower is not null);
+        if (barracks is null || tower is null) return;
+        var built = await StepUntil(() => world.IsComplete(barracks.Id) && world.IsComplete(tower.Id), 30000);
+        Check("barracks and tower built", built, $"wood {world.StockTotal("wood")}, stone {world.StockTotal("stone")}");
+        if (!built) return;
+
+        // ---- Training ----
+        cam.CenterOn(Bridge.Units.ToPixels(barracks.Position));
+        await Frames(2);
+        await ClickButton("tool:select");
+        await ClickWorld(SpotAwayFromSettlers(world, barracks.Position));
+        await Frames(15);
+        Check("barracks panel offers units", hud.Buttons["train:militia"].IsVisibleInTree() && hud.InfoBody.Text.Contains("Навчити"), hud.InfoBody.Text);
+        Check("unit needing a technology is disabled", hud.Buttons["train:heavy_infantry"].Disabled);
+        for (var i = 0; i < 3; i++) await ClickButton("train:militia");
+        await Step();
+        var soldiers = world.Settlers.Where(s => s.IsSoldier).ToList();
+        Check("three militia trained", soldiers.Count == 3, $"{soldiers.Count}");
+        if (soldiers.Count == 0) return;
+        await Frames(3);
+        Check("soldiers drawn as soldiers", soldiers.All(s => view.GetSettlerView(s.Id)?.Soldier is not null));
+        var squad = world.Squads.Values.Single();
+
+        await ClickButton("military");
+        await Frames(15);
+        Check("army panel lists the squad", hud.MilitaryBody.Text.Contains(squad.Name) && hud.MilitaryBody.Text.Contains("Ополченець ×3"), hud.MilitaryBody.Text);
+
+        // ---- Move order by a click ----
+        var post = SpotNear(world, barracks.Position, 14);
+        cam.CenterOn(Bridge.Units.ToPixels(post));
+        await Frames(2);
+        await ClickButton("order_move");
+        Check("move order waits for a click", _main.Tools.Mode == ToolMode.SquadOrder);
+        await ClickWorld(post);
+        await Step();
+        Check("move order given", squad.Order.Kind is OrderKind.Move or OrderKind.Guard && squad.Order.Point.DistanceTo(post) < 0.5,
+            $"{squad.Order.Kind} {squad.Order.Point}");
+        var arrived = await StepUntil(() => squad.Order.Kind == OrderKind.Guard, 3000);
+        Check("squad marches and guards the point", arrived && soldiers.All(s => s.Position.DistanceTo(post) < 6),
+            string.Join(" ", soldiers.Select(s => s.Position)));
+        await Shot("20_squad");
+
+        // ---- A wolf raid (debug panel, F9) ----
+        await TapKey(Key.F9);
+        Check("F9 opens the debug panel", hud.DebugPanel.Visible);
+        await ClickButton("event:wolves");
+        await Step(12);
+        Check("wolves come", world.EnemyCount > 0 && view.EnemyViewCount == world.EnemyCount, $"{world.EnemyCount} / views {view.EnemyViewCount}");
+        await Frames(15);
+        Check("top bar warns of enemies", hud.AlertLabel.Text.Contains("Вовк"), hud.AlertLabel.Text);
+        Check("event message shown", hud.StatusLabel.Text.Contains("вовча зграя"), hud.StatusLabel.Text);
+        await TapKey(Key.F9);
+        if (world.Enemies.FirstOrDefault() is not { } wolf) return;
+        cam.CenterOn(Bridge.Units.ToPixels(wolf.Position));
+        await Frames(3);
+        await ClickWorld(wolf.Position);
+        await Frames(15);
+        Check("click selects an enemy", _main.Tools.SelectedEnemy == wolf.Id && hud.InfoPanel.Visible && hud.InfoBody.Text.Contains("Сили"), hud.InfoBody.Text);
+        await Shot("21_wolves");
+
+        await ClickButton("order_attack");
+        await ClickWorld(world.GetEnemy(wolf.Id)?.Position ?? wolf.Position);
+        await Step();
+        Check("attack order on the clicked wolf", squad.Order is { Kind: OrderKind.Attack } o && o.Enemy == wolf.Id, $"{squad.Order}");
+        var killed = 0;
+        using (sim.Events.Subscribe<EnemyKilled>(_ => killed++))
+        {
+            var over = await StepUntil(() => world.EnemyCount == 0, 20000);
+            Check("raid ends", over && view.EnemyViewCount == 0, $"{world.EnemyCount} left");
+        }
+        Check("soldiers kill wolves", killed > 0, $"killed {killed}");
+        await ClickButton("log");
+        await Frames(15);
+        Check("event log shows the raid", hud.LogPanel.Visible && hud.LogBody.Text.Contains("вовча зграя") && hud.LogBody.Text.Contains("Напад відбито"), hud.LogBody.Text);
+        await ClickButton("log");
+
+        // ---- Fire ----
+        await TapKey(Key.F9);
+        await ClickButton("event:lightning");
+        await Step(12);
+        var burning = world.Buildings.FirstOrDefault(b => world.GetState(b.Id)!.Burning);
+        Check("lightning sets a building on fire", burning is not null);
+        if (burning is not null)
+        {
+            cam.CenterOn(Bridge.Units.ToPixels(burning.Position));
+            await Frames(15);
+            Check("fire drawn and announced", view.GetBuildingView(burning.Id)!.Fire > 0 && hud.AlertLabel.Text.Contains("Пожежі"), hud.AlertLabel.Text);
+            await Shot("22_fire");
+            var settled = await StepUntil(() => world.Buildings.All(b => !world.GetState(b.Id)!.Burning), 20000);
+            Check("fire is put out or burns down", settled);
+        }
+
+        // ---- Disease ----
+        await ClickButton("event:fever");
+        await Step(12);
+        var sick = world.Settlers.Where(s => s.Disease is not null).ToList();
+        await Frames(15);
+        Check("fever: sick settlers marked", sick.Count > 0 && sick.All(s => view.GetSettlerView(s.Id)!.Sick) && hud.AlertLabel.Text.Contains("Хворих"),
+            $"{sick.Count} sick, alert '{hud.AlertLabel.Text}'");
+        await TapKey(Key.F9);
+
+        // ---- Wall line ----
+        if (FindWallLine(world, towerAt) is not { } line) { Fail("wall line", "no free line near the tower"); return; }
+        var (wallFrom, wallTo) = line;
+        cam.CenterOn(Bridge.Units.ToPixels(wallFrom));
+        await Frames(2);
+        var walls0 = world.Buildings.Count(b => b.DefId == "palisade");
+        await ClickButton("build:palisade");
+        Check("palisade button starts the wall tool", _main.Tools.Mode == ToolMode.Wall);
+        await ClickWorld(wallFrom);
+        await MoveTo(wallTo);
+        var ghostCells = _main.Tools.WallGhostCells;
+        Check("wall ghost shows segments", ghostCells >= 5, $"{ghostCells}");
+        await Shot("23_wall_ghost");
+        await ClickWorld(wallTo);
+        await Step();
+        var walls = world.Buildings.Count(b => b.DefId == "palisade") - walls0;
+        Check("wall placed along the line, one segment per ghost cell", walls == ghostCells, $"{walls} of {ghostCells} segments");
+        await TapKey(Key.Escape);
+
+        // ---- Garrison ----
+        cam.CenterOn(Bridge.Units.ToPixels(tower.Position));
+        await Frames(2);
+        var visible0 = view.VisibleSettlerCount;
+        await ClickButton("military");
+        await Frames(15);
+        await ClickButton("order_garrison");
+        await ClickWorld(SpotAwayFromSettlers(world, tower.Position));
+        await Step();
+        Check("garrison order on the tower", squad.Order is { Kind: OrderKind.Garrison } g && g.Building == tower.Id, $"{squad.Order}");
+        var inside = await StepUntil(() => world.GetState(tower.Id)!.Garrison.Count > 0, 5000);
+        await Frames(5);
+        Check("soldiers enter the tower", inside && view.GetBuildingView(tower.Id)!.Badge.StartsWith(world.GetState(tower.Id)!.Garrison.Count.ToString())
+            && view.VisibleSettlerCount < visible0, $"badge '{view.GetBuildingView(tower.Id)?.Badge}', visible {visible0} -> {view.VisibleSettlerCount}");
+        await Shot("24_garrison");
+
+        // ---- Retreat and disband ----
+        await ClickButton("order_retreat");
+        await Step();
+        var back = await StepUntil(() => squad.Order.Kind == OrderKind.None, 5000);
+        Check("squad retreats to the barracks", back);
+        var soldier = squad.Members.Select(world.GetSettler).OfType<Settlement.Simulation.Population.Settler>().First();
+        cam.CenterOn(Bridge.Units.ToPixels(soldier.Position));
+        await Frames(2);
+        await ClickWorld(soldier.Position);
+        await Frames(15);
+        Check("selected soldier shows unit and squad", _main.Tools.SelectedSettler == soldier.Id && hud.InfoBody.Text.Contains("Солдат") && hud.Buttons["disband"].IsVisibleInTree(),
+            hud.InfoBody.Text);
+        var army = world.Settlers.Count(s => s.IsSoldier);
+        await ClickButton("disband");
+        await Step();
+        Check("disband turns the soldier back into a settler", !soldier.IsSoldier && world.Settlers.Count(s => s.IsSoldier) == army - 1,
+            $"soldiers {army} -> {world.Settlers.Count(s => s.IsSoldier)}");
+        if (!hud.MilitaryPanel.Visible) await ClickButton("military");
+        await Frames(15);
+        Check("army panel shows the smaller squad", hud.MilitaryBody.Text.Contains($"Ополченець ×{army - 1}"), hud.MilitaryBody.Text);
+        await Shot("25_army");
+        await ClickButton("military");
+    }
+
+    /// <summary>A 12 m east-west line near a spot where every palisade segment can stand.</summary>
+    private static (Vec2 From, Vec2 To)? FindWallLine(GameWorld world, Vec2 near)
+    {
+        for (var r = 8.0; r <= 40; r += 4)
+        for (var a = 0; a < 16; a++)
+        {
+            var angle = a * Math.PI / 8;
+            var from = near + new Vec2(Math.Cos(angle), Math.Sin(angle)) * r;
+            var to = from + new Vec2(12, 0);
+            var cells = world.WallCells(from, to).ToList();
+            if (cells.Count > 0 && cells.All(p => world.CheckBuildingPlacement("palisade", p, 0) == PlacementError.None)
+                && world.Settlers.All(s => cells.All(p => s.Position.DistanceTo(p) > 2)))
+                return (from, to);
+        }
+        return null;
+    }
+
+    /// <summary>A walkable point near a spot, roughly the given distance away, off buildings and roads.</summary>
+    private static Vec2 SpotNear(GameWorld world, Vec2 centre, double distance)
+    {
+        for (var a = 0; a < 16; a++)
+        {
+            var angle = a * Math.PI / 8;
+            var p = centre + new Vec2(Math.Cos(angle), Math.Sin(angle)) * distance;
+            if (world.Map.InWorldBounds(p) && world.Nav.IsWalkable(p) && world.FindBuildingAt(p) is null && world.FindRoadAt(p) is null
+                && world.CheckBuildingPlacement("palisade", p, 0) == PlacementError.None)
+                return p;
+        }
+        return centre + new Vec2(distance, 0);
     }
 
     /// <summary>Point inside a building (±2 m of its position, small buildings are 5 m wide) farthest from any settler, so a click selects the building.</summary>

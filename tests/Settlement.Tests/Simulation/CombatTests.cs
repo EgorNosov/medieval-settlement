@@ -119,6 +119,43 @@ public class CombatTests
     }
 
     [Fact]
+    public void CavalryNeedsHorsesAndRidesFaster()
+    {
+        var f = new EconomyFixture(settlers: 2, wood: 0, stone: 0, forest: false);
+        var barracks = Barracks(f);
+        var rejected = Collect<CommandRejected>(f);
+        f.World.AddToStorages("weapons", 1, EconomyFixture.StorePos);
+        f.Sim.Enqueue(new TrainSoldierCommand(barracks, "cavalry")); // no horse
+        f.Run(0.1);
+        Assert.Equal(PlacementError.NotEnoughResources, Assert.Single(rejected).Reason);
+
+        f.World.AddToStorages("horses", 1, EconomyFixture.StorePos);
+        Train(f, barracks, "cavalry", 1);
+        Train(f, barracks, "militia", 1);
+        var rider = f.World.Settlers.Single(s => s.Soldier?.Unit == "cavalry");
+        var foot = f.World.Settlers.Single(s => s.Soldier?.Unit == "militia");
+        Assert.Equal(0, f.Stock("horses"));
+        foot.Position = foot.PreviousPosition = rider.Position;
+
+        var squad = f.World.Squads.Values.Single();
+        f.Sim.Enqueue(new SquadOrderCommand(squad.Id, OrderKind.Move, new Vec2(100, 20)));
+        f.Run(10);
+        var start = f.World.AccessPoint(barracks)!.Value;
+        Assert.True(rider.Position.DistanceTo(new Vec2(100, 20)) < foot.Position.DistanceTo(new Vec2(100, 20)) - 10,
+            $"rider {rider.Position}, foot {foot.Position}, start {start}");
+    }
+
+    [Fact]
+    public void StableRaisesHorsesFromGrain()
+    {
+        var f = new EconomyFixture(settlers: 2, wood: 0, stone: 0, forest: false);
+        f.World.AddToStorages("grain", 12, EconomyFixture.StorePos);
+        f.World.AddBuilding("stable", new Vec2(70, 60), 0, complete: true);
+        f.RunUntil(() => f.Stock("horses") > 0, 400);
+        Assert.True(f.Stock("grain") <= 6);
+    }
+
+    [Fact]
     public void SoldiersAreNotGivenJobs()
     {
         var f = new EconomyFixture(settlers: 2, wood: 50, stone: 0);

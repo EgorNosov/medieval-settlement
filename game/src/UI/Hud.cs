@@ -10,14 +10,18 @@ using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Farming;
+using Settlement.Simulation.Military;
+using Settlement.Simulation.Population;
+using Settlement.Simulation.Threats;
 using Settlement.Simulation.Trade;
 using Settlement.Simulation.World;
 
 namespace Settlement.Game.UI;
 
 /// <summary>
-/// Placeholder interface built in code: top bar (date, speed, settlement summary, stock),
-/// build bar with category tabs, selected-object panel, statistics panel and a status line.
+/// Placeholder interface built in code: top bar (date, speed, settlement summary, alerts, stock),
+/// build bar with category tabs, selected-object panel, side panels (statistics, research, trade,
+/// army, event log), a debug panel (F9) and a status line.
 /// Reads state; acts via ToolController, the clock or simulation commands.
 /// </summary>
 public partial class Hud : CanvasLayer
@@ -49,6 +53,17 @@ public partial class Hud : CanvasLayer
     private PanelContainer _tradePanel = null!;
     private Label _tradeBody = null!;
     private int _tradeIndex;
+    private Label _alert = null!;
+    private PanelContainer _militaryPanel = null!;
+    private Label _militaryBody = null!;
+    private PanelContainer _logPanel = null!;
+    private Label _logBody = null!;
+    private PanelContainer _debugPanel = null!;
+    private VBoxContainer _debugButtons = null!;
+    private HBoxContainer _trainButtons = null!;
+    private HBoxContainer _soldierButtons = null!;
+    private int _squadIndex;
+    private readonly List<IDisposable> _subscriptions = [];
     private string? _category;
     private double _statusTimeLeft;
     private double _infoRefresh;
@@ -70,6 +85,14 @@ public partial class Hud : CanvasLayer
     public Label ResearchBody => _researchBody;
     public PanelContainer TradePanel => _tradePanel;
     public Label TradeBody => _tradeBody;
+    public Label AlertLabel => _alert;
+    public PanelContainer MilitaryPanel => _militaryPanel;
+    public Label MilitaryBody => _militaryBody;
+    public PanelContainer LogPanel => _logPanel;
+    public Label LogBody => _logBody;
+    public PanelContainer DebugPanel => _debugPanel;
+    /// <summary>Squad the army panel's order buttons act on.</summary>
+    public Squad? SelectedSquad => _sim.World.Squads.Values.ElementAtOrDefault(_squadIndex);
     /// <summary>Resource the trade panel's order buttons act on.</summary>
     public string? TradeResource => TradeGoods().ElementAtOrDefault(_tradeIndex)?.Id;
     /// <summary>Category whose building buttons are shown.</summary>
@@ -88,7 +111,7 @@ public partial class Hud : CanvasLayer
         topRow.AddThemeConstantOverride("separation", 12);
         topCol.AddChild(topRow);
 
-        _time = AddLabel(topRow, "", 380);
+        _time = AddLabel(topRow, "", 330);
         _speed = AddLabel(topRow, "", 110);
         AddButton(topRow, "pause", "Пауза", () => _sim.Clock.TogglePause());
         AddButton(topRow, "speed1", "×1", () => SetSpeed(1));
@@ -98,16 +121,29 @@ public partial class Hud : CanvasLayer
         _summary = AddLabel(topRow, "", 0);
         _summary.Name = "Summary";
         topRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        _seed = AddLabel(topRow, "", 0);
         AddButton(topRow, "research", "Дослідження", () => TogglePanel(_researchPanel));
         AddButton(topRow, "trade", "Торгівля", () => TogglePanel(_tradePanel));
+        AddButton(topRow, "military", "Військо", () => TogglePanel(_militaryPanel));
+        AddButton(topRow, "log", "Журнал", () => TogglePanel(_logPanel));
         AddButton(topRow, "stats", "Статистика", ToggleStats);
-        AddButton(topRow, "newmap", "Нова карта", () => NewMapRequested?.Invoke());
 
         _resources = AddLabel(topCol, "", 0);
         _resources.Name = "Resources";
         _resources.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _resources.AddThemeFontSizeOverride("font_size", 13);
+
+        // Third line: threat warnings on the left, map seed and "new map" on the right.
+        var alertRow = new HBoxContainer();
+        alertRow.AddThemeConstantOverride("separation", 12);
+        topCol.AddChild(alertRow);
+        _alert = AddLabel(alertRow, "", 0);
+        _alert.Name = "Alert";
+        _alert.AddThemeColorOverride("font_color", new Color(1f, 0.4f, 0.3f));
+        _alert.AddThemeFontSizeOverride("font_size", 14);
+        alertRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        _seed = AddLabel(alertRow, "", 0);
+        _seed.AddThemeFontSizeOverride("font_size", 13);
+        AddButton(alertRow, "newmap", "Нова карта", () => NewMapRequested?.Invoke());
 
         // ----- Bottom bar: category tabs + tools, then buildings of the open category -----
         var bottom = new PanelContainer { Name = "BuildBar" };
@@ -140,7 +176,7 @@ public partial class Hud : CanvasLayer
         // ----- Selected object panel -----
         _infoPanel = new PanelContainer { Name = "InfoPanel", Visible = false };
         _infoPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
-        _infoPanel.OffsetTop = 80;
+        _infoPanel.OffsetTop = 105;
         _infoPanel.OffsetLeft = -340;
         _infoPanel.OffsetRight = -10;
         _infoPanel.GrowHorizontal = Control.GrowDirection.Begin;
@@ -173,11 +209,20 @@ public partial class Hud : CanvasLayer
             if (_tools.Selected is { } id) { _sim.Enqueue(new UpgradeBuildingCommand(id)); _infoRefresh = 0; }
         });
         AddButton(infoButtons, "crop_next", "Інша культура", NextCrop);
+        _trainButtons = new HBoxContainer { Name = "TrainButtons" };
+        info.AddChild(_trainButtons);
+        _soldierButtons = new HBoxContainer();
+        info.AddChild(_soldierButtons);
+        AddButton(_soldierButtons, "disband", "Розпустити", () =>
+        {
+            if (_tools.SelectedSettler is { } sid) { _sim.Enqueue(new DisbandSoldierCommand(sid)); _infoRefresh = 0; }
+        });
+        AddButton(_soldierButtons, "show_squad", "Загін", ShowSelectedSquad);
 
         // ----- Statistics panel -----
         _statsPanel = new PanelContainer { Name = "StatsPanel", Visible = false };
         _statsPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
-        _statsPanel.OffsetTop = 120;
+        _statsPanel.OffsetTop = 145;
         _statsPanel.OffsetLeft = 10;
         _statsPanel.OffsetRight = 430;
         AddChild(_statsPanel);
@@ -216,15 +261,58 @@ public partial class Hud : CanvasLayer
         AddButton(tradeRow2, "trade_amount_down", "Межа −", () => Order(null, -TradeAmountStep));
         AddButton(tradeRow2, "trade_amount_up", "Межа +", () => Order(null, TradeAmountStep));
 
+        // ----- Army panel -----
+        _militaryPanel = SidePanel("MilitaryPanel");
+        var militaryCol = new VBoxContainer();
+        _militaryPanel.AddChild(militaryCol);
+        AddLabel(militaryCol, "Військо", 0).AddThemeFontSizeOverride("font_size", 18);
+        _militaryBody = AddLabel(militaryCol, "", 0);
+        _militaryBody.AddThemeFontSizeOverride("font_size", 13);
+        var squadRow = new HBoxContainer();
+        militaryCol.AddChild(squadRow);
+        AddButton(squadRow, "squad_prev", "<", () => { StepSquad(-1); RefreshMilitary(); });
+        AddButton(squadRow, "squad_next", ">", () => { StepSquad(1); RefreshMilitary(); });
+        AddButton(squadRow, "order_move", "Рух", () => SquadOrder(OrderKind.Move));
+        AddButton(squadRow, "order_guard", "Охорона", () => SquadOrder(OrderKind.Guard));
+        AddButton(squadRow, "order_attack", "Атака", () => SquadOrder(OrderKind.Attack));
+        var squadRow2 = new HBoxContainer();
+        militaryCol.AddChild(squadRow2);
+        AddButton(squadRow2, "order_hold", "Утримувати", () => SquadOrder(OrderKind.Hold));
+        AddButton(squadRow2, "order_retreat", "Відступ", () => SquadOrder(OrderKind.Retreat));
+        AddButton(squadRow2, "order_garrison", "У вежу", () => SquadOrder(OrderKind.Garrison));
+        AddButton(squadRow2, "order_none", "Скасувати наказ", () => SquadOrder(OrderKind.None));
+
+        // ----- Event log panel -----
+        _logPanel = SidePanel("LogPanel");
+        var logCol = new VBoxContainer();
+        _logPanel.AddChild(logCol);
+        AddLabel(logCol, "Журнал подій", 0).AddThemeFontSizeOverride("font_size", 18);
+        _logBody = AddLabel(logCol, "", 0);
+        _logBody.AddThemeFontSizeOverride("font_size", 13);
+        _logBody.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+
+        // ----- Debug panel (F9): start any event now, for testing -----
+        _debugPanel = new PanelContainer { Name = "DebugPanel", Visible = false };
+        _debugPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterRight);
+        _debugPanel.OffsetLeft = -260;
+        _debugPanel.OffsetRight = -10;
+        _debugPanel.GrowHorizontal = Control.GrowDirection.Begin;
+        AddChild(_debugPanel);
+        var debugCol = new VBoxContainer();
+        _debugPanel.AddChild(debugCol);
+        AddLabel(debugCol, "Налагодження: викликати подію", 0);
+        _debugButtons = new VBoxContainer();
+        debugCol.AddChild(_debugButtons);
+
         // ----- Controls help -----
         var help = new Label
         {
             Name = "Help",
             Text = "WASD/стрілки, середня кнопка — камера · коліщатко — масштаб · Q/E — поворот\n" +
-                   "ЛКМ — дія · ПКМ/Esc — скасувати · R — дорога · X — знесення · Пробіл — пауза · 1/2/3 — швидкість",
+                   "ЛКМ — дія · ПКМ/Esc — скасувати · R — дорога · X — знесення · Пробіл — пауза · 1/2/3 — швидкість · F9 — події (налагодження)",
         };
         help.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
-        help.OffsetTop = 74;
+        help.OffsetTop = 100;
         help.OffsetLeft = 10;
         help.AddThemeFontSizeOverride("font_size", 12);
         help.AddThemeColorOverride("font_outline_color", Colors.Black);
@@ -243,12 +331,38 @@ public partial class Hud : CanvasLayer
         _tools = tools;
         _tools.StateChanged += RefreshTools;
         _tools.Message += ShowMessage;
+        foreach (var sub in _subscriptions) sub.Dispose();
+        _subscriptions.Clear();
+        _subscriptions.Add(sim.Events.Subscribe<ThreatStarted>(e => ShowMessage(e.Text, 6)));
+        _subscriptions.Add(sim.Events.Subscribe<RaidEnded>(_ => ShowMessage(sim.World.EventLog.LastOrDefault()?.Text ?? "", 6)));
+        _subscriptions.Add(sim.Events.Subscribe<BuildingDestroyed>(e =>
+            ShowMessage($"Знищено: {sim.World.Defs.Building(e.DefId).Name} ({CauseName(e.Cause)})", 5)));
+        _subscriptions.Add(sim.Events.Subscribe<SettlerDied>(e => ShowMessage($"Помер(ла) {e.Name}: {CauseName(e.Cause)}", 5)));
+        _subscriptions.Add(sim.Events.Subscribe<ThreatImpossible>(e => ShowMessage($"Подія «{EventName(e.EventId)}» зараз неможлива", 4)));
 
         foreach (var child in _categoryTabs.GetChildren()) child.QueueFree();
         foreach (var child in _techButtons.GetChildren()) child.QueueFree();
         foreach (var key in Buttons.Keys.ToList())
-            if (key.StartsWith("cat:") || key.StartsWith("tool:") || key.StartsWith("tech:")) Buttons.Remove(key);
+            if (key.StartsWith("cat:") || key.StartsWith("tool:") || key.StartsWith("tech:") || key.StartsWith("event:") || key.StartsWith("train:"))
+                Buttons.Remove(key);
+        foreach (var child in _debugButtons.GetChildren()) child.QueueFree();
+        foreach (var child in _trainButtons.GetChildren()) child.QueueFree();
         _tradeIndex = 0;
+        _squadIndex = 0;
+
+        foreach (var ev in sim.World.Defs.Threats.Events)
+        {
+            var id = ev.Id;
+            AddButton(_debugButtons, "event:" + id, ev.Name, () => _sim.Enqueue(new TriggerEventCommand(id)));
+        }
+        foreach (var unit in sim.World.Defs.Units)
+        {
+            var id = unit.Id;
+            AddButton(_trainButtons, "train:" + id, unit.Name, () =>
+            {
+                if (_tools.Selected is { } b) { _sim.Enqueue(new TrainSoldierCommand(b, id)); _infoRefresh = 0; }
+            });
+        }
 
         // Tabs only for categories that have buildings, in data order.
         var defs = sim.World.Defs;
@@ -281,17 +395,31 @@ public partial class Hud : CanvasLayer
         foreach (var def in _sim.World.Defs.Buildings.Where(b => b.Category == categoryId))
         {
             var id = def.Id;
-            AddButton(_buildButtons, "build:" + id, def.Name, () => _tools.BeginPlacing(id));
+            AddButton(_buildButtons, "build:" + id, def.Name, () =>
+            {
+                if (def.Wall) _tools.BeginWall(id);
+                else _tools.BeginPlacing(id);
+            });
         }
         foreach (var (key, button) in Buttons)
             if (key.StartsWith("cat:")) button.ButtonPressed = key == "cat:" + categoryId;
         RefreshBuildLocks();
     }
 
-    public void ShowMessage(string text)
+    public void ShowMessage(string text) => ShowMessage(text, 3.0);
+
+    private void ShowMessage(string text, double seconds)
     {
+        if (text.Length == 0) return;
         _status.Text = text;
-        _statusTimeLeft = 3.0;
+        _statusTimeLeft = seconds;
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (_sim is null || !@event.IsActionPressed(InputActions.DebugPanel)) return;
+        _debugPanel.Visible = !_debugPanel.Visible;
+        GetViewport().SetInputAsHandled();
     }
 
     public override void _Process(double delta)
@@ -305,6 +433,7 @@ public partial class Hud : CanvasLayer
         {
             _infoRefresh = 0.2;
             RefreshEconomy();
+            RefreshAlert();
             RefreshInfo();
             RefreshPanels();
             RefreshBuildLocks();
@@ -372,6 +501,13 @@ public partial class Hud : CanvasLayer
             ToolMode.MoveBuilding => "Переміщення: ЛКМ — нове місце, Q/E — повернути, ПКМ — скасувати.",
             ToolMode.Road => "Дорога: ЛКМ — початок, ЛКМ — кінець (можна продовжувати). ПКМ — обірвати.",
             ToolMode.Demolish => "Знесення: ЛКМ по будівлі або дорозі.",
+            ToolMode.Wall => $"{defs.Building(_tools.BuildingDefId!).Name}: ЛКМ — початок, ЛКМ — кінець лінії. ПКМ — скасувати.",
+            ToolMode.SquadOrder => _tools.PendingOrder switch
+            {
+                OrderKind.Attack => "Наказ «атака»: клацніть по ворогу. ПКМ — скасувати.",
+                OrderKind.Garrison => "Наказ «у вежу»: клацніть по вежі. ПКМ — скасувати.",
+                _ => $"Наказ «{Units.Describe(_tools.PendingOrder)}»: клацніть місце на карті. ПКМ — скасувати.",
+            },
             _ => "",
         };
 
@@ -410,7 +546,7 @@ public partial class Hud : CanvasLayer
     private void TogglePanel(PanelContainer panel)
     {
         var open = !panel.Visible;
-        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel }) p.Visible = false;
+        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel, _militaryPanel, _logPanel }) p.Visible = false;
         panel.Visible = open;
         if (open) RefreshPanels();
     }
@@ -420,13 +556,105 @@ public partial class Hud : CanvasLayer
         if (_statsPanel.Visible) RefreshStats();
         if (_researchPanel.Visible) RefreshResearch();
         if (_tradePanel.Visible) RefreshTrade();
+        if (_militaryPanel.Visible) RefreshMilitary();
+        if (_logPanel.Visible) RefreshLog();
     }
+
+    // ---------- Threats ----------
+
+    /// <summary>Top-bar warning: enemies, fires and the sick.</summary>
+    private void RefreshAlert()
+    {
+        var w = _sim.World;
+        var parts = new List<string>();
+        if (w.EnemyCount > 0)
+            parts.Add("Вороги: " + string.Join(", ", w.Enemies.GroupBy(e => e.DefId).Select(g => $"{w.Defs.Enemy(g.Key).Name} ×{g.Count()}")));
+        var fires = w.Buildings.Count(b => w.GetState(b.Id)!.Burning);
+        if (fires > 0) parts.Add($"Пожежі: {fires}");
+        var sick = w.Settlers.Count(s => s.Disease is not null);
+        if (sick > 0) parts.Add($"Хворих: {sick}");
+        _alert.Text = string.Join("   ", parts);
+    }
+
+    private void RefreshLog()
+    {
+        var w = _sim.World;
+        var text = new StringBuilder();
+        if (w.EventLog.Count == 0) text.AppendLine("Поки що нічого не сталося.");
+        foreach (var e in Enumerable.Reverse(w.EventLog)) text.AppendLine($"День {e.Day + 1}: {e.Text}");
+        if (!w.ThreatsEnabled) text.AppendLine("(Загрози вимкнено в даних.)");
+        _logBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
+    }
+
+    private void StepSquad(int delta)
+    {
+        var n = _sim.World.Squads.Count;
+        _squadIndex = n == 0 ? 0 : ((_squadIndex + delta) % n + n) % n;
+    }
+
+    private void SquadOrder(OrderKind kind)
+    {
+        if (SelectedSquad is not { } squad) { ShowMessage("Немає загонів — навчіть солдатів у казармі"); return; }
+        if (kind is OrderKind.Move or OrderKind.Guard or OrderKind.Attack or OrderKind.Garrison) _tools.BeginSquadOrder(squad.Id, kind);
+        else _sim.Enqueue(new SquadOrderCommand(squad.Id, kind));
+        _infoRefresh = 0;
+    }
+
+    /// <summary>Opens the army panel on the squad of the selected soldier.</summary>
+    private void ShowSelectedSquad()
+    {
+        if (_tools.SelectedSettler is not { } sid || _sim.World.GetSettler(sid)?.Soldier is not { } soldier) return;
+        _squadIndex = Math.Max(0, _sim.World.Squads.Keys.ToList().IndexOf(soldier.Squad));
+        if (!_militaryPanel.Visible) TogglePanel(_militaryPanel);
+        else RefreshMilitary();
+    }
+
+    private void RefreshMilitary()
+    {
+        var w = _sim.World;
+        var text = new StringBuilder();
+        var barracks = w.Buildings.Count(b => w.Defs.Building(b.DefId).Barracks is not null && w.IsComplete(b.Id));
+        var soldiers = w.Settlers.Count(s => s.IsSoldier);
+        text.AppendLine($"Казарм: {barracks}, солдатів: {soldiers} з {w.SettlerCount} мешканців");
+        if (w.Squads.Count == 0) text.AppendLine("Загонів немає. Виберіть збудовану казарму, щоб навчити солдатів.");
+        _squadIndex = Math.Clamp(_squadIndex, 0, Math.Max(0, w.Squads.Count - 1));
+        var i = 0;
+        foreach (var squad in w.Squads.Values)
+        {
+            var members = squad.Members.Select(w.GetSettler).OfType<Settler>().ToList();
+            var units = string.Join(", ", members.GroupBy(m => m.Soldier!.Unit).Select(g => $"{w.Defs.Unit(g.Key).Name} ×{g.Count()}"));
+            var hp = members.Count == 0 ? 0 : members.Average(m => m.Health);
+            text.AppendLine($"{(i == _squadIndex ? ">" : "  ")} {squad.Name}: {units}; здоров'я {hp * 100:0}%; наказ: {Units.Describe(squad.Order.Kind)}");
+            i++;
+        }
+        if (SelectedSquad is { } selected)
+        {
+            var fighting = selected.Members.Select(w.GetSettler).OfType<Settler>().Count(m => m.Activity == SettlerActivity.Fighting);
+            if (fighting > 0) text.AppendLine($"У бою: {fighting}");
+        }
+        text.AppendLine("Накази: Рух/Охорона — клацніть місце; Атака — ворога; У вежу — вежу.");
+        _militaryBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
+        foreach (var key in new[] { "order_move", "order_guard", "order_attack", "order_hold", "order_retreat", "order_garrison", "order_none" })
+            Buttons[key].Disabled = w.Squads.Count == 0;
+    }
+
+    private string CauseName(string cause)
+    {
+        var defs = _sim.World.Defs;
+        if (cause == "fire") return "пожежа";
+        if (defs.Threats.Enemies.FirstOrDefault(e => e.Id == cause) is { } enemy) return enemy.Name.ToLowerInvariant();
+        if (defs.Threats.Diseases.FirstOrDefault(d => d.Id == cause) is { } disease) return disease.Name.ToLowerInvariant();
+        if (defs.TryGetNeedIndex(cause, out var need)) return "брак: " + defs.Needs[need].Name.ToLowerInvariant();
+        return cause;
+    }
+
+    private string EventName(string id) => _sim.World.Defs.Threats.Events.FirstOrDefault(e => e.Id == id)?.Name ?? id;
 
     private PanelContainer SidePanel(string name)
     {
         var panel = new PanelContainer { Name = name, Visible = false };
         panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
-        panel.OffsetTop = 120;
+        panel.OffsetTop = 145;
         panel.OffsetLeft = 10;
         panel.OffsetRight = 470;
         AddChild(panel);
@@ -570,6 +798,15 @@ public partial class Hud : CanvasLayer
             text.AppendLine($"Несе: {(s.HasCargo ? $"{defs.Resource(s.CargoResource!).Name} × {s.CargoAmount}" : "нічого")}");
             text.AppendLine($"Настрій: {s.Mood * 100:0}%   Здоров'я: {s.Health * 100:0}%   Працездатність: {s.Efficiency * 100:0}%");
             text.AppendLine($"Інструменти: {(s.HasTools ? $"є ({s.ToolLife / defs.Population.ToolLifetime * 100:0}%)" : "немає")}");
+            if (s.Soldier is { } soldier)
+            {
+                var unit = defs.Unit(soldier.Unit);
+                var squad = w.Squads.GetValueOrDefault(soldier.Squad);
+                text.AppendLine($"Солдат: {unit.Name} (атака {unit.Attack:0}, захист {unit.Defense:0}, дальність {unit.Range:0.#} м)");
+                text.AppendLine($"Загін: {squad?.Name ?? "—"}, наказ: {Units.Describe(squad?.Order.Kind ?? OrderKind.None)}");
+            }
+            text.AppendLine($"Сили: {s.Health * w.MaxHpOf(s):0}/{w.MaxHpOf(s):0}");
+            if (s.Disease is { } disease) text.AppendLine($"Хворіє: {defs.Disease(disease).Name} (ще ≈{s.DiseaseLeft:0.#} дн.)");
             text.AppendLine("Потреби:");
             for (var i = 0; i < defs.Needs.Count; i++)
                 text.AppendLine($"  {defs.Needs[i].Name}: {s.Needs[i] * 100:0}%{(s.Needs[i] <= 0 ? " !" : "")}");
@@ -577,6 +814,28 @@ public partial class Hud : CanvasLayer
             ShowButtons(move: false, demolish: false, labour: false);
             Buttons["upgrade"].Visible = false;
             Buttons["crop_next"].Visible = false;
+            _trainButtons.Visible = false;
+            _soldierButtons.Visible = s.IsSoldier;
+            _infoPanel.Visible = true;
+            return;
+        }
+
+        if (_tools.SelectedEnemy is { } eid && w.GetEnemy(eid) is { } enemy)
+        {
+            var def = defs.Enemy(enemy.DefId);
+            _infoTitle.Text = def.Name;
+            var text = new StringBuilder();
+            text.AppendLine($"Сили: {enemy.Hp:0}/{def.Hp:0}");
+            text.AppendLine($"Атака {def.Attack:0}, захист {def.Defense:0}");
+            text.AppendLine(enemy.Leaving ? "Тікає з карти" : enemy.TargetSettler is not null ? "Нападає на мешканця"
+                : enemy.TargetBuilding is { } tb ? $"Ціль: {BuildingName(tb)}" : "Шукає здобич");
+            if (enemy.LootResource is { } loot && enemy.LootAmount > 0) text.AppendLine($"Несе: {defs.Resource(loot).Name} × {enemy.LootAmount}");
+            _infoBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
+            ShowButtons(move: false, demolish: false, labour: false);
+            Buttons["upgrade"].Visible = false;
+            Buttons["crop_next"].Visible = false;
+            _trainButtons.Visible = false;
+            _soldierButtons.Visible = false;
             _infoPanel.Visible = true;
             return;
         }
@@ -612,6 +871,7 @@ public partial class Hud : CanvasLayer
                 if (def.Research is { } research)
                     text.AppendLine($"Дослідження: {(w.Research.Current is { } t ? defs.Tech(t).Name : "не вибрано")} · {research.PointsPerCycle:0.#} оч. за {research.WorkTime:0} с роботи");
                 if (def.TradePost) text.AppendLine("Сюди приходять каравани (панель «Торгівля»).");
+                DescribeThreats(text, def, id, state);
                 if (w.BedsOf(id) > 0)
                 {
                     text.AppendLine($"Мешканці: {state.Residents.Count}/{w.BedsOf(id)}");
@@ -636,10 +896,53 @@ public partial class Hud : CanvasLayer
             Buttons["upgrade"].Text = $"Покращити до рів. {state.Level + 1}";
             Buttons["crop_next"].Visible = state.Field is not null && defs.Crops.Count > 1;
             Buttons["pause_building"].Text = state.Paused ? "Відновити" : "Пауза";
+            _soldierButtons.Visible = false;
+            _trainButtons.Visible = def.Barracks is not null && state.Site is null;
+            if (def.Barracks is { } barracksDef)
+                foreach (var unit in defs.Units)
+                {
+                    var button = Buttons["train:" + unit.Id];
+                    button.Visible = barracksDef.Units.Contains(unit.Id);
+                    var locked = !w.Research.IsDone(unit.RequiresTech);
+                    button.Disabled = locked;
+                    var equipment = unit.Equipment.Count == 0 ? "без спорядження" : string.Join(", ", unit.Equipment.Select(kv => $"{defs.Resource(kv.Key).Name} {kv.Value}"));
+                    button.TooltipText = locked ? $"Потрібна технологія: {defs.Tech(unit.RequiresTech!).Name}" : $"Навчити: {equipment}";
+                }
             _infoPanel.Visible = true;
             return;
         }
         _infoPanel.Visible = false;
+    }
+
+    private void DescribeThreats(StringBuilder text, BuildingDef def, BuildingId id, BuildingState state)
+    {
+        var w = _sim.World;
+        if (state.Hp < def.Hp) text.AppendLine($"Міцність: {state.Hp:0}/{def.Hp:0}");
+        if (state.Burning) text.AppendLine($"ГОРИТЬ! Сила вогню {state.Fire * 100:0}%");
+        if (def.Defense is { } defense)
+        {
+            text.AppendLine($"Гарнізон: {state.Garrison.Count}/{defense.Garrison}, дальність {defense.Range:0} м, " +
+                            $"шкода {defense.Damage:0} за постріл на кожного солдата");
+            foreach (var sid in state.Garrison) text.AppendLine($"  {w.GetSettler(sid)?.Name}");
+        }
+        if (def.Barracks is not null)
+        {
+            var squads = w.Squads.Values.Where(q => q.Home == id).ToList();
+            text.AppendLine(squads.Count == 0 ? "Солдатів ще немає. Навчити:" : "Загони: " + string.Join(", ", squads.Select(q => $"{q.Name} ({q.Members.Count})")) + ". Навчити:");
+            foreach (var unit in w.Defs.Units.Where(u => def.Barracks.Units.Contains(u.Id)))
+            {
+                var equipment = unit.Equipment.Count == 0 ? "без спорядження"
+                    : string.Join(", ", unit.Equipment.Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value} (є {w.StockTotal(kv.Key)})"));
+                text.AppendLine($"  {unit.Name}: {equipment}");
+            }
+        }
+        if (def.Healing is not null)
+        {
+            var sick = w.Settlers.Count(s => s.Disease is not null);
+            text.AppendLine(state.Workers.Count > 0 ? $"Лікує хворих (хворих зараз: {sick})" : "Немає травниці — ніхто не лікує");
+        }
+        if (def.Wall) text.AppendLine("Вороги не пройдуть, доки не зруйнують.");
+        if (def.Gate) text.AppendLine("Мешканці проходять, вороги — ні.");
     }
 
     private void DescribeLevel(StringBuilder text, Building b, BuildingDef def, BuildingState state)

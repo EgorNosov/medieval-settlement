@@ -81,13 +81,16 @@
       "cost": { "wood": 6 }, "buildWork": 6, "hp": 250, "gate": true },
     { "id": "barracks", "name": "Казарма", "category": "military", "width": 10, "depth": 8, "color": "#7a4b4b", "label": "К",
       "cost": { "wood": 40, "stone": 20 }, "buildWork": 40, "hp": 300,
-      "barracks": { "units": [ "militia", "infantry", "archer", "heavy_infantry" ] } },
+      "barracks": { "units": [ "militia", "infantry", "archer", "heavy_infantry", "cavalry" ] } },
     { "id": "weaponsmith", "name": "Зброярня", "category": "military", "width": 6, "depth": 5, "color": "#5c5c70", "label": "З",
       "cost": { "wood": 25, "stone": 15 }, "buildWork": 25, "workers": 2, "stockLimit": 20 },
     { "id": "bowyer", "name": "Лучна майстерня", "category": "military", "width": 6, "depth": 5, "color": "#7b6a3a", "label": "Л",
       "cost": { "wood": 25 }, "buildWork": 20, "workers": 2, "stockLimit": 20 },
     { "id": "armorer", "name": "Обладунковий цех", "category": "military", "width": 6, "depth": 5, "color": "#4d5560", "label": "О",
       "cost": { "wood": 20, "stone": 25 }, "buildWork": 30, "workers": 2, "stockLimit": 10, "requiresTech": "guilds" },
+    // Horses for cavalry are raised on grain.
+    { "id": "stable", "name": "Стайня", "category": "military", "width": 8, "depth": 6, "color": "#8b6b4a", "label": "Ст",
+      "cost": { "wood": 30, "stone": 10 }, "buildWork": 25, "workers": 1, "stockLimit": 6 },
     { "id": "healer", "name": "Хата травниці", "category": "public", "width": 6, "depth": 5, "color": "#6a8f5a", "label": "+",
       "cost": { "wood": 25 }, "buildWork": 20, "workers": 1, "healing": { "treatTime": 10, "workTime": 10 } }
   ],

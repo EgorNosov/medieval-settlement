@@ -189,9 +189,10 @@ public sealed class GameWorld
     public Road? FindRoadAt(Vec2 point) =>
         _roads.Values.LastOrDefault(r => r.Footprint.Contains(point));
 
+    /// <summary>Nearest settler within the radius; settlers hidden in buildings or towers are not on the map.</summary>
     public Settler? FindSettlerAt(Vec2 point, double radius = 1.5) =>
         _settlers.Values
-            .Where(s => s.Position.DistanceTo(point) <= radius)
+            .Where(s => !s.Sheltered && s.Position.DistanceTo(point) <= radius)
             .OrderBy(s => s.Position.DistanceTo(point)).ThenBy(s => s.Id.Value)
             .FirstOrDefault();
 
@@ -630,6 +631,13 @@ public sealed class GameWorld
     // =====================================================================
     // Threats and military (stage 5)
     // =====================================================================
+
+    /// <summary>Nearest enemy within the radius.</summary>
+    public Enemy? FindEnemyAt(Vec2 point, double radius = 2.0) =>
+        _enemies.Values
+            .Where(e => e.Position.DistanceTo(point) <= radius)
+            .OrderBy(e => e.Position.DistanceTo(point)).ThenBy(e => e.Id)
+            .FirstOrDefault();
 
     /// <summary>Hit points of a settler: the unit's for soldiers, <see cref="MilitarySettings.CivilianHp"/> otherwise.</summary>
     public double MaxHpOf(Settler s) =>
