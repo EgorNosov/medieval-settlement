@@ -49,10 +49,11 @@ tests/Settlement.Tests → тестує Core і Simulation без запуску
   (`BuildingId`, `SettlerId`…), а не як Godot-вузли. Без стороннього ECS на старті.
 * Система = клас з `Tick(SimContext)` і `Interval` (кожні N тіків). Порядок виконання задає
   `SystemScheduler` явно (`GameSimulation`): зараз **Calendar → Climate → Event → Farming → Disease →
-  Fire → Needs → Labor → Housing → Immigration → Settler → Military → Enemy → Caravan** (закрити
+  Fire → Needs → Labor → Housing → Immigration → Settler → Military → Enemy → Caravan → Creative** (закрити
   день і статистику, вибрати погоду дня, кинути випадкові події, виростити посіви, перебіг хвороб
   і пожеж, оновити потреби й настрій, розподілити роботу й житло, впустити новоприбулих, потім дії
-  мешканців: їжа, робота, виробництво; далі солдати, вороги і нарешті рух і обмін караван).
+  мешканців: їжа, робота, виробництво; далі солдати, вороги, рух і обмін караван і нарешті
+  поповнення складів у творчості).
 * Системи **не викликають одна одну напряму**. Взаємодія через:
   1. спільний стан `World` (читання),
   2. доменні події (`EventBus`, черга, розбирається в кінці тіку),
@@ -100,11 +101,18 @@ data/defs/
 
 ## 7. Збереження (ТЗ §14)
 
-* Формат: JSON (System.Text.Json) стиснутий GZip, заголовок з версією
-  формату, часом гри, seed і **SHA-256** контрольною сумою тіла.
-* Слоти, ручне та автоматичне збереження (ротація N автослотів).
-* Міграції версій формату — явні функції `vN → vN+1`.
-* SQLite — тільки якщо JSON стане вузьким місцем (не на старті).
+* `Persistence/Snapshot` знімає стан у прості DTO (`SaveModel`/`WorldData`): ID замість посилань,
+  рельєф і поклади — base64-масиви. Карта не зберігається клітинка за клітинкою: її генерують
+  заново із seed і звіряють **відбиток** (SHA-256 ґрунту й висот), інакше файл — з інших даних гри.
+  Стан RNG зберігати не треба: кожна система створює генератор із seed і номера тіку/дня, тож
+  завантажена гра далі йде точно як оригінал (перевіряє `PersistenceTests`).
+* Файл (`SaveFile`): рядок `MSAVE`, JSON-заголовок (версія формату, seed, тік, день, населення,
+  творчість, час збереження, **SHA-256** тіла), потім тіло — GZip(JSON). Заголовок читається без
+  розпакування (список слотів).
+* `SaveStore`: тека зі слотами `slot1…N` і автослотами `auto1…M` (порожній, інакше найстаріший);
+  запис через тимчасовий файл і перейменування. Помилки — `SaveException` з `SaveError`.
+* Міграції версій формату — явні функції `vN → vN+1` (поки версія одна; інші відхиляються).
+* SQLite — тільки якщо JSON стане вузьким місцем.
 
 ## 8. Модулі (ТЗ §15) → розміщення в коді
 
@@ -124,20 +132,23 @@ data/defs/
 | Combat System      | Simulation/Military + Systems/MilitarySystem, EnemySystem | 5 |
 | Event System       | Simulation/Threats + Systems/EventSystem, DiseaseSystem, FireSystem | 5 |
 | Diplomacy System   | Simulation/Diplomacy                      | 7    |
-| Save System        | Simulation/Persistence                    | 6 (формат закладається з 1) |
+| Save System        | Simulation/Persistence                    | 6    |
+| Creative Mode      | Simulation/Creative + Systems/CreativeSystem, Commands/CreativeCommands | 6 |
 | UI System          | game/ (Godot)                             | 1+   |
 
 ### Шари всередині Simulation (перевіряє `tests/Settlement.Tests/ArchitectureTests.cs`)
 
 ```
 дані:     Buildings, Roads, Resources, Construction, Navigation, Population, Economy,
-          Climate, Farming, Research, Trade, Military, Threats  (без циклів)
+          Climate, Farming, Research, Trade, Military, Threats, Creative  (без циклів)
    ↑
 World:    GameWorld, BuildingState, TerrainMap, DepositLayer, Generation
    ↑
 Systems, Commands   (не залежать одне від одного)
    ↑
 Engine:   GameSimulation (годинник, черга команд, планувальник, стартовий табір)
+   ↑
+Persistence: Snapshot, SaveFile, SaveStore
 ```
 
 Нижчий шар ніколи не використовує вищий; Core і Simulation не посилаються на Godot.
@@ -238,3 +249,18 @@ Engine:   GameSimulation (годинник, черга команд, плану�
   стіни блокують навігацію ворогів, які обходять або ламають їх. Вежі приймають гарнізон.
 * Смерть ворога від солдата чи жителя — спільний `EnemyDeaths.Kill`, щоб `MilitarySystem` і
   `EnemySystem` не викликали одна одну.
+
+## 13. Перший реліз (етап 6)
+
+* **Збереження** — див. §7. Godot-шар лише викликає `SaveStore` і показує `SlotInfo`/`SaveError`.
+* **Творчість** (`creative.json`, `Creative/CreativeState`): прапорець світу, що задається при
+  створенні `GameSimulation(…, creative: true)`. У ньому команди будівництва й покращення
+  завершуються одразу без витрат, `CreativeSystem` поповнює склади, а `ClimateSystem` бере пору
+  й погоду з `CreativeState`, якщо їх обрано. Інструменти — звичайні команди
+  (`Commands/CreativeCommands`), які поза творчістю відхиляються з `NotAvailable`.
+* **Меню й налаштування** (`game/src/UI/GameMenus`, `GameSettings`): головне меню, меню паузи,
+  екрани слотів і налаштувань; налаштування в `user://settings.json`. Автозбереження викликає
+  `Main`, коли змінюється номер ігрового дня (а не за таймером кадру), тож на прискоренні й паузі
+  воно прив'язане до ігрового часу.
+* **Перевірка балансу**: `StartingCampTests` — скриптовий «гравець», який щодня ставить будівлі
+  так, як підказує гра, і має виростити стартовий табір у село за рік.
