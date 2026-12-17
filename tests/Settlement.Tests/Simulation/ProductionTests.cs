@@ -42,6 +42,11 @@ public class ProductionTests
     {
         var f = Village(settlers: 6);
         Build(f, "farm", new Vec2(70, 40));
+        // A ripe field next to the farm (growing itself is covered by FarmingTests).
+        var field = f.World.GetState(Build(f, "field", new Vec2(88, 40)))!.Field!;
+        field.Stage = Settlement.Simulation.Farming.FieldStage.Ripe;
+        field.Growing = "grain";
+        field.Remaining = 20;
         Build(f, "mill", new Vec2(70, 62));
         Build(f, "bakery", new Vec2(70, 80));
         f.RunUntil(() => f.Stock("bread") >= 4, 1500);

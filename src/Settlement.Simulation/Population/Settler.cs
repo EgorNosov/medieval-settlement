@@ -28,9 +28,12 @@ public enum SettlerActivity
     GettingSupplies,
     Eating,
     Visiting,
+    Sowing,
+    Reaping,
+    Researching,
 }
 
-public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip }
+public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research }
 
 /// <summary>Which stock of a building a step or reservation refers to.</summary>
 public enum BufferKind { Storage, Input, Output }
@@ -53,7 +56,7 @@ public sealed record TaskStep(StepKind Kind)
 }
 
 /// <summary>StorageOut/StorageIn apply to the stock named by <see cref="Reservation.Buffer"/>.</summary>
-public enum ReservationKind { StorageOut, StorageIn, SiteDelivery, Deposit, SiteBuilder }
+public enum ReservationKind { StorageOut, StorageIn, SiteDelivery, Deposit, SiteBuilder, FieldWork }
 
 /// <summary>A claim a settler holds; released if the plan is abandoned.</summary>
 public sealed record Reservation(ReservationKind Kind)

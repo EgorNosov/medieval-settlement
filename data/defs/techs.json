@@ -1,0 +1,10 @@
+{
+  // Research points come from schools (buildings.json: research). What a technology unlocks is
+  // written on the buildings and levels themselves (requiresTech).
+  "techs": [
+    { "id": "masonry",       "name": "Мурування",     "cost": 100, "description": "Кам'яні хати й склади (рівень 2)" },
+    { "id": "commerce",      "name": "Торгівля",      "cost": 120, "description": "Торговий пункт і каравани" },
+    { "id": "crop_rotation", "name": "Сівозміна",     "cost": 150, "description": "Ферма рівня 2: більше робітників, швидша робота" },
+    { "id": "guilds",        "name": "Ремісничі цехи", "cost": 200, "requires": [ "masonry" ], "description": "Млин і пекарня рівня 2" }
+  ]
+}

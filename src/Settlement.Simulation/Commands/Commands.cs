@@ -1,6 +1,8 @@
 using Settlement.Core.Events;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Research;
+using Settlement.Simulation.Trade;
 using Settlement.Simulation.Roads;
 using Settlement.Simulation.World;
 
@@ -98,7 +100,7 @@ public sealed record SetWorkerLimitCommand(BuildingId Id, int Limit) : IGameComm
     public void Execute(CommandContext c)
     {
         if (c.World.GetBuilding(Id) is not { } b || c.World.GetState(Id) is not { } state) { c.Reject(this, PlacementError.NotFound); return; }
-        state.WorkerLimit = Math.Clamp(Limit, 0, c.World.Defs.Building(b.DefId).Workers);
+        state.WorkerLimit = Math.Clamp(Limit, 0, c.World.WorkersOf(b.Id));
         c.Events.Publish(new BuildingSettingsChanged(Id));
     }
 }
@@ -124,3 +126,72 @@ public sealed record SetStockLimitCommand(BuildingId Id, int? Limit) : IGameComm
         c.Events.Publish(new BuildingSettingsChanged(Id));
     }
 }
+
+// ----- Stage 4: fields, research, upgrades, trade -----
+
+/// <summary>Chooses the crop a field is sown with next time (the growing crop is not changed).</summary>
+public sealed record SetFieldCropCommand(BuildingId Id, string CropId) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (c.World.GetState(Id) is not { } state) { c.Reject(this, PlacementError.NotFound); return; }
+        if (state.Field is not { } field || !c.World.Defs.TryGetCrop(CropId, out _)) { c.Reject(this, PlacementError.NotAvailable); return; }
+        field.Crop = CropId;
+        c.Events.Publish(new BuildingSettingsChanged(Id));
+    }
+}
+
+/// <summary>Selects the technology schools work on (null = none). Progress of others is kept.</summary>
+public sealed record SetResearchCommand(string? TechId) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (TechId is not null && !c.World.CanResearch(TechId))
+        {
+            c.Reject(this, c.World.Defs.TryGetTech(TechId, out _) ? PlacementError.Locked : PlacementError.UnknownDefinition);
+            return;
+        }
+        c.World.SetResearch(TechId);
+        c.Events.Publish(new ResearchChanged(TechId));
+    }
+}
+
+public sealed record ResearchChanged(string? TechId) : IDomainEvent;
+
+/// <summary>Starts an upgrade to the next level: builders deliver its cost and work on it; the building keeps working.</summary>
+public sealed record UpgradeBuildingCommand(BuildingId Id) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        var error = c.World.CheckUpgrade(Id);
+        if (error != UpgradeError.None)
+        {
+            c.Reject(this, error switch
+            {
+                UpgradeError.NotFound => PlacementError.NotFound,
+                UpgradeError.Locked => PlacementError.Locked,
+                _ => PlacementError.NotAvailable,
+            });
+            return;
+        }
+        c.World.StartUpgrade(Id);
+        c.Events.Publish(new BuildingSettingsChanged(Id));
+    }
+}
+
+/// <summary>
+/// Trade order for a resource. Sell: caravans buy what is above <paramref name="Amount"/>.
+/// Buy: caravans sell until storage holds <paramref name="Amount"/>. None: no trade.
+/// </summary>
+public sealed record SetTradeOrderCommand(string Resource, TradeMode Mode, int Amount) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!c.World.Defs.TryGetResource(Resource, out var def) || def.Price <= 0) { c.Reject(this, PlacementError.NotAvailable); return; }
+        if (Mode == TradeMode.None) c.World.TradeOrders.Remove(Resource);
+        else c.World.TradeOrders[Resource] = new TradeOrder(Mode, Math.Max(0, Amount));
+        c.Events.Publish(new TradeOrdersChanged(Resource));
+    }
+}
+
+public sealed record TradeOrdersChanged(string Resource) : IDomainEvent;

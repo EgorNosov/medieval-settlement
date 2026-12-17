@@ -4,14 +4,14 @@ using Xunit.Abstractions;
 namespace Settlement.Tests.Simulation;
 
 /// <summary>
-/// Stage 3 acceptance: a village of 20–50 settlers lives a full game year without player input,
-/// and running out of farms causes famine.
+// Stage 3–4 acceptance: a village of 20–50 settlers lives two game years (two winters) without
+/// player input, growing its food on fields; losing the fields in summer brings famine in winter.
 /// </summary>
 public class SettlementYearTests(ITestOutputHelper output)
 {
     internal static readonly Dictionary<string, int> StartStock = new()
     {
-        ["wood"] = 150, ["stone"] = 40, ["bread"] = 60, ["grain"] = 30, ["firewood"] = 40,
+        ["wood"] = 150, ["stone"] = 40, ["bread"] = 60, ["grain"] = 260, ["firewood"] = 40,
         ["clothes"] = 25, ["flax"] = 10, ["tools"] = 30,
     };
 
@@ -26,7 +26,9 @@ public class SettlementYearTests(ITestOutputHelper output)
             string.Join(" ", w.Defs.Needs.Select((n, i) => $"{n.Id[..3]}={avg(i):0.00}")) +
             $" | food {w.StockValueFor("food"):0} " +
             string.Join(" ", w.Defs.Resources.Select(r => $"{r.Id}={w.StockTotal(r.Id)}")) +
-            $" | deaths {w.Stats.TotalDeaths} famine {w.Famine} starving {w.Settlers.Count(s => s.Needs[food] <= 0)}");
+            $" | deaths {w.Stats.TotalDeaths} famine {w.Famine} starving {w.Settlers.Count(s => s.Needs[food] <= 0)}" +
+            $" | {w.Season.Id} {w.Weather.Id} fields " + string.Join(" ", f.Fields.Select(id => w.GetState(id)?.Field is { } fs
+                ? $"{fs.Stage.ToString()[0]}{fs.Growth:0.0}/{fs.Remaining}" : "-")));
         foreach (var b in w.Buildings)
         {
             var st = w.GetState(b.Id)!;
@@ -39,47 +41,55 @@ public class SettlementYearTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void VillageLivesAYearWithoutIntervention()
+    public void VillageLivesTwoYearsWithoutIntervention()
     {
         var f = new SettlementFixture(settlers: 24, houses: 8, StartStock);
         var minPopulation = int.MaxValue;
         var maxPopulation = 0;
         var famineDays = 0;
-        f.RunDays(f.World.Defs.Calendar.DaysPerYear, () =>
+        var moods = new List<double>();
+        var years = 2;
+        f.RunDays(years * f.World.Defs.Calendar.DaysPerYear, () =>
         {
             Report(f);
             minPopulation = Math.Min(minPopulation, f.World.SettlerCount);
             maxPopulation = Math.Max(maxPopulation, f.World.SettlerCount);
             if (f.World.Famine) famineDays++;
+            if (f.World.SettlerCount > 0) moods.Add(f.World.Settlers.Average(s => s.Mood));
         });
 
         var w = f.World;
-        Assert.True(w.Day >= w.Defs.Calendar.DaysPerYear, $"only {w.Day} days passed");
+        Assert.True(w.Day >= years * w.Defs.Calendar.DaysPerYear, $"only {w.Day} days passed");
         Assert.InRange(minPopulation, 20, 50);
         Assert.InRange(maxPopulation, 20, 50);
         Assert.Equal(0, w.Stats.TotalDeaths);
         Assert.Equal(0, famineDays);
         Assert.True(w.Settlers.Average(s => s.Health) > 0.9, "settlers should be healthy");
-        Assert.True(w.Settlers.Average(s => s.Mood) > 0.6, $"mood {w.Settlers.Average(s => s.Mood):0.00}");
+        // Winter is meant to hurt (cold, firewood trips), but not to break the village.
+        Assert.True(moods.Average() > 0.6, $"average mood {moods.Average():0.00}");
+        Assert.True(moods.Min() > 0.45, $"lowest mood {moods.Min():0.00}");
         Assert.True(w.StockValueFor("food") > 0, "food stock must not run out");
     }
 
     [Fact]
-    public void RemovingFarmsCausesFamine()
+    public void RemovingFieldsInSummerCausesFamineInWinter()
     {
-        var f = new SettlementFixture(settlers: 24, houses: 6, StartStock);
-        f.RunDays(5, () => Report(f));
+        var f = new SettlementFixture(settlers: 24, houses: 8, StartStock);
+        var days = f.World.Defs.Seasons.Select(s => s.Days).ToList();
+        var summerMiddle = days[0] + days[1] / 2;
+        f.RunDays(summerMiddle, () => Report(f));
+        Assert.Equal("summer", f.World.Season.Id);
         Assert.False(f.World.Famine);
 
-        foreach (var farm in f.Farms) f.Sim.Enqueue(new DemolishBuildingCommand(farm));
-        // Without grain there is no bread.
-        var famineSeen = false;
-        f.RunDays(40, () =>
+        foreach (var field in f.Fields) f.Sim.Enqueue(new DemolishBuildingCommand(field));
+        // No more grain: the stock carries the village a while, but not through winter.
+        var famineDay = -1L;
+        f.RunDays(f.World.Defs.Calendar.DaysPerYear - summerMiddle, () =>
         {
             Report(f);
-            famineSeen |= f.World.Famine;
+            if (f.World.Famine && famineDay < 0) famineDay = f.World.Day;
         });
-        Assert.True(famineSeen, "famine must start once grain stops");
+        Assert.True(famineDay >= 0, "famine must start once the fields are gone");
         Assert.True(f.World.Stats.TotalDeaths > 0 || f.World.Settlers.Average(s => s.Health) < 0.5,
             "hunger must hurt the settlers");
     }
