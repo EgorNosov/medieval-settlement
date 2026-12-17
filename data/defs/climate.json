@@ -1,0 +1,26 @@
+{
+  // The year (calendar.json: daysPerYear) is split into seasons in this order; their days must add up to it.
+  // growth: crop growth speed; cropDamage: share of crop health lost per day;
+  // needDecay: multipliers of need decay; blockedHarvest: resources that cannot be gathered.
+  "seasons": [
+    { "id": "spring", "name": "Весна", "days": 12, "growth": 1.0, "tint": "#ffffff", "needDecay": { "warmth": 1.0 } },
+    { "id": "summer", "name": "Літо",  "days": 12, "growth": 1.2, "tint": "#fff4d6", "needDecay": { "warmth": 0.3, "water": 1.3 } },
+    { "id": "autumn", "name": "Осінь", "days": 12, "growth": 0.6, "tint": "#f2d6aa", "needDecay": { "warmth": 1.3 } },
+    { "id": "winter", "name": "Зима",  "days": 12, "growth": 0.0, "cropDamage": 1.0, "tint": "#e6eef8",
+      "needDecay": { "warmth": 2.0 }, "blockedHarvest": [ "berries" ] }
+  ],
+  // One weather per day, drawn from the chances of the current season.
+  "weather": [
+    { "id": "clear", "name": "Ясно",  "chance": { "spring": 0.45, "summer": 0.5, "autumn": 0.35, "winter": 0.3 } },
+    { "id": "rain",  "name": "Дощ",   "chance": { "spring": 0.35, "summer": 0.2, "autumn": 0.35, "winter": 0.05 },
+      "growth": 1.3, "walkSpeed": 0.9, "needDecay": { "warmth": 1.1 } },
+    { "id": "heat",  "name": "Спека", "chance": { "spring": 0.05, "summer": 0.22 },
+      "growth": 0.6, "needDecay": { "water": 1.6 } },
+    { "id": "storm", "name": "Буря",  "chance": { "spring": 0.05, "summer": 0.08, "autumn": 0.15, "winter": 0.05 },
+      "growth": 0.8, "cropDamage": 0.05, "walkSpeed": 0.7, "needDecay": { "warmth": 1.2 } },
+    { "id": "snow",  "name": "Сніг",  "chance": { "autumn": 0.05, "winter": 0.3 },
+      "walkSpeed": 0.75, "needDecay": { "warmth": 1.15 } },
+    { "id": "frost", "name": "Мороз", "chance": { "spring": 0.1, "autumn": 0.1, "winter": 0.3 },
+      "cropDamage": 0.1, "needDecay": { "warmth": 1.3 } }
+  ]
+}

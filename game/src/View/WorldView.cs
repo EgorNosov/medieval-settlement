@@ -4,6 +4,8 @@ using Godot;
 using Settlement.Game.Bridge;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Engine;
+using Settlement.Simulation.Farming;
+using Settlement.Simulation.Trade;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.Roads;
 using Settlement.Simulation.World;
@@ -19,12 +21,15 @@ public partial class WorldView : Node2D
     private readonly Dictionary<BuildingId, BuildingView> _buildings = new();
     private readonly Dictionary<RoadId, RoadView> _roads = new();
     private readonly Dictionary<SettlerId, SettlerView> _settlers = new();
+    private readonly Dictionary<int, CaravanView> _caravans = new();
     private readonly Dictionary<string, Color> _resourceColours = new();
     private readonly List<IDisposable> _subscriptions = [];
     private TerrainView _terrain = null!;
     private Node2D _roadLayer = null!;
     private Node2D _buildingLayer = null!;
     private Node2D _settlerLayer = null!;
+    private Node2D _caravanLayer = null!;
+    private string _tintSource = "";
     private GameSimulation _sim = null!;
     private BuildingId? _selected;
     private SettlerId? _selectedSettler;
@@ -32,6 +37,7 @@ public partial class WorldView : Node2D
     public int BuildingViewCount => _buildings.Count;
     public int RoadViewCount => _roads.Count;
     public int SettlerViewCount => _settlers.Count;
+    public int CaravanViewCount => _caravans.Count;
     public TerrainView Terrain => _terrain;
 
     /// <summary>Number of terrain cells redrawn after harvesting (for the automated test).</summary>
@@ -46,10 +52,12 @@ public partial class WorldView : Node2D
         _roadLayer = new Node2D { Name = "Roads", ZIndex = 1 };
         _buildingLayer = new Node2D { Name = "Buildings", ZIndex = 2 };
         _settlerLayer = new Node2D { Name = "Settlers", ZIndex = 4 };
+        _caravanLayer = new Node2D { Name = "Caravans", ZIndex = 4 };
         AddChild(_terrain);
         AddChild(_roadLayer);
         AddChild(_buildingLayer);
         AddChild(_settlerLayer);
+        AddChild(_caravanLayer);
     }
 
     public void Bind(GameSimulation sim)
@@ -59,6 +67,9 @@ public partial class WorldView : Node2D
         foreach (var v in _buildings.Values) v.QueueFree();
         foreach (var v in _roads.Values) v.QueueFree();
         foreach (var v in _settlers.Values) v.QueueFree();
+        foreach (var v in _caravans.Values) v.QueueFree();
+        _caravans.Clear();
+        _tintSource = "";
         _buildings.Clear();
         _roads.Clear();
         _settlers.Clear();
@@ -73,6 +84,7 @@ public partial class WorldView : Node2D
         foreach (var b in sim.World.Buildings) AddBuilding(b);
         foreach (var r in sim.World.Roads) AddRoad(r);
         foreach (var s in sim.World.Settlers) AddSettler(s);
+        foreach (var c in sim.World.Caravans) AddCaravan(c);
 
         _subscriptions.Add(sim.Events.Subscribe<BuildingPlaced>(e => AddBuilding(e.Building)));
         _subscriptions.Add(sim.Events.Subscribe<BuildingMoved>(e => _buildings[e.Building.Id].Place(e.Building.Position, e.Building.Rotation)));
@@ -81,6 +93,8 @@ public partial class WorldView : Node2D
         _subscriptions.Add(sim.Events.Subscribe<RoadRemoved>(e => RemoveRoad(e.Id)));
         _subscriptions.Add(sim.Events.Subscribe<SettlerSpawned>(e => AddSettler(e.Settler)));
         _subscriptions.Add(sim.Events.Subscribe<SettlerDied>(e => RemoveSettler(e.Id)));
+        _subscriptions.Add(sim.Events.Subscribe<CaravanSpawned>(e => AddCaravan(e.Caravan)));
+        _subscriptions.Add(sim.Events.Subscribe<CaravanLeft>(e => { if (_caravans.Remove(e.Caravan, out var v)) v.QueueFree(); }));
         _subscriptions.Add(sim.Events.Subscribe<CellChanged>(e => { _terrain.UpdateCell(e.X, e.Y); CellUpdates++; }));
     }
 
@@ -105,7 +119,29 @@ public partial class WorldView : Node2D
             view.SiteProgress = state.Site is { } site ? (float)site.Progress : null;
             view.Warning = state.Site is not null
                 ? (state.Unreachable ? "!" : "")
-                : state.Status == WorkStatus.Ok ? "" : "!";
+                : Units.IsQuiet(state.Status) ? "" : "!";
+            view.Level = state.Level;
+            view.UpgradeProgress = state.Upgrade is { } up ? (float)up.Progress : null;
+            if (state.Field is { } field)
+            {
+                var crop = field.Growing is { } c ? _resourceColours.GetValueOrDefault(world.Defs.Crop(c).Resource, Colors.Green) : (Color?)null;
+                // Young crops are green; they take the colour of the harvest as they ripen.
+                if (crop is { } colour && field.Stage == FieldStage.Growing) crop = new Color(0.35f, 0.65f, 0.25f).Lerp(colour, (float)field.Growth);
+                view.SetCrop(crop, field.Stage == FieldStage.Ripe ? 1f : (float)field.Growth);
+            }
+        }
+
+        foreach (var c in world.Caravans)
+        {
+            if (!_caravans.TryGetValue(c.Id, out var view)) continue;
+            view.Position = Units.ToPixels(c.PreviousPosition + (c.Position - c.PreviousPosition) * alpha);
+        }
+
+        // Season colours the land (snowy winter, golden autumn).
+        if (world.Season.Tint != _tintSource)
+        {
+            _tintSource = world.Season.Tint;
+            _terrain.Modulate = Units.ParseColour(_tintSource);
         }
     }
 
@@ -163,6 +199,13 @@ public partial class WorldView : Node2D
     private void RemoveRoad(RoadId id)
     {
         if (_roads.Remove(id, out var view)) view.QueueFree();
+    }
+
+    private void AddCaravan(Caravan c)
+    {
+        var view = new CaravanView { Name = "Caravan" + c.Id, Position = Units.ToPixels(c.Position) };
+        _caravanLayer.AddChild(view);
+        _caravans[c.Id] = view;
     }
 
     private void AddSettler(Settler s)

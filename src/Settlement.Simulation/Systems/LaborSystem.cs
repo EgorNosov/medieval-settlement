@@ -29,15 +29,17 @@ public sealed class LaborSystem : ISimulationSystem
         {
             var def = w.Defs.Building(b.DefId);
             var state = w.GetState(b.Id)!;
-            if (def.Workers <= 0 || !state.IsComplete) continue;
+            var maxWorkers = w.WorkersOf(b.Id);
+            if (maxWorkers <= 0 || !state.IsComplete) continue;
             var limitReached = w.IsStockLimitReached(b.Id);
             if (state.Paused) state.Status = WorkStatus.Paused;
             else if (limitReached) state.Status = WorkStatus.StockLimitReached;
             else if (state.Status is WorkStatus.Paused or WorkStatus.StockLimitReached) state.Status = WorkStatus.Ok;
 
-            var wanted = state.Paused || limitReached ? 0 : Math.Clamp(state.WorkerLimit, 0, def.Workers);
+            var wanted = state.Paused || limitReached ? 0 : Math.Clamp(state.WorkerLimit, 0, maxWorkers);
             // Nothing to work on: keep a single worker who notices when that changes.
-            if (state.Status is WorkStatus.NoDeposits or WorkStatus.NoInputs or WorkStatus.NoTools or WorkStatus.StorageFull)
+            if (state.Status is WorkStatus.NoDeposits or WorkStatus.NoInputs or WorkStatus.NoTools or WorkStatus.StorageFull
+                or WorkStatus.OutOfSeason or WorkStatus.NoFieldWork or WorkStatus.NoResearch)
                 wanted = Math.Min(wanted, 1);
             while (state.Workers.Count > wanted) Release(w, state);
             demand.Add((b, state, wanted));

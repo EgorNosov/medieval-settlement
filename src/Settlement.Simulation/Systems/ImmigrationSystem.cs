@@ -21,7 +21,7 @@ public sealed class ImmigrationSystem : ISimulationSystem
         var freeBeds = 0;
         foreach (var b in w.Buildings)
         {
-            var beds = w.Defs.Building(b.DefId).Beds;
+            var beds = w.BedsOf(b.Id);
             if (beds > 0 && w.IsComplete(b.Id)) freeBeds += beds - w.GetState(b.Id)!.Residents.Count;
         }
         if (freeBeds <= 0) return;

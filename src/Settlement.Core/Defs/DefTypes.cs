@@ -14,6 +14,8 @@ public sealed record TerrainDef
     public bool Walkable { get; init; } = true;
     /// <summary>Walking cost multiplier (1 = plain ground; higher is slower).</summary>
     public double MoveCost { get; init; } = 1;
+    /// <summary>How well crops grow on this terrain (0 = not at all, 1 = best).</summary>
+    public double Fertility { get; init; }
 }
 
 public sealed record ResourceCategoryDef
@@ -30,6 +32,8 @@ public sealed record ResourceDef
     public string Color { get; init; } = "#ffffff";
     /// <summary>How much one unit restores of each need when consumed (e.g. food: 0.5).</summary>
     public Dictionary<string, double> Needs { get; init; } = new();
+    /// <summary>Base trade value in the currency resource (0 = merchants do not trade it).</summary>
+    public double Price { get; init; }
 }
 
 public sealed record BuildingCategoryDef
@@ -79,6 +83,44 @@ public sealed record BuildingDef
     /// <summary>A need satisfied for everyone whose home is within <see cref="CoverageRadius"/>.</summary>
     public string? CoverageNeed { get; init; }
     public double CoverageRadius { get; init; }
+    /// <summary>Settlers walk across it (fields); it does not block paths.</summary>
+    public bool Walkable { get; init; }
+    /// <summary>A crop field: farmers of a nearby farm sow and harvest it.</summary>
+    public bool Field { get; init; }
+    /// <summary>A farm: its workers tend fields within this radius (metres).</summary>
+    public FarmingDef? Farming { get; init; }
+    /// <summary>Workers produce research points for the selected technology.</summary>
+    public ResearchDef? Research { get; init; }
+    /// <summary>Caravans come here to trade.</summary>
+    public bool TradePost { get; init; }
+    /// <summary>Cannot be built before this technology is researched.</summary>
+    public string? RequiresTech { get; init; }
+    /// <summary>Upgrades: level 2, 3… (level 1 is the building itself).</summary>
+    public List<LevelDef> Levels { get; init; } = [];
+}
+
+public sealed record FarmingDef
+{
+    public double Radius { get; init; }
+}
+
+public sealed record ResearchDef
+{
+    public double PointsPerCycle { get; init; }
+    public double WorkTime { get; init; }
+}
+
+/// <summary>An upgrade level. Null values keep the previous level's value.</summary>
+public sealed record LevelDef
+{
+    public Dictionary<string, int> Cost { get; init; } = new();
+    public double BuildWork { get; init; }
+    public string? RequiresTech { get; init; }
+    public int? Workers { get; init; }
+    public int? Beds { get; init; }
+    public int? StorageCapacity { get; init; }
+    /// <summary>Work speed multiplier of this level (1 = level 1).</summary>
+    public double WorkSpeed { get; init; } = 1;
 }
 
 public sealed record RoadDef
@@ -225,6 +267,10 @@ public sealed record DefSet
     public List<RecipeDef> Recipes { get; init; } = [];
     public NeedsSettings Needs { get; init; } = new();
     public CalendarSettings Calendar { get; init; } = new();
+    public ClimateSettings Climate { get; init; } = new();
+    public List<CropDef> Crops { get; init; } = [];
+    public List<TechDef> Techs { get; init; } = [];
+    public TradeSettings Trade { get; init; } = new();
 }
 
 /// <summary>A production recipe: workers turn inputs (from the building's input buffer) into outputs.</summary>
@@ -309,4 +355,99 @@ public sealed record CalendarSettings
     public int DaysPerYear { get; init; }
     /// <summary>Days of economy statistics kept.</summary>
     public int StatsDays { get; init; }
+}
+
+// ----- Stage 4: climate, farming, technologies, trade -----
+
+public sealed record SeasonDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public int Days { get; init; }
+    /// <summary>Crop growth speed multiplier (0 = nothing grows).</summary>
+    public double Growth { get; init; } = 1;
+    /// <summary>Share of crop health lost per day (winter kills what is left on the fields).</summary>
+    public double CropDamage { get; init; }
+    /// <summary>Need decay multipliers (e.g. warmth × 2.5 in winter).</summary>
+    public Dictionary<string, double> NeedDecay { get; init; } = new();
+    /// <summary>Resources that cannot be gathered in this season (berries in winter).</summary>
+    public List<string> BlockedHarvest { get; init; } = [];
+    /// <summary>Tint of the land, #RRGGBB (white = none).</summary>
+    public string Tint { get; init; } = "#ffffff";
+}
+
+public sealed record WeatherDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    /// <summary>Chance of this weather on a day of each season (season id → weight).</summary>
+    public Dictionary<string, double> Chance { get; init; } = new();
+    public double Growth { get; init; } = 1;
+    public double CropDamage { get; init; }
+    public Dictionary<string, double> NeedDecay { get; init; } = new();
+    /// <summary>Walking speed multiplier.</summary>
+    public double WalkSpeed { get; init; } = 1;
+}
+
+public sealed record ClimateSettings
+{
+    public List<SeasonDef> Seasons { get; init; } = [];
+    public List<WeatherDef> Weather { get; init; } = [];
+}
+
+public sealed record CropDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    /// <summary>Resource the harvest gives.</summary>
+    public string Resource { get; init; } = "";
+    /// <summary>Days from sowing to ripe at growth 1.</summary>
+    public double GrowDays { get; init; }
+    /// <summary>Harvest of a 100 m² field at fertility 1 and full crop health.</summary>
+    public double YieldPer100M2 { get; init; }
+    /// <summary>Worker-seconds to sow 100 m².</summary>
+    public double SowWork { get; init; }
+    /// <summary>Worker-seconds to harvest one carried load.</summary>
+    public double HarvestWork { get; init; }
+    public List<string> SowSeasons { get; init; } = [];
+}
+
+public sealed record TechDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Description { get; init; } = "";
+    /// <summary>Research points needed.</summary>
+    public double Cost { get; init; }
+    public List<string> Requires { get; init; } = [];
+}
+
+public sealed record CaravanGoods
+{
+    public string Resource { get; init; } = "";
+    public int Amount { get; init; }
+}
+
+public sealed record TradeSettings
+{
+    /// <summary>Resource used as money.</summary>
+    public string Currency { get; init; } = "";
+    public double IntervalDays { get; init; }
+    /// <summary>Seasons in which caravans travel.</summary>
+    public List<string> Seasons { get; init; } = [];
+    /// <summary>Game seconds a caravan stays at the trading post.</summary>
+    public double StaySeconds { get; init; }
+    public double WalkSpeed { get; init; }
+    /// <summary>Most units the caravan buys from the settlement per visit.</summary>
+    public int BuyCapacity { get; init; }
+    /// <summary>Merchants sell at base price × markup.</summary>
+    public double Markup { get; init; } = 1;
+    /// <summary>Each unit traded moves that resource's price by this share.</summary>
+    public double PriceStep { get; init; }
+    /// <summary>Share of the gap to the base price recovered per day.</summary>
+    public double PriceRecoveryPerDay { get; init; }
+    public double MinPriceFactor { get; init; } = 0.2;
+    public double MaxPriceFactor { get; init; } = 3;
+    /// <summary>What each caravan brings to sell.</summary>
+    public List<CaravanGoods> Goods { get; init; } = [];
 }

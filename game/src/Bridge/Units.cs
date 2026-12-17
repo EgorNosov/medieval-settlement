@@ -30,6 +30,8 @@ public static class Units
         PlacementError.UnknownDefinition => "Невідомий тип споруди",
         PlacementError.BlockedByResource => "Тут ресурси (ліс, камінь, кущі) — спершу їх мають вибрати",
         PlacementError.CannotMoveCompleted => "Збудовану будівлю не можна перемістити",
+        PlacementError.Locked => "Потрібна технологія, якої ще немає",
+        PlacementError.NotAvailable => "Тут це недоступно",
         _ => error.ToString(),
     };
 
@@ -51,8 +53,22 @@ public static class Units
         SettlerActivity.GettingSupplies => "бере припаси",
         SettlerActivity.Eating => "їсть",
         SettlerActivity.Visiting => "відвідує",
+        SettlerActivity.Sowing => "сіє",
+        SettlerActivity.Reaping => "збирає врожай",
+        SettlerActivity.Researching => "досліджує",
         _ => activity.ToString(),
     };
+
+    public static string Describe(Settlement.Simulation.Farming.FieldStage stage) => stage switch
+    {
+        Settlement.Simulation.Farming.FieldStage.Fallow => "переліг (чекає посіву)",
+        Settlement.Simulation.Farming.FieldStage.Growing => "росте",
+        Settlement.Simulation.Farming.FieldStage.Ripe => "дозрів — збирають",
+        _ => stage.ToString(),
+    };
+
+    /// <summary>Statuses that are normal pauses rather than problems (no warning mark).</summary>
+    public static bool IsQuiet(WorkStatus status) => status is WorkStatus.Ok or WorkStatus.OutOfSeason or WorkStatus.NoFieldWork;
 
     public static string Describe(WorkStatus status) => status switch
     {
@@ -63,6 +79,9 @@ public static class Units
         WorkStatus.StockLimitReached => "досягнуто ліміту запасу",
         WorkStatus.NoTools => "немає інструментів",
         WorkStatus.Paused => "призупинено",
+        WorkStatus.OutOfSeason => "не сезон",
+        WorkStatus.NoFieldWork => "на полях немає роботи",
+        WorkStatus.NoResearch => "не вибрано дослідження",
         _ => status.ToString(),
     };
 }

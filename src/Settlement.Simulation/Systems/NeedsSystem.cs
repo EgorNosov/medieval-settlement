@@ -37,7 +37,7 @@ public sealed class NeedsSystem : ISimulationSystem
                 {
                     NeedKind.Home => s.Needs[i] + (HasHome(w, s) ? delta : -delta),
                     NeedKind.Coverage => s.Needs[i] + (IsCovered(w, s, need.Id, coverage) ? delta : -delta),
-                    _ => s.Needs[i] - delta,
+                    _ => s.Needs[i] - delta * w.NeedDecayFactor(need.Id),
                 };
                 s.Needs[i] = Math.Clamp(s.Needs[i], 0, 1);
             }

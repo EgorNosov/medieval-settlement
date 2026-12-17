@@ -8,16 +8,17 @@ namespace Settlement.Tests.Simulation;
 /// <summary>
 /// A complete working village on a 160 × 160 m flat world, for long-run economy tests:
 /// a forest with wood on the east side, two storehouses in the middle and every building the
-/// stage 3 economy needs, all finished. Nothing is placed by the player afterwards.
+/// stage 4 economy needs (farms with crop fields), all finished. Nothing is placed by the player afterwards.
 /// </summary>
 internal sealed class SettlementFixture
 {
     public GameSimulation Sim { get; }
     public GameWorld World => Sim.World;
     public List<BuildingId> Farms { get; } = [];
+    public List<BuildingId> Fields { get; } = [];
 
     private readonly List<Vec2> _slots = [];
-    private int _nextSlot;
+    private readonly HashSet<int> _used = [];
 
     public SettlementFixture(int settlers, int houses, Dictionary<string, int> stock, Action<SettlementFixture>? extra = null)
     {
@@ -47,24 +48,40 @@ internal sealed class SettlementFixture
         Place("storehouse");
         Place("well");
         Place("well");
-        Place("watchtower");
-        Place("watchtower");
         Place("tavern");
-        Farms.Add(Place("farm"));
-        Farms.Add(Place("farm"));
+        // Food workshops next to the storehouses: hauling distance decides their output.
+        Place("mill");
         Place("mill");
         Place("bakery");
         Place("bakery");
+        Place("bakery");
+        // Two farms, each with its fields around it: grain on most, flax on the rest.
+        for (var i = 0; i < 2; i++)
+        {
+            var farm = Place("farm");
+            Farms.Add(farm);
+            var centre = World.GetBuilding(farm)!.Position;
+            for (var k = 0; k < GrainFieldsPerFarm + FlaxFieldsPerFarm; k++)
+            {
+                var field = PlaceNear("field", centre, World.Defs.Building("farm").Farming!.Radius);
+                if (k >= GrainFieldsPerFarm) World.GetState(field)!.Field!.Crop = "flax";
+                Fields.Add(field);
+            }
+        }
         PlaceAt("woodcutter", new Vec2(114, 42)); // at the forest edge (x = 124 m)
         Place("woodshed");
         Place("woodshed");
+        Place("woodshed"); // winter burns twice the firewood
         PlaceAt("mine", new Vec2(70, 153));
         Place("smelter");
         Place("smithy");
-        Place("flax_farm");
         Place("tailor");
         Place("tailor");
-        for (var i = 0; i < houses; i++) Place("house");
+        for (var i = 0; i < houses - houses / 2; i++) Place("house");
+        // Watchtowers among the homes, so every house feels safe.
+        Place("watchtower");
+        for (var i = 0; i < houses / 2; i++) Place("house");
+        Place("watchtower");
         extra?.Invoke(this);
 
         foreach (var (res, n) in stock) World.AddToStorages(res, n, World.GetBuilding(store)!.Position);
@@ -72,7 +89,27 @@ internal sealed class SettlementFixture
         for (var i = 0; i < settlers; i++) World.AddSettler("human", anchor + new Vec2(i % 6 * 0.8, i / 6 * 0.8));
     }
 
-    public BuildingId Place(string defId) => PlaceAt(defId, _slots[_nextSlot++]);
+    public const int GrainFieldsPerFarm = 4;
+    public const int FlaxFieldsPerFarm = 2;
+
+    /// <summary>Next free plot in row order.</summary>
+    public BuildingId Place(string defId)
+    {
+        var i = Enumerable.Range(0, _slots.Count).First(i => !_used.Contains(i));
+        _used.Add(i);
+        return PlaceAt(defId, _slots[i]);
+    }
+
+    /// <summary>Free plot nearest to a point, within a radius.</summary>
+    public BuildingId PlaceNear(string defId, Vec2 centre, double radius)
+    {
+        var i = Enumerable.Range(0, _slots.Count)
+            .Where(i => !_used.Contains(i) && _slots[i].DistanceTo(centre) <= radius)
+            .OrderBy(i => _slots[i].DistanceTo(centre)).ThenBy(i => i)
+            .First();
+        _used.Add(i);
+        return PlaceAt(defId, _slots[i]);
+    }
 
     public BuildingId PlaceAt(string defId, Vec2 p)
     {
