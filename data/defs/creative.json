@@ -1,0 +1,11 @@
+{
+  // Creative mode (GDD §13): a separate kind of game for building freely and testing the economy.
+  // Buildings, upgrades and walls are free and finished at once; raids and random events start off.
+  // keepStock: with "infinite resources" on, every resource is topped up to this amount each second.
+  // storageCapacity: with infinite resources, storages hold at least this much.
+  "keepStock": 200,
+  "storageCapacity": 10000,
+  "maxSettlersPerCommand": 20,
+  "maxResourcePerCommand": 1000,
+  "notInfinite": []
+}

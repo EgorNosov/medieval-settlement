@@ -291,6 +291,22 @@ public sealed record DefSet
     public TradeSettings Trade { get; init; } = new();
     public MilitarySettings Military { get; init; } = new();
     public ThreatSettings Threats { get; init; } = new();
+    public CreativeSettings Creative { get; init; } = new();
+}
+
+/// <summary>Creative mode (creative.json, GDD §13).</summary>
+public sealed record CreativeSettings
+{
+    /// <summary>With infinite resources each storable resource is topped up to this amount.</summary>
+    public int KeepStock { get; init; } = 200;
+    /// <summary>With infinite resources every storage holds at least this much.</summary>
+    public int StorageCapacity { get; init; } = 10000;
+    /// <summary>Most settlers one population command may add or remove.</summary>
+    public int MaxSettlersPerCommand { get; init; } = 20;
+    /// <summary>Most units of a resource one command may add or remove.</summary>
+    public int MaxResourcePerCommand { get; init; } = 1000;
+    /// <summary>Resources the infinite stock leaves alone (e.g. coins).</summary>
+    public List<string> NotInfinite { get; init; } = [];
 }
 
 /// <summary>A production recipe: workers turn inputs (from the building's input buffer) into outputs.</summary>

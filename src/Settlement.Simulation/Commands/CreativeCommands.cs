@@ -1,0 +1,180 @@
+using Settlement.Core.Geometry;
+using Settlement.Simulation.Creative;
+using Settlement.Simulation.Population;
+using Settlement.Simulation.World;
+
+namespace Settlement.Simulation.Commands;
+
+// Creative mode tools (GDD §13). Every command here is rejected with NotAvailable in ordinary games.
+
+public sealed record SettlerRemoved(SettlerId Id) : Core.Events.IDomainEvent;
+
+internal static class CreativeGuard
+{
+    public static bool Allowed(CommandContext c, IGameCommand command)
+    {
+        if (c.World.Creative.Enabled) return true;
+        c.Reject(command, PlacementError.NotAvailable);
+        return false;
+    }
+
+    public static void Changed(CommandContext c) => c.Events.Publish(new CreativeChanged());
+}
+
+/// <summary>Storages are kept full (true) or work normally (false).</summary>
+public sealed record SetInfiniteResourcesCommand(bool On) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        var w = c.World;
+        w.Creative.InfiniteResources = On;
+        if (!On)
+        {
+            // Back to normal capacities (a storage never shrinks below what it holds).
+            foreach (var b in w.Buildings)
+                if (w.GetState(b.Id) is { Storage: { } storage } state)
+                    storage.Resize(GameWorld.StorageCapacityOf(w.Defs.Building(b.DefId), state.Level));
+        }
+        CreativeGuard.Changed(c);
+    }
+}
+
+/// <summary>Fixes the season (index into climate.json seasons) or returns it to the calendar (null).</summary>
+public sealed record SetSeasonCommand(int? Season) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        if (Season is { } s && (s < 0 || s >= c.World.Defs.Seasons.Count)) { c.Reject(this, PlacementError.UnknownDefinition); return; }
+        c.World.Creative.Season = Season;
+        c.World.Climate.WeatherDay = -1; // the climate system applies it on the next tick
+        CreativeGuard.Changed(c);
+    }
+}
+
+/// <summary>Fixes the weather (index into climate.json weather) or lets it change daily again (null).</summary>
+public sealed record SetWeatherCommand(int? Weather) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        if (Weather is { } x && (x < 0 || x >= c.World.Defs.Weather.Count)) { c.Reject(this, PlacementError.UnknownDefinition); return; }
+        c.World.Creative.Weather = Weather;
+        c.World.Climate.WeatherDay = -1;
+        CreativeGuard.Changed(c);
+    }
+}
+
+/// <summary>Random events and raids on or off.</summary>
+public sealed record SetThreatsCommand(bool On) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        c.World.ThreatsEnabled = On;
+        CreativeGuard.Changed(c);
+    }
+}
+
+/// <summary>Adds (positive) or removes (negative) goods in the storages nearest to the start.</summary>
+public sealed record AddResourceCommand(string Resource, int Amount) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        var w = c.World;
+        if (!w.Defs.TryGetResource(Resource, out _)) { c.Reject(this, PlacementError.UnknownDefinition); return; }
+        var amount = Math.Clamp(Amount, -w.Defs.Creative.MaxResourcePerCommand, w.Defs.Creative.MaxResourcePerCommand);
+        if (amount == 0) { c.Reject(this, PlacementError.NotAvailable); return; }
+        var origin = w.Map.StartPosition;
+        if (amount > 0)
+        {
+            var left = w.AddToStorages(Resource, amount, origin);
+            if (left == amount) { c.Reject(this, w.Storages().Any() ? PlacementError.NotAvailable : PlacementError.NotFound); return; }
+        }
+        else if (w.TakeFromStorages(Resource, -amount, origin) == 0)
+        {
+            c.Reject(this, PlacementError.NotEnoughResources);
+            return;
+        }
+        CreativeGuard.Changed(c);
+    }
+}
+
+/// <summary>Adds settlers at the main storehouse (positive) or removes the newest ones (negative).</summary>
+public sealed record ChangePopulationCommand(int Count) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        var w = c.World;
+        var count = Math.Clamp(Count, -w.Defs.Creative.MaxSettlersPerCommand, w.Defs.Creative.MaxSettlersPerCommand);
+        if (count > 0)
+        {
+            var spot = w.StoragesByDistance(w.Map.StartPosition).Select(x => w.AccessPoint(x.Building.Id)).FirstOrDefault(p => p is not null)
+                       ?? w.Map.StartPosition;
+            var race = w.Settlers.FirstOrDefault()?.RaceId ?? w.Defs.Start.Race;
+            for (var i = 0; i < count; i++)
+            {
+                var s = w.AddSettler(race, spot + new Vec2(i % 5 * 0.8, i / 5 * 0.8));
+                if (!w.Nav.IsWalkable(s.Position)) s.Position = s.PreviousPosition = spot;
+                c.Events.Publish(new SettlerSpawned(s));
+            }
+        }
+        else if (count < 0)
+        {
+            var victims = w.Settlers.OrderByDescending(s => s.Id.Value).Take(-count).Select(s => s.Id).ToList();
+            if (victims.Count == 0) { c.Reject(this, PlacementError.NoOneAvailable); return; }
+            foreach (var id in victims)
+            {
+                w.RemoveSettler(id);
+                c.Events.Publish(new SettlerRemoved(id));
+            }
+        }
+        else
+        {
+            c.Reject(this, PlacementError.NotAvailable);
+            return;
+        }
+        CreativeGuard.Changed(c);
+    }
+}
+
+/// <summary>Finishes every technology at once (testing buildings that need research).</summary>
+public sealed record ResearchAllCommand : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        foreach (var t in c.World.Defs.Techs)
+            if (!c.World.Research.IsDone(t.Id))
+            {
+                c.World.CompleteResearch(t.Id);
+                c.Events.Publish(new Research.TechResearched(t.Id));
+            }
+        CreativeGuard.Changed(c);
+    }
+}
+
+/// <summary>Finishes every construction site and upgrade at once (sites placed before creative tools were used).</summary>
+public sealed record FinishAllConstructionCommand : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        var w = c.World;
+        foreach (var (b, _) in w.ConstructionSites().ToList())
+        {
+            var state = w.GetState(b.Id)!;
+            if (state.Site is { } site)
+            {
+                foreach (var (res, amount) in site.Required) site.Deliver(res, Math.Max(0, amount - site.DeliveredAmount(res)));
+                site.AddWork(site.WorkRequired);
+                if (w.CompleteConstruction(b.Id)) c.Events.Publish(new BuildingCompleted(b.Id));
+            }
+            else if (w.FinishUpgradeNow(b.Id)) c.Events.Publish(new BuildingUpgraded(b.Id, state.Level));
+        }
+        CreativeGuard.Changed(c);
+    }
+}

@@ -315,6 +315,15 @@ public sealed class GameWorld
         return true;
     }
 
+    /// <summary>Creative mode: the upgrade gets its materials and work at once and is finished.</summary>
+    internal bool FinishUpgradeNow(BuildingId id)
+    {
+        if (GetState(id)?.Upgrade is not { } site) return false;
+        foreach (var (res, amount) in site.Required) site.Deliver(res, Math.Max(0, amount - site.DeliveredAmount(res)));
+        site.AddWork(site.WorkRequired);
+        return CompleteUpgrade(id);
+    }
+
     /// <summary>Why the building cannot be upgraded now; None when it can.</summary>
     public UpgradeError CheckUpgrade(BuildingId id)
     {

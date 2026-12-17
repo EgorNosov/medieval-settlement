@@ -20,9 +20,14 @@ public sealed class GameSimulation
     private readonly Queue<IGameCommand> _commands = new();
 
     /// <param name="applyStart">Place the starting buildings, goods and settlers from start.json.</param>
-    public GameSimulation(DefDatabase defs, ulong seed, GameClock? clock = null, bool applyStart = true)
+    /// <param name="creative">Creative mode (GDD §13): free, instant building, infinite resources, no threats.</param>
+    public GameSimulation(DefDatabase defs, ulong seed, GameClock? clock = null, bool applyStart = true, bool creative = false)
         : this(new GameWorld(defs, MapGenerator.Generate(defs, seed), seed), clock, applyStart)
     {
+        if (!creative) return;
+        World.Creative.Enabled = true;
+        World.Creative.InfiniteResources = true;
+        World.ThreatsEnabled = false;
     }
 
     public GameSimulation(GameWorld world, GameClock? clock = null, bool applyStart = false)
@@ -32,12 +37,12 @@ public sealed class GameSimulation
         Events = new EventBus();
         // Fixed order: close the day, set season and weather, roll random events, grow crops, sickness
         // and fires, update needs, assign jobs and homes, let newcomers in, settlers act on all of that,
-        // then soldiers and towers, enemies, and caravans move and trade.
+        // then soldiers and towers, enemies, and caravans move and trade; last, creative mode refills storages.
         Scheduler = new SystemScheduler(
         [
             new CalendarSystem(), new ClimateSystem(), new EventSystem(), new FarmingSystem(), new DiseaseSystem(),
             new FireSystem(), new NeedsSystem(), new LaborSystem(), new HousingSystem(), new ImmigrationSystem(),
-            new SettlerSystem(), new MilitarySystem(), new EnemySystem(), new CaravanSystem(),
+            new SettlerSystem(), new MilitarySystem(), new EnemySystem(), new CaravanSystem(), new CreativeSystem(),
         ]);
         if (applyStart) ApplyStart();
     }

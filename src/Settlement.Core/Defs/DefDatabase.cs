@@ -31,6 +31,7 @@ public sealed partial class DefDatabase
     public const string TradeFile = "trade.json";
     public const string MilitaryFile = "military.json";
     public const string ThreatsFile = "threats.json";
+    public const string CreativeFile = "creative.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -103,6 +104,7 @@ public sealed partial class DefDatabase
     public MilitarySettings Military => Set.Military;
     public IReadOnlyList<UnitDef> Units => Set.Military.Units;
     public ThreatSettings Threats => Set.Threats;
+    public CreativeSettings Creative => Set.Creative;
 
     public static DefDatabase LoadFromDirectory(string directory)
     {
@@ -131,6 +133,7 @@ public sealed partial class DefDatabase
             Trade = Read<TradeSettings>(directory, TradeFile),
             Military = Read<MilitarySettings>(directory, MilitaryFile),
             Threats = Read<ThreatSettings>(directory, ThreatsFile),
+            Creative = Read<CreativeSettings>(directory, CreativeFile),
         });
     }
 
@@ -549,6 +552,13 @@ public sealed partial class DefDatabase
             if (b.Healing is { } h && (h.TreatTime <= 0 || h.WorkTime <= 0 || b.Workers <= 0))
                 errors.Add($"building '{b.Id}': healing needs positive treatTime, workTime and workers");
         }
+
+        // ----- Creative mode -----
+        var cr = s.Creative;
+        if (cr.KeepStock <= 0 || cr.StorageCapacity <= 0 || cr.MaxSettlersPerCommand <= 0 || cr.MaxResourcePerCommand <= 0)
+            errors.Add("creative: keepStock, storageCapacity, maxSettlersPerCommand and maxResourcePerCommand must be positive");
+        foreach (var r in cr.NotInfinite)
+            if (!s.Resources.Any(x => x.Id == r)) errors.Add($"creative: notInfinite resource '{r}' does not exist");
 
         // ----- Threats -----
         var t5 = s.Threats;

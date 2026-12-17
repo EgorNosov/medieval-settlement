@@ -31,7 +31,10 @@ public sealed record PlaceBuildingCommand(string DefId, Vec2 Position, double Ro
     {
         var error = c.World.CheckBuildingPlacement(DefId, Position, Rotation);
         if (error != PlacementError.None) { c.Reject(this, error); return; }
-        c.Events.Publish(new BuildingPlaced(c.World.AddBuilding(DefId, Position, Rotation)));
+        var creative = c.World.Creative.Enabled;
+        var b = c.World.AddBuilding(DefId, Position, Rotation, complete: creative);
+        c.Events.Publish(new BuildingPlaced(b));
+        if (creative) c.Events.Publish(new BuildingCompleted(b.Id)); // creative mode: free and finished at once
     }
 }
 
@@ -175,6 +178,8 @@ public sealed record UpgradeBuildingCommand(BuildingId Id) : IGameCommand
             return;
         }
         c.World.StartUpgrade(Id);
+        if (c.World.Creative.Enabled && c.World.FinishUpgradeNow(Id))
+            c.Events.Publish(new BuildingUpgraded(Id, c.World.GetState(Id)!.Level));
         c.Events.Publish(new BuildingSettingsChanged(Id));
     }
 }
@@ -363,7 +368,9 @@ public sealed record PlaceWallCommand(string DefId, Vec2 Start, Vec2 End) : IGam
         {
             var error = w.CheckBuildingPlacement(DefId, p, 0);
             if (error != PlacementError.None) { last = error; continue; }
-            c.Events.Publish(new BuildingPlaced(w.AddBuilding(DefId, p, 0)));
+            var b = w.AddBuilding(DefId, p, 0, complete: w.Creative.Enabled);
+            c.Events.Publish(new BuildingPlaced(b));
+            if (w.Creative.Enabled) c.Events.Publish(new BuildingCompleted(b.Id));
             placed++;
         }
         if (placed == 0) c.Reject(this, last == PlacementError.None ? PlacementError.TooShort : last);
