@@ -20,7 +20,11 @@ public sealed class TerrainMap
         CellSize = cellSize;
         _terrain = new byte[width * height];
         _elevation = new float[width * height];
+        Deposits = new DepositLayer(width, height);
     }
+
+    /// <summary>Natural resources lying on the cells.</summary>
+    public DepositLayer Deposits { get; }
 
     public int Width { get; }
     public int Height { get; }

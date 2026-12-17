@@ -34,8 +34,38 @@ public static class MapGenerator
         }
 
         CarveRivers(map, s, t, riverRng, defs);
+        PlaceDeposits(map, defs, rng.Fork());
         map.StartPosition = FindStartPosition(map, s, defs);
+        ClearDepositsAround(map, map.StartPosition, s.StartAreaSize / 2);
         return map;
+    }
+
+    private static void PlaceDeposits(TerrainMap map, DefDatabase defs, DeterministicRng rng)
+    {
+        var rules = new Dictionary<int, (int Resource, DepositRule Rule)>();
+        foreach (var rule in defs.WorldGen.Deposits)
+        {
+            var resourceIndex = defs.Resources.Select((r, i) => (r, i)).First(x => x.r.Id == rule.Resource).i;
+            rules[defs.TerrainIndexOf(rule.Terrain)] = (resourceIndex, rule);
+        }
+
+        for (var y = 0; y < map.Height; y++)
+        for (var x = 0; x < map.Width; x++)
+        {
+            var roll = rng.NextDouble(); // always drawn, so changing one rule does not reshuffle the rest
+            if (!rules.TryGetValue(map.TerrainAt(x, y), out var r)) continue;
+            if (roll < r.Rule.Chance) map.Deposits.Set(x, y, r.Resource, r.Rule.Amount);
+        }
+    }
+
+    /// <summary>The starting area is kept free of bushes and boulders so the first buildings fit.</summary>
+    private static void ClearDepositsAround(TerrainMap map, Vec2 centre, double halfSize)
+    {
+        var (x0, y0) = map.CellOf(new Vec2(centre.X - halfSize, centre.Y - halfSize));
+        var (x1, y1) = map.CellOf(new Vec2(centre.X + halfSize, centre.Y + halfSize));
+        for (var y = y0; y <= y1; y++)
+        for (var x = x0; x <= x1; x++)
+            map.Deposits.Clear(x, y);
     }
 
     private static int Classify(double e, double m, WorldGenSettings s, Indices t)

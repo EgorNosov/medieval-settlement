@@ -7,6 +7,7 @@ using Settlement.Game.View;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.Engine;
+using Settlement.Simulation.Population;
 using Settlement.Simulation.Roads;
 using Settlement.Simulation.World;
 
@@ -36,6 +37,7 @@ public partial class ToolController : Node2D
     public string? BuildingDefId { get; private set; }
     public double GhostRotation { get; private set; }
     public BuildingId? Selected { get; private set; }
+    public SettlerId? SelectedSettler { get; private set; }
     public PlacementError GhostError { get; private set; }
     public Vec2? RoadStart => _roadStart;
 
@@ -152,7 +154,8 @@ public partial class ToolController : Node2D
         switch (Mode)
         {
             case ToolMode.Select:
-                Select(_sim.World.FindBuildingAt(world)?.Id);
+                if (_sim.World.FindSettlerAt(world) is { } settler) SelectSettler(settler.Id);
+                else Select(_sim.World.FindBuildingAt(world)?.Id);
                 break;
             case ToolMode.PlaceBuilding when BuildingDefId is not null:
                 _sim.Enqueue(new PlaceBuildingCommand(BuildingDefId, world, GhostRotation));
@@ -181,6 +184,17 @@ public partial class ToolController : Node2D
     {
         Selected = id;
         _worldView?.SetSelected(id);
+        SelectedSettler = null;
+        _worldView?.SetSelectedSettler(null);
+        StateChanged?.Invoke();
+    }
+
+    private void SelectSettler(SettlerId id)
+    {
+        Selected = null;
+        _worldView?.SetSelected(null);
+        SelectedSettler = id;
+        _worldView?.SetSelectedSettler(id);
         StateChanged?.Invoke();
     }
 
@@ -225,8 +239,9 @@ public partial class ToolController : Node2D
 
         if (_ghost is not null && BuildingDefId is not null)
         {
-            var ignore = Mode == ToolMode.MoveBuilding ? Selected : null;
-            GhostError = _sim.World.CheckBuildingPlacement(BuildingDefId, world, GhostRotation, ignore);
+            GhostError = Mode == ToolMode.MoveBuilding && Selected is { } moving
+                ? _sim.World.CheckMove(moving, world, GhostRotation)
+                : _sim.World.CheckBuildingPlacement(BuildingDefId, world, GhostRotation);
             _ghost.Place(world, GhostRotation);
             _ghost.Ghost = GhostError == PlacementError.None ? GhostState.Valid : GhostState.Invalid;
         }
