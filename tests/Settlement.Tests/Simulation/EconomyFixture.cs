@@ -19,9 +19,9 @@ internal sealed class EconomyFixture
     public GameWorld World => Sim.World;
     public BuildingId Store { get; }
 
-    public EconomyFixture(int settlers = 3, int wood = 100, int stone = 50, bool forest = true)
+    public EconomyFixture(int settlers = 3, int wood = 100, int stone = 50, bool forest = true, Settlement.Core.Defs.DefDatabase? defs = null)
     {
-        var world = TestData.FlatWorld(60);
+        var world = TestData.FlatWorld(defs ?? TestData.Defs, 60);
         if (forest)
         {
             TestData.Paint(world, "forest", 40, 5, 55, 55);

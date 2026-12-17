@@ -16,6 +16,8 @@ public sealed record TerrainDef
     public double MoveCost { get; init; } = 1;
     /// <summary>How well crops grow on this terrain (0 = not at all, 1 = best).</summary>
     public double Fertility { get; init; }
+    /// <summary>Damage taken by someone standing here is multiplied by this (forest gives cover).</summary>
+    public double Cover { get; init; } = 1;
 }
 
 public sealed record ResourceCategoryDef
@@ -97,6 +99,22 @@ public sealed record BuildingDef
     public string? RequiresTech { get; init; }
     /// <summary>Upgrades: level 2, 3… (level 1 is the building itself).</summary>
     public List<LevelDef> Levels { get; init; } = [];
+    /// <summary>Hit points: enemies and fire destroy the building at 0.</summary>
+    public double Hp { get; init; } = 150;
+    /// <summary>Can catch fire.</summary>
+    public bool Flammable { get; init; } = true;
+    /// <summary>Firefighters fetch water here.</summary>
+    public bool WaterSource { get; init; }
+    /// <summary>A wall segment: placed along a line, blocks everyone; enemies break through it.</summary>
+    public bool Wall { get; init; }
+    /// <summary>Settlers walk through, enemies cannot.</summary>
+    public bool Gate { get; init; }
+    /// <summary>A tower that shoots enemies while soldiers garrison it.</summary>
+    public DefenseDef? Defense { get; init; }
+    /// <summary>Trains soldiers of these units.</summary>
+    public BarracksDef? Barracks { get; init; }
+    /// <summary>Sick settlers are treated here while a worker is present.</summary>
+    public HealingDef? Healing { get; init; }
 }
 
 public sealed record FarmingDef
@@ -271,6 +289,8 @@ public sealed record DefSet
     public List<CropDef> Crops { get; init; } = [];
     public List<TechDef> Techs { get; init; } = [];
     public TradeSettings Trade { get; init; } = new();
+    public MilitarySettings Military { get; init; } = new();
+    public ThreatSettings Threats { get; init; } = new();
 }
 
 /// <summary>A production recipe: workers turn inputs (from the building's input buffer) into outputs.</summary>
@@ -387,6 +407,8 @@ public sealed record WeatherDef
     public Dictionary<string, double> NeedDecay { get; init; } = new();
     /// <summary>Walking speed multiplier.</summary>
     public double WalkSpeed { get; init; } = 1;
+    /// <summary>Fire intensity put out per second by the weather (rain).</summary>
+    public double FireDamp { get; init; }
 }
 
 public sealed record ClimateSettings
@@ -450,4 +472,192 @@ public sealed record TradeSettings
     public double MaxPriceFactor { get; init; } = 3;
     /// <summary>What each caravan brings to sell.</summary>
     public List<CaravanGoods> Goods { get; init; } = [];
+}
+
+public sealed record DefenseDef
+{
+    public double Range { get; init; }
+    /// <summary>Damage of one shot per garrisoned soldier.</summary>
+    public double Damage { get; init; }
+    public double Cooldown { get; init; }
+    /// <summary>How many soldiers fit inside.</summary>
+    public int Garrison { get; init; }
+}
+
+public sealed record BarracksDef
+{
+    public List<string> Units { get; init; } = [];
+}
+
+public sealed record HealingDef
+{
+    /// <summary>Game seconds a patient spends being treated.</summary>
+    public double TreatTime { get; init; }
+    /// <summary>Length of the healer's work cycle.</summary>
+    public double WorkTime { get; init; }
+}
+
+/// <summary>Combat statistics shared by soldiers and enemies.</summary>
+public interface ICombatStats
+{
+    double Hp { get; }
+    double Attack { get; }
+    double Defense { get; }
+    double Range { get; }
+    double Cooldown { get; }
+    double Speed { get; }
+}
+
+/// <summary>A soldier type trained in barracks (military.json).</summary>
+public sealed record UnitDef : ICombatStats
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public double Hp { get; init; }
+    public double Attack { get; init; }
+    public double Defense { get; init; }
+    /// <summary>Metres; melee units have about 1.5.</summary>
+    public double Range { get; init; }
+    /// <summary>Seconds between attacks.</summary>
+    public double Cooldown { get; init; }
+    /// <summary>Multiplier of the settlers' walking speed.</summary>
+    public double Speed { get; init; } = 1;
+    /// <summary>Taken from storage when a settler is trained, returned when disbanded.</summary>
+    public Dictionary<string, int> Equipment { get; init; } = new();
+    public string? RequiresTech { get; init; }
+}
+
+public sealed record MilitarySettings
+{
+    public List<UnitDef> Units { get; init; } = [];
+    /// <summary>Most soldiers in one squad.</summary>
+    public int SquadSize { get; init; }
+    /// <summary>Idle and guarding soldiers engage enemies this close.</summary>
+    public double AggroRadius { get; init; }
+    /// <summary>Guarding soldiers do not chase enemies further than this from their post.</summary>
+    public double GuardRadius { get; init; }
+    /// <summary>Every hit does at least this much damage.</summary>
+    public double MinDamage { get; init; } = 1;
+    /// <summary>Hit points of a settler who is not a soldier.</summary>
+    public double CivilianHp { get; init; }
+}
+
+public enum EnemyBehavior
+{
+    /// <summary>Steals from storages, fights who comes close, runs away with the loot.</summary>
+    Raider,
+    /// <summary>Hunts settlers.</summary>
+    Predator,
+    /// <summary>Smashes buildings.</summary>
+    Monster,
+}
+
+public sealed record EnemyDef : ICombatStats
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Color { get; init; } = "#aa0000";
+    public string Label { get; init; } = "";
+    public double Hp { get; init; }
+    public double Attack { get; init; }
+    public double Defense { get; init; }
+    public double Range { get; init; }
+    public double Cooldown { get; init; }
+    public double Speed { get; init; } = 1;
+    public EnemyBehavior Behavior { get; init; }
+    /// <summary>Attacks settlers and soldiers within this distance.</summary>
+    public double AggroRadius { get; init; }
+    /// <summary>Units of goods one raider carries away.</summary>
+    public int Loot { get; init; }
+    /// <summary>The group runs when its remaining hit points fall below this share.</summary>
+    public double FleeBelow { get; init; }
+    /// <summary>Multiplier of the attack against buildings.</summary>
+    public double BuildingDamage { get; init; } = 1;
+}
+
+public sealed record DiseaseDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public double DurationDays { get; init; }
+    public double HealthLossPerDay { get; init; }
+    /// <summary>Chance per day to infect each healthy settler within the radius (or sharing a home).</summary>
+    public double SpreadChancePerDay { get; init; }
+    public double SpreadRadius { get; init; }
+    /// <summary>Work speed multiplier while sick.</summary>
+    public double WorkSpeed { get; init; } = 1;
+    /// <summary>Days a recovered settler cannot catch it again.</summary>
+    public double ImmuneDays { get; init; }
+}
+
+public sealed record FireSettings
+{
+    /// <summary>Intensity of a new fire (0..1).</summary>
+    public double StartIntensity { get; init; }
+    public double GrowthPerSecond { get; init; }
+    /// <summary>Hit points lost per second at full intensity.</summary>
+    public double DamagePerSecond { get; init; }
+    /// <summary>Chance per second, at full intensity, to set a building within the radius alight.</summary>
+    public double SpreadChancePerSecond { get; init; }
+    public double SpreadRadius { get; init; }
+    /// <summary>Settlers this close come to help.</summary>
+    public double AlarmRadius { get; init; }
+    /// <summary>Most firefighters per fire.</summary>
+    public int Firefighters { get; init; }
+    /// <summary>A water source must be this close to the fire.</summary>
+    public double WaterRadius { get; init; }
+    public double FetchTime { get; init; }
+    /// <summary>Intensity removed by one bucket.</summary>
+    public double ExtinguishPerTrip { get; init; }
+}
+
+public enum ThreatKind { Raid, Disease, Fire, Hail, Migrants }
+
+public sealed record EventDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public ThreatKind Kind { get; init; }
+    public double Weight { get; init; } = 1;
+    public int MinDay { get; init; }
+    public double CooldownDays { get; init; }
+    /// <summary>Seasons when it may happen; empty = any.</summary>
+    public List<string> Seasons { get; init; } = [];
+    /// <summary>Weather it needs on the day; empty = any.</summary>
+    public List<string> Weather { get; init; } = [];
+    public int MinPopulation { get; init; }
+    /// <summary>Raid: enemy id.</summary>
+    public string? Enemy { get; init; }
+    /// <summary>Raid enemies / infected / migrants.</summary>
+    public int Count { get; init; }
+    /// <summary>One more enemy per this many settlers (0 = fixed size).</summary>
+    public int CountPerSettlers { get; init; }
+    /// <summary>Disease id.</summary>
+    public string? Disease { get; init; }
+    /// <summary>Hail: crop health lost.</summary>
+    public double Amount { get; init; }
+    public string Message { get; init; } = "";
+}
+
+public sealed record ThreatSettings
+{
+    /// <summary>Random events on; tests and peaceful games switch it off.</summary>
+    public bool Enabled { get; init; } = true;
+    /// <summary>Chance per day that some event happens.</summary>
+    public double DailyChance { get; init; }
+    /// <summary>Days with no event after one happened.</summary>
+    public double MinDaysBetween { get; init; }
+    /// <summary>Settlers hide when an enemy is this close.</summary>
+    public double AlarmRadius { get; init; }
+    /// <summary>Enemies leave after this long on the map.</summary>
+    public double MaxStaySeconds { get; init; }
+    /// <summary>Seconds a raider spends filling its sack.</summary>
+    public double StealTime { get; init; }
+    /// <summary>Share of hit points a damaged building recovers per day (no fire, no enemies).</summary>
+    public double RepairPerDay { get; init; }
+    public int LogSize { get; init; } = 30;
+    public List<EnemyDef> Enemies { get; init; } = [];
+    public List<DiseaseDef> Diseases { get; init; } = [];
+    public FireSettings Fire { get; init; } = new();
+    public List<EventDef> Events { get; init; } = [];
 }

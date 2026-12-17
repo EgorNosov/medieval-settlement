@@ -195,3 +195,131 @@ public sealed record SetTradeOrderCommand(string Resource, TradeMode Mode, int A
 }
 
 public sealed record TradeOrdersChanged(string Resource) : IDomainEvent;
+
+// ----- Stage 5: military and defence -----
+
+/// <summary>
+/// Makes a soldier of a unit type at a barracks: the nearest settler who is not a soldier (jobless
+/// ones first, never the sick) takes the unit's equipment from storage and joins the barracks'
+/// squad. Training is instant.
+/// </summary>
+public sealed record TrainSoldierCommand(BuildingId Barracks, string Unit) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        var w = c.World;
+        if (w.GetBuilding(Barracks) is not { } b) { c.Reject(this, PlacementError.NotFound); return; }
+        if (w.Defs.Building(b.DefId).Barracks is not { } barracks || !w.IsComplete(Barracks) || !barracks.Units.Contains(Unit)
+            || !w.Defs.TryGetUnit(Unit, out var unit))
+        {
+            c.Reject(this, PlacementError.NotAvailable);
+            return;
+        }
+        if (!w.Research.IsDone(unit.RequiresTech)) { c.Reject(this, PlacementError.Locked); return; }
+        if (unit.Equipment.Any(kv => w.Storages().Sum(x => x.Storage.Available(kv.Key)) < kv.Value))
+        {
+            c.Reject(this, PlacementError.NotEnoughResources);
+            return;
+        }
+        var recruit = w.Settlers
+            .Where(s => !s.IsSoldier && s.Disease is null && !s.HasCargo)
+            .OrderBy(s => s.Workplace is null ? 0 : 1).ThenBy(s => s.Position.DistanceTo(b.Position)).ThenBy(s => s.Id.Value)
+            .FirstOrDefault();
+        if (recruit is null) { c.Reject(this, PlacementError.NoOneAvailable); return; }
+
+        foreach (var (res, n) in unit.Equipment.OrderBy(kv => kv.Key, StringComparer.Ordinal)) w.TakeFromStorages(res, n, b.Position);
+        if (recruit.Workplace is { } work) w.GetState(work)?.Workers.Remove(recruit.Id);
+        recruit.Workplace = null;
+        w.AbortPlan(recruit);
+        var squad = w.SquadFor(Barracks);
+        squad.Members.Add(recruit.Id);
+        recruit.Soldier = new Population.SoldierInfo(Unit, squad.Id);
+        c.Events.Publish(new Military.SoldierTrained(recruit.Id, Unit, squad.Id));
+    }
+}
+
+/// <summary>A soldier becomes a settler again; the equipment goes back to storage.</summary>
+public sealed record DisbandSoldierCommand(Population.SettlerId Settler) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        var w = c.World;
+        if (w.GetSettler(Settler) is not { Soldier: { } soldier } s) { c.Reject(this, PlacementError.NotFound); return; }
+        if (soldier.GarrisonedIn is { } tower)
+        {
+            w.GetState(tower)?.Garrison.Remove(s.Id);
+            s.Position = s.PreviousPosition = w.AccessPoint(tower) ?? s.Position;
+        }
+        if (w.Squads.GetValueOrDefault(soldier.Squad) is { } squad)
+        {
+            squad.Members.Remove(s.Id);
+            if (squad.Members.Count == 0) w.Squads.Remove(squad.Id);
+        }
+        foreach (var (res, n) in w.Defs.Unit(soldier.Unit).Equipment.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            w.AddToStorages(res, n, s.Position);
+        w.AbortPlan(s);
+        s.Soldier = null;
+        c.Events.Publish(new Military.SoldierDisbanded(s.Id));
+    }
+}
+
+/// <summary>An order for a squad (see <see cref="Military.OrderKind"/>).</summary>
+public sealed record SquadOrderCommand(int Squad, Military.OrderKind Kind, Vec2 Point = default, int? Enemy = null, BuildingId? Building = null)
+    : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        var w = c.World;
+        if (w.Squads.GetValueOrDefault(Squad) is not { } squad) { c.Reject(this, PlacementError.NotFound); return; }
+        var point = Point;
+        switch (Kind)
+        {
+            case Military.OrderKind.Attack when Enemy is not { } e || w.GetEnemy(e) is null:
+            case Military.OrderKind.Garrison when Building is not { } t || w.GetBuilding(t) is not { } tower
+                                                  || w.Defs.Building(tower.DefId).Defense is null:
+                c.Reject(this, PlacementError.NotAvailable);
+                return;
+            case Military.OrderKind.Hold:
+            {
+                // Hold where the squad stands.
+                var members = squad.Members.Select(w.GetSettler).OfType<Population.Settler>().ToList();
+                if (members.Count > 0) point = new Vec2(members.Average(s => s.Position.X), members.Average(s => s.Position.Y));
+                break;
+            }
+            case Military.OrderKind.Move or Military.OrderKind.Guard when !w.Map.InWorldBounds(Point) || !w.Nav.IsWalkable(Point):
+                c.Reject(this, PlacementError.BlockedTerrain);
+                return;
+        }
+        squad.Order = new Military.SquadOrder(Kind) { Point = point, Enemy = Enemy, Building = Building };
+        c.Events.Publish(new Military.SquadOrdered(squad.Id, Kind));
+    }
+}
+
+/// <summary>
+/// Places wall segments (or a single gate) along a line, one per map cell. Cells where a segment
+/// cannot stand are skipped; rejected only if none could be placed.
+/// </summary>
+public sealed record PlaceWallCommand(string DefId, Vec2 Start, Vec2 End) : IGameCommand
+{
+    /// <summary>Longest wall placed at once, in segments.</summary>
+    public const int MaxSegments = 120;
+
+    public void Execute(CommandContext c)
+    {
+        var w = c.World;
+        if (!w.Defs.TryGetBuilding(DefId, out var def) || !def.Wall) { c.Reject(this, PlacementError.NotAvailable); return; }
+        if (!w.Research.IsDone(def.RequiresTech)) { c.Reject(this, PlacementError.Locked); return; }
+        var placed = 0;
+        PlacementError last = PlacementError.None;
+        var cells = w.WallCells(Start, End).ToList();
+        if (cells.Count > MaxSegments) { c.Reject(this, PlacementError.TooLong); return; }
+        foreach (var p in cells)
+        {
+            var error = w.CheckBuildingPlacement(DefId, p, 0);
+            if (error != PlacementError.None) { last = error; continue; }
+            c.Events.Publish(new BuildingPlaced(w.AddBuilding(DefId, p, 0)));
+            placed++;
+        }
+        if (placed == 0) c.Reject(this, last == PlacementError.None ? PlacementError.TooShort : last);
+    }
+}

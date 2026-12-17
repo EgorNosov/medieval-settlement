@@ -5,11 +5,13 @@ using Settlement.Simulation.Climate;
 using Settlement.Simulation.Construction;
 using Settlement.Simulation.Economy;
 using Settlement.Simulation.Farming;
+using Settlement.Simulation.Military;
 using Settlement.Simulation.Navigation;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.Research;
 using Settlement.Simulation.Resources;
 using Settlement.Simulation.Roads;
+using Settlement.Simulation.Threats;
 using Settlement.Simulation.Trade;
 
 namespace Settlement.Simulation.World;
@@ -31,6 +33,10 @@ public enum PlacementError
     NotAvailable,
     /// <summary>The technology it needs is not researched yet.</summary>
     Locked,
+    /// <summary>Goods it needs are not in storage.</summary>
+    NotEnoughResources,
+    /// <summary>No settler can be taken for it.</summary>
+    NoOneAvailable,
 }
 
 /// <summary>
@@ -55,15 +61,20 @@ public sealed class GameWorld
         Map = map;
         Seed = seed;
         Nav = new NavGrid(map.Width, map.Height, map.CellSize);
+        EnemyNav = new NavGrid(map.Width, map.Height, map.CellSize);
+        ThreatsEnabled = defs.Threats.Enabled;
         var cheapestTerrain = defs.Terrains.Where(t => t.Walkable).Select(t => t.MoveCost).DefaultIfEmpty(1).Min();
         var fastestRoad = defs.Roads.Select(r => r.SpeedMultiplier).DefaultIfEmpty(1).Max();
         Nav.MinCost = (float)Math.Min(cheapestTerrain, cheapestTerrain / fastestRoad);
+        EnemyNav.MinCost = Nav.MinCost;
         RecomputeNav(0, 0, map.Width - 1, map.Height - 1);
     }
 
     public DefDatabase Defs { get; }
     public TerrainMap Map { get; }
     public NavGrid Nav { get; }
+    /// <summary>Navigation for enemies: like <see cref="Nav"/> but gates are closed.</summary>
+    public NavGrid EnemyNav { get; }
     public ulong Seed { get; }
 
     // ----- Settlement-wide state -----
@@ -83,6 +94,27 @@ public sealed class GameWorld
     internal int NextCaravanId { get; set; } = 1;
     /// <summary>What the last caravan bought and sold (shown in the trade panel).</summary>
     public TradeRecord? LastTrade { get; internal set; }
+
+    // ----- Threats and military (stage 5) -----
+    private readonly SortedDictionary<int, Enemy> _enemies = new();
+    /// <summary>Random events happen (off in tests and peaceful games).</summary>
+    public bool ThreatsEnabled { get; set; }
+    public IEnumerable<Enemy> Enemies => _enemies.Values;
+    public int EnemyCount => _enemies.Count;
+    public Enemy? GetEnemy(int id) => _enemies.GetValueOrDefault(id);
+    public List<Raid> Raids { get; } = [];
+    public SortedDictionary<int, Squad> Squads { get; } = new();
+    internal int NextEnemyId { get; set; } = 1;
+    internal int NextRaidId { get; set; } = 1;
+    internal int NextSquadId { get; set; } = 1;
+    /// <summary>Recent random events, oldest first.</summary>
+    public List<LogEntry> EventLog { get; } = [];
+    /// <summary>Day each event last happened.</summary>
+    public SortedDictionary<string, long> EventLastDay { get; } = new(StringComparer.Ordinal);
+    /// <summary>Day of the last event of any kind (quiet days follow it).</summary>
+    public long LastThreatDay { get; internal set; } = -1000;
+    /// <summary>Day the event roll last ran.</summary>
+    public long LastEventRollDay { get; internal set; } = -1;
 
     public IEnumerable<Building> Buildings => _buildings.Values;
     public IEnumerable<Road> Roads => _roads.Values;
@@ -245,7 +277,7 @@ public sealed class GameWorld
         var def = Defs.Building(defId);
         var b = new Building(new BuildingId(_nextBuildingId++), defId, position, rotation, BuildingFootprint(def, position, rotation));
         _buildings.Add(b.Id.Value, b);
-        var state = new BuildingState { WorkerLimit = def.Workers, StockLimit = def.StockLimit };
+        var state = new BuildingState { WorkerLimit = def.Workers, StockLimit = def.StockLimit, Hp = def.Hp };
         _states.Add(b.Id.Value, state);
         if (complete) Finish(def, state, b);
         else state.Site = new ConstructionSite(def.Cost, def.BuildWork);
@@ -259,6 +291,7 @@ public sealed class GameWorld
         var state = GetState(id);
         if (state?.Site is not { IsComplete: true }) return false;
         Finish(Defs.Building(_buildings[id.Value].DefId), state, _buildings[id.Value]);
+        if (Defs.Building(_buildings[id.Value].DefId).Gate) RecomputeNav(_buildings[id.Value].Footprint.Bounds()); // the gate opens for settlers
         return true;
     }
 
@@ -361,7 +394,7 @@ public sealed class GameWorld
     /// (full refund for a site, <see cref="PopulationSettings.DemolishRefund"/> for a finished one).
     /// Goods stored inside a demolished storage are lost. Returns false when it does not exist.
     /// </summary>
-    internal bool RemoveBuilding(BuildingId id)
+    internal bool RemoveBuilding(BuildingId id, bool refund = true)
     {
         if (!_buildings.Remove(id.Value, out var b)) return false;
         _states.Remove(id.Value, out var state);
@@ -375,19 +408,26 @@ public sealed class GameWorld
 
         if (state is not null)
         {
+            // Soldiers in a tower step out.
+            foreach (var sid in state.Garrison)
+                if (GetSettler(sid) is { Soldier: { } soldier } s) { soldier.GarrisonedIn = null; s.Position = b.Position; }
+            state.Garrison.Clear();
+        }
+        if (state is not null && refund)
+        {
             var def = Defs.Building(b.DefId);
-            var refund = state.Site is { } site
+            var goods = state.Site is { } site
                 ? site.Delivered.ToDictionary(kv => kv.Key, kv => kv.Value)
                 : def.Cost.ToDictionary(kv => kv.Key, kv => (int)Math.Floor(kv.Value * Defs.Population.DemolishRefund));
             // Materials already delivered to an unfinished upgrade come back in full.
             if (state.Upgrade is { } upgrade)
                 foreach (var (res, amount) in upgrade.Delivered)
-                    refund[res] = refund.GetValueOrDefault(res) + amount;
+                    goods[res] = goods.GetValueOrDefault(res) + amount;
             foreach (var buffer in new[] { state.Input, state.Output })
                 if (buffer is not null)
                     foreach (var (res, amount) in buffer.Contents)
-                        refund[res] = refund.GetValueOrDefault(res) + amount;
-            foreach (var (res, amount) in refund.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                        goods[res] = goods.GetValueOrDefault(res) + amount;
+            foreach (var (res, amount) in goods.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                 AddToStorages(res, amount, b.Position);
         }
 
@@ -440,6 +480,11 @@ public sealed class GameWorld
         AbortPlan(s);
         if (s.Home is { } home) GetState(home)?.Residents.Remove(id);
         if (s.Workplace is { } work) GetState(work)?.Workers.Remove(id);
+        if (s.Soldier is { } soldier)
+        {
+            if (soldier.GarrisonedIn is { } tower) GetState(tower)?.Garrison.Remove(id);
+            if (Squads.GetValueOrDefault(soldier.Squad) is { } squad) squad.Members.Remove(id);
+        }
         _settlers.Remove(id.Value);
         return true;
     }
@@ -548,6 +593,7 @@ public sealed class GameWorld
     /// <summary>Drops a settler's plan and releases everything it had claimed.</summary>
     internal void AbortPlan(Settler s)
     {
+        s.Hiding = false;
         foreach (var r in s.Reservations) Release(r);
         s.Reservations.Clear();
         s.Plan.Clear();
@@ -580,6 +626,173 @@ public sealed class GameWorld
     }
 
     // =====================================================================
+    // Threats and military (stage 5)
+    // =====================================================================
+
+    /// <summary>Hit points of a settler: the unit's for soldiers, <see cref="MilitarySettings.CivilianHp"/> otherwise.</summary>
+    public double MaxHpOf(Settler s) =>
+        s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Hp : Defs.Military.CivilianHp;
+
+    public ICombatStats? StatsOf(Settler s) => s.Soldier is { } soldier ? Defs.Unit(soldier.Unit) : null;
+
+    /// <summary>Cover of the terrain under a point (forest protects).</summary>
+    public double CoverAt(Vec2 p)
+    {
+        var t = Map.TerrainAtWorld(p);
+        return t < 0 ? 1 : Defs.Terrain(t).Cover;
+    }
+
+    /// <summary>Takes hit points from a settler (as a share of health). Death happens in the needs system.</summary>
+    internal void HurtSettler(Settler s, double damage, string cause)
+    {
+        s.Health = Math.Max(0, s.Health - damage / MaxHpOf(s));
+        s.HarmCause = cause;
+    }
+
+    /// <summary>Takes hit points from a building; true when it is left with none (the caller destroys it).</summary>
+    internal bool DamageBuilding(BuildingId id, double damage)
+    {
+        if (GetState(id) is not { } state) return false;
+        state.Hp = Math.Max(0, state.Hp - damage);
+        return state.Hp <= 0;
+    }
+
+    /// <summary>Ends a settler's disease and makes it immune for a while. False if it was not sick.</summary>
+    internal bool Cure(Settler s)
+    {
+        if (s.Disease is not { } id) return false;
+        s.ImmuneUntilDay = Day + Defs.Disease(id).ImmuneDays;
+        s.Disease = null;
+        s.DiseaseLeft = 0;
+        return true;
+    }
+
+    /// <summary>Removes a destroyed building: nothing is refunded and goods inside are lost.</summary>
+    internal bool DestroyBuilding(BuildingId id) => RemoveBuilding(id, refund: false);
+
+    /// <summary>Sets a flammable building alight. Returns false if it cannot burn or already burns.</summary>
+    internal bool Ignite(BuildingId id)
+    {
+        if (GetBuilding(id) is not { } b || GetState(id) is not { } state) return false;
+        var def = Defs.Building(b.DefId);
+        if (!def.Flammable || def.Walkable || state.Burning) return false;
+        state.Fire = Defs.Threats.Fire.StartIntensity;
+        return true;
+    }
+
+    internal Enemy AddEnemy(string defId, int raid, Vec2 position)
+    {
+        var e = new Enemy(NextEnemyId++, defId, raid, position, Defs.Enemy(defId).Hp);
+        _enemies.Add(e.Id, e);
+        return e;
+    }
+
+    internal bool RemoveEnemy(int id) => _enemies.Remove(id);
+
+    /// <summary>Takes up to <paramref name="amount"/> from the storages nearest to a point; returns what was taken.</summary>
+    internal int TakeFromStorages(string resource, int amount, Vec2 near)
+    {
+        var taken = 0;
+        foreach (var (_, storage) in StoragesByDistance(near))
+        {
+            if (taken >= amount) break;
+            taken += storage.TakeUnreserved(resource, amount - taken);
+        }
+        return taken;
+    }
+
+    /// <summary>
+    /// A point next to the building that enemies can stand on, in the same area of <see cref="EnemyNav"/>
+    /// as <paramref name="from"/>; the one closest to <paramref name="from"/>. Null when they cannot get there.
+    /// </summary>
+    public Vec2? EnemyApproach(BuildingId id, Vec2 from)
+    {
+        if (GetBuilding(id) is not { } b) return null;
+        var region = EnemyNav.RegionOf(from);
+        if (region < 0) return null;
+        var f = b.Footprint;
+        var reach = Math.Max(f.Width, f.Depth) / 2 + Map.CellSize * 0.75;
+        Vec2? best = null;
+        var bestDistance = double.MaxValue;
+        for (var i = 0; i < 16; i++)
+        {
+            var angle = i * Math.PI / 8;
+            var p = b.Position + new Vec2(Math.Cos(angle), Math.Sin(angle)) * reach;
+            if (!Map.InWorldBounds(p) || !EnemyNav.IsWalkable(p) || EnemyNav.RegionOf(p) != region) continue;
+            var d = p.DistanceTo(from);
+            if (d < bestDistance) { bestDistance = d; best = p; }
+        }
+        return best;
+    }
+
+    /// <summary>Distance from a point to the edge of a building's footprint (0 inside).</summary>
+    public double DistanceToBuilding(Building b, Vec2 p)
+    {
+        var local = b.Footprint.ToLocal(p);
+        var dx = Math.Max(0, Math.Abs(local.X) - b.Footprint.Width / 2);
+        var dy = Math.Max(0, Math.Abs(local.Y) - b.Footprint.Depth / 2);
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    /// <summary>
+    /// The map-edge cell closest to <paramref name="target"/> that enemies can walk from and from which
+    /// settlers' land is reachable (walls may stand in between). Null if there is none.
+    /// </summary>
+    public Vec2? EdgeEntry(Vec2 target)
+    {
+        var region = Nav.RegionOf(target);
+        if (region < 0) return null;
+        Vec2? best = null;
+        var bestDistance = double.MaxValue;
+        void Try(int x, int y)
+        {
+            if (!EnemyNav.IsWalkable(x, y) || Nav.RegionOf(x, y) != region) return;
+            var p = Map.CellCenter(x, y);
+            var d = p.DistanceTo(target);
+            if (d < bestDistance) { bestDistance = d; best = p; }
+        }
+        for (var x = 0; x < Map.Width; x++) { Try(x, 0); Try(x, Map.Height - 1); }
+        for (var y = 1; y < Map.Height - 1; y++) { Try(0, y); Try(Map.Width - 1, y); }
+        return best;
+    }
+
+    /// <summary>Writes a line into the event history, dropping the oldest beyond the log size.</summary>
+    internal void Log(string eventId, string text)
+    {
+        EventLog.Add(new LogEntry(Day, eventId, text));
+        while (EventLog.Count > Defs.Threats.LogSize) EventLog.RemoveAt(0);
+    }
+
+    /// <summary>Squad of a barracks with a free place, or a new one.</summary>
+    internal Squad SquadFor(BuildingId barracks)
+    {
+        var squad = Squads.Values.FirstOrDefault(q => q.Home == barracks && q.Members.Count < Defs.Military.SquadSize);
+        if (squad is not null) return squad;
+        var id = NextSquadId++;
+        squad = new Squad(id, $"Загін {id}", barracks);
+        Squads.Add(id, squad);
+        return squad;
+    }
+
+    /// <summary>Wall segment positions along a line: centres of the map cells from start to end (8-connected).</summary>
+    public IEnumerable<Vec2> WallCells(Vec2 start, Vec2 end)
+    {
+        var (x0, y0) = Map.CellOf(start);
+        var (x1, y1) = Map.CellOf(end);
+        int dx = Math.Abs(x1 - x0), dy = -Math.Abs(y1 - y0);
+        int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+        var err = dx + dy;
+        while (true)
+        {
+            yield return Map.CellCenter(x0, y0);
+            if (x0 == x1 && y0 == y1) yield break;
+            var e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; }
+            if (e2 <= dx) { err += dx; y0 += sy; }
+        }
+    }
+
+    // =====================================================================
     // Navigation grid upkeep
     // =====================================================================
 
@@ -600,13 +813,21 @@ public sealed class GameWorld
         for (var x = x0; x <= x1; x++)
         {
             var terrain = Defs.Terrain(Map.TerrainAt(x, y));
-            if (!terrain.Walkable) { Nav.SetCost(x, y, NavGrid.Blocked); continue; }
+            if (!terrain.Walkable) { Nav.SetCost(x, y, NavGrid.Blocked); EnemyNav.SetCost(x, y, NavGrid.Blocked); continue; }
 
             var centre = Map.CellCenter(x, y);
             var cost = (float)terrain.MoveCost;
             var blocked = false;
+            var gate = false;
             foreach (var b in _buildings.Values)
-                if (!Defs.Building(b.DefId).Walkable && b.Footprint.Bounds().Contains(centre) && b.Footprint.Contains(centre)) { blocked = true; break; }
+            {
+                var def = Defs.Building(b.DefId);
+                if (def.Walkable || !b.Footprint.Bounds().Contains(centre) || !b.Footprint.Contains(centre)) continue;
+                // A finished gate lets settlers through but stops enemies.
+                if (def.Gate && IsComplete(b.Id)) { gate = true; continue; }
+                blocked = true;
+                break;
+            }
             if (!blocked)
             {
                 foreach (var r in _roads.Values)
@@ -617,6 +838,7 @@ public sealed class GameWorld
                 }
             }
             Nav.SetCost(x, y, blocked ? NavGrid.Blocked : cost);
+            EnemyNav.SetCost(x, y, blocked || gate ? NavGrid.Blocked : cost);
         }
     }
 }

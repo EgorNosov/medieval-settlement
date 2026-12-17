@@ -28,6 +28,8 @@ public enum WorkStatus
     NoFieldWork,
     /// <summary>School: no technology selected (or everything is researched).</summary>
     NoResearch,
+    /// <summary>Healer: nobody is sick.</summary>
+    NoPatients,
 }
 
 /// <summary>Runtime state of a building, kept apart from its immutable placement record.</summary>
@@ -56,6 +58,14 @@ public sealed class BuildingState
     public WorkStatus Status { get; set; }
     /// <summary>Settlers last found no way to its entrance (shown to the player).</summary>
     public bool Unreachable { get; set; }
+    /// <summary>Hit points; fire and enemies lower them, at 0 the building is destroyed.</summary>
+    public double Hp { get; set; }
+    /// <summary>Fire intensity 0..1; 0 = not burning.</summary>
+    public double Fire { get; set; }
+    public bool Burning => Fire > 0;
+    /// <summary>Soldiers inside a tower.</summary>
+    public List<SettlerId> Garrison { get; } = [];
+    public double DefenseCooldown { get; set; }
 
     // ----- Player settings -----
     /// <summary>1 (lowest) … 5 (highest): workers go to higher priorities first.</summary>

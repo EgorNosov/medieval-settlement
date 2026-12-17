@@ -39,7 +39,7 @@ public sealed class LaborSystem : ISimulationSystem
             var wanted = state.Paused || limitReached ? 0 : Math.Clamp(state.WorkerLimit, 0, maxWorkers);
             // Nothing to work on: keep a single worker who notices when that changes.
             if (state.Status is WorkStatus.NoDeposits or WorkStatus.NoInputs or WorkStatus.NoTools or WorkStatus.StorageFull
-                or WorkStatus.OutOfSeason or WorkStatus.NoFieldWork or WorkStatus.NoResearch)
+                or WorkStatus.OutOfSeason or WorkStatus.NoFieldWork or WorkStatus.NoResearch or WorkStatus.NoPatients)
                 wanted = Math.Min(wanted, 1);
             while (state.Workers.Count > wanted) Release(w, state);
             demand.Add((b, state, wanted));
@@ -51,7 +51,7 @@ public sealed class LaborSystem : ISimulationSystem
 
         // ----- 2. Builder reserve -----
         var reserve = w.ConstructionSites().Any() ? w.Defs.Population.MinBuilders : 0;
-        var free = w.Settlers.Count(s => s.Workplace is null);
+        var free = w.Settlers.Count(s => s.Workplace is null && !s.IsSoldier);
         for (var i = demand.Count - 1; i >= 0 && free < reserve; i--)
         {
             while (free < reserve && demand[i].State.Workers.Count > 0)
@@ -72,7 +72,7 @@ public sealed class LaborSystem : ISimulationSystem
                 if (assignable > 0)
                 {
                     candidate = w.Settlers
-                        .Where(s => s.Workplace is null && !s.HasCargo && IsInterruptible(s))
+                        .Where(s => s.Workplace is null && !s.IsSoldier && !s.HasCargo && IsInterruptible(s))
                         .OrderBy(s => s.Position.DistanceTo(b.Position)).ThenBy(s => s.Id.Value)
                         .FirstOrDefault();
                     if (candidate is not null) assignable--;

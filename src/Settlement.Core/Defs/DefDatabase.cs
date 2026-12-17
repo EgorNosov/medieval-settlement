@@ -29,6 +29,8 @@ public sealed partial class DefDatabase
     public const string CropsFile = "crops.json";
     public const string TechsFile = "techs.json";
     public const string TradeFile = "trade.json";
+    public const string MilitaryFile = "military.json";
+    public const string ThreatsFile = "threats.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -47,6 +49,9 @@ public sealed partial class DefDatabase
     private readonly Dictionary<string, int> _needIndex;
     private readonly Dictionary<string, CropDef> _crops;
     private readonly Dictionary<string, TechDef> _techs;
+    private readonly Dictionary<string, UnitDef> _units;
+    private readonly Dictionary<string, EnemyDef> _enemies;
+    private readonly Dictionary<string, DiseaseDef> _diseases;
 
     public DefDatabase(DefSet set)
     {
@@ -63,6 +68,9 @@ public sealed partial class DefDatabase
         _needIndex = set.Needs.Needs.Select((n, i) => (n.Id, i)).ToDictionary(x => x.Id, x => x.i);
         _crops = set.Crops.ToDictionary(c => c.Id);
         _techs = set.Techs.ToDictionary(t => t.Id);
+        _units = set.Military.Units.ToDictionary(u => u.Id);
+        _enemies = set.Threats.Enemies.ToDictionary(e => e.Id);
+        _diseases = set.Threats.Diseases.ToDictionary(d => d.Id);
     }
 
     /// <summary>The raw definitions (useful to derive modified copies in tests and tools).</summary>
@@ -92,6 +100,9 @@ public sealed partial class DefDatabase
     public IReadOnlyList<CropDef> Crops => Set.Crops;
     public IReadOnlyList<TechDef> Techs => Set.Techs;
     public TradeSettings Trade => Set.Trade;
+    public MilitarySettings Military => Set.Military;
+    public IReadOnlyList<UnitDef> Units => Set.Military.Units;
+    public ThreatSettings Threats => Set.Threats;
 
     public static DefDatabase LoadFromDirectory(string directory)
     {
@@ -118,6 +129,8 @@ public sealed partial class DefDatabase
             Crops = Read<CropsFileModel>(directory, CropsFile).Crops,
             Techs = Read<TechsFileModel>(directory, TechsFile).Techs,
             Trade = Read<TradeSettings>(directory, TradeFile),
+            Military = Read<MilitarySettings>(directory, MilitaryFile),
+            Threats = Read<ThreatSettings>(directory, ThreatsFile),
         });
     }
 
@@ -154,6 +167,10 @@ public sealed partial class DefDatabase
     public bool TryGetCrop(string id, out CropDef def) => _crops.TryGetValue(id, out def!);
     public TechDef Tech(string id) => _techs[id];
     public bool TryGetTech(string id, out TechDef def) => _techs.TryGetValue(id, out def!);
+    public UnitDef Unit(string id) => _units[id];
+    public bool TryGetUnit(string id, out UnitDef def) => _units.TryGetValue(id, out def!);
+    public EnemyDef Enemy(string id) => _enemies[id];
+    public DiseaseDef Disease(string id) => _diseases[id];
 
     /// <summary>Season of a 0-based game day.</summary>
     public int SeasonIndexOfDay(long day)
@@ -368,6 +385,7 @@ public sealed partial class DefDatabase
         if (cal.StatsDays <= 0) errors.Add("calendar: statsDays must be positive");
 
         ValidateStage4(s, errors, colour, terrainIds, resourceIds, needIds);
+        ValidateStage5(s, errors, colour, resourceIds);
 
         return errors;
     }
@@ -477,6 +495,108 @@ public sealed partial class DefDatabase
         }
         foreach (var r in s.Resources)
             if (r.Price < 0) errors.Add($"resource '{r.Id}': price must not be negative");
+    }
+
+    private static void ValidateStage5(DefSet s, List<string> errors, Regex colour, HashSet<string> resourceIds)
+    {
+        var techIds = s.Techs.Select(t => t.Id).ToHashSet();
+        var seasonIds = s.Climate.Seasons.Select(x => x.Id).ToHashSet();
+        var weatherIds = s.Climate.Weather.Select(x => x.Id).ToHashSet();
+
+        void CheckStats(string owner, ICombatStats u)
+        {
+            if (u.Hp <= 0) errors.Add($"{owner}: hp must be positive");
+            if (u.Attack <= 0) errors.Add($"{owner}: attack must be positive");
+            if (u.Defense < 0) errors.Add($"{owner}: defense must not be negative");
+            if (u.Range <= 0) errors.Add($"{owner}: range must be positive");
+            if (u.Cooldown <= 0) errors.Add($"{owner}: cooldown must be positive");
+            if (u.Speed <= 0) errors.Add($"{owner}: speed must be positive");
+        }
+
+        // ----- Military -----
+        var m = s.Military;
+        CheckUniqueIds(m.Units.Select(u => u.Id), "unit", errors);
+        foreach (var u in m.Units)
+        {
+            CheckStats($"unit '{u.Id}'", u);
+            foreach (var (res, n) in u.Equipment)
+            {
+                if (!resourceIds.Contains(res)) errors.Add($"unit '{u.Id}': unknown equipment '{res}'");
+                if (n <= 0) errors.Add($"unit '{u.Id}': equipment amounts must be positive");
+            }
+            if (u.RequiresTech is { } t && !techIds.Contains(t)) errors.Add($"unit '{u.Id}': unknown technology '{t}'");
+        }
+        if (m.SquadSize <= 0) errors.Add("military: squadSize must be positive");
+        if (m.AggroRadius <= 0 || m.GuardRadius <= 0) errors.Add("military: aggroRadius and guardRadius must be positive");
+        if (m.MinDamage <= 0) errors.Add("military: minDamage must be positive");
+        if (m.CivilianHp <= 0) errors.Add("military: civilianHp must be positive");
+
+        foreach (var b in s.Buildings)
+        {
+            if (b.Hp <= 0) errors.Add($"building '{b.Id}': hp must be positive");
+            if (b.Wall && b.Gate) errors.Add($"building '{b.Id}': cannot be both wall and gate");
+            if ((b.Wall || b.Gate) && b.Walkable) errors.Add($"building '{b.Id}': walls and gates cannot be walkable");
+            if (b.Defense is { } d && (d.Range <= 0 || d.Damage <= 0 || d.Cooldown <= 0 || d.Garrison <= 0))
+                errors.Add($"building '{b.Id}': defense range, damage, cooldown and garrison must be positive");
+            if (b.Barracks is { } br)
+            {
+                if (br.Units.Count == 0) errors.Add($"building '{b.Id}': barracks must train some unit");
+                foreach (var u in br.Units)
+                    if (m.Units.All(x => x.Id != u)) errors.Add($"building '{b.Id}': unknown unit '{u}'");
+            }
+            if (b.Healing is { } h && (h.TreatTime <= 0 || h.WorkTime <= 0 || b.Workers <= 0))
+                errors.Add($"building '{b.Id}': healing needs positive treatTime, workTime and workers");
+        }
+
+        // ----- Threats -----
+        var t5 = s.Threats;
+        CheckUniqueIds(t5.Enemies.Select(e => e.Id), "enemy", errors);
+        foreach (var e in t5.Enemies)
+        {
+            CheckStats($"enemy '{e.Id}'", e);
+            if (!colour.IsMatch(e.Color)) errors.Add($"enemy '{e.Id}': colour must be #RRGGBB");
+            if (e.AggroRadius <= 0) errors.Add($"enemy '{e.Id}': aggroRadius must be positive");
+            if (e.Loot < 0 || e.FleeBelow is < 0 or >= 1 || e.BuildingDamage < 0)
+                errors.Add($"enemy '{e.Id}': loot, fleeBelow (0..1) or buildingDamage out of range");
+        }
+        CheckUniqueIds(t5.Diseases.Select(d => d.Id), "disease", errors);
+        foreach (var d in t5.Diseases)
+            if (d.DurationDays <= 0 || d.HealthLossPerDay < 0 || d.SpreadChancePerDay is < 0 or > 1 || d.SpreadRadius < 0
+                || d.WorkSpeed is <= 0 or > 1 || d.ImmuneDays < 0)
+                errors.Add($"disease '{d.Id}': values out of range");
+        var f = t5.Fire;
+        if (f.StartIntensity is <= 0 or > 1 || f.GrowthPerSecond < 0 || f.DamagePerSecond <= 0 || f.SpreadChancePerSecond is < 0 or > 1
+            || f.SpreadRadius < 0 || f.AlarmRadius <= 0 || f.Firefighters <= 0 || f.WaterRadius <= 0 || f.FetchTime < 0 || f.ExtinguishPerTrip <= 0)
+            errors.Add("threats: fire values out of range");
+        if (t5.DailyChance is < 0 or > 1) errors.Add("threats: dailyChance must be in 0..1");
+        if (t5.MinDaysBetween < 0 || t5.AlarmRadius <= 0 || t5.MaxStaySeconds <= 0 || t5.StealTime < 0 || t5.RepairPerDay < 0 || t5.LogSize <= 0)
+            errors.Add("threats: minDaysBetween, alarmRadius, maxStaySeconds, stealTime, repairPerDay or logSize out of range");
+
+        CheckUniqueIds(t5.Events.Select(e => e.Id), "event", errors);
+        foreach (var e in t5.Events)
+        {
+            var owner = $"event '{e.Id}'";
+            if (e.Weight <= 0) errors.Add($"{owner}: weight must be positive");
+            if (e.MinDay < 0 || e.CooldownDays < 0 || e.MinPopulation < 0 || e.CountPerSettlers < 0) errors.Add($"{owner}: negative value");
+            foreach (var x in e.Seasons) if (!seasonIds.Contains(x)) errors.Add($"{owner}: unknown season '{x}'");
+            foreach (var x in e.Weather) if (!weatherIds.Contains(x)) errors.Add($"{owner}: unknown weather '{x}'");
+            switch (e.Kind)
+            {
+                case ThreatKind.Raid when e.Enemy is null || t5.Enemies.All(x => x.Id != e.Enemy):
+                    errors.Add($"{owner}: unknown enemy '{e.Enemy}'");
+                    break;
+                case ThreatKind.Disease when e.Disease is null || t5.Diseases.All(x => x.Id != e.Disease):
+                    errors.Add($"{owner}: unknown disease '{e.Disease}'");
+                    break;
+                case ThreatKind.Hail when e.Amount is <= 0 or > 1:
+                    errors.Add($"{owner}: amount must be in (0, 1]");
+                    break;
+            }
+            if (e.Kind is ThreatKind.Raid or ThreatKind.Disease or ThreatKind.Migrants && e.Count <= 0)
+                errors.Add($"{owner}: count must be positive");
+        }
+        foreach (var t in s.Terrains)
+            if (t.Cover <= 0) errors.Add($"terrain '{t.Id}': cover must be positive");
     }
 
     private static void CheckNeedFactors(string owner, Dictionary<string, double> factors, HashSet<string> needIds, List<string> errors)

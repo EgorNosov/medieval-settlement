@@ -23,6 +23,9 @@
     { "id": "iron_ore", "name": "Залізна руда", "category": "materials", "color": "#8a5a4a", "price": 2 },
     { "id": "iron",     "name": "Залізо",      "category": "materials", "color": "#6d7780", "price": 6 },
     { "id": "tools",    "name": "Інструменти", "category": "household", "color": "#c9c9c9", "price": 12 },
+    { "id": "weapons",  "name": "Зброя",       "category": "household", "color": "#8a8fa0", "price": 10 },
+    { "id": "bows",     "name": "Луки",        "category": "household", "color": "#b08a4a", "price": 6 },
+    { "id": "armor",    "name": "Обладунки",   "category": "household", "color": "#6f7a86", "price": 16 },
     { "id": "coins",    "name": "Монети",      "category": "money",     "color": "#e0c040" }
   ]
 }

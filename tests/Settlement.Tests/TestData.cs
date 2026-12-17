@@ -24,16 +24,22 @@ internal static class TestData
     public static DefDatabase Defs => RealDefs.Value;
 
     /// <summary>A flat map of plain grass (100 x 100 m with default 2 m cells), for predictable placement tests.</summary>
-    public static GameWorld FlatWorld(int cells = 50)
+    public static GameWorld FlatWorld(int cells = 50) => FlatWorld(Defs, cells);
+
+    /// <summary>The same flat map with other definitions (see <see cref="With"/>).</summary>
+    public static GameWorld FlatWorld(DefDatabase defs, int cells = 50)
     {
-        var defs = Defs;
         var map = new TerrainMap(cells, cells, defs.WorldGen.CellSize);
         var grass = defs.TerrainIndexOf("grass");
         for (var y = 0; y < cells; y++)
         for (var x = 0; x < cells; x++)
             map.SetTerrain(x, y, grass);
-        return new GameWorld(defs, map, seed: 1);
+        // Random events off: tests that need threats trigger them explicitly.
+        return new GameWorld(defs, map, seed: 1) { ThreatsEnabled = false };
     }
+
+    /// <summary>The shipped definitions with a change (e.g. a deterministic spread chance).</summary>
+    public static DefDatabase With(Func<DefSet, DefSet> change) => new(change(Defs.Set));
 
     public static void Paint(GameWorld world, string terrainId, int x0, int y0, int x1, int y1)
     {

@@ -31,9 +31,17 @@ public enum SettlerActivity
     Sowing,
     Reaping,
     Researching,
+    Hiding,
+    FetchingWater,
+    Extinguishing,
+    Treating,
+    BeingTreated,
+    Fighting,
+    Marching,
+    Garrisoned,
 }
 
-public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research }
+public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat }
 
 /// <summary>Which stock of a building a step or reservation refers to.</summary>
 public enum BufferKind { Storage, Input, Output }
@@ -56,7 +64,7 @@ public sealed record TaskStep(StepKind Kind)
 }
 
 /// <summary>StorageOut/StorageIn apply to the stock named by <see cref="Reservation.Buffer"/>.</summary>
-public enum ReservationKind { StorageOut, StorageIn, SiteDelivery, Deposit, SiteBuilder, FieldWork }
+public enum ReservationKind { StorageOut, StorageIn, SiteDelivery, Deposit, SiteBuilder, FieldWork, Firefighting }
 
 /// <summary>A claim a settler holds; released if the plan is abandoned.</summary>
 public sealed record Reservation(ReservationKind Kind)
@@ -110,6 +118,23 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     /// <summary>Remaining work seconds of the equipped tool; 0 = no tool.</summary>
     public double ToolLife { get; set; }
     public bool HasTools => ToolLife > 0;
+
+    // ----- Stage 5 -----
+    /// <summary>Non-null for soldiers.</summary>
+    public SoldierInfo? Soldier { get; set; }
+    public bool IsSoldier => Soldier is not null;
+    /// <summary>Disease id while sick.</summary>
+    public string? Disease { get; set; }
+    /// <summary>Days until the disease passes by itself.</summary>
+    public double DiseaseLeft { get; set; }
+    /// <summary>Cannot fall sick again before this day.</summary>
+    public double ImmuneUntilDay { get; set; }
+    /// <summary>Hidden in a building from enemies.</summary>
+    public bool Hiding { get; set; }
+    /// <summary>What hurt the settler last (cause of death if health reaches 0).</summary>
+    public string? HarmCause { get; set; }
+    /// <summary>Enemies cannot reach the settler (hiding or inside a tower).</summary>
+    public bool Sheltered => Hiding || Soldier?.GarrisonedIn is not null;
 }
 
 public sealed record SettlerDied(SettlerId Id, string Name, string Cause) : IDomainEvent;
