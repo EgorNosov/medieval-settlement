@@ -1,0 +1,26 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# Godot
+.godot/
+.import/
+export_presets.cfg
+*.translation
+mono_crash.*.json
+data_*/
+
+# Game saves / local settings
+saves/
+*.save
+user_settings.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
