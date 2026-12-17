@@ -534,6 +534,8 @@ public sealed record MilitarySettings
     public List<UnitDef> Units { get; init; } = [];
     /// <summary>Most soldiers in one squad.</summary>
     public int SquadSize { get; init; }
+    /// <summary>Unit that settlers called to arms become (equipment taken from storage); empty = no levy.</summary>
+    public string LevyUnit { get; init; } = "";
     /// <summary>Idle and guarding soldiers engage enemies this close.</summary>
     public double AggroRadius { get; init; }
     /// <summary>Guarding soldiers do not chase enemies further than this from their post.</summary>

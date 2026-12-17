@@ -281,6 +281,10 @@ public partial class Hud : CanvasLayer
         AddButton(squadRow2, "order_retreat", "Відступ", () => SquadOrder(OrderKind.Retreat));
         AddButton(squadRow2, "order_garrison", "У вежу", () => SquadOrder(OrderKind.Garrison));
         AddButton(squadRow2, "order_none", "Скасувати наказ", () => SquadOrder(OrderKind.None));
+        var levyRow = new HBoxContainer();
+        militaryCol.AddChild(levyRow);
+        AddButton(levyRow, "levy_arm", "До зброї! (списи всім)", () => { _sim.Enqueue(new CallToArmsCommand(true)); _infoRefresh = 0; });
+        AddButton(levyRow, "levy_disarm", "Відбій", () => { _sim.Enqueue(new CallToArmsCommand(false)); _infoRefresh = 0; });
 
         // ----- Event log panel -----
         _logPanel = SidePanel("LogPanel");
@@ -338,6 +342,8 @@ public partial class Hud : CanvasLayer
         _subscriptions.Add(sim.Events.Subscribe<BuildingDestroyed>(e =>
             ShowMessage($"Знищено: {sim.World.Defs.Building(e.DefId).Name} ({CauseName(e.Cause)})", 5)));
         _subscriptions.Add(sim.Events.Subscribe<SettlerDied>(e => ShowMessage($"Помер(ла) {e.Name}: {CauseName(e.Cause)}", 5)));
+        _subscriptions.Add(sim.Events.Subscribe<LevyChanged>(e =>
+            ShowMessage(e.Count > 0 ? $"До зброї! Озброєно мешканців: {e.Count}" : "Відбій: ополченці повернули списи на склад", 4)));
         _subscriptions.Add(sim.Events.Subscribe<ThreatImpossible>(e => ShowMessage($"Подія «{EventName(e.EventId)}» зараз неможлива", 4)));
 
         foreach (var child in _categoryTabs.GetChildren()) child.QueueFree();
@@ -633,6 +639,14 @@ public partial class Hud : CanvasLayer
             if (fighting > 0) text.AppendLine($"У бою: {fighting}");
         }
         text.AppendLine("Накази: Рух/Охорона — клацніть місце; Атака — ворога; У вежу — вежу.");
+        var levyUnit = w.Defs.Military.LevyUnit;
+        if (levyUnit.Length > 0)
+        {
+            var levies = w.Settlers.Count(s => s.Soldier?.Unit == levyUnit);
+            var gear = string.Join(", ", w.Defs.Unit(levyUnit).Equipment.Select(kv => $"{w.Defs.Resource(kv.Key).Name.ToLowerInvariant()}: {w.StockTotal(kv.Key)}"));
+            text.AppendLine($"Ополчення: {levies} (на складах {gear}). «До зброї!» — у біді озброїти всіх, «Відбій» — повернути до роботи.");
+            Buttons["levy_disarm"].Disabled = levies == 0;
+        }
         _militaryBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
         foreach (var key in new[] { "order_move", "order_guard", "order_attack", "order_hold", "order_retreat", "order_garrison", "order_none" })
             Buttons[key].Disabled = w.Squads.Count == 0;

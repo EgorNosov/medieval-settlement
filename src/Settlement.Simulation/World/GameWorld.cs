@@ -788,6 +788,47 @@ public sealed class GameWorld
         while (EventLog.Count > Defs.Threats.LogSize) EventLog.RemoveAt(0);
     }
 
+    /// <summary>Makes a settler a soldier of a unit in a squad (equipment must already be taken).</summary>
+    internal void Enlist(Settler recruit, string unit, Squad squad)
+    {
+        if (recruit.Workplace is { } work) GetState(work)?.Workers.Remove(recruit.Id);
+        recruit.Workplace = null;
+        AbortPlan(recruit);
+        squad.Members.Add(recruit.Id);
+        recruit.Soldier = new SoldierInfo(unit, squad.Id);
+    }
+
+    /// <summary>A soldier becomes a settler again; the equipment goes back to storage.</summary>
+    internal void Discharge(Settler s)
+    {
+        if (s.Soldier is not { } soldier) return;
+        if (soldier.GarrisonedIn is { } tower)
+        {
+            GetState(tower)?.Garrison.Remove(s.Id);
+            s.Position = s.PreviousPosition = AccessPoint(tower) ?? s.Position;
+        }
+        if (Squads.GetValueOrDefault(soldier.Squad) is { } squad)
+        {
+            squad.Members.Remove(s.Id);
+            if (squad.Members.Count == 0) Squads.Remove(squad.Id);
+        }
+        foreach (var (res, n) in Defs.Unit(soldier.Unit).Equipment.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            AddToStorages(res, n, s.Position);
+        AbortPlan(s);
+        s.Soldier = null;
+    }
+
+    /// <summary>A levy squad with a free place, or a new one; it retreats to the given storehouse.</summary>
+    internal Squad LevySquad(BuildingId home)
+    {
+        var squad = Squads.Values.FirstOrDefault(q => q.Levy && q.Members.Count < Defs.Military.SquadSize);
+        if (squad is not null) return squad;
+        var id = NextSquadId++;
+        squad = new Squad(id, $"Ополчення {id}", home) { Levy = true };
+        Squads.Add(id, squad);
+        return squad;
+    }
+
     /// <summary>Squad of a barracks with a free place, or a new one.</summary>
     internal Squad SquadFor(BuildingId barracks)
     {

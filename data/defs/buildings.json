@@ -88,6 +88,9 @@
       "cost": { "wood": 25 }, "buildWork": 20, "workers": 2, "stockLimit": 20 },
     { "id": "armorer", "name": "Обладунковий цех", "category": "military", "width": 6, "depth": 5, "color": "#4d5560", "label": "О",
       "cost": { "wood": 20, "stone": 25 }, "buildWork": 30, "workers": 2, "stockLimit": 10, "requiresTech": "guilds" },
+    // Cheap spears for arming ordinary settlers in an emergency ("До зброї!" in the army panel).
+    { "id": "spearmaker", "name": "Майстерня списів", "category": "military", "width": 5, "depth": 4, "color": "#8a6a4a", "label": "Сп",
+      "cost": { "wood": 15 }, "buildWork": 12, "workers": 1, "stockLimit": 30 },
     // Horses for cavalry are raised on grain.
     { "id": "stable", "name": "Стайня", "category": "military", "width": 8, "depth": 6, "color": "#8b6b4a", "label": "Ст",
       "cost": { "wood": 30, "stone": 10 }, "buildWork": 25, "workers": 1, "stockLimit": 6 },

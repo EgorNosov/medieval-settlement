@@ -12,10 +12,14 @@
       "equipment": { "bows": 1 } },
     { "id": "heavy_infantry", "name": "Важкий піхотинець", "label": "В", "hp": 150, "attack": 14, "defense": 9, "range": 1.5, "cooldown": 1.4, "speed": 0.8,
       "equipment": { "weapons": 1, "armor": 1 }, "requiresTech": "guilds" },
+    // Levy: an ordinary settler with a spear from storage, called up with "До зброї!" (not trained in barracks).
+    { "id": "levy", "label": "С", "name": "Селянин зі списом", "hp": 50, "attack": 7, "defense": 1, "range": 2.0, "cooldown": 1.3, "speed": 1.0,
+      "equipment": { "spears": 1 } },
     { "id": "cavalry",        "name": "Вершник", "label": "К",       "hp": 120, "attack": 13, "defense": 3, "range": 1.8, "cooldown": 1.1, "speed": 1.8,
       "equipment": { "weapons": 1, "horses": 1 } }
   ],
   "squadSize": 8,
+  "levyUnit": "levy",    // unit ordinary settlers become when the player calls them to arms
   "aggroRadius": 18,     // idle and guarding soldiers attack enemies this close
   "guardRadius": 30,     // …but do not chase them further than this from their post
   "minDamage": 1,

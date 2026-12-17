@@ -527,6 +527,7 @@ public sealed partial class DefDatabase
             if (u.RequiresTech is { } t && !techIds.Contains(t)) errors.Add($"unit '{u.Id}': unknown technology '{t}'");
         }
         if (m.SquadSize <= 0) errors.Add("military: squadSize must be positive");
+        if (m.LevyUnit.Length > 0 && !m.Units.Any(u => u.Id == m.LevyUnit)) errors.Add($"military: unknown levyUnit '{m.LevyUnit}'");
         if (m.AggroRadius <= 0 || m.GuardRadius <= 0) errors.Add("military: aggroRadius and guardRadius must be positive");
         if (m.MinDamage <= 0) errors.Add("military: minDamage must be positive");
         if (m.CivilianHp <= 0) errors.Add("military: civilianHp must be positive");

@@ -789,8 +789,24 @@ public partial class AutoTest : Node
             $"soldiers {army} -> {world.Settlers.Count(s => s.IsSoldier)}");
         if (!hud.MilitaryPanel.Visible) await ClickButton("military");
         await Frames(15);
+
+        // ---- Call to arms: ordinary settlers take spears from storage ----
+        var spears = world.StockTotal("spears");
+        await ClickButton("levy_arm");
+        await Step();
+        var levies = world.Settlers.Count(s => s.Soldier?.Unit == "levy");
+        Check("call to arms gives settlers spears", levies > 0 && levies <= spears && world.StockTotal("spears") == spears - levies
+            && world.Squads.Values.Any(q => q.Levy), $"spears {spears}, levies {levies}");
+        await Frames(15);
+        Check("army panel shows the levy", hud.MilitaryBody.Text.Contains("Ополчення") && hud.StatusLabel.Text.Contains("До зброї"), hud.MilitaryBody.Text);
+        await Shot("25_levy");
+        await ClickButton("levy_disarm");
+        await Step();
+        Check("stand down returns the spears", world.Settlers.All(s => s.Soldier?.Unit != "levy") && world.StockTotal("spears") == spears,
+            $"spears {world.StockTotal("spears")}");
+        await Frames(15);
         Check("army panel shows the smaller squad", hud.MilitaryBody.Text.Contains($"Ополченець ×{army - 1}"), hud.MilitaryBody.Text);
-        await Shot("25_army");
+        await Shot("26_army");
         await ClickButton("military");
     }
 

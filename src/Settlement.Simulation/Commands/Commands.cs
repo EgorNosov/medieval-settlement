@@ -228,12 +228,8 @@ public sealed record TrainSoldierCommand(BuildingId Barracks, string Unit) : IGa
         if (recruit is null) { c.Reject(this, PlacementError.NoOneAvailable); return; }
 
         foreach (var (res, n) in unit.Equipment.OrderBy(kv => kv.Key, StringComparer.Ordinal)) w.TakeFromStorages(res, n, b.Position);
-        if (recruit.Workplace is { } work) w.GetState(work)?.Workers.Remove(recruit.Id);
-        recruit.Workplace = null;
-        w.AbortPlan(recruit);
         var squad = w.SquadFor(Barracks);
-        squad.Members.Add(recruit.Id);
-        recruit.Soldier = new Population.SoldierInfo(Unit, squad.Id);
+        w.Enlist(recruit, Unit, squad);
         c.Events.Publish(new Military.SoldierTrained(recruit.Id, Unit, squad.Id));
     }
 }
@@ -244,22 +240,54 @@ public sealed record DisbandSoldierCommand(Population.SettlerId Settler) : IGame
     public void Execute(CommandContext c)
     {
         var w = c.World;
-        if (w.GetSettler(Settler) is not { Soldier: { } soldier } s) { c.Reject(this, PlacementError.NotFound); return; }
-        if (soldier.GarrisonedIn is { } tower)
-        {
-            w.GetState(tower)?.Garrison.Remove(s.Id);
-            s.Position = s.PreviousPosition = w.AccessPoint(tower) ?? s.Position;
-        }
-        if (w.Squads.GetValueOrDefault(soldier.Squad) is { } squad)
-        {
-            squad.Members.Remove(s.Id);
-            if (squad.Members.Count == 0) w.Squads.Remove(squad.Id);
-        }
-        foreach (var (res, n) in w.Defs.Unit(soldier.Unit).Equipment.OrderBy(kv => kv.Key, StringComparer.Ordinal))
-            w.AddToStorages(res, n, s.Position);
-        w.AbortPlan(s);
-        s.Soldier = null;
+        if (w.GetSettler(Settler) is not { Soldier: not null } s) { c.Reject(this, PlacementError.NotFound); return; }
+        w.Discharge(s);
         c.Events.Publish(new Military.SoldierDisbanded(s.Id));
+    }
+}
+
+/// <summary>
+/// "To arms!": every healthy settler who is not a soldier takes the levy unit's equipment (a spear)
+/// from storage, as long as there is some, and joins a levy squad that gets orders like any other.
+/// With <paramref name="Arm"/> false ("stand down") all levies lay the spears back in storage and
+/// return to their work.
+/// </summary>
+public sealed record CallToArmsCommand(bool Arm) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        var w = c.World;
+        var levyUnit = w.Defs.Military.LevyUnit;
+        if (levyUnit.Length == 0) { c.Reject(this, PlacementError.NotAvailable); return; }
+        if (!Arm)
+        {
+            var levies = w.Settlers.Where(s => s.Soldier?.Unit == levyUnit).ToList();
+            foreach (var s in levies) w.Discharge(s);
+            c.Events.Publish(new Military.LevyChanged(0));
+            return;
+        }
+        if (w.StoragesByDistance(w.Map.StartPosition).Select(x => x.Building).FirstOrDefault() is not { } home)
+        {
+            c.Reject(this, PlacementError.NotAvailable);
+            return;
+        }
+        var unit = w.Defs.Unit(levyUnit);
+        bool Equipped() => unit.Equipment.All(kv => w.Storages().Sum(x => x.Storage.Available(kv.Key)) >= kv.Value);
+        if (!Equipped()) { c.Reject(this, PlacementError.NotEnoughResources); return; }
+        var recruits = w.Settlers
+            .Where(s => !s.IsSoldier && s.Disease is null && !s.HasCargo)
+            .OrderBy(s => s.Id.Value)
+            .ToList();
+        if (recruits.Count == 0) { c.Reject(this, PlacementError.NoOneAvailable); return; }
+        foreach (var s in recruits)
+        {
+            if (!Equipped()) break;
+            foreach (var (res, n) in unit.Equipment.OrderBy(kv => kv.Key, StringComparer.Ordinal)) w.TakeFromStorages(res, n, s.Position);
+            var squad = w.LevySquad(home.Id);
+            w.Enlist(s, levyUnit, squad);
+            c.Events.Publish(new Military.SoldierTrained(s.Id, levyUnit, squad.Id));
+        }
+        c.Events.Publish(new Military.LevyChanged(w.Settlers.Count(s => s.Soldier?.Unit == levyUnit)));
     }
 }
 

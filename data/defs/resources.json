@@ -26,6 +26,7 @@
     { "id": "weapons",  "name": "Зброя",       "category": "household", "color": "#8a8fa0", "price": 10 },
     { "id": "bows",     "name": "Луки",        "category": "household", "color": "#b08a4a", "price": 6 },
     { "id": "armor",    "name": "Обладунки",   "category": "household", "color": "#6f7a86", "price": 16 },
+    { "id": "spears",   "name": "Списи",       "category": "household", "color": "#a07850", "price": 3 },
     { "id": "horses",   "name": "Коні",        "category": "household", "color": "#8b5a2b", "price": 20 },
     { "id": "coins",    "name": "Монети",      "category": "money",     "color": "#e0c040" }
   ]

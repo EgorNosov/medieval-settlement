@@ -156,6 +156,47 @@ public class CombatTests
     }
 
     [Fact]
+    public void CallToArmsGivesSettlersSpearsAndStandDownReturnsThem()
+    {
+        var f = new EconomyFixture(settlers: 5, wood: 0, stone: 0, forest: false);
+        var w = f.World;
+        var rejected = Collect<CommandRejected>(f);
+        f.Sim.Enqueue(new CallToArmsCommand(true)); // no spears yet
+        f.Run(0.1);
+        Assert.Equal(PlacementError.NotEnoughResources, Assert.Single(rejected).Reason);
+
+        w.AddToStorages("spears", 3, EconomyFixture.StorePos);
+        w.Settlers.First().Disease = "fever"; // the sick stay home
+        f.Sim.Enqueue(new CallToArmsCommand(true));
+        f.Run(0.1);
+        var levies = w.Settlers.Where(s => s.Soldier?.Unit == "levy").ToList();
+        Assert.Equal(3, levies.Count); // as many as there are spears
+        Assert.Equal(0, f.Stock("spears"));
+        var squad = Assert.Single(w.Squads.Values);
+        Assert.True(squad.Levy);
+        Assert.Equal(f.Store, squad.Home);
+
+        // They fight like soldiers: a wolf among them dies.
+        var died = Collect<EnemyKilled>(f);
+        Spawn(f, "wolf", 1, levies[0].Position + new Vec2(4, 0));
+        f.RunUntil(() => died.Count > 0, 60);
+
+        f.Sim.Enqueue(new CallToArmsCommand(false));
+        f.Run(0.1);
+        Assert.DoesNotContain(w.Settlers, s => s.IsSoldier);
+        Assert.Equal(3, f.Stock("spears"));
+        Assert.Empty(w.Squads);
+    }
+
+    [Fact]
+    public void SpearmakerMakesSpearsFromWood()
+    {
+        var f = new EconomyFixture(settlers: 2, wood: 10, stone: 0, forest: false);
+        f.World.AddBuilding("spearmaker", new Vec2(70, 60), 0, complete: true);
+        f.RunUntil(() => f.Stock("spears") >= 2, 300);
+    }
+
+    [Fact]
     public void SoldiersAreNotGivenJobs()
     {
         var f = new EconomyFixture(settlers: 2, wood: 50, stone: 0);

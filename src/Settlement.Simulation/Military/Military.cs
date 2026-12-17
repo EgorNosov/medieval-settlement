@@ -42,6 +42,8 @@ public sealed class Squad(int id, string name, BuildingId home)
     public BuildingId Home { get; set; } = home;
     public List<SettlerId> Members { get; } = [];
     public SquadOrder Order { get; set; } = SquadOrder.None;
+    /// <summary>Settlers called to arms (disbanded together by the "stand down" command).</summary>
+    public bool Levy { get; init; }
 }
 
 public enum RaidPhase { Attacking, Leaving }
@@ -96,6 +98,8 @@ public static class Combat
 
 public sealed record SoldierTrained(SettlerId Settler, string Unit, int Squad) : IDomainEvent;
 public sealed record SoldierDisbanded(SettlerId Settler) : IDomainEvent;
+/// <summary>Settlers took up spears (<paramref name="Count"/> &gt; 0) or laid them down (0).</summary>
+public sealed record LevyChanged(int Count) : IDomainEvent;
 public sealed record SquadOrdered(int Squad, OrderKind Kind) : IDomainEvent;
 public sealed record RaidArrived(int Raid, string EventId, string Enemy, int Count) : IDomainEvent;
 /// <summary>The last enemy of a raid died or left the map.</summary>
