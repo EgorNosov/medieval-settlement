@@ -1,0 +1,8 @@
+{
+  // New races are added here; settlers pick names from their race's list.
+  "races": [
+    { "id": "human", "name": "Люди", "color": "#e8c39e", "speedMultiplier": 1.0,
+      "names": ["Остап", "Марта", "Іван", "Олена", "Богдан", "Ганна", "Тарас", "Соломія",
+                "Петро", "Оксана", "Микола", "Ярина", "Степан", "Зоряна", "Андрій", "Леся"] }
+  ]
+}

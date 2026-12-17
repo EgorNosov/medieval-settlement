@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Godot;
 using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
+using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Engine;
 
 namespace Settlement.Game.UI;
@@ -25,7 +27,9 @@ public partial class Hud : CanvasLayer
     private Label _infoTitle = null!;
     private Label _infoBody = null!;
     private HBoxContainer _buildButtons = null!;
+    private Label _resources = null!;
     private double _statusTimeLeft;
+    private double _infoRefresh;
 
     public event Action? NewMapRequested;
 
@@ -33,6 +37,8 @@ public partial class Hud : CanvasLayer
     public Dictionary<string, Button> Buttons { get; } = new();
 
     public Label StatusLabel => _status;
+    public Label ResourcesLabel => _resources;
+    public Label InfoBody => _infoBody;
     public PanelContainer InfoPanel => _infoPanel;
 
     public override void _Ready()
@@ -51,6 +57,9 @@ public partial class Hud : CanvasLayer
         AddButton(topRow, "speed1", "×1", () => SetSpeed(1));
         AddButton(topRow, "speed2", "×2", () => SetSpeed(2));
         AddButton(topRow, "speed3", "×3", () => SetSpeed(3));
+        topRow.AddChild(new VSeparator());
+        _resources = AddLabel(topRow, "", 0);
+        _resources.Name = "Resources";
         topRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _seed = AddLabel(topRow, "", 0);
         AddButton(topRow, "newmap", "Нова карта", () => NewMapRequested?.Invoke());
@@ -84,7 +93,7 @@ public partial class Hud : CanvasLayer
         _infoPanel = new PanelContainer { Name = "InfoPanel", Visible = false };
         _infoPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
         _infoPanel.OffsetTop = 50;
-        _infoPanel.OffsetLeft = -260;
+        _infoPanel.OffsetLeft = -300;
         _infoPanel.OffsetRight = -10;
         _infoPanel.GrowHorizontal = Control.GrowDirection.Begin;
         AddChild(_infoPanel);
@@ -157,6 +166,14 @@ public partial class Hud : CanvasLayer
         _time.Text = $"Час: {(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
         _speed.Text = _sim.Clock.IsPaused ? "ПАУЗА" : $"Швидкість ×{_sim.Clock.Speed:0}";
 
+        _infoRefresh -= delta;
+        if (_infoRefresh <= 0)
+        {
+            _infoRefresh = 0.2;
+            RefreshEconomy();
+            RefreshInfo();
+        }
+
         if (_statusTimeLeft > 0)
         {
             _statusTimeLeft -= delta;
@@ -175,7 +192,7 @@ public partial class Hud : CanvasLayer
         var defs = _sim.World.Defs;
         _mode.Text = _tools.Mode switch
         {
-            ToolMode.Select => "Режим: вибір. Клацніть на будівлю, щоб побачити інформацію.",
+            ToolMode.Select => "Режим: вибір. Клацніть на будівлю або мешканця, щоб побачити інформацію.",
             ToolMode.PlaceBuilding => $"Будівництво: {defs.Building(_tools.BuildingDefId!).Name}. ЛКМ — поставити, Q/E — повернути, ПКМ — скасувати.",
             ToolMode.MoveBuilding => "Переміщення: ЛКМ — нове місце, Q/E — повернути, ПКМ — скасувати.",
             ToolMode.Road => "Дорога: ЛКМ — початок, ЛКМ — кінець (можна продовжувати). ПКМ — обірвати.",
@@ -183,22 +200,96 @@ public partial class Hud : CanvasLayer
             _ => "",
         };
 
-        if (_tools.Selected is { } id && _sim.World.GetBuilding(id) is { } b)
+        RefreshInfo();
+    }
+
+    private void RefreshEconomy()
+    {
+        var w = _sim.World;
+        var sb = new StringBuilder();
+        foreach (var r in w.Defs.Resources) sb.Append($"{r.Name}: {w.StockTotal(r.Id)}   ");
+        var homeless = 0;
+        var working = 0;
+        foreach (var s in w.Settlers)
+        {
+            if (s.Home is null) homeless++;
+            if (s.Workplace is not null) working++;
+        }
+        sb.Append($"Склад: {w.StorageUsedTotal}/{w.StorageCapacityTotal}   ");
+        sb.Append($"Мешканці: {w.SettlerCount} (працюють {working}, без житла {homeless})");
+        _resources.Text = sb.ToString();
+    }
+
+    private void RefreshInfo()
+    {
+        var w = _sim.World;
+        var defs = w.Defs;
+        if (_tools.SelectedSettler is { } sid && w.GetSettler(sid) is { } s)
+        {
+            _infoTitle.Text = s.Name;
+            var text = new StringBuilder();
+            text.AppendLine($"Раса: {defs.Race(s.RaceId).Name}");
+            text.AppendLine($"Зараз: {Units.Describe(s.Activity)}");
+            text.AppendLine($"Житло: {BuildingName(s.Home) ?? "немає"}");
+            text.AppendLine($"Робота: {BuildingName(s.Workplace) ?? "різнороб (будівництво)"}");
+            text.Append($"Несе: {(s.HasCargo ? $"{defs.Resource(s.CargoResource!).Name} × {s.CargoAmount}" : "нічого")}");
+            _infoBody.Text = text.ToString().Replace("\r\n", "\n");
+            Buttons["move"].Visible = false;
+            Buttons["demolish_selected"].Visible = false;
+            _infoPanel.Visible = true;
+            return;
+        }
+
+        if (_tools.Selected is { } id && w.GetBuilding(id) is { } b && w.GetState(id) is { } state)
         {
             var def = defs.Building(b.DefId);
             string category = def.Category;
             foreach (var c in defs.Categories) if (c.Id == def.Category) category = c.Name;
             _infoTitle.Text = def.Name;
-            _infoBody.Text =
-                $"Категорія: {category}\n" +
-                $"Розмір: {def.Width:0.#} × {def.Depth:0.#} м\n" +
-                $"Позиція: {b.Position.X:0.#}, {b.Position.Y:0.#} м\n" +
-                $"Поворот: {Mathf.RadToDeg(b.Rotation):0}°\n" +
-                $"ID: {b.Id}";
+            var text = new StringBuilder();
+            text.AppendLine($"Категорія: {category}");
+            text.AppendLine($"Розмір: {def.Width:0.#} × {def.Depth:0.#} м, поворот {Mathf.RadToDeg(b.Rotation):0}°");
+
+            if (state.Site is { } site)
+            {
+                text.AppendLine($"Будується: {site.Progress * 100:0}%");
+                foreach (var (res, need) in site.Required)
+                    text.AppendLine($"  {defs.Resource(res).Name}: {site.DeliveredAmount(res)}/{need}");
+                text.AppendLine($"  Робота: {site.WorkDone:0}/{site.WorkRequired:0} с");
+                if (state.Unreachable) text.AppendLine("Мешканці не можуть дійти до входу!");
+            }
+            else
+            {
+                if (def.Workers > 0)
+                {
+                    text.AppendLine($"Працівники: {state.Workers.Count}/{def.Workers}");
+                    foreach (var wid in state.Workers) text.AppendLine($"  {w.GetSettler(wid)?.Name}");
+                    if (def.Harvest is { } h)
+                        text.AppendLine($"Стан: {Units.Describe(state.Status)} ({defs.Resource(h.Resource).Name}, радіус {h.Radius:0} м)");
+                }
+                if (def.Beds > 0)
+                {
+                    text.AppendLine($"Мешканці: {state.Residents.Count}/{def.Beds}");
+                    foreach (var rid in state.Residents) text.AppendLine($"  {w.GetSettler(rid)?.Name}");
+                }
+                if (state.Storage is { } storage)
+                {
+                    text.AppendLine($"Склад: {storage.Total}/{storage.Capacity}");
+                    foreach (var r in defs.Resources)
+                        if (storage.Amount(r.Id) > 0) text.AppendLine($"  {r.Name}: {storage.Amount(r.Id)}");
+                }
+            }
+            _infoBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
+            Buttons["move"].Visible = state.Site is not null; // only unfinished sites can be moved
+            Buttons["demolish_selected"].Visible = true;
             _infoPanel.Visible = true;
+            return;
         }
-        else _infoPanel.Visible = false;
+        _infoPanel.Visible = false;
     }
+
+    private string? BuildingName(BuildingId? id) =>
+        id is { } v && _sim.World.GetBuilding(v) is { } b ? _sim.World.Defs.Building(b.DefId).Name : null;
 
     private static Label AddLabel(Container parent, string text, float minWidth)
     {

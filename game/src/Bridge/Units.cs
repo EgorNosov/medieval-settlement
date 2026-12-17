@@ -1,5 +1,6 @@
 using Godot;
 using Settlement.Core.Geometry;
+using Settlement.Simulation.Population;
 using Settlement.Simulation.World;
 
 namespace Settlement.Game.Bridge;
@@ -27,6 +28,31 @@ public static class Units
         PlacementError.TooLong => maxRoadLength > 0 ? $"Дорога надто довга (макс. {maxRoadLength:0} м)" : "Дорога надто довга",
         PlacementError.NotFound => "Об'єкт не знайдено",
         PlacementError.UnknownDefinition => "Невідомий тип споруди",
+        PlacementError.BlockedByResource => "Тут ресурси (ліс, камінь, кущі) — спершу їх мають вибрати",
+        PlacementError.CannotMoveCompleted => "Збудовану будівлю не можна перемістити",
         _ => error.ToString(),
+    };
+
+    public static string Describe(SettlerActivity activity) => activity switch
+    {
+        SettlerActivity.Idle => "без діла",
+        SettlerActivity.GoingHome => "йде додому",
+        SettlerActivity.Resting => "відпочиває",
+        SettlerActivity.GoingToWork => "йде на роботу",
+        SettlerActivity.Harvesting => "видобуває",
+        SettlerActivity.CarryingToStorage => "несе на склад",
+        SettlerActivity.FetchingMaterials => "бере матеріали зі складу",
+        SettlerActivity.DeliveringMaterials => "несе матеріали на будову",
+        SettlerActivity.Building => "будує",
+        SettlerActivity.Waiting => "чекає",
+        _ => activity.ToString(),
+    };
+
+    public static string Describe(WorkStatus status) => status switch
+    {
+        WorkStatus.Ok => "працює",
+        WorkStatus.NoDeposits => "поблизу немає ресурсів",
+        WorkStatus.StorageFull => "склади заповнені",
+        _ => status.ToString(),
     };
 }

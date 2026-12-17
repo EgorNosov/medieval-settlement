@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Settlement.Core\Settlement.Core.csproj" />
+    <InternalsVisibleTo Include="Settlement.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

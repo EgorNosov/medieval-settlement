@@ -1,0 +1,15 @@
+{
+  // Resource categories from GDD §5.1. Only resources that the implemented stages use are listed.
+  "categories": [
+    { "id": "building",  "name": "Будівельні" },
+    { "id": "food",      "name": "Продовольчі" },
+    { "id": "materials", "name": "Матеріали" },
+    { "id": "household", "name": "Господарські" },
+    { "id": "magic",     "name": "Магічні" }
+  ],
+  "resources": [
+    { "id": "wood",    "name": "Дерево", "category": "building", "color": "#a0703c" },
+    { "id": "stone",   "name": "Камінь", "category": "building", "color": "#a8a8a8" },
+    { "id": "berries", "name": "Ягоди",  "category": "food",     "color": "#b03a5b" }
+  ]
+}

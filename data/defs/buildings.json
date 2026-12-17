@@ -1,5 +1,6 @@
 {
-  // Stage 1: footprint and placeholder look only. Costs, workers and upgrades arrive in later stages.
+  // cost: materials delivered to the site; buildWork: builder-seconds after delivery.
+  // The entrance of every building is in the middle of its +Y side (marked on the placeholder).
   "categories": [
     { "id": "residential",  "name": "Житлові" },
     { "id": "utility",      "name": "Господарські" },
@@ -12,13 +13,27 @@
     { "id": "defensive",    "name": "Оборонні" }
   ],
   "buildings": [
-    { "id": "house",       "name": "Хата",              "category": "residential", "width": 6,  "depth": 5,  "color": "#b5835a", "label": "Х" },
-    { "id": "storehouse",  "name": "Склад",             "category": "storage",     "width": 10, "depth": 7,  "color": "#8c6d46", "label": "С" },
-    { "id": "woodcutter",  "name": "Хатина лісоруба",   "category": "production",  "width": 6,  "depth": 6,  "color": "#a0522d", "label": "Л" },
-    { "id": "well",        "name": "Колодязь",          "category": "public",      "width": 3,  "depth": 3,  "color": "#6f8fa8", "label": "К" },
-    { "id": "watchtower",  "name": "Сторожова вежа",    "category": "defensive",   "width": 4,  "depth": 4,  "color": "#7d7468", "label": "В" }
+    { "id": "house", "name": "Хата", "category": "residential", "width": 6, "depth": 5, "color": "#b5835a", "label": "Х",
+      "cost": { "wood": 20 }, "buildWork": 15, "beds": 4 },
+    { "id": "storehouse", "name": "Склад", "category": "storage", "width": 10, "depth": 7, "color": "#8c6d46", "label": "С",
+      "cost": { "wood": 30, "stone": 10 }, "buildWork": 25, "storageCapacity": 300 },
+    { "id": "woodcutter", "name": "Хатина лісоруба", "category": "production", "width": 6, "depth": 6, "color": "#a0522d", "label": "Л",
+      "cost": { "wood": 15 }, "buildWork": 12, "workers": 2,
+      "harvest": { "resource": "wood", "radius": 30, "workTime": 6, "amountPerTrip": 5 } },
+    { "id": "quarry", "name": "Каменоломня", "category": "production", "width": 7, "depth": 6, "color": "#857c70", "label": "К",
+      "cost": { "wood": 20 }, "buildWork": 15, "workers": 2,
+      "harvest": { "resource": "stone", "radius": 30, "workTime": 8, "amountPerTrip": 5 } },
+    { "id": "gatherer", "name": "Хатина збирача", "category": "utility", "width": 5, "depth": 5, "color": "#9b5a6e", "label": "З",
+      "cost": { "wood": 12 }, "buildWork": 10, "workers": 2,
+      "harvest": { "resource": "berries", "radius": 35, "workTime": 5, "amountPerTrip": 5 } },
+    // Function of the next two arrives in later stages (water need — stage 3, defence — stage 5).
+    { "id": "well", "name": "Колодязь", "category": "public", "width": 3, "depth": 3, "color": "#6f8fa8", "label": "О",
+      "cost": { "stone": 15 }, "buildWork": 15 },
+    { "id": "watchtower", "name": "Сторожова вежа", "category": "defensive", "width": 4, "depth": 4, "color": "#7d7468", "label": "В",
+      "cost": { "wood": 20, "stone": 20 }, "buildWork": 30 }
   ],
   "roads": [
-    { "id": "dirt_road", "name": "Ґрунтова дорога", "width": 3, "minLength": 2, "maxLength": 80, "color": "#8b6b45" }
+    // TEMP: roads are free and instant in stage 2; costs come with balancing.
+    { "id": "dirt_road", "name": "Ґрунтова дорога", "width": 3, "minLength": 2, "maxLength": 80, "color": "#8b6b45", "speedMultiplier": 1.5 }
   ]
 }
