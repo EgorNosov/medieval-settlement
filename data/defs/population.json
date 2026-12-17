@@ -1,0 +1,9 @@
+{
+  "walkSpeed": 1.6,          // metres per game second on plain ground
+  "carryCapacity": 5,        // units per trip
+  "minBuilders": 2,          // while sites exist, keep this many settlers free for construction
+  "maxBuildersPerSite": 3,
+  "interactDistance": 2.5,   // metres from an entrance to use the building
+  "idleWait": 3,             // game seconds between job searches when idle
+  "demolishRefund": 0.5      // share of materials returned when a finished building is demolished
+}

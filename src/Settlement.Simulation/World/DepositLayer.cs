@@ -1,0 +1,48 @@
+using Settlement.Core.Events;
+
+namespace Settlement.Simulation.World;
+
+/// <summary>
+/// Natural resources lying on map cells (trees, stone, berry bushes). One deposit per cell.
+/// Stores the resource index (into DefDatabase.Resources) + 1, so 0 means "nothing".
+/// </summary>
+public sealed class DepositLayer(int width, int height)
+{
+    private readonly byte[] _resource = new byte[width * height];
+    private readonly ushort[] _amount = new ushort[width * height];
+    private readonly HashSet<int> _reserved = [];
+
+    public int Width { get; } = width;
+    public int Height { get; } = height;
+
+    /// <summary>Resource index at the cell, or -1 when the cell has no deposit.</summary>
+    public int ResourceAt(int x, int y) => _resource[y * Width + x] - 1;
+    public int AmountAt(int x, int y) => _amount[y * Width + x];
+    public bool HasDeposit(int x, int y) => _amount[y * Width + x] > 0;
+
+    public void Set(int x, int y, int resourceIndex, int amount)
+    {
+        var i = y * Width + x;
+        _resource[i] = amount > 0 ? checked((byte)(resourceIndex + 1)) : (byte)0;
+        _amount[i] = checked((ushort)Math.Max(0, amount));
+    }
+
+    public void Clear(int x, int y) => Set(x, y, -1, 0);
+
+    /// <summary>Removes up to <paramref name="amount"/>; returns what was taken.</summary>
+    public int Take(int x, int y, int amount)
+    {
+        var i = y * Width + x;
+        var taken = Math.Min(amount, _amount[i]);
+        _amount[i] -= (ushort)taken;
+        if (_amount[i] == 0) _resource[i] = 0;
+        return taken;
+    }
+
+    public bool IsReserved(int x, int y) => _reserved.Contains(y * Width + x);
+    public bool Reserve(int x, int y) => _reserved.Add(y * Width + x);
+    public void Release(int x, int y) => _reserved.Remove(y * Width + x);
+}
+
+/// <summary>A cell changed (deposit depleted or terrain changed); renderers redraw it.</summary>
+public sealed record CellChanged(int X, int Y) : IDomainEvent;

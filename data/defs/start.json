@@ -1,0 +1,7 @@
+{
+  // New game: what the settlers bring. Offsets are metres from the map's start position.
+  "race": "human",
+  "settlers": 8,
+  "buildings": [ { "id": "storehouse", "offsetX": 0, "offsetY": 0, "rotation": 0 } ],
+  "resources": { "wood": 80, "stone": 40, "berries": 40 }
+}

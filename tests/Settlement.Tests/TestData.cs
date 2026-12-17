@@ -41,5 +41,6 @@ internal static class TestData
         for (var y = y0; y <= y1; y++)
         for (var x = x0; x <= x1; x++)
             world.Map.SetTerrain(x, y, t);
+        world.RefreshNavigation();
     }
 }

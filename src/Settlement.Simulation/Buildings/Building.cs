@@ -9,8 +9,8 @@ public readonly record struct BuildingId(int Value)
 }
 
 /// <summary>
-/// A placed building. Immutable: moving a building replaces the record.
-/// Construction is instant in stage 1 (no materials or builders yet).
+/// Where a building stands. Immutable: moving a site replaces the record.
+/// Runtime state (construction, storage, workers) lives in World.BuildingState.
 /// </summary>
 public sealed record Building(BuildingId Id, string DefId, Vec2 Position, double Rotation, OrientedRect Footprint);
 
