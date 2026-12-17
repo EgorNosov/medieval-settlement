@@ -9,6 +9,8 @@ using Settlement.Game.Controls;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.Engine;
+using Settlement.Simulation.Farming;
+using Settlement.Simulation.Trade;
 using Settlement.Simulation.World;
 
 namespace Settlement.Game.UI;
@@ -21,6 +23,7 @@ namespace Settlement.Game.UI;
 public partial class Hud : CanvasLayer
 {
     private const int StockLimitStep = 10;
+    private const int TradeAmountStep = 10;
 
     private GameSimulation _sim = null!;
     private ToolController _tools = null!;
@@ -40,6 +43,12 @@ public partial class Hud : CanvasLayer
     private Label _resources = null!;
     private PanelContainer _statsPanel = null!;
     private Label _statsBody = null!;
+    private PanelContainer _researchPanel = null!;
+    private Label _researchBody = null!;
+    private VBoxContainer _techButtons = null!;
+    private PanelContainer _tradePanel = null!;
+    private Label _tradeBody = null!;
+    private int _tradeIndex;
     private string? _category;
     private double _statusTimeLeft;
     private double _infoRefresh;
@@ -57,6 +66,12 @@ public partial class Hud : CanvasLayer
     public PanelContainer InfoPanel => _infoPanel;
     public PanelContainer StatsPanel => _statsPanel;
     public Label StatsBody => _statsBody;
+    public PanelContainer ResearchPanel => _researchPanel;
+    public Label ResearchBody => _researchBody;
+    public PanelContainer TradePanel => _tradePanel;
+    public Label TradeBody => _tradeBody;
+    /// <summary>Resource the trade panel's order buttons act on.</summary>
+    public string? TradeResource => TradeGoods().ElementAtOrDefault(_tradeIndex)?.Id;
     /// <summary>Category whose building buttons are shown.</summary>
     public string? OpenCategory => _category;
 
@@ -73,7 +88,7 @@ public partial class Hud : CanvasLayer
         topRow.AddThemeConstantOverride("separation", 12);
         topCol.AddChild(topRow);
 
-        _time = AddLabel(topRow, "", 250);
+        _time = AddLabel(topRow, "", 380);
         _speed = AddLabel(topRow, "", 110);
         AddButton(topRow, "pause", "Пауза", () => _sim.Clock.TogglePause());
         AddButton(topRow, "speed1", "×1", () => SetSpeed(1));
@@ -84,6 +99,8 @@ public partial class Hud : CanvasLayer
         _summary.Name = "Summary";
         topRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _seed = AddLabel(topRow, "", 0);
+        AddButton(topRow, "research", "Дослідження", () => TogglePanel(_researchPanel));
+        AddButton(topRow, "trade", "Торгівля", () => TogglePanel(_tradePanel));
         AddButton(topRow, "stats", "Статистика", ToggleStats);
         AddButton(topRow, "newmap", "Нова карта", () => NewMapRequested?.Invoke());
 
@@ -151,6 +168,11 @@ public partial class Hud : CanvasLayer
         info.AddChild(infoButtons);
         AddButton(infoButtons, "move", "Перемістити", () => _tools.BeginMovingSelected());
         AddButton(infoButtons, "demolish_selected", "Знести", () => _tools.DemolishSelected());
+        AddButton(infoButtons, "upgrade", "Покращити", () =>
+        {
+            if (_tools.Selected is { } id) { _sim.Enqueue(new UpgradeBuildingCommand(id)); _infoRefresh = 0; }
+        });
+        AddButton(infoButtons, "crop_next", "Інша культура", NextCrop);
 
         // ----- Statistics panel -----
         _statsPanel = new PanelContainer { Name = "StatsPanel", Visible = false };
@@ -164,6 +186,35 @@ public partial class Hud : CanvasLayer
         AddLabel(statsCol, "Економіка", 0).AddThemeFontSizeOverride("font_size", 18);
         _statsBody = AddLabel(statsCol, "", 0);
         _statsBody.AddThemeFontSizeOverride("font_size", 13);
+
+        // ----- Research panel -----
+        _researchPanel = SidePanel("ResearchPanel");
+        var researchCol = new VBoxContainer();
+        _researchPanel.AddChild(researchCol);
+        AddLabel(researchCol, "Дослідження", 0).AddThemeFontSizeOverride("font_size", 18);
+        _researchBody = AddLabel(researchCol, "", 0);
+        _researchBody.AddThemeFontSizeOverride("font_size", 13);
+        _techButtons = new VBoxContainer();
+        researchCol.AddChild(_techButtons);
+
+        // ----- Trade panel -----
+        _tradePanel = SidePanel("TradePanel");
+        var tradeCol = new VBoxContainer();
+        _tradePanel.AddChild(tradeCol);
+        AddLabel(tradeCol, "Торгівля", 0).AddThemeFontSizeOverride("font_size", 18);
+        _tradeBody = AddLabel(tradeCol, "", 0);
+        _tradeBody.AddThemeFontSizeOverride("font_size", 13);
+        var tradeRow = new HBoxContainer();
+        tradeCol.AddChild(tradeRow);
+        AddButton(tradeRow, "trade_prev", "<", () => { _tradeIndex = (_tradeIndex + TradeGoods().Count - 1) % TradeGoods().Count; RefreshTrade(); });
+        AddButton(tradeRow, "trade_next", ">", () => { _tradeIndex = (_tradeIndex + 1) % TradeGoods().Count; RefreshTrade(); });
+        AddButton(tradeRow, "trade_sell", "Продавати", () => Order(TradeMode.Sell, 0));
+        AddButton(tradeRow, "trade_buy", "Купувати", () => Order(TradeMode.Buy, 0));
+        AddButton(tradeRow, "trade_none", "Не торгувати", () => Order(TradeMode.None, 0));
+        var tradeRow2 = new HBoxContainer();
+        tradeCol.AddChild(tradeRow2);
+        AddButton(tradeRow2, "trade_amount_down", "Межа −", () => Order(null, -TradeAmountStep));
+        AddButton(tradeRow2, "trade_amount_up", "Межа +", () => Order(null, TradeAmountStep));
 
         // ----- Controls help -----
         var help = new Label
@@ -194,8 +245,10 @@ public partial class Hud : CanvasLayer
         _tools.Message += ShowMessage;
 
         foreach (var child in _categoryTabs.GetChildren()) child.QueueFree();
+        foreach (var child in _techButtons.GetChildren()) child.QueueFree();
         foreach (var key in Buttons.Keys.ToList())
-            if (key.StartsWith("cat:") || key.StartsWith("tool:")) Buttons.Remove(key);
+            if (key.StartsWith("cat:") || key.StartsWith("tool:") || key.StartsWith("tech:")) Buttons.Remove(key);
+        _tradeIndex = 0;
 
         // Tabs only for categories that have buildings, in data order.
         var defs = sim.World.Defs;
@@ -232,6 +285,7 @@ public partial class Hud : CanvasLayer
         }
         foreach (var (key, button) in Buttons)
             if (key.StartsWith("cat:")) button.ButtonPressed = key == "cat:" + categoryId;
+        RefreshBuildLocks();
     }
 
     public void ShowMessage(string text)
@@ -252,7 +306,8 @@ public partial class Hud : CanvasLayer
             _infoRefresh = 0.2;
             RefreshEconomy();
             RefreshInfo();
-            if (_statsPanel.Visible) RefreshStats();
+            RefreshPanels();
+            RefreshBuildLocks();
         }
 
         if (_statusTimeLeft > 0)
@@ -262,14 +317,33 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    /// <summary>"Рік 1, день 3, 14:20": the clock is the share of the day mapped onto 24 hours.</summary>
+    /// <summary>Build buttons of buildings whose technology is missing are disabled.</summary>
+    private void RefreshBuildLocks()
+    {
+        foreach (var (key, button) in Buttons)
+        {
+            if (!key.StartsWith("build:")) continue;
+            var def = _sim.World.Defs.Building(key[6..]);
+            var locked = !_sim.World.Research.IsDone(def.RequiresTech);
+            button.Disabled = locked;
+            button.TooltipText = locked ? $"Потрібна технологія: {_sim.World.Defs.Tech(def.RequiresTech!).Name}" : "";
+        }
+    }
+
+    /// <summary>"Рік 1, Весна, день 3/12, 14:20 · Дощ": the clock is the share of the day mapped onto 24 hours.</summary>
     private string DateText()
     {
         var cal = _sim.World.Defs.Calendar;
         var day = _sim.World.Day;
         var dayShare = _sim.GameSeconds % cal.SecondsPerDay / cal.SecondsPerDay;
         var minutes = (int)(dayShare * 24 * 60);
-        return $"Рік {day / cal.DaysPerYear + 1}, день {day % cal.DaysPerYear + 1}, {minutes / 60:00}:{minutes % 60:00}";
+        // Day within the season, e.g. "Весна, день 3/12".
+        var dayOfYear = (int)(day % cal.DaysPerYear);
+        var seasonIndex = _sim.World.Defs.SeasonIndexOfDay(day);
+        var seasonStart = _sim.World.Defs.Seasons.Take(seasonIndex).Sum(s => s.Days);
+        var season = _sim.World.Defs.Seasons[seasonIndex];
+        return $"Рік {day / cal.DaysPerYear + 1}, {season.Name}, день {dayOfYear - seasonStart + 1}/{season.Days}, " +
+               $"{minutes / 60:00}:{minutes % 60:00} · {_sim.World.Weather.Name}";
     }
 
     private void SetSpeed(double speed)
@@ -330,10 +404,133 @@ public partial class Hud : CanvasLayer
         _summary.AddThemeColorOverride("font_color", w.Famine ? new Color(1f, 0.4f, 0.35f) : Colors.White);
     }
 
-    private void ToggleStats()
+    private void ToggleStats() => TogglePanel(_statsPanel);
+
+    /// <summary>Opens one of the left-side panels (statistics, research, trade) and closes the others.</summary>
+    private void TogglePanel(PanelContainer panel)
     {
-        _statsPanel.Visible = !_statsPanel.Visible;
+        var open = !panel.Visible;
+        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel }) p.Visible = false;
+        panel.Visible = open;
+        if (open) RefreshPanels();
+    }
+
+    private void RefreshPanels()
+    {
         if (_statsPanel.Visible) RefreshStats();
+        if (_researchPanel.Visible) RefreshResearch();
+        if (_tradePanel.Visible) RefreshTrade();
+    }
+
+    private PanelContainer SidePanel(string name)
+    {
+        var panel = new PanelContainer { Name = name, Visible = false };
+        panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
+        panel.OffsetTop = 120;
+        panel.OffsetLeft = 10;
+        panel.OffsetRight = 470;
+        AddChild(panel);
+        return panel;
+    }
+
+    // ---------- Research ----------
+
+    private void RefreshResearch()
+    {
+        var w = _sim.World;
+        var r = w.Research;
+        var schools = w.Buildings.Count(b => w.Defs.Building(b.DefId).Research is not null && w.IsComplete(b.Id));
+        var text = new StringBuilder();
+        text.AppendLine(schools == 0 ? "Немає школи — дослідження стоять." : $"Шкіл: {schools}");
+        text.AppendLine(r.Current is { } cur
+            ? $"Досліджується: {w.Defs.Tech(cur).Name} ({r.ProgressOf(cur):0}/{w.Defs.Tech(cur).Cost:0})"
+            : "Нічого не досліджується — виберіть технологію.");
+        _researchBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
+
+        foreach (var tech in w.Defs.Techs)
+        {
+            var key = "tech:" + tech.Id;
+            if (!Buttons.TryGetValue(key, out var button))
+            {
+                var id = tech.Id;
+                AddButton(_techButtons, key, "", () => { _sim.Enqueue(new SetResearchCommand(id)); _infoRefresh = 0; });
+                button = Buttons[key];
+                button.Alignment = HorizontalAlignment.Left;
+            }
+            var done = r.IsDone(tech.Id);
+            var state = done ? "досліджено"
+                : r.Current == tech.Id ? $"{r.ProgressOf(tech.Id):0}/{tech.Cost:0} — зараз"
+                : w.CanResearch(tech.Id) ? $"{r.ProgressOf(tech.Id):0}/{tech.Cost:0}"
+                : "потрібно: " + string.Join(", ", tech.Requires.Select(q => w.Defs.Tech(q).Name));
+            button.Text = $"{tech.Name} [{state}]: {tech.Description}";
+            button.Disabled = done || !w.CanResearch(tech.Id) || r.Current == tech.Id;
+        }
+    }
+
+    // ---------- Trade ----------
+
+    private List<ResourceDef> TradeGoods() => _sim.World.Defs.Resources.Where(r => r.Price > 0).ToList();
+
+    /// <summary>Sets the order of the selected resource: a new mode and/or a changed amount.</summary>
+    private void Order(TradeMode? mode, int amountDelta)
+    {
+        if (TradeResource is not { } res) return;
+        var w = _sim.World;
+        var current = w.TradeOrders.GetValueOrDefault(res);
+        var newMode = mode ?? current?.Mode ?? TradeMode.None;
+        if (newMode == TradeMode.None) { _sim.Enqueue(new SetTradeOrderCommand(res, TradeMode.None, 0)); return; }
+        // A new order starts at today's stock: sell what comes on top of it, or buy a bit more.
+        var amount = current is not null && mode is null ? current.Amount : current?.Amount ?? w.StockTotal(res);
+        if (current is null && newMode == TradeMode.Buy) amount += TradeAmountStep;
+        _sim.Enqueue(new SetTradeOrderCommand(res, newMode, Math.Max(0, amount + amountDelta)));
+    }
+
+    private void RefreshTrade()
+    {
+        var w = _sim.World;
+        var trade = w.Defs.Trade;
+        var currency = w.Defs.Resource(trade.Currency).Name;
+        var text = new StringBuilder();
+        var post = w.Buildings.Any(b => w.Defs.Building(b.DefId).TradePost && w.IsComplete(b.Id));
+        if (!post) text.AppendLine("Немає торгового пункту (потрібна технологія «Торгівля»).");
+        else if (w.Caravans.Count > 0)
+            text.AppendLine(w.Caravans[0].Phase switch
+            {
+                CaravanPhase.Arriving => "Каравана йде до торгового пункту.",
+                CaravanPhase.Trading => "Каравана торгує на пункті.",
+                _ => "Каравана відходить.",
+            });
+        else
+        {
+            var next = Math.Max(0, w.LastCaravanDay + trade.IntervalDays - w.Day);
+            text.AppendLine(trade.Seasons.Contains(w.Season.Id)
+                ? $"Наступна каравана: ≈{next:0} дн."
+                : $"Каравани не ходять у таку пору ({w.Season.Name.ToLowerInvariant()}).");
+        }
+        text.AppendLine($"{currency}: {w.StockTotal(trade.Currency)}");
+        if (w.LastTrade is { } last)
+        {
+            string List(IReadOnlyDictionary<string, int> goods) =>
+                goods.Count == 0 ? "нічого" : string.Join(", ", goods.Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value}"));
+            text.AppendLine($"Остання каравана: продано {List(last.Sold)} (+{last.CoinsEarned}), куплено {List(last.Bought)} (−{last.CoinsSpent})");
+        }
+        text.AppendLine("Товар: наказ · ми продаємо / купуємо за");
+        var goods = TradeGoods();
+        _tradeIndex = Math.Clamp(_tradeIndex, 0, goods.Count - 1);
+        for (var i = 0; i < goods.Count; i++)
+        {
+            var r = goods[i];
+            var order = w.TradeOrders.GetValueOrDefault(r.Id) switch
+            {
+                { Mode: TradeMode.Sell } o => $"продавати понад {o.Amount}",
+                { Mode: TradeMode.Buy } o => $"купувати до {o.Amount}",
+                _ => "—",
+            };
+            var sell = r.Price * w.Market.Sell(r.Id);
+            var buy = r.Price * trade.Markup * w.Market.Buy(r.Id);
+            text.AppendLine($"{(i == _tradeIndex ? ">" : "  ")} {r.Name} ({w.StockTotal(r.Id)}): {order} · {sell:0.0} / {buy:0.0}");
+        }
+        _tradeBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
     }
 
     private void RefreshStats()
@@ -378,6 +575,8 @@ public partial class Hud : CanvasLayer
                 text.AppendLine($"  {defs.Needs[i].Name}: {s.Needs[i] * 100:0}%{(s.Needs[i] <= 0 ? " !" : "")}");
             _infoBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
             ShowButtons(move: false, demolish: false, labour: false);
+            Buttons["upgrade"].Visible = false;
+            Buttons["crop_next"].Visible = false;
             _infoPanel.Visible = true;
             return;
         }
@@ -402,10 +601,20 @@ public partial class Hud : CanvasLayer
             }
             else
             {
-                if (def.Workers > 0) DescribeWork(text, def, state);
-                if (def.Beds > 0)
+                DescribeLevel(text, b, def, state);
+                if (state.Field is { } field) DescribeField(text, field);
+                if (w.WorkersOf(id) > 0) DescribeWork(text, def, state);
+                if (def.Farming is { } farming)
                 {
-                    text.AppendLine($"Мешканці: {state.Residents.Count}/{def.Beds}");
+                    var fields = w.Buildings.Where(o => w.GetState(o.Id)?.Field is not null && o.Position.DistanceTo(b.Position) <= farming.Radius).ToList();
+                    text.AppendLine($"Полів у радіусі {farming.Radius:0} м: {fields.Count}" + (fields.Count == 0 ? " — поставте поля поруч!" : ""));
+                }
+                if (def.Research is { } research)
+                    text.AppendLine($"Дослідження: {(w.Research.Current is { } t ? defs.Tech(t).Name : "не вибрано")} · {research.PointsPerCycle:0.#} оч. за {research.WorkTime:0} с роботи");
+                if (def.TradePost) text.AppendLine("Сюди приходять каравани (панель «Торгівля»).");
+                if (w.BedsOf(id) > 0)
+                {
+                    text.AppendLine($"Мешканці: {state.Residents.Count}/{w.BedsOf(id)}");
                     foreach (var rid in state.Residents) text.AppendLine($"  {w.GetSettler(rid)?.Name}");
                 }
                 foreach (var (need, value) in def.Services)
@@ -420,7 +629,12 @@ public partial class Hud : CanvasLayer
                 }
             }
             _infoBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
-            ShowButtons(move: state.Site is not null, demolish: true, labour: state.Site is null && def.Workers > 0);
+            ShowButtons(move: state.Site is not null, demolish: true, labour: state.Site is null && w.WorkersOf(id) > 0);
+            var upgrade = w.CheckUpgrade(id);
+            Buttons["upgrade"].Visible = upgrade is UpgradeError.None or UpgradeError.Locked;
+            Buttons["upgrade"].Disabled = upgrade != UpgradeError.None;
+            Buttons["upgrade"].Text = $"Покращити до рів. {state.Level + 1}";
+            Buttons["crop_next"].Visible = state.Field is not null && defs.Crops.Count > 1;
             Buttons["pause_building"].Text = state.Paused ? "Відновити" : "Пауза";
             _infoPanel.Visible = true;
             return;
@@ -428,11 +642,61 @@ public partial class Hud : CanvasLayer
         _infoPanel.Visible = false;
     }
 
+    private void DescribeLevel(StringBuilder text, Building b, BuildingDef def, BuildingState state)
+    {
+        var w = _sim.World;
+        if (def.Levels.Count == 0) return;
+        text.AppendLine($"Рівень: {state.Level} з {def.Levels.Count + 1}" + (w.WorkSpeedOf(b.Id) > 1 ? $" (швидкість роботи ×{w.WorkSpeedOf(b.Id):0.##})" : ""));
+        if (state.Upgrade is { } up)
+        {
+            text.AppendLine($"Покращення будується: {up.Progress * 100:0}%");
+            foreach (var (res, need) in up.Required)
+                text.AppendLine($"  {w.Defs.Resource(res).Name}: {up.DeliveredAmount(res)}/{need}");
+        }
+        else if (w.NextLevel(b.DefId, state.Level) is { } next)
+        {
+            var cost = string.Join(", ", next.Cost.Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value}"));
+            var gain = new List<string>();
+            if (next.Beds is { } beds) gain.Add($"місць {beds}");
+            if (next.Workers is { } workers) gain.Add($"робітників {workers}");
+            if (next.StorageCapacity is { } cap) gain.Add($"склад {cap}");
+            if (next.WorkSpeed > 1) gain.Add($"швидкість ×{next.WorkSpeed:0.##}");
+            text.AppendLine($"Рівень {state.Level + 1}: {string.Join(", ", gain)}; ціна: {cost}");
+            if (!w.Research.IsDone(next.RequiresTech)) text.AppendLine($"  Потрібна технологія: {w.Defs.Tech(next.RequiresTech!).Name}");
+        }
+    }
+
+    private void DescribeField(StringBuilder text, FieldState field)
+    {
+        var defs = _sim.World.Defs;
+        text.AppendLine($"Культура: {defs.Crop(field.Crop).Name} (сіють: {string.Join(", ", defs.Crop(field.Crop).SowSeasons.Select(s => defs.Seasons.First(x => x.Id == s).Name.ToLowerInvariant()))})");
+        text.AppendLine($"Стан: {Units.Describe(field.Stage)}" + (field.Growing is { } g && g != field.Crop ? $" ({defs.Crop(g).Name})" : ""));
+        text.AppendLine($"Родючість ґрунту: {field.Fertility * 100:0}%");
+        if (field.Stage == FieldStage.Growing)
+        {
+            var crop = defs.Crop(field.Growing!);
+            text.AppendLine($"Ріст: {field.Growth * 100:0}%   Здоров'я посівів: {field.Health * 100:0}%");
+            text.AppendLine($"Очікуваний урожай: {field.ExpectedYield(crop.YieldPer100M2)} {defs.Resource(crop.Resource).Name}");
+        }
+        if (field.Stage == FieldStage.Ripe) text.AppendLine($"Залишилось зібрати: {field.Remaining} (здоров'я {field.Health * 100:0}%)");
+        if (_sim.World.CropDamagePerDay > 0 && field.Stage != FieldStage.Fallow)
+            text.AppendLine($"Погода шкодить посівам: −{_sim.World.CropDamagePerDay * 100:0}% за день");
+    }
+
+    private void NextCrop()
+    {
+        if (_tools.Selected is not { } id || _sim.World.GetState(id)?.Field is not { } field) return;
+        var crops = _sim.World.Defs.Crops;
+        var i = crops.ToList().FindIndex(c => c.Id == field.Crop);
+        _sim.Enqueue(new SetFieldCropCommand(id, crops[(i + 1) % crops.Count].Id));
+        _infoRefresh = 0;
+    }
+
     private void DescribeWork(StringBuilder text, BuildingDef def, BuildingState state)
     {
         var w = _sim.World;
         var defs = w.Defs;
-        text.AppendLine($"Працівники: {state.Workers.Count}/{state.WorkerLimit} (місць {def.Workers})");
+        text.AppendLine($"Працівники: {state.Workers.Count}/{state.WorkerLimit} (місць {w.WorkersOf(_tools.Selected!.Value)})");
         foreach (var wid in state.Workers) text.AppendLine($"  {w.GetSettler(wid)?.Name}");
         text.AppendLine($"Стан: {Units.Describe(state.Status)}");
         text.AppendLine($"Пріоритет: {state.Priority}/{BuildingState.MaxPriority}");

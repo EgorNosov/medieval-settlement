@@ -23,6 +23,11 @@ public partial class BuildingView : Node2D
     private GhostState _ghost;
     private float? _siteProgress;
     private string _warning = "";
+    private Color? _crop;
+    private float _cropGrowth;
+    private int _level = 1;
+    private float? _upgradeProgress;
+    private string _note = "";
 
     public static BuildingView Create(BuildingDef def)
     {
@@ -56,6 +61,35 @@ public partial class BuildingView : Node2D
     {
         get => _warning;
         set { if (_warning == value) return; _warning = value; QueueRedraw(); }
+    }
+
+    /// <summary>Field look: crop colour (null = bare ploughed soil) and how grown it is (0..1).</summary>
+    public void SetCrop(Color? crop, float growth)
+    {
+        if (_crop == crop && Mathf.IsEqualApprox(_cropGrowth, growth, 0.02f)) return;
+        _crop = crop;
+        _cropGrowth = growth;
+        QueueRedraw();
+    }
+
+    public int Level
+    {
+        get => _level;
+        set { if (_level == value) return; _level = value; QueueRedraw(); }
+    }
+
+    /// <summary>Upgrade construction progress 0..1, null when no upgrade is being built.</summary>
+    public float? UpgradeProgress
+    {
+        get => _upgradeProgress;
+        set { if (_upgradeProgress == value) return; _upgradeProgress = value; QueueRedraw(); }
+    }
+
+    /// <summary>Text drawn above the building (placement hints such as soil fertility).</summary>
+    public string Note
+    {
+        get => _note;
+        set { if (_note == value) return; _note = value; QueueRedraw(); }
     }
 
     public void SetDef(BuildingDef def)
@@ -99,6 +133,19 @@ public partial class BuildingView : Node2D
             DrawRect(bar, new Color(0, 0, 0, 0.6f));
             DrawRect(bar with { Size = new Vector2(w * Mathf.Clamp(progress, 0, 1), 4) }, new Color(0.95f, 0.8f, 0.3f));
         }
+        else if (_def.Field)
+        {
+            // Field: ploughed soil with furrows; the crop grows from thin to full rows.
+            var soil = _ghost == GhostState.None ? new Color(0.45f, 0.33f, 0.2f) : fill;
+            DrawRect(rect, soil);
+            for (var y = -d / 2 + 3; y < d / 2; y += 6f)
+            {
+                DrawLine(new Vector2(-w / 2 + 1, y), new Vector2(w / 2 - 1, y), soil.Darkened(0.25f), 1f);
+                if (_crop is { } crop && _ghost == GhostState.None)
+                    DrawLine(new Vector2(-w / 2 + 2, y + 2), new Vector2(w / 2 - 2, y + 2), crop, 1f + 3f * _cropGrowth);
+            }
+            DrawRect(rect, soil.Darkened(0.4f), filled: false, width: 1f);
+        }
         else
         {
             DrawRect(rect, fill);
@@ -115,12 +162,25 @@ public partial class BuildingView : Node2D
 
         if (_selected) DrawRect(rect.Grow(2f), SelectionColour, filled: false, width: 2.5f);
 
+        if (_upgradeProgress is { } up && _ghost == GhostState.None)
+        {
+            var bar = new Rect2(-w / 2, d / 2 + 3, w, 4);
+            DrawRect(bar, new Color(0, 0, 0, 0.6f));
+            DrawRect(bar with { Size = new Vector2(w * Mathf.Clamp(up, 0, 1), 4) }, new Color(0.5f, 0.8f, 1f));
+        }
+
         var font = ThemeDB.FallbackFont;
         var size = (int)Mathf.Clamp(Mathf.Min(w, d) * 0.55f, 6, 32);
-        var text = _def.Label;
+        var text = _level > 1 ? $"{_def.Label}{new string('+', _level - 1)}" : _def.Label;
         var textWidth = font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
         DrawString(font, new Vector2(-textWidth / 2, size * 0.35f), text, HorizontalAlignment.Left, -1, size,
             new Color(1, 1, 1, _ghost == GhostState.None ? 0.9f : 0.7f));
+
+        if (_note.Length > 0)
+        {
+            var ns = font.GetStringSize(_note, HorizontalAlignment.Left, -1, 14).X;
+            DrawString(font, new Vector2(-ns / 2, -d / 2 - 8), _note, HorizontalAlignment.Left, -1, 14, Colors.White);
+        }
 
         if (_warning.Length > 0 && _ghost == GhostState.None)
         {

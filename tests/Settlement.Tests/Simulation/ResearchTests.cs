@@ -153,4 +153,25 @@ public class ResearchTests
         }
         Assert.True(FlourTime(upgraded: true) < FlourTime(upgraded: false));
     }
+
+    [Fact]
+    public void DemolishingDuringAnUpgradeReturnsItsDeliveredMaterials()
+    {
+        var f = new EconomyFixture(settlers: 0, wood: 0, stone: 0, forest: false);
+        var house = Build(f, "house", new Vec2(70, 80));
+        f.World.CompleteResearch("masonry");
+        f.World.StartUpgrade(house);
+        var upgrade = f.World.GetState(house)!.Upgrade!;
+        upgrade.Deliver("wood", 6);
+        upgrade.Deliver("stone", 15);
+
+        f.Sim.Enqueue(new DemolishBuildingCommand(house));
+        f.Run(0.1);
+        Assert.Null(f.World.GetBuilding(house));
+        var cost = f.World.Defs.Building("house").Cost;
+        var refund = f.World.Defs.Population.DemolishRefund;
+        int Share(string res) => (int)Math.Floor(cost.GetValueOrDefault(res) * refund);
+        Assert.Equal(Share("wood") + 6, f.Stock("wood"));
+        Assert.Equal(Share("stone") + 15, f.Stock("stone"));
+    }
 }

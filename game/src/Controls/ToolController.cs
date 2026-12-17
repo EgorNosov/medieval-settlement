@@ -39,6 +39,9 @@ public partial class ToolController : Node2D
     public BuildingId? Selected { get; private set; }
     public SettlerId? SelectedSettler { get; private set; }
     public PlacementError GhostError { get; private set; }
+
+    /// <summary>Hint text of the placement ghost (soil fertility, missing technology), empty without a ghost.</summary>
+    public string GhostNote => _ghost?.Note ?? "";
     public Vec2? RoadStart => _roadStart;
 
     /// <summary>Raised when the selection, mode or a status message changes.</summary>
@@ -244,6 +247,11 @@ public partial class ToolController : Node2D
                 : _sim.World.CheckBuildingPlacement(BuildingDefId, world, GhostRotation);
             _ghost.Place(world, GhostRotation);
             _ghost.Ghost = GhostError == PlacementError.None ? GhostState.Valid : GhostState.Invalid;
+            // Fields show the soil they would get.
+            var def = _sim.World.Defs.Building(BuildingDefId);
+            _ghost.Note = def.Field
+                ? $"Родючість {_sim.World.FertilityUnder(_sim.World.BuildingFootprint(def, world, GhostRotation)) * 100:0}%"
+                : GhostError == PlacementError.Locked ? "Потрібна технологія" : "";
         }
 
         if (_roadGhost is not null)
