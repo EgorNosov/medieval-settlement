@@ -54,6 +54,32 @@ public sealed class EconomyStats
     }
 
     /// <summary>All-time totals since the game started.</summary>
+    // ----- Saves -----
+    internal IReadOnlyDictionary<string, int> ProducedTotals => _producedTotal;
+    internal IReadOnlyDictionary<string, int> ConsumedTotals => _consumedTotal;
+
+    internal void Restore(IReadOnlyDictionary<string, int> producedToday, IReadOnlyDictionary<string, int> consumedToday,
+        IReadOnlyDictionary<string, int> producedTotal, IReadOnlyDictionary<string, int> consumedTotal,
+        int arrivalsToday, int deathsToday, int totalArrivals, int totalDeaths, IEnumerable<DayRecord> history)
+    {
+        Fill(_produced, producedToday);
+        Fill(_consumed, consumedToday);
+        Fill(_producedTotal, producedTotal);
+        Fill(_consumedTotal, consumedTotal);
+        ArrivalsToday = arrivalsToday;
+        DeathsToday = deathsToday;
+        TotalArrivals = totalArrivals;
+        TotalDeaths = totalDeaths;
+        _history.Clear();
+        _history.AddRange(history);
+
+        static void Fill(SortedDictionary<string, int> target, IReadOnlyDictionary<string, int> source)
+        {
+            target.Clear();
+            foreach (var (k, v) in source) target[k] = v;
+        }
+    }
+
     public int TotalProduced(string resource) => _producedTotal.GetValueOrDefault(resource);
     public int TotalConsumed(string resource) => _consumedTotal.GetValueOrDefault(resource);
 

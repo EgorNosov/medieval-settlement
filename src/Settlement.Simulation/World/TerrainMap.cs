@@ -71,6 +71,9 @@ public sealed class TerrainMap
         return TerrainAt(x, y);
     }
 
+    /// <summary>Terrain bytes in row order (saves: terrain changes when deposits run out).</summary>
+    internal byte[] TerrainCells => _terrain;
+
     private int Index(int x, int y)
     {
         if (!InBounds(x, y)) throw new ArgumentOutOfRangeException($"Cell ({x},{y}) is outside {Width}x{Height} map.");

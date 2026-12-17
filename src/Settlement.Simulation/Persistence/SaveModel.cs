@@ -1,0 +1,331 @@
+using Settlement.Core.Geometry;
+using Settlement.Simulation.Economy;
+using Settlement.Simulation.Farming;
+using Settlement.Simulation.Military;
+using Settlement.Simulation.Population;
+using Settlement.Simulation.Threats;
+using Settlement.Simulation.Trade;
+
+namespace Settlement.Simulation.Persistence;
+
+// Plain data written to save files. Everything is ids, numbers and strings, so the format does not
+// depend on the object graph of the running simulation. Change the shape only together with
+// SaveFile.FormatVersion and a migration (docs/ARCHITECTURE.md §7).
+
+/// <summary>Short description of a save, readable without unpacking the body (slot lists).</summary>
+public sealed record SaveHeader
+{
+    public int Version { get; init; }
+    public ulong Seed { get; init; }
+    public long Tick { get; init; }
+    public long Day { get; init; }
+    public int Population { get; init; }
+    public bool Creative { get; init; }
+    /// <summary>When the file was written, as the presentation layer formatted it (not used by the simulation).</summary>
+    public string SavedAt { get; init; } = "";
+    /// <summary>Lower-case hex SHA-256 of the compressed body.</summary>
+    public string Checksum { get; init; } = "";
+}
+
+public sealed class SaveModel
+{
+    public ulong Seed { get; set; }
+    public long Tick { get; set; }
+    /// <summary>Hash of the soil layer, which the generator makes from the seed and the data and nothing changes later.
+    /// A mismatch means the map data changed since the game was saved.</summary>
+    public string MapFingerprint { get; set; } = "";
+    public WorldData World { get; set; } = new();
+}
+
+public sealed class WorldData
+{
+    public long Day { get; set; }
+    public long LastArrivalDay { get; set; }
+    public bool Famine { get; set; }
+    public bool ThreatsEnabled { get; set; }
+    public CreativeData Creative { get; set; } = new();
+    public int NextBuildingId { get; set; }
+    public int NextRoadId { get; set; }
+    public int NextSettlerId { get; set; }
+    public int NextCaravanId { get; set; }
+    public int NextEnemyId { get; set; }
+    public int NextRaidId { get; set; }
+    public int NextSquadId { get; set; }
+
+    public string Terrain { get; set; } = "";
+    public string DepositResources { get; set; } = "";
+    public string DepositAmounts { get; set; } = "";
+    public List<int> ReservedDeposits { get; set; } = [];
+
+    public List<BuildingData> Buildings { get; set; } = [];
+    public List<RoadData> Roads { get; set; } = [];
+    public List<SettlerData> Settlers { get; set; } = [];
+
+    public ClimateData Climate { get; set; } = new();
+    public ResearchData Research { get; set; } = new();
+    public StatsData Stats { get; set; } = new();
+    public MarketData Market { get; set; } = new();
+    public SortedDictionary<string, TradeOrder> TradeOrders { get; set; } = new(StringComparer.Ordinal);
+    public List<CaravanData> Caravans { get; set; } = [];
+    public long LastCaravanDay { get; set; }
+    public TradeRecord? LastTrade { get; set; }
+
+    public List<EnemyData> Enemies { get; set; } = [];
+    public List<RaidData> Raids { get; set; } = [];
+    public List<SquadData> Squads { get; set; } = [];
+    public List<LogEntry> EventLog { get; set; } = [];
+    public SortedDictionary<string, long> EventLastDay { get; set; } = new(StringComparer.Ordinal);
+    public long LastThreatDay { get; set; }
+    public List<string> ForcedEvents { get; set; } = [];
+    public long LastEventRollDay { get; set; }
+}
+
+public sealed class CreativeData
+{
+    public bool Enabled { get; set; }
+    public bool InfiniteResources { get; set; }
+    public int? Season { get; set; }
+    public int? Weather { get; set; }
+}
+
+public sealed class SiteData
+{
+    public SortedDictionary<string, int> Required { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> Delivered { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> Incoming { get; set; } = new(StringComparer.Ordinal);
+    public double WorkRequired { get; set; }
+    public double WorkDone { get; set; }
+}
+
+public sealed class StockData
+{
+    public int Capacity { get; set; }
+    public SortedDictionary<string, int> Amounts { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> ReservedOut { get; set; } = new(StringComparer.Ordinal);
+    public int ReservedIn { get; set; }
+}
+
+public sealed class FieldData
+{
+    public string Crop { get; set; } = "";
+    public string? Growing { get; set; }
+    public FieldStage Stage { get; set; }
+    public double Growth { get; set; }
+    public double Health { get; set; }
+    public int Remaining { get; set; }
+    public bool Claimed { get; set; }
+    public double Fertility { get; set; }
+    public double AreaM2 { get; set; }
+}
+
+public sealed class BuildingData
+{
+    public int Id { get; set; }
+    public string Def { get; set; } = "";
+    public Vec2 Position { get; set; }
+    public double Rotation { get; set; }
+    public SiteData? Site { get; set; }
+    public SiteData? Upgrade { get; set; }
+    public int Level { get; set; }
+    public FieldData? Field { get; set; }
+    public StockData? Storage { get; set; }
+    public StockData? Input { get; set; }
+    public StockData? Output { get; set; }
+    public List<int> Workers { get; set; } = [];
+    public List<int> Residents { get; set; } = [];
+    public List<int> Garrison { get; set; } = [];
+    public World.WorkStatus Status { get; set; }
+    public bool Unreachable { get; set; }
+    public double Hp { get; set; }
+    public double Fire { get; set; }
+    public double DefenseCooldown { get; set; }
+    public int Priority { get; set; }
+    public int WorkerLimit { get; set; }
+    public bool Paused { get; set; }
+    public int? StockLimit { get; set; }
+}
+
+public sealed class RoadData
+{
+    public int Id { get; set; }
+    public string Def { get; set; } = "";
+    public Vec2 Start { get; set; }
+    public Vec2 End { get; set; }
+}
+
+public sealed class SoldierData
+{
+    public string Unit { get; set; } = "";
+    public int Squad { get; set; }
+    public bool OnDuty { get; set; }
+    public int? GarrisonedIn { get; set; }
+    public double Cooldown { get; set; }
+    public int? Target { get; set; }
+    public double RepathTimer { get; set; }
+    public Vec2 PathGoal { get; set; }
+}
+
+public sealed class SettlerData
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Race { get; set; } = "";
+    public Vec2 Position { get; set; }
+    public Vec2 PreviousPosition { get; set; }
+    public int? Home { get; set; }
+    public int? Workplace { get; set; }
+    public string? CargoResource { get; set; }
+    public int CargoAmount { get; set; }
+    public List<TaskStep> Plan { get; set; } = [];
+    public int StepIndex { get; set; }
+    public List<Vec2>? Path { get; set; }
+    public int PathIndex { get; set; }
+    public double Timer { get; set; }
+    public bool StepStarted { get; set; }
+    public SettlerActivity Activity { get; set; }
+    public List<Reservation> Reservations { get; set; } = [];
+    public double[] Needs { get; set; } = [];
+    public double Health { get; set; }
+    public double Mood { get; set; }
+    public double Efficiency { get; set; }
+    public double ToolLife { get; set; }
+    public SoldierData? Soldier { get; set; }
+    public string? Disease { get; set; }
+    public double DiseaseLeft { get; set; }
+    public double ImmuneUntilDay { get; set; }
+    public bool Hiding { get; set; }
+    public string? HarmCause { get; set; }
+}
+
+public sealed class ClimateData
+{
+    public int Season { get; set; }
+    public int Weather { get; set; }
+    public long WeatherDay { get; set; }
+}
+
+public sealed class ResearchData
+{
+    public string? Current { get; set; }
+    public SortedDictionary<string, double> Progress { get; set; } = new(StringComparer.Ordinal);
+    public List<string> Done { get; set; } = [];
+}
+
+public sealed class StatsData
+{
+    public SortedDictionary<string, int> ProducedToday { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> ConsumedToday { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> ProducedTotal { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> ConsumedTotal { get; set; } = new(StringComparer.Ordinal);
+    public int ArrivalsToday { get; set; }
+    public int DeathsToday { get; set; }
+    public int TotalArrivals { get; set; }
+    public int TotalDeaths { get; set; }
+    public List<DayData> History { get; set; } = [];
+}
+
+public sealed class DayData
+{
+    public long Day { get; set; }
+    public SortedDictionary<string, int> Produced { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> Consumed { get; set; } = new(StringComparer.Ordinal);
+    public int Population { get; set; }
+    public int Arrivals { get; set; }
+    public int Deaths { get; set; }
+    public double AverageMood { get; set; }
+    public double AverageHealth { get; set; }
+    public double FoodStock { get; set; }
+
+    public static DayData From(DayRecord r) => new()
+    {
+        Day = r.Day,
+        Produced = new(r.Produced.ToDictionary(), StringComparer.Ordinal),
+        Consumed = new(r.Consumed.ToDictionary(), StringComparer.Ordinal),
+        Population = r.Population,
+        Arrivals = r.Arrivals,
+        Deaths = r.Deaths,
+        AverageMood = r.AverageMood,
+        AverageHealth = r.AverageHealth,
+        FoodStock = r.FoodStock,
+    };
+
+    public DayRecord ToRecord() => new()
+    {
+        Day = Day,
+        Produced = new SortedDictionary<string, int>(Produced, StringComparer.Ordinal),
+        Consumed = new SortedDictionary<string, int>(Consumed, StringComparer.Ordinal),
+        Population = Population,
+        Arrivals = Arrivals,
+        Deaths = Deaths,
+        AverageMood = AverageMood,
+        AverageHealth = AverageHealth,
+        FoodStock = FoodStock,
+    };
+}
+
+public sealed class MarketData
+{
+    public SortedDictionary<string, double> SellFactor { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, double> BuyFactor { get; set; } = new(StringComparer.Ordinal);
+    public double CoinBalance { get; set; }
+    public long LastRecoveryDay { get; set; }
+}
+
+public sealed class CaravanData
+{
+    public int Id { get; set; }
+    public Vec2 Position { get; set; }
+    public Vec2 PreviousPosition { get; set; }
+    public Vec2 Exit { get; set; }
+    public int Post { get; set; }
+    public CaravanPhase Phase { get; set; }
+    public List<Vec2>? Path { get; set; }
+    public int PathIndex { get; set; }
+    public double Timer { get; set; }
+    public SortedDictionary<string, int> Goods { get; set; } = new(StringComparer.Ordinal);
+}
+
+public sealed class EnemyData
+{
+    public int Id { get; set; }
+    public string Def { get; set; } = "";
+    public int Raid { get; set; }
+    public Vec2 Position { get; set; }
+    public Vec2 PreviousPosition { get; set; }
+    public double Hp { get; set; }
+    public double Cooldown { get; set; }
+    public List<Vec2>? Path { get; set; }
+    public int PathIndex { get; set; }
+    public Vec2 PathGoal { get; set; }
+    public double RepathTimer { get; set; }
+    public bool Leaving { get; set; }
+    public double Stealing { get; set; }
+    public string? LootResource { get; set; }
+    public int LootAmount { get; set; }
+    public int? TargetSettler { get; set; }
+    public int? TargetBuilding { get; set; }
+}
+
+public sealed class RaidData
+{
+    public int Id { get; set; }
+    public string EventId { get; set; } = "";
+    public string Enemy { get; set; } = "";
+    public Vec2 Exit { get; set; }
+    public double StartSeconds { get; set; }
+    public List<int> Members { get; set; } = [];
+    public RaidPhase Phase { get; set; }
+    public int Killed { get; set; }
+    public int InitialCount { get; set; }
+    public SortedDictionary<string, int> Stolen { get; set; } = new(StringComparer.Ordinal);
+}
+
+public sealed class SquadData
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public int Home { get; set; }
+    public List<int> Members { get; set; } = [];
+    public SquadOrder Order { get; set; } = SquadOrder.None;
+    public bool Levy { get; set; }
+}

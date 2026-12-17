@@ -17,6 +17,20 @@ public sealed class Stockpile(int capacity)
 
     public IEnumerable<KeyValuePair<string, int>> Contents => _amounts.Where(kv => kv.Value > 0);
 
+    /// <summary>Reserved outgoing units by resource (saves).</summary>
+    internal IReadOnlyDictionary<string, int> ReservedOut => _reservedOut;
+
+    /// <summary>Restores contents and claims from a save.</summary>
+    internal void Restore(IReadOnlyDictionary<string, int> amounts, IReadOnlyDictionary<string, int> reservedOut, int reservedIn)
+    {
+        _amounts.Clear();
+        _reservedOut.Clear();
+        foreach (var (k, v) in amounts) _amounts[k] = v;
+        foreach (var (k, v) in reservedOut) _reservedOut[k] = v;
+        Total = _amounts.Values.Sum();
+        ReservedIn = reservedIn;
+    }
+
     public int Amount(string resource) => _amounts.GetValueOrDefault(resource);
     public int Available(string resource) => Amount(resource) - _reservedOut.GetValueOrDefault(resource);
 
