@@ -10,6 +10,7 @@ public sealed class TerrainMap
 {
     private readonly byte[] _terrain;
     private readonly float[] _elevation;
+    private readonly float[] _soil;
 
     public TerrainMap(int width, int height, double cellSize)
     {
@@ -20,6 +21,8 @@ public sealed class TerrainMap
         CellSize = cellSize;
         _terrain = new byte[width * height];
         _elevation = new float[width * height];
+        _soil = new float[width * height];
+        Array.Fill(_soil, 1f); // full quality unless the generator says otherwise
         Deposits = new DepositLayer(width, height);
     }
 
@@ -45,6 +48,10 @@ public sealed class TerrainMap
 
     public float ElevationAt(int x, int y) => _elevation[Index(x, y)];
     public void SetElevation(int x, int y, float value) => _elevation[Index(x, y)] = value;
+
+    /// <summary>Local soil quality 0..1; crop fertility = terrain fertility × soil.</summary>
+    public float SoilAt(int x, int y) => _soil[Index(x, y)];
+    public void SetSoil(int x, int y, float value) => _soil[Index(x, y)] = value;
 
     /// <summary>Cell containing a world point; points on the far edge map to the last cell.</summary>
     public (int X, int Y) CellOf(Vec2 p)

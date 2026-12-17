@@ -9,7 +9,7 @@ public sealed class Stockpile(int capacity)
     private readonly SortedDictionary<string, int> _amounts = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, int> _reservedOut = new(StringComparer.Ordinal);
 
-    public int Capacity { get; } = capacity;
+    public int Capacity { get; private set; } = capacity;
     public int Total { get; private set; }
     /// <summary>Space promised to settlers who are on their way with goods.</summary>
     public int ReservedIn { get; private set; }
@@ -19,6 +19,19 @@ public sealed class Stockpile(int capacity)
 
     public int Amount(string resource) => _amounts.GetValueOrDefault(resource);
     public int Available(string resource) => Amount(resource) - _reservedOut.GetValueOrDefault(resource);
+
+    /// <summary>Enlarges the stockpile (building upgrade). Never shrinks below what it holds.</summary>
+    public void Resize(int capacity) => Capacity = Math.Max(capacity, Total + ReservedIn);
+
+    /// <summary>Removes up to <paramref name="amount"/> unreserved units; returns how many were taken.</summary>
+    public int TakeUnreserved(string resource, int amount)
+    {
+        var taken = Math.Clamp(amount, 0, Math.Max(0, Available(resource)));
+        if (taken == 0) return 0;
+        _amounts[resource] = Amount(resource) - taken;
+        Total -= taken;
+        return taken;
+    }
 
     /// <summary>Adds up to <paramref name="amount"/> without a reservation; returns what fitted.</summary>
     public int Add(string resource, int amount)

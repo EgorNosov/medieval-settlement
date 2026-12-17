@@ -106,4 +106,69 @@ public class DefDatabaseTests
         Assert.Contains(ex.Errors, e => e.Contains("atHome"));
         Assert.Contains(ex.Errors, e => e.Contains("foodNeed 'meat'"));
     }
+
+    [Fact]
+    public void ShippedStage4DataIsComplete()
+    {
+        var d = TestData.Defs;
+        Assert.Equal(4, d.Seasons.Count);
+        Assert.True(d.Weather.Count >= 4);
+        Assert.True(d.TryGetCrop("grain", out var grain) && grain.Resource == "grain");
+        Assert.True(d.TryGetCrop("flax", out _));
+        Assert.NotNull(d.Building("farm").Farming);
+        Assert.True(d.Building("field").Field);
+        Assert.NotNull(d.Building("school").Research);
+        Assert.Equal("commerce", d.Building("trading_post").RequiresTech);
+        Assert.NotEmpty(d.Building("house").Levels);
+        Assert.True(d.Resource(d.Trade.Currency).Price == 0);
+        Assert.All(d.Trade.Goods, g => Assert.True(d.Resource(g.Resource).Price > 0));
+        Assert.Null(d.RecipeFor("farm")); // stage 3 TEMP recipe is gone
+        Assert.False(d.TryGetBuilding("flax_farm", out _));
+    }
+
+    [Fact]
+    public void BrokenClimateAndCropsAreRejected()
+    {
+        var d = TestData.Defs;
+        var seasons = d.Seasons.Select((s, i) => i == 0 ? s with { Days = s.Days + 1, NeedDecay = new() { ["hunger"] = 2 } } : s).ToList();
+        var weather = d.Weather.Select((w, i) => i == 0 ? w with { Chance = new() { ["monsoon"] = 1 }, WalkSpeed = 0 } : w).ToList();
+        var crops = new List<CropDef>(d.Crops) { new() { Id = "rice", Resource = "rice", GrowDays = 0, SowSeasons = ["monsoon"] } };
+        var ex = Assert.Throws<DefValidationException>(() => new DefDatabase(d.Set with
+        {
+            Climate = new ClimateSettings { Seasons = seasons, Weather = weather },
+            Crops = crops,
+        }));
+        Assert.Contains(ex.Errors, e => e.Contains("season days add up to"));
+        Assert.Contains(ex.Errors, e => e.Contains("unknown need 'hunger'"));
+        Assert.Contains(ex.Errors, e => e.Contains("unknown season 'monsoon'"));
+        Assert.Contains(ex.Errors, e => e.Contains("walkSpeed"));
+        Assert.Contains(ex.Errors, e => e.Contains("crop 'rice': unknown resource"));
+        Assert.Contains(ex.Errors, e => e.Contains("crop 'rice': growDays"));
+    }
+
+    [Fact]
+    public void BrokenTechsLevelsAndTradeAreRejected()
+    {
+        var d = TestData.Defs;
+        var techs = new List<TechDef>(d.Techs)
+        {
+            new() { Id = "a", Cost = 10, Requires = ["b"] },
+            new() { Id = "b", Cost = 10, Requires = ["a"] },
+            new() { Id = "c", Cost = 0, Requires = ["zzz"] },
+        };
+        var buildings = d.Set.Buildings.Select(b => b.Id == "house"
+            ? b with { RequiresTech = "magic", Levels = [new LevelDef { Cost = new() { ["gold"] = 5 }, WorkSpeed = 0 }] }
+            : b).ToList();
+        var trade = d.Trade with { Currency = "gold", Markup = 0.5, Goods = [new CaravanGoods { Resource = "coins", Amount = 0 }] };
+        var ex = Assert.Throws<DefValidationException>(() => new DefDatabase(d.Set with { Techs = techs, Buildings = buildings, Trade = trade }));
+        Assert.Contains(ex.Errors, e => e.Contains("prerequisites form a loop"));
+        Assert.Contains(ex.Errors, e => e.Contains("requires unknown tech 'zzz'"));
+        Assert.Contains(ex.Errors, e => e.Contains("tech 'c': cost"));
+        Assert.Contains(ex.Errors, e => e.Contains("requiresTech 'magic'"));
+        Assert.Contains(ex.Errors, e => e.Contains("level 2: bad cost 'gold'"));
+        Assert.Contains(ex.Errors, e => e.Contains("workSpeed must be positive"));
+        Assert.Contains(ex.Errors, e => e.Contains("currency 'gold'"));
+        Assert.Contains(ex.Errors, e => e.Contains("markup"));
+        Assert.Contains(ex.Errors, e => e.Contains("goods 'coins'"));
+    }
 }

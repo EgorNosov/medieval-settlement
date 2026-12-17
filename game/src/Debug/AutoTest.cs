@@ -320,7 +320,7 @@ public partial class AutoTest : Node
         var hud = _main.Hud;
         sim.Clock.Pause();
         await Frames(15);
-        Check("top bar shows the date", hud.TimeLabel.Text.StartsWith("Рік 1, день"), hud.TimeLabel.Text);
+        Check("top bar shows the date", hud.TimeLabel.Text.StartsWith("Рік 1, ") && hud.TimeLabel.Text.Contains("день"), hud.TimeLabel.Text);
         Check("top bar shows food and mood", hud.SummaryLabel.Text.Contains("Їжа:") && hud.SummaryLabel.Text.Contains("Настрій:"), hud.SummaryLabel.Text);
 
         // ---- Category tabs ----
@@ -401,6 +401,226 @@ public partial class AutoTest : Node
         await Shot("14_stats");
         await ClickButton("stats");
         Check("statistics panel closes", !hud.StatsPanel.Visible);
+
+        await Seasons();
+    }
+
+    /// <summary>
+    /// Stage 4: season and weather in the top bar, a farm and a field built by clicks (fertility
+    /// shown while placing, sowing, crop choice, harvest), a school researching the selected
+    /// technology that unlocks the trading post, the upgrade button, and a caravan trading by an
+    /// order set in the trade panel. Long waits are fast-forwarded tick by tick.
+    /// </summary>
+    private async Task Seasons()
+    {
+        var sim = _main.Sim;
+        var world = sim.World;
+        var cam = _main.Camera;
+        var hud = _main.Hud;
+        sim.Clock.Pause();
+        await Frames(15);
+        Check("top bar shows season and weather", hud.TimeLabel.Text.Contains(world.Season.Name) && hud.TimeLabel.Text.Contains(world.Weather.Name),
+            hud.TimeLabel.Text);
+        Check("land is tinted by the season", _main.WorldView.Terrain.Modulate == new Color(world.Season.Tint), $"{_main.WorldView.Terrain.Modulate}");
+        var storePos = world.Storages().First().Building.Position;
+        var deaths = new System.Collections.Generic.List<string>();
+        using var deathLog = sim.Events.Subscribe<Settlement.Simulation.Population.SettlerDied>(e => deaths.Add($"day {world.Day} {e.Cause}"));
+
+        // ---- Room for food: the single storehouse would fill up with wood and firewood ----
+        await ClickButton("tool:select");
+        foreach (var b in world.Buildings.Where(b => b.DefId is "woodcutter" or "woodshed").ToList())
+        {
+            cam.CenterOn(Bridge.Units.ToPixels(b.Position));
+            await Frames(2);
+            await ClickWorld(SpotAwayFromSettlers(world, b.Position));
+            await Frames(15);
+            var labour = world.GetState(b.Id)!;
+            if (b.DefId == "woodshed")
+            {
+                if (!labour.Paused) await ClickButton("pause_building");
+            }
+            else
+                for (var i = 0; i < 30 && (labour.StockLimit ?? int.MaxValue) > 60; i++)
+                {
+                    await ClickButton("limit_down");
+                    await Step();
+                }
+            await Step();
+        }
+        await TapKey(Key.Escape);
+
+        // ---- Gatherer: food for the long fast-forwards below ----
+        await ClickButton("cat:agricultural");
+        if (FindFreeSpot(world, "gatherer", storePos) is not { } gathererAt) { Fail("gatherer spot", "none"); return; }
+        cam.CenterOn(Bridge.Units.ToPixels(gathererAt));
+        await Frames(2);
+        await ClickButton("build:gatherer");
+        await ClickWorld(gathererAt);
+        Check("gatherer site placed", world.Buildings.Any(b => b.DefId == "gatherer"));
+
+        // ---- Farm and field ----
+        Check("agricultural tab has farm and field", hud.Buttons.ContainsKey("build:farm") && hud.Buttons.ContainsKey("build:field"));
+        if (FindFreeSpot(world, "farm", storePos) is not { } farmAt) { Fail("farm spot", "none"); return; }
+        cam.CenterOn(Bridge.Units.ToPixels(farmAt));
+        await Frames(2);
+        await ClickButton("build:farm");
+        await ClickWorld(farmAt);
+        var farm = world.Buildings.LastOrDefault(b => b.DefId == "farm");
+        Check("farm site placed", farm is not null);
+        if (farm is null) return;
+
+        if (FindFreeSpot(world, "field", farmAt) is not { } fieldAt) { Fail("field spot", "none"); return; }
+        await ClickButton("build:field");
+        await MoveTo(fieldAt);
+        await Frames(3);
+        var note = _main.Tools.GhostNote;
+        Check("field ghost shows soil fertility", note.StartsWith("Родючість"), note);
+        await Shot("15_field_ghost");
+        await ClickWorld(fieldAt);
+        var field = world.Buildings.LastOrDefault(b => b.DefId == "field");
+        Check("field site placed", field is not null);
+        if (field is null) return;
+        await TapKey(Key.Escape);
+
+        var ready = await StepUntil(() => world.IsComplete(farm.Id) && world.IsComplete(field.Id), 6000);
+        Check("farm and field built", ready, $"wood {world.StockTotal("wood")}");
+        var sown = await StepUntil(() => world.GetState(field.Id)?.Field?.Stage == Settlement.Simulation.Farming.FieldStage.Growing, 3000);
+        Check("farmers sow the field", sown, $"farm {world.GetState(farm.Id)!.Status}, season {world.Season.Id}");
+
+        cam.CenterOn(Bridge.Units.ToPixels(field.Position));
+        await Frames(2);
+        await ClickButton("tool:select");
+        await ClickWorld(SpotAwayFromSettlers(world, field.Position));
+        await Frames(15);
+        Check("field panel shows crop and soil", hud.InfoBody.Text.Contains("Культура:") && hud.InfoBody.Text.Contains("Родючість"), hud.InfoBody.Text);
+        await ClickButton("crop_next");
+        await Step();
+        Check("crop button changes the next crop", world.GetState(field.Id)!.Field!.Crop == "flax", world.GetState(field.Id)!.Field!.Crop);
+        await Shot("16_field_panel");
+
+        // ---- Research: a school unlocks the trading post ----
+        await ClickButton("cat:trade");
+        Check("trading post is locked before research", hud.Buttons.TryGetValue("build:trading_post", out var postButton) && postButton.Disabled);
+        await ClickButton("research");
+        await Frames(15);
+        Check("research panel opens", hud.ResearchPanel.Visible && hud.ResearchBody.Text.Contains("Немає школи"), hud.ResearchBody.Text);
+        await ClickButton("research");
+
+        await ClickButton("cat:utility");
+        if (FindFreeSpot(world, "school", storePos) is not { } schoolAt) { Fail("school spot", "none"); return; }
+        cam.CenterOn(Bridge.Units.ToPixels(schoolAt));
+        await Frames(2);
+        await ClickButton("build:school");
+        await ClickWorld(schoolAt);
+        await TapKey(Key.Escape);
+        var school = world.Buildings.LastOrDefault(b => b.DefId == "school");
+        Check("school site placed", school is not null);
+        if (school is null) return;
+        var schoolBuilt = await StepUntil(() => world.IsComplete(school.Id), 6000);
+        Check("school built", schoolBuilt, $"stone {world.StockTotal("stone")}, wood {world.StockTotal("wood")}, {Activities(world)}");
+
+        await ClickButton("research");
+        await Frames(15);
+        Check("tech buttons listed, locked ones disabled", hud.Buttons.ContainsKey("tech:commerce") && hud.Buttons["tech:guilds"].Disabled,
+            string.Join(",", hud.Buttons.Keys.Where(k => k.StartsWith("tech:"))));
+        await ClickButton("tech:commerce");
+        await Step();
+        Check("tech button selects research", world.Research.Current == "commerce", world.Research.Current ?? "none");
+        await Frames(15);
+        await Shot("18_research");
+        var researched = await StepUntil(() => world.Research.IsDone("commerce"), 30000);
+        Check("school researches the technology", researched, $"{world.Research.ProgressOf("commerce"):0} points");
+        await ClickButton("research");
+
+        // ---- Upgrade button on the storehouse (needs masonry, not researched) ----
+        var store = world.Storages().First().Building;
+        cam.CenterOn(Bridge.Units.ToPixels(store.Position));
+        await Frames(2);
+        await ClickWorld(store.Position);
+        await Frames(15);
+        Check("locked upgrade is shown but disabled", hud.Buttons["upgrade"].Visible && hud.Buttons["upgrade"].Disabled
+            && hud.InfoBody.Text.Contains("Рівень: 1") && hud.InfoBody.Text.Contains("Потрібна технологія"), hud.InfoBody.Text);
+
+        // ---- Trading post, order and caravan ----
+        await ClickButton("cat:trade");
+        await Frames(15);
+        Check("trading post unlocked by research", !hud.Buttons["build:trading_post"].Disabled);
+        if (FindFreeSpot(world, "trading_post", storePos) is not { } postAt) { Fail("post spot", "none"); return; }
+        cam.CenterOn(Bridge.Units.ToPixels(postAt));
+        await Frames(2);
+        await ClickButton("build:trading_post");
+        await ClickWorld(postAt);
+        await TapKey(Key.Escape);
+        var post = world.Buildings.LastOrDefault(b => b.DefId == "trading_post");
+        Check("trading post site placed", post is not null);
+        if (post is null) return;
+        var postBuilt = await StepUntil(() => world.IsComplete(post.Id), 8000);
+        Check("trading post built", postBuilt, $"stone {world.StockTotal("stone")}, wood {world.StockTotal("wood")}");
+
+        var grain0 = world.Stats.TotalProduced("grain");
+        var harvested = await StepUntil(() => world.Stats.TotalProduced("grain") > grain0, 80000);
+        Check("ripe grain is harvested", harvested,
+            $"field {world.GetState(field.Id)?.Field?.Stage} {world.GetState(field.Id)?.Field?.Growth:0.00}, day {world.Day}, farm {world.GetState(farm.Id)!.Status}, {Activities(world)}, storage {world.StorageUsedTotal}/{world.StorageCapacityTotal} ({string.Join(",", world.Defs.Resources.Where(r => world.StockTotal(r.Id) > 0).Select(r => $"{r.Id} {world.StockTotal(r.Id)}"))}), deaths: {string.Join("; ", deaths)}");
+        cam.CenterOn(Bridge.Units.ToPixels(field.Position));
+        await Frames(5);
+        await Shot("17_harvest");
+
+        await ClickButton("trade");
+        await Frames(15);
+        while (hud.TradeResource != "wood") await ClickButton("trade_next");
+        await ClickButton("trade_sell");
+        await Step();
+        // Keep nothing back: the caravan may buy all the wood.
+        for (var i = 0; i < 40 && world.TradeOrders.GetValueOrDefault("wood")?.Amount > 0; i++)
+        {
+            await ClickButton("trade_amount_down");
+            await Step();
+        }
+        var order = world.TradeOrders.GetValueOrDefault("wood");
+        Check("trade panel sets a sell order", order is { Mode: Settlement.Simulation.Trade.TradeMode.Sell, Amount: 0 }, $"{order}");
+        var coins0 = world.StockTotal("coins");
+        var trade0 = world.LastTrade; // a caravan may already have called while the field ripened
+        var came = await StepUntil(() => world.Caravans.Count > 0, 20000);
+        Check("caravan comes to the trading post", came && _main.WorldView.CaravanViewCount == 1, $"day {world.Day}, season {world.Season.Id}");
+        var traded = await StepUntil(() => world.LastTrade is not null && !ReferenceEquals(world.LastTrade, trade0), 20000);
+        Check("caravan trades by the order", traded && world.LastTrade!.Sold.GetValueOrDefault("wood") > 0 && world.StockTotal("coins") > coins0,
+            $"{world.LastTrade?.Sold.Count} sold, coins {coins0} -> {world.StockTotal("coins")}, wood {world.StockTotal("wood")}");
+        if (world.Caravans.FirstOrDefault() is { } caravan) cam.CenterOn(Bridge.Units.ToPixels(caravan.Position));
+        await Frames(15);
+        Check("trade panel shows the last caravan", hud.TradePanel.Visible && hud.TradeBody.Text.Contains("Остання каравана"), hud.TradeBody.Text);
+        await Shot("19_trade");
+        await ClickButton("trade");
+    }
+
+    /// <summary>Point inside a building (±2 m of its position, small buildings are 5 m wide) farthest from any settler, so a click selects the building.</summary>
+    private static Vec2 SpotAwayFromSettlers(GameWorld world, Vec2 centre)
+    {
+        var best = centre;
+        var bestDistance = -1.0;
+        for (var y = -2.0; y <= 2; y += 1)
+        for (var x = -2.0; x <= 2; x += 1)
+        {
+            var p = new Vec2(centre.X + x, centre.Y + y);
+            var d = world.Settlers.Select(s => s.Position.DistanceTo(p)).DefaultIfEmpty(double.MaxValue).Min();
+            if (d > bestDistance) { best = p; bestDistance = d; }
+        }
+        return best;
+    }
+
+    /// <summary>"Working×3, Eating×2": what settlers are doing, for failure messages.</summary>
+    private static string Activities(GameWorld world) =>
+        string.Join(", ", world.Settlers.GroupBy(s => s.Activity).OrderBy(g => g.Key).Select(g => $"{g.Key}×{g.Count()}"));
+
+    /// <summary>Fast-forwards the paused simulation (a few hundred ticks per frame) until the condition holds.</summary>
+    private async Task<bool> StepUntil(Func<bool> condition, int maxTicks)
+    {
+        for (var done = 0; done < maxTicks; done += 200)
+        {
+            if (condition()) return true;
+            for (var i = 0; i < 200; i++) _main.Sim.StepOnce();
+            await Frames(1);
+        }
+        return condition();
     }
 
     /// <summary>Runs one simulation tick while paused so queued commands get applied.</summary>

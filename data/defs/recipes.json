@@ -2,9 +2,6 @@
   // One recipe per building for now. workTime: worker-seconds per cycle at full efficiency
   // (mood and tools change the real time). Inputs are fetched from storage into the building.
   "recipes": [
-    // TEMP: farms grow grain by work alone; fields, sowing and seasons arrive in stage 4.
-    { "id": "grow_grain",    "name": "Вирощування зерна", "building": "farm",       "inputs": {},                            "outputs": { "grain": 3 },    "workTime": 12 },
-    { "id": "grow_flax",     "name": "Вирощування льону", "building": "flax_farm",  "inputs": {},                            "outputs": { "flax": 2 },     "workTime": 12 },
     { "id": "mill_flour",    "name": "Помел борошна",     "building": "mill",       "inputs": { "grain": 2 },                "outputs": { "flour": 2 },    "workTime": 6 },
     { "id": "bake_bread",    "name": "Випікання хліба",   "building": "bakery",     "inputs": { "flour": 1 },                "outputs": { "bread": 2 },    "workTime": 8 },
     { "id": "chop_firewood", "name": "Колоття дров",      "building": "woodshed",   "inputs": { "wood": 1 },                 "outputs": { "firewood": 2 }, "workTime": 5 },

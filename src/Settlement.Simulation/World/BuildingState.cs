@@ -1,6 +1,7 @@
 using Settlement.Core.Events;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Construction;
+using Settlement.Simulation.Farming;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.Resources;
 
@@ -21,6 +22,12 @@ public enum WorkStatus
     NoTools,
     /// <summary>Stopped by the player.</summary>
     Paused,
+    /// <summary>What the building gathers cannot be gathered in this season.</summary>
+    OutOfSeason,
+    /// <summary>Farm: no field needs sowing or harvesting right now.</summary>
+    NoFieldWork,
+    /// <summary>School: no technology selected (or everything is researched).</summary>
+    NoResearch,
 }
 
 /// <summary>Runtime state of a building, kept apart from its immutable placement record.</summary>
@@ -32,6 +39,12 @@ public sealed class BuildingState
 
     /// <summary>Non-null while the building is under construction.</summary>
     public ConstructionSite? Site { get; set; }
+    /// <summary>Non-null while an upgrade to the next level is being built (the building keeps working).</summary>
+    public ConstructionSite? Upgrade { get; set; }
+    /// <summary>1-based upgrade level.</summary>
+    public int Level { get; set; } = 1;
+    /// <summary>Crop state of a field building.</summary>
+    public FieldState? Field { get; set; }
     /// <summary>Non-null for finished storage buildings.</summary>
     public Stockpile? Storage { get; set; }
     /// <summary>Recipe inputs brought by workers (production buildings).</summary>
@@ -54,6 +67,8 @@ public sealed class BuildingState
     public int? StockLimit { get; set; }
 
     public bool IsComplete => Site is null;
+    /// <summary>The site builders work on: construction or upgrade.</summary>
+    public ConstructionSite? ActiveSite => Site ?? Upgrade;
 
     public Stockpile? Buffer(BufferKind kind) => kind switch
     {
@@ -65,3 +80,6 @@ public sealed class BuildingState
 }
 
 public sealed record BuildingCompleted(BuildingId Id) : IDomainEvent;
+public sealed record BuildingUpgraded(BuildingId Id, int Level) : IDomainEvent;
+
+public enum UpgradeError { None, NotFound, NotFinished, InProgress, MaxLevel, Locked }

@@ -2,6 +2,8 @@
   // cost: materials delivered to the site; buildWork: builder-seconds after delivery.
   // The entrance of every building is in the middle of its +Y side (marked on the placeholder).
   // Production recipes live in recipes.json; services/coverage satisfy needs from needs.json.
+  // levels: upgrades (level 2, 3…); a missing value keeps the previous level's one.
+  // requiresTech: cannot be built (or upgraded to the level) before the technology is researched.
   "categories": [
     { "id": "residential",  "name": "Житлові" },
     { "id": "utility",      "name": "Господарські" },
@@ -15,9 +17,11 @@
   ],
   "buildings": [
     { "id": "house", "name": "Хата", "category": "residential", "width": 6, "depth": 5, "color": "#b5835a", "label": "Х",
-      "cost": { "wood": 20 }, "buildWork": 15, "beds": 4 },
+      "cost": { "wood": 20 }, "buildWork": 15, "beds": 4,
+      "levels": [ { "cost": { "wood": 10, "stone": 20 }, "buildWork": 15, "requiresTech": "masonry", "beds": 8 } ] },
     { "id": "storehouse", "name": "Склад", "category": "storage", "width": 10, "depth": 7, "color": "#8c6d46", "label": "С",
-      "cost": { "wood": 30, "stone": 10 }, "buildWork": 25, "storageCapacity": 300 },
+      "cost": { "wood": 30, "stone": 10 }, "buildWork": 25, "storageCapacity": 300,
+      "levels": [ { "cost": { "wood": 20, "stone": 40 }, "buildWork": 25, "requiresTech": "masonry", "storageCapacity": 600 } ] },
 
     { "id": "woodcutter", "name": "Хатина лісоруба", "category": "production", "width": 6, "depth": 6, "color": "#a0522d", "label": "Л",
       "cost": { "wood": 15 }, "buildWork": 12, "workers": 2, "stockLimit": 150,
@@ -29,11 +33,13 @@
       "cost": { "wood": 25 }, "buildWork": 18, "workers": 2, "toolsRequired": true, "stockLimit": 60,
       "harvest": { "resource": "iron_ore", "radius": 40, "workTime": 10, "amountPerTrip": 4 } },
     { "id": "woodshed", "name": "Дровітня", "category": "production", "width": 5, "depth": 4, "color": "#8a6038", "label": "Д",
-      "cost": { "wood": 15 }, "buildWork": 10, "workers": 2, "stockLimit": 80 },
+      "cost": { "wood": 15 }, "buildWork": 10, "workers": 2, "stockLimit": 200 },
     { "id": "mill", "name": "Млин", "category": "production", "width": 6, "depth": 6, "color": "#c2b280", "label": "М",
-      "cost": { "wood": 25, "stone": 10 }, "buildWork": 20, "workers": 2, "stockLimit": 80 },
+      "cost": { "wood": 25, "stone": 10 }, "buildWork": 20, "workers": 2, "stockLimit": 80,
+      "levels": [ { "cost": { "stone": 20, "iron": 5 }, "buildWork": 20, "requiresTech": "guilds", "workSpeed": 1.5 } ] },
     { "id": "bakery", "name": "Пекарня", "category": "production", "width": 6, "depth": 5, "color": "#b0703a", "label": "П",
-      "cost": { "wood": 20, "stone": 15 }, "buildWork": 20, "workers": 2, "stockLimit": 120 },
+      "cost": { "wood": 20, "stone": 15 }, "buildWork": 20, "workers": 2, "stockLimit": 120,
+      "levels": [ { "cost": { "stone": 20, "iron": 5 }, "buildWork": 20, "requiresTech": "guilds", "workSpeed": 1.5 } ] },
     { "id": "tailor", "name": "Кравецька", "category": "production", "width": 5, "depth": 5, "color": "#5f7fb3", "label": "Кр",
       "cost": { "wood": 20 }, "buildWork": 15, "workers": 1, "stockLimit": 40 },
     { "id": "smelter", "name": "Плавильня", "category": "production", "width": 6, "depth": 6, "color": "#5b5048", "label": "Пл",
@@ -41,13 +47,21 @@
     { "id": "smithy", "name": "Кузня", "category": "production", "width": 6, "depth": 5, "color": "#4a4a52", "label": "Ку",
       "cost": { "wood": 15, "stone": 20 }, "buildWork": 25, "workers": 1, "toolsRequired": true, "stockLimit": 20 },
 
+    // Farmers sow and harvest the fields within the farm radius; fields themselves have no workers.
+    // A farm's stockLimit stops new sowing of a crop the settlement holds enough of (ripe crops are still reaped).
     { "id": "farm", "name": "Ферма", "category": "agricultural", "width": 10, "depth": 8, "color": "#c9a94f", "label": "Ф",
-      "cost": { "wood": 25 }, "buildWork": 15, "workers": 2, "stockLimit": 80 },
-    { "id": "flax_farm", "name": "Льонарня", "category": "agricultural", "width": 8, "depth": 6, "color": "#7d97b8", "label": "Ль",
-      "cost": { "wood": 15 }, "buildWork": 12, "workers": 1, "stockLimit": 60 },
+      "cost": { "wood": 25 }, "buildWork": 15, "workers": 3, "stockLimit": 300, "farming": { "radius": 40 },
+      "levels": [ { "cost": { "wood": 20, "tools": 4 }, "buildWork": 15, "requiresTech": "crop_rotation", "workers": 5, "workSpeed": 1.25 } ] },
+    { "id": "field", "name": "Поле", "category": "agricultural", "width": 12, "depth": 12, "color": "#b7a35e", "label": "",
+      "cost": { "wood": 4 }, "buildWork": 6, "walkable": true, "field": true },
     { "id": "gatherer", "name": "Хатина збирача", "category": "agricultural", "width": 5, "depth": 5, "color": "#9b5a6e", "label": "З",
       "cost": { "wood": 12 }, "buildWork": 10, "workers": 2, "stockLimit": 60,
       "harvest": { "resource": "berries", "radius": 35, "workTime": 5, "amountPerTrip": 5 } },
+
+    { "id": "school", "name": "Школа", "category": "utility", "width": 7, "depth": 6, "color": "#6b5b95", "label": "Ш",
+      "cost": { "wood": 30, "stone": 20 }, "buildWork": 25, "workers": 2, "research": { "pointsPerCycle": 1, "workTime": 10 } },
+    { "id": "trading_post", "name": "Торговий пункт", "category": "trade", "width": 9, "depth": 7, "color": "#c08040", "label": "Тп",
+      "cost": { "wood": 40, "stone": 20 }, "buildWork": 30, "tradePost": true, "requiresTech": "commerce" },
 
     { "id": "well", "name": "Колодязь", "category": "public", "width": 3, "depth": 3, "color": "#6f8fa8", "label": "О",
       "cost": { "stone": 15 }, "buildWork": 15, "services": { "water": 1.0 }, "serviceTime": 3 },

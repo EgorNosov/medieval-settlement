@@ -30,12 +30,12 @@ public sealed class GameSimulation
         World = world;
         Clock = clock ?? new GameClock();
         Events = new EventBus();
-        // Fixed order: close the day, update needs, assign jobs and homes, let newcomers in,
-        // then settlers act on all of that.
+        // Fixed order: close the day, set season and weather, grow crops, update needs, assign jobs
+        // and homes, let newcomers in, settlers act on all of that, then caravans move and trade.
         Scheduler = new SystemScheduler(
         [
-            new CalendarSystem(), new NeedsSystem(), new LaborSystem(), new HousingSystem(),
-            new ImmigrationSystem(), new SettlerSystem(),
+            new CalendarSystem(), new ClimateSystem(), new FarmingSystem(), new NeedsSystem(), new LaborSystem(),
+            new HousingSystem(), new ImmigrationSystem(), new SettlerSystem(), new CaravanSystem(),
         ]);
         if (applyStart) ApplyStart();
     }

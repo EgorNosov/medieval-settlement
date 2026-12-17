@@ -1,8 +1,10 @@
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Farming;
 using Settlement.Simulation.Navigation;
 using Settlement.Simulation.Population;
+using Settlement.Simulation.Research;
 using Settlement.Simulation.Resources;
 using Settlement.Simulation.World;
 
@@ -173,7 +175,7 @@ public sealed class SettlerSystem : ISimulationSystem
         if (state.Paused || w.IsStockLimitReached(workplaceId)) { Wait(c, s, SettlerActivity.Waiting); return; }
 
         // Tools: required ones are a must; elsewhere a worker takes one if any are spare.
-        if (!s.HasTools && (def.Harvest is not null || w.Defs.RecipeFor(def.Id) is not null))
+        if (!s.HasTools && (def.Harvest is not null || def.Farming is not null || w.Defs.RecipeFor(def.Id) is not null))
         {
             if ((def.ToolsRequired || SpareTools(w) > 0) && PlanEquip(c, s)) return;
             if (def.ToolsRequired)
@@ -185,6 +187,8 @@ public sealed class SettlerSystem : ISimulationSystem
         }
 
         if (def.Harvest is { } harvest) PlanHarvest(c, s, workplaceId, building, state, harvest);
+        else if (def.Farming is { } farming) PlanFarming(c, s, building, state, farming);
+        else if (def.Research is { } research) PlanResearch(c, s, building, state, research);
         else if (w.Defs.RecipeFor(def.Id) is { } recipe) PlanProduction(c, s, building, state, recipe);
         else PlanIdle(c, s);
     }
@@ -221,6 +225,12 @@ public sealed class SettlerSystem : ISimulationSystem
     private static void PlanHarvest(SimContext c, Settler s, BuildingId workplaceId, Building building, BuildingState state, HarvestDef harvest)
     {
         var w = c.World;
+        if (w.IsHarvestBlocked(harvest.Resource))
+        {
+            state.Status = WorkStatus.OutOfSeason;
+            Wait(c, s, SettlerActivity.Waiting);
+            return;
+        }
         if (!w.Storages().Any(x => x.Storage.FreeSpace >= harvest.AmountPerTrip))
         {
             state.Status = WorkStatus.StorageFull;
@@ -245,6 +255,90 @@ public sealed class SettlerSystem : ISimulationSystem
             Building = workplaceId, CellX = target.X, CellY = target.Y, Resource = harvest.Resource,
             Amount = Math.Min(harvest.AmountPerTrip, w.Defs.Population.CarryCapacity),
             Duration = harvest.WorkTime, Activity = SettlerActivity.Harvesting,
+        });
+    }
+
+    /// <summary>
+    /// Farm work on the fields within the farm radius: reap a ripe field first (the harvest goes to
+    /// storage on the next plan), otherwise sow a fallow one if its crop may be sown this season.
+    /// </summary>
+    private static void PlanFarming(SimContext c, Settler s, Building farm, BuildingState state, FarmingDef farming)
+    {
+        var w = c.World;
+        var carry = w.Defs.Population.CarryCapacity;
+        var fields = w.Buildings
+            .Where(b => w.GetState(b.Id)?.Field is { Claimed: false } && b.Position.DistanceTo(farm.Position) <= farming.Radius)
+            .OrderBy(b => b.Position.DistanceTo(farm.Position)).ThenBy(b => b.Id.Value)
+            .ToList();
+        var storageFull = !w.Storages().Any(x => x.Storage.FreeSpace >= carry);
+
+        Building? target = null;
+        TaskStep? work = null;
+        foreach (var b in fields)
+        {
+            var field = w.GetState(b.Id)!.Field!;
+            if (field.Stage != FieldStage.Ripe || storageFull || ReachableAccess(w, s, b.Id) is null) continue;
+            var crop = w.Defs.Crop(field.Growing!);
+            target = b;
+            work = new TaskStep(StepKind.Reap)
+            {
+                Building = b.Id, Resource = crop.Resource, Amount = Math.Min(carry, field.Remaining),
+                Duration = crop.HarvestWork, Activity = SettlerActivity.Reaping,
+            };
+            break;
+        }
+        if (target is null)
+        {
+            var season = w.Season.Id;
+            foreach (var b in fields)
+            {
+                var field = w.GetState(b.Id)!.Field!;
+                if (field.Stage != FieldStage.Fallow || ReachableAccess(w, s, b.Id) is null) continue;
+                var crop = w.Defs.Crop(field.Crop);
+                if (!crop.SowSeasons.Contains(season)) continue;
+                // Stock limit: no new sowing of a crop the settlement already holds enough of.
+                if (state.StockLimit is { } limit && w.StockTotal(crop.Resource) >= limit) continue;
+                target = b;
+                work = new TaskStep(StepKind.Sow)
+                {
+                    Building = b.Id, Resource = crop.Id, Duration = crop.SowWork * field.AreaM2 / 100,
+                    Activity = SettlerActivity.Sowing,
+                };
+                break;
+            }
+        }
+        if (target is null || work is null)
+        {
+            state.Status = storageFull && fields.Any(b => w.GetState(b.Id)!.Field!.Stage == FieldStage.Ripe)
+                ? WorkStatus.StorageFull : WorkStatus.NoFieldWork;
+            Wait(c, s, SettlerActivity.Waiting);
+            return;
+        }
+
+        state.Status = WorkStatus.Ok;
+        w.GetState(target.Id)!.Field!.Claimed = true;
+        s.Reservations.Add(new Reservation(ReservationKind.FieldWork) { Building = target.Id });
+        s.Plan.Add(Move(w.AccessPoint(target.Id)!.Value, SettlerActivity.GoingToWork));
+        s.Plan.Add(work);
+    }
+
+    /// <summary>A research cycle at the school for the selected technology.</summary>
+    private static void PlanResearch(SimContext c, Settler s, Building school, BuildingState state, ResearchDef research)
+    {
+        var w = c.World;
+        if (w.Research.Current is null)
+        {
+            state.Status = WorkStatus.NoResearch;
+            Wait(c, s, SettlerActivity.Waiting);
+            return;
+        }
+        if (ReachableAccess(w, s, school.Id) is not { } access) { Wait(c, s, SettlerActivity.Waiting); return; }
+        state.Status = WorkStatus.Ok;
+        s.Plan.Add(Move(access, SettlerActivity.GoingToWork));
+        s.Plan.Add(new TaskStep(StepKind.Research)
+        {
+            Building = school.Id, Duration = research.WorkTime, Value = research.PointsPerCycle,
+            Activity = SettlerActivity.Researching,
         });
     }
 
@@ -483,6 +577,9 @@ public sealed class SettlerSystem : ISimulationSystem
             StepKind.UseCargo => AtBuilding(c, s, step) && ExecuteUseCargo(c, s, step),
             StepKind.Visit => AtBuilding(c, s, step) && ExecuteVisit(c, s, step),
             StepKind.Equip => AtBuilding(c, s, step) && ExecuteEquip(c, s, step),
+            StepKind.Sow => ExecuteSow(c, s, step),
+            StepKind.Reap => ExecuteReap(c, s, step),
+            StepKind.Research => AtBuilding(c, s, step) && ExecuteResearch(c, s, step),
             _ => Fail(c, s),
         };
     }
@@ -499,7 +596,7 @@ public sealed class SettlerSystem : ISimulationSystem
         }
 
         var race = w.Defs.Race(s.RaceId);
-        var budget = w.Defs.Population.WalkSpeed * race.SpeedMultiplier * c.Dt;
+        var budget = w.Defs.Population.WalkSpeed * race.SpeedMultiplier * w.WalkSpeedFactor * c.Dt;
         while (budget > 1e-9 && s.PathIndex < s.Path.Count)
         {
             var (cx, cy) = w.Nav.CellOf(s.Position);
@@ -541,7 +638,7 @@ public sealed class SettlerSystem : ISimulationSystem
     private static double WorkProgress(SimContext c, Settler s, BuildingId? workplace)
     {
         var w = c.World;
-        var speed = s.Efficiency;
+        var speed = s.Efficiency * (workplace is { } wp ? w.WorkSpeedOf(wp) : 1);
         if (s.HasTools)
         {
             var required = workplace is { } id && w.GetBuilding(id) is { } b && w.Defs.Building(b.DefId).ToolsRequired;
@@ -620,7 +717,7 @@ public sealed class SettlerSystem : ISimulationSystem
 
     private static bool ExecuteDeliver(SimContext c, Settler s, TaskStep step)
     {
-        var site = c.World.GetState(step.Building!.Value)?.Site;
+        var site = c.World.GetState(step.Building!.Value)?.ActiveSite;
         if (site is null || !s.HasCargo) return Fail(c, s);
         site.Deliver(step.Resource!, step.Amount);
         Consume(c.World, s, ReservationKind.SiteDelivery, step.Building, step.Resource);
@@ -635,17 +732,25 @@ public sealed class SettlerSystem : ISimulationSystem
         var id = step.Building!.Value;
         var state = w.GetState(id);
         if (state is null) return Fail(c, s);
-        if (state.Site is null) // somebody else finished it
+        if (state.ActiveSite is not { } site) // somebody else finished it
         {
             Consume(w, s, ReservationKind.SiteBuilder, id, null);
             return Advance(s);
         }
-        if (!state.Site.AllDelivered) return Fail(c, s);
+        if (!site.AllDelivered) return Fail(c, s);
 
-        if (state.Site.AddWork(c.Dt * s.Efficiency))
+        if (site.AddWork(c.Dt * s.Efficiency))
         {
-            w.CompleteConstruction(id);
-            c.Events.Publish(new BuildingCompleted(id));
+            if (state.Site is not null)
+            {
+                w.CompleteConstruction(id);
+                c.Events.Publish(new BuildingCompleted(id));
+            }
+            else
+            {
+                w.CompleteUpgrade(id);
+                c.Events.Publish(new BuildingUpgraded(id, state.Level));
+            }
             Consume(w, s, ReservationKind.SiteBuilder, id, null);
             return Advance(s);
         }
@@ -697,6 +802,57 @@ public sealed class SettlerSystem : ISimulationSystem
         Consume(w, s, ReservationKind.StorageOut, step.Building, step.Resource);
         w.Stats.Consumed(step.Resource!, 1);
         s.ToolLife = w.Defs.Population.ToolLifetime;
+        return Advance(s);
+    }
+
+    private static bool ExecuteSow(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        var id = step.Building!.Value;
+        if (w.GetState(id)?.Field is not { Stage: FieldStage.Fallow } field) return Fail(c, s);
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= WorkProgress(c, s, s.Workplace);
+        if (s.Timer > 1e-9) return false;
+
+        field.Stage = FieldStage.Growing;
+        field.Growing = step.Resource;
+        field.Growth = 0;
+        field.Health = 1;
+        Consume(w, s, ReservationKind.FieldWork, id, null);
+        return Advance(s);
+    }
+
+    private static bool ExecuteReap(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        var id = step.Building!.Value;
+        if (w.GetState(id)?.Field is not { Stage: FieldStage.Ripe } field) return Fail(c, s);
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= WorkProgress(c, s, s.Workplace);
+        if (s.Timer > 1e-9) return false;
+
+        var taken = Math.Min(step.Amount, field.Remaining);
+        field.Remaining -= taken;
+        if (field.Remaining <= 0) field.Clear();
+        if (taken > 0)
+        {
+            s.CargoResource = step.Resource;
+            s.CargoAmount += taken;
+            w.Stats.Produced(step.Resource!, taken);
+        }
+        Consume(w, s, ReservationKind.FieldWork, id, null);
+        return Advance(s);
+    }
+
+    private static bool ExecuteResearch(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        if (w.Research.Current is null) return Advance(s); // finished by someone else
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= WorkProgress(c, s, step.Building);
+        if (s.Timer > 1e-9) return false;
+
+        if (w.AddResearchPoints(step.Value) is { } done) c.Events.Publish(new TechResearched(done));
         return Advance(s);
     }
 
@@ -757,6 +913,7 @@ public sealed class SettlerSystem : ISimulationSystem
             && (kind != ReservationKind.Deposit || (r.CellX == x && r.CellY == y)));
         if (index < 0) return;
         if (kind == ReservationKind.Deposit) w.Map.Deposits.Release(x, y);
+        if (kind == ReservationKind.FieldWork) w.Release(s.Reservations[index]); // the field is free again
         s.Reservations.RemoveAt(index);
     }
 }
