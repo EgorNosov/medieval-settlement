@@ -31,6 +31,8 @@ public static class MapGenerator
             var m = moistureNoise.Fbm(x * s.Moisture.Scale + 1000, y * s.Moisture.Scale + 1000, s.Moisture.Octaves, s.Moisture.Persistence);
             map.SetElevation(x, y, (float)e);
             map.SetTerrain(x, y, Classify(e, m, s, t));
+            // Wetter ground is richer: soil quality 0.5..1 follows moisture.
+            map.SetSoil(x, y, (float)Math.Clamp(0.5 + m * 0.6, 0.5, 1.0));
         }
 
         CarveRivers(map, s, t, riverRng, defs);

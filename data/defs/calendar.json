@@ -1,5 +1,5 @@
 {
   "secondsPerDay": 300,   // game seconds in a day (5 minutes at x1)
-  "daysPerYear": 48,      // seasons split the year in stage 4
+  "daysPerYear": 48,      // split into seasons by climate.json
   "statsDays": 10         // days of production/consumption statistics kept
 }

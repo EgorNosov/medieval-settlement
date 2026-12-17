@@ -1,0 +1,22 @@
+{
+  // Caravans come to a finished trading post every intervalDays in the listed seasons,
+  // stay staySeconds and trade by the player's orders.
+  "currency": "coins",
+  "intervalDays": 4,
+  "seasons": [ "spring", "summer", "autumn" ],
+  "staySeconds": 150,
+  "walkSpeed": 1.4,
+  "buyCapacity": 60,       // units the caravan buys from the settlement per visit
+  "markup": 1.5,           // merchants sell at base price × markup
+  "priceStep": 0.02,       // each traded unit moves the price by 2 %
+  "priceRecoveryPerDay": 0.15,
+  "minPriceFactor": 0.25,
+  "maxPriceFactor": 3,
+  "goods": [
+    { "resource": "tools",   "amount": 10 },
+    { "resource": "iron",    "amount": 15 },
+    { "resource": "clothes", "amount": 10 },
+    { "resource": "grain",   "amount": 40 },
+    { "resource": "stone",   "amount": 40 }
+  ]
+}

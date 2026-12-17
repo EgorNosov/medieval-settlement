@@ -1,12 +1,16 @@
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Climate;
 using Settlement.Simulation.Construction;
 using Settlement.Simulation.Economy;
+using Settlement.Simulation.Farming;
 using Settlement.Simulation.Navigation;
 using Settlement.Simulation.Population;
+using Settlement.Simulation.Research;
 using Settlement.Simulation.Resources;
 using Settlement.Simulation.Roads;
+using Settlement.Simulation.Trade;
 
 namespace Settlement.Simulation.World;
 
@@ -23,6 +27,10 @@ public enum PlacementError
     TooLong,
     NotFound,
     CannotMoveCompleted,
+    /// <summary>The request does not apply here (not a field, maximum level, nothing to trade…).</summary>
+    NotAvailable,
+    /// <summary>The technology it needs is not researched yet.</summary>
+    Locked,
 }
 
 /// <summary>
@@ -65,6 +73,16 @@ public sealed class GameWorld
     public long LastArrivalDay { get; internal set; }
     /// <summary>Someone is starving and there is no food in storage.</summary>
     public bool Famine { get; internal set; }
+    public ClimateState Climate { get; } = new();
+    public ResearchState Research { get; } = new();
+    public Market Market { get; } = new();
+    /// <summary>Player trade orders by resource.</summary>
+    public SortedDictionary<string, TradeOrder> TradeOrders { get; } = new(StringComparer.Ordinal);
+    public List<Caravan> Caravans { get; } = [];
+    public long LastCaravanDay { get; internal set; }
+    internal int NextCaravanId { get; set; } = 1;
+    /// <summary>What the last caravan bought and sold (shown in the trade panel).</summary>
+    public TradeRecord? LastTrade { get; internal set; }
 
     public IEnumerable<Building> Buildings => _buildings.Values;
     public IEnumerable<Road> Roads => _roads.Values;
@@ -90,6 +108,7 @@ public sealed class GameWorld
     public PlacementError CheckBuildingPlacement(string defId, Vec2 position, double rotation, BuildingId? ignore = null)
     {
         if (!Defs.TryGetBuilding(defId, out var def)) return PlacementError.UnknownDefinition;
+        if (!Research.IsDone(def.RequiresTech)) return PlacementError.Locked;
         var rect = BuildingFootprint(def, position, rotation);
 
         var terrain = CheckTerrain(rect);
@@ -179,6 +198,8 @@ public sealed class GameWorld
     {
         var b = GetBuilding(id);
         if (b is null) return null;
+        // Fields and other walkable buildings are worked from inside.
+        if (Defs.Building(b.DefId).Walkable) return Nav.IsWalkable(b.Position) ? b.Position : null;
         var f = b.Footprint;
         var gap = Map.CellSize * 0.75 + 0.1;
         Span<Vec2> candidates =
@@ -210,8 +231,9 @@ public sealed class GameWorld
 
     public IEnumerable<(Building Building, ConstructionSite Site)> ConstructionSites()
     {
+        // New buildings and upgrades alike.
         foreach (var (id, state) in _states)
-            if (state.Site is { } site) yield return (_buildings[id], site);
+            if (state.ActiveSite is { } site) yield return (_buildings[id], site);
     }
 
     // =====================================================================
@@ -225,7 +247,7 @@ public sealed class GameWorld
         _buildings.Add(b.Id.Value, b);
         var state = new BuildingState { WorkerLimit = def.Workers, StockLimit = def.StockLimit };
         _states.Add(b.Id.Value, state);
-        if (complete) Finish(def, state);
+        if (complete) Finish(def, state, b);
         else state.Site = new ConstructionSite(def.Cost, def.BuildWork);
         RecomputeNav(b.Footprint.Bounds());
         return b;
@@ -236,14 +258,84 @@ public sealed class GameWorld
     {
         var state = GetState(id);
         if (state?.Site is not { IsComplete: true }) return false;
-        Finish(Defs.Building(_buildings[id.Value].DefId), state);
+        Finish(Defs.Building(_buildings[id.Value].DefId), state, _buildings[id.Value]);
         return true;
     }
 
-    private void Finish(BuildingDef def, BuildingState state)
+    /// <summary>Finishes a built upgrade: next level, larger capacities. Returns false if it was not ready.</summary>
+    internal bool CompleteUpgrade(BuildingId id)
+    {
+        var state = GetState(id);
+        if (state?.Upgrade is not { IsComplete: true }) return false;
+        var def = Defs.Building(_buildings[id.Value].DefId);
+        var oldWorkers = WorkersOf(id);
+        state.Upgrade = null;
+        state.Level++;
+        if (state.WorkerLimit >= oldWorkers) state.WorkerLimit = WorkersOf(id); // a full limit stays full
+        if (state.Storage is { } storage) storage.Resize(StorageCapacityOf(def, state.Level));
+        return true;
+    }
+
+    /// <summary>Why the building cannot be upgraded now; None when it can.</summary>
+    public UpgradeError CheckUpgrade(BuildingId id)
+    {
+        if (GetBuilding(id) is not { } b || GetState(id) is not { } state) return UpgradeError.NotFound;
+        if (!state.IsComplete) return UpgradeError.NotFinished;
+        if (state.Upgrade is not null) return UpgradeError.InProgress;
+        if (NextLevel(b.DefId, state.Level) is not { } next) return UpgradeError.MaxLevel;
+        return Research.IsDone(next.RequiresTech) ? UpgradeError.None : UpgradeError.Locked;
+    }
+
+    /// <summary>Definition of the level after <paramref name="level"/>, or null at the top.</summary>
+    public LevelDef? NextLevel(string defId, int level)
+    {
+        var levels = Defs.Building(defId).Levels;
+        return level - 1 < levels.Count ? levels[level - 1] : null;
+    }
+
+    internal void StartUpgrade(BuildingId id)
+    {
+        var state = GetState(id)!;
+        var next = NextLevel(_buildings[id.Value].DefId, state.Level)!;
+        state.Upgrade = new ConstructionSite(next.Cost, next.BuildWork);
+    }
+
+    // ----- Values that depend on the building level -----
+
+    private static T AtLevel<T>(BuildingDef def, int level, T baseValue, Func<LevelDef, T?> pick) where T : struct
+    {
+        var value = baseValue;
+        for (var i = 0; i < level - 1 && i < def.Levels.Count; i++)
+            if (pick(def.Levels[i]) is { } v) value = v;
+        return value;
+    }
+
+    public int WorkersOf(BuildingId id) => GetBuilding(id) is { } b ? WorkersOf(Defs.Building(b.DefId), GetState(id)!.Level) : 0;
+    public static int WorkersOf(BuildingDef def, int level) => AtLevel(def, level, def.Workers, l => l.Workers);
+    public int BedsOf(BuildingId id) => GetBuilding(id) is { } b ? AtLevel(Defs.Building(b.DefId), GetState(id)!.Level, Defs.Building(b.DefId).Beds, l => l.Beds) : 0;
+    public static int StorageCapacityOf(BuildingDef def, int level) => AtLevel(def, level, def.StorageCapacity, l => l.StorageCapacity);
+    /// <summary>Work speed multiplier of the building's current level.</summary>
+    public double WorkSpeedOf(BuildingId id)
+    {
+        if (GetBuilding(id) is not { } b) return 1;
+        var def = Defs.Building(b.DefId);
+        var level = GetState(id)!.Level;
+        return level >= 2 && level - 2 < def.Levels.Count ? def.Levels[level - 2].WorkSpeed : 1;
+    }
+
+    private void Finish(BuildingDef def, BuildingState state, Building building)
     {
         state.Site = null;
-        if (def.StorageCapacity > 0) state.Storage = new Stockpile(def.StorageCapacity);
+        if (def.StorageCapacity > 0) state.Storage = new Stockpile(StorageCapacityOf(def, state.Level));
+        if (def.Field)
+        {
+            state.Field = new FieldState
+            {
+                Crop = Defs.Crops[0].Id,
+                Fertility = FertilityUnder(building.Footprint),
+                AreaM2 = def.Width * def.Depth,
+            };
+        }
         if (Defs.RecipeFor(def.Id) is { } recipe)
         {
             // Room for two cycles of inputs (one being worked, one fetched) and a few of outputs.
@@ -287,6 +379,10 @@ public sealed class GameWorld
             var refund = state.Site is { } site
                 ? site.Delivered.ToDictionary(kv => kv.Key, kv => kv.Value)
                 : def.Cost.ToDictionary(kv => kv.Key, kv => (int)Math.Floor(kv.Value * Defs.Population.DemolishRefund));
+            // Materials already delivered to an unfinished upgrade come back in full.
+            if (state.Upgrade is { } upgrade)
+                foreach (var (res, amount) in upgrade.Delivered)
+                    refund[res] = refund.GetValueOrDefault(res) + amount;
             foreach (var buffer in new[] { state.Input, state.Output })
                 if (buffer is not null)
                     foreach (var (res, amount) in buffer.Contents)
@@ -368,6 +464,65 @@ public sealed class GameWorld
         return products.Count > 0 && products.All(res => StockTotal(res) >= limit);
     }
 
+    // ----- Research -----
+
+    /// <summary>Technologies whose prerequisites are researched and that are not done yet.</summary>
+    public bool CanResearch(string techId) =>
+        Defs.TryGetTech(techId, out var t) && !Research.Done.Contains(techId) && t.Requires.All(Research.Done.Contains);
+
+    internal void SetResearch(string? techId) => Research.Current = techId;
+
+    /// <summary>Adds points to the current technology; returns its id when it gets researched.</summary>
+    internal string? AddResearchPoints(double points)
+    {
+        if (Research.Current is not { } id) return null;
+        var progress = Research.ProgressOf(id) + points;
+        Research.Progress[id] = progress;
+        if (progress + 1e-9 < Defs.Tech(id).Cost) return null;
+        Research.Done.Add(id);
+        Research.Current = null;
+        return id;
+    }
+
+    /// <summary>Marks a technology researched (start bonuses, tests).</summary>
+    internal void CompleteResearch(string techId)
+    {
+        Research.Done.Add(techId);
+        if (Research.Current == techId) Research.Current = null;
+    }
+
+    // ----- Climate -----
+
+    public SeasonDef Season => Defs.Seasons[Climate.Season];
+    public WeatherDef Weather => Defs.Weather[Climate.Weather];
+    /// <summary>How much faster than normal a need decays today (season × weather).</summary>
+    public double NeedDecayFactor(string needId) =>
+        Season.NeedDecay.GetValueOrDefault(needId, 1) * Weather.NeedDecay.GetValueOrDefault(needId, 1);
+    public double CropGrowthFactor => Season.Growth * Weather.Growth;
+    public double CropDamagePerDay => Season.CropDamage + Weather.CropDamage;
+    public double WalkSpeedFactor => Weather.WalkSpeed;
+    public bool IsHarvestBlocked(string resource) => Season.BlockedHarvest.Contains(resource);
+
+    /// <summary>Average crop fertility (terrain × soil) of the cells under a footprint.</summary>
+    public double FertilityUnder(OrientedRect rect)
+    {
+        double sum = 0;
+        var n = 0;
+        var step = Map.CellSize;
+        var nx = Math.Max(1, (int)Math.Round(rect.Width / step));
+        var ny = Math.Max(1, (int)Math.Round(rect.Depth / step));
+        for (var j = 0; j < ny; j++)
+        for (var i = 0; i < nx; i++)
+        {
+            var p = rect.ToWorld(new Vec2(-rect.Width / 2 + step * (i + 0.5), -rect.Depth / 2 + step * (j + 0.5)));
+            if (!Map.InWorldBounds(p)) continue;
+            var (cx, cy) = Map.CellOf(p);
+            sum += Defs.Terrain(Map.TerrainAt(cx, cy)).Fertility * Map.SoilAt(cx, cy);
+            n++;
+        }
+        return n == 0 ? 0 : sum / n;
+    }
+
     /// <summary>Sum of the values of all stored resources for a need (e.g. food units in storage).</summary>
     public double StockValueFor(string needId) =>
         Defs.Resources.Sum(r => r.Needs.TryGetValue(needId, out var v) ? v * StockTotal(r.Id) : 0);
@@ -412,8 +567,11 @@ public sealed class GameWorld
             case ReservationKind.StorageIn when r.Building is { } b && GetState(b)?.Buffer(r.Buffer) is { } st:
                 st.ReleaseIn(r.Amount);
                 break;
-            case ReservationKind.SiteDelivery when r.Building is { } b && GetState(b)?.Site is { } site:
+            case ReservationKind.SiteDelivery when r.Building is { } b && GetState(b)?.ActiveSite is { } site:
                 site.ReleaseDelivery(r.Resource!, r.Amount);
+                break;
+            case ReservationKind.FieldWork when r.Building is { } b && GetState(b)?.Field is { } field:
+                field.Claimed = false;
                 break;
             case ReservationKind.Deposit:
                 Map.Deposits.Release(r.CellX, r.CellY);
@@ -448,7 +606,7 @@ public sealed class GameWorld
             var cost = (float)terrain.MoveCost;
             var blocked = false;
             foreach (var b in _buildings.Values)
-                if (b.Footprint.Bounds().Contains(centre) && b.Footprint.Contains(centre)) { blocked = true; break; }
+                if (!Defs.Building(b.DefId).Walkable && b.Footprint.Bounds().Contains(centre) && b.Footprint.Contains(centre)) { blocked = true; break; }
             if (!blocked)
             {
                 foreach (var r in _roads.Values)

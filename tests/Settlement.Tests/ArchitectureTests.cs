@@ -11,7 +11,8 @@ namespace Settlement.Tests;
 /// </summary>
 public partial class ArchitectureTests
 {
-    private static readonly string[] DataModules = ["Buildings", "Roads", "Resources", "Construction", "Navigation", "Population", "Economy"];
+    private static readonly string[] DataModules =
+        ["Buildings", "Roads", "Resources", "Construction", "Navigation", "Population", "Economy", "Climate", "Farming", "Research", "Trade"];
 
     private static int Layer(string module) => module switch
     {

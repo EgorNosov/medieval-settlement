@@ -25,6 +25,10 @@ public sealed partial class DefDatabase
     public const string RecipesFile = "recipes.json";
     public const string NeedsFile = "needs.json";
     public const string CalendarFile = "calendar.json";
+    public const string ClimateFile = "climate.json";
+    public const string CropsFile = "crops.json";
+    public const string TechsFile = "techs.json";
+    public const string TradeFile = "trade.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -41,6 +45,8 @@ public sealed partial class DefDatabase
     private readonly Dictionary<string, RaceDef> _races;
     private readonly Dictionary<string, RecipeDef> _recipeByBuilding;
     private readonly Dictionary<string, int> _needIndex;
+    private readonly Dictionary<string, CropDef> _crops;
+    private readonly Dictionary<string, TechDef> _techs;
 
     public DefDatabase(DefSet set)
     {
@@ -55,6 +61,8 @@ public sealed partial class DefDatabase
         _races = set.Races.ToDictionary(r => r.Id);
         _recipeByBuilding = set.Recipes.ToDictionary(r => r.Building);
         _needIndex = set.Needs.Needs.Select((n, i) => (n.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        _crops = set.Crops.ToDictionary(c => c.Id);
+        _techs = set.Techs.ToDictionary(t => t.Id);
     }
 
     /// <summary>The raw definitions (useful to derive modified copies in tests and tools).</summary>
@@ -77,6 +85,13 @@ public sealed partial class DefDatabase
     public IReadOnlyList<NeedDef> Needs => Set.Needs.Needs;
     public NeedsSettings NeedSettings => Set.Needs;
     public CalendarSettings Calendar => Set.Calendar;
+    public ClimateSettings Climate => Set.Climate;
+    /// <summary>Seasons in calendar order.</summary>
+    public IReadOnlyList<SeasonDef> Seasons => Set.Climate.Seasons;
+    public IReadOnlyList<WeatherDef> Weather => Set.Climate.Weather;
+    public IReadOnlyList<CropDef> Crops => Set.Crops;
+    public IReadOnlyList<TechDef> Techs => Set.Techs;
+    public TradeSettings Trade => Set.Trade;
 
     public static DefDatabase LoadFromDirectory(string directory)
     {
@@ -99,6 +114,10 @@ public sealed partial class DefDatabase
             Recipes = Read<RecipesFileModel>(directory, RecipesFile).Recipes,
             Needs = Read<NeedsSettings>(directory, NeedsFile),
             Calendar = Read<CalendarSettings>(directory, CalendarFile),
+            Climate = Read<ClimateSettings>(directory, ClimateFile),
+            Crops = Read<CropsFileModel>(directory, CropsFile).Crops,
+            Techs = Read<TechsFileModel>(directory, TechsFile).Techs,
+            Trade = Read<TradeSettings>(directory, TradeFile),
         });
     }
 
@@ -131,6 +150,22 @@ public sealed partial class DefDatabase
     public RecipeDef? RecipeFor(string buildingId) => _recipeByBuilding.GetValueOrDefault(buildingId);
     public int NeedIndex(string id) => _needIndex[id];
     public bool TryGetNeedIndex(string id, out int index) => _needIndex.TryGetValue(id, out index);
+    public CropDef Crop(string id) => _crops[id];
+    public bool TryGetCrop(string id, out CropDef def) => _crops.TryGetValue(id, out def!);
+    public TechDef Tech(string id) => _techs[id];
+    public bool TryGetTech(string id, out TechDef def) => _techs.TryGetValue(id, out def!);
+
+    /// <summary>Season of a 0-based game day.</summary>
+    public int SeasonIndexOfDay(long day)
+    {
+        var d = (int)(day % Calendar.DaysPerYear);
+        for (var i = 0; i < Seasons.Count; i++)
+        {
+            if (d < Seasons[i].Days) return i;
+            d -= Seasons[i].Days;
+        }
+        return Seasons.Count - 1;
+    }
 
     private static List<string> Validate(DefSet s)
     {
@@ -332,7 +367,125 @@ public sealed partial class DefDatabase
         if (cal.DaysPerYear <= 0) errors.Add("calendar: daysPerYear must be positive");
         if (cal.StatsDays <= 0) errors.Add("calendar: statsDays must be positive");
 
+        ValidateStage4(s, errors, colour, terrainIds, resourceIds, needIds);
+
         return errors;
+    }
+
+    private static void ValidateStage4(DefSet s, List<string> errors, Regex colour, HashSet<string> terrainIds,
+        HashSet<string> resourceIds, HashSet<string> needIds)
+    {
+        // ----- Climate -----
+        var c = s.Climate;
+        CheckUniqueIds(c.Seasons.Select(x => x.Id), "season", errors);
+        CheckUniqueIds(c.Weather.Select(x => x.Id), "weather", errors);
+        var seasonIds = c.Seasons.Select(x => x.Id).ToHashSet();
+        if (c.Seasons.Count == 0) errors.Add("climate: at least one season is required");
+        if (c.Seasons.Sum(x => x.Days) != s.Calendar.DaysPerYear)
+            errors.Add($"climate: season days add up to {c.Seasons.Sum(x => x.Days)}, but calendar.daysPerYear is {s.Calendar.DaysPerYear}");
+        foreach (var season in c.Seasons)
+        {
+            if (season.Days <= 0) errors.Add($"season '{season.Id}': days must be positive");
+            if (season.Growth < 0 || season.CropDamage < 0) errors.Add($"season '{season.Id}': growth and cropDamage must not be negative");
+            if (!colour.IsMatch(season.Tint)) errors.Add($"season '{season.Id}': tint '{season.Tint}' is not #RRGGBB");
+            CheckNeedFactors($"season '{season.Id}'", season.NeedDecay, needIds, errors);
+            foreach (var r in season.BlockedHarvest)
+                if (!resourceIds.Contains(r)) errors.Add($"season '{season.Id}': blockedHarvest uses unknown resource '{r}'");
+        }
+        if (c.Weather.Count == 0) errors.Add("climate: at least one weather type is required");
+        foreach (var w in c.Weather)
+        {
+            foreach (var (season, chance) in w.Chance)
+            {
+                if (!seasonIds.Contains(season)) errors.Add($"weather '{w.Id}': unknown season '{season}'");
+                if (chance < 0) errors.Add($"weather '{w.Id}': chance must not be negative");
+            }
+            if (w.Growth < 0 || w.CropDamage < 0 || w.WalkSpeed <= 0) errors.Add($"weather '{w.Id}': growth, cropDamage must be >= 0 and walkSpeed > 0");
+            CheckNeedFactors($"weather '{w.Id}'", w.NeedDecay, needIds, errors);
+        }
+        foreach (var season in c.Seasons)
+            if (c.Weather.Sum(w => w.Chance.GetValueOrDefault(season.Id)) <= 0)
+                errors.Add($"climate: season '{season.Id}' has no weather");
+
+        // ----- Crops -----
+        CheckUniqueIds(s.Crops.Select(x => x.Id), "crop", errors);
+        foreach (var crop in s.Crops)
+        {
+            if (!resourceIds.Contains(crop.Resource)) errors.Add($"crop '{crop.Id}': unknown resource '{crop.Resource}'");
+            if (crop.GrowDays <= 0 || crop.YieldPer100M2 <= 0 || crop.SowWork <= 0 || crop.HarvestWork <= 0)
+                errors.Add($"crop '{crop.Id}': growDays, yieldPer100M2, sowWork and harvestWork must be positive");
+            if (crop.SowSeasons.Count == 0) errors.Add($"crop '{crop.Id}': needs at least one sowing season");
+            foreach (var season in crop.SowSeasons)
+                if (!seasonIds.Contains(season)) errors.Add($"crop '{crop.Id}': unknown season '{season}'");
+        }
+
+        // ----- Technologies -----
+        CheckUniqueIds(s.Techs.Select(x => x.Id), "tech", errors);
+        var techIds = s.Techs.Select(x => x.Id).ToHashSet();
+        foreach (var t in s.Techs)
+        {
+            if (t.Cost <= 0) errors.Add($"tech '{t.Id}': cost must be positive");
+            foreach (var r in t.Requires)
+                if (!techIds.Contains(r)) errors.Add($"tech '{t.Id}': requires unknown tech '{r}'");
+        }
+        // Prerequisites must not loop (every tech must be reachable from ones with no requirements).
+        var reachable = new HashSet<string>();
+        bool grew;
+        do
+        {
+            grew = false;
+            foreach (var t in s.Techs)
+                if (!reachable.Contains(t.Id) && t.Requires.All(reachable.Contains)) { reachable.Add(t.Id); grew = true; }
+        } while (grew);
+        foreach (var t in s.Techs.Where(t => !reachable.Contains(t.Id) && t.Requires.All(techIds.Contains)))
+            errors.Add($"tech '{t.Id}': prerequisites form a loop");
+
+        // ----- Buildings: stage 4 fields -----
+        foreach (var b in s.Buildings)
+        {
+            if (b.RequiresTech is { } rt && !techIds.Contains(rt)) errors.Add($"building '{b.Id}': requiresTech '{rt}' is unknown");
+            if (b.Field && (b.Workers > 0 || !b.Walkable)) errors.Add($"building '{b.Id}': a field is walkable and has no workers");
+            if (b.Field && s.Crops.Count == 0) errors.Add($"building '{b.Id}': fields need at least one crop");
+            if (b.Farming is { } f && (f.Radius <= 0 || b.Workers <= 0)) errors.Add($"building '{b.Id}': a farm needs a positive radius and workers");
+            if (b.Research is { } r && (r.PointsPerCycle <= 0 || r.WorkTime <= 0 || b.Workers <= 0))
+                errors.Add($"building '{b.Id}': research needs positive points, workTime and workers");
+            foreach (var (level, i) in b.Levels.Select((l, i) => (l, i + 2)))
+            {
+                if (level.RequiresTech is { } lt && !techIds.Contains(lt)) errors.Add($"building '{b.Id}' level {i}: requiresTech '{lt}' is unknown");
+                foreach (var (res, n) in level.Cost)
+                    if (!resourceIds.Contains(res) || n <= 0) errors.Add($"building '{b.Id}' level {i}: bad cost '{res}'");
+                if (level.BuildWork < 0 || level.WorkSpeed <= 0 || level.Workers < 0 || level.Beds < 0 || level.StorageCapacity < 0)
+                    errors.Add($"building '{b.Id}' level {i}: values must not be negative and workSpeed must be positive");
+            }
+        }
+        foreach (var t in s.Terrains)
+            if (t.Fertility is < 0 or > 1) errors.Add($"terrain '{t.Id}': fertility must be within 0..1");
+
+        // ----- Trade -----
+        var tr = s.Trade;
+        if (!resourceIds.Contains(tr.Currency)) errors.Add($"trade: currency '{tr.Currency}' is unknown");
+        if (tr.IntervalDays <= 0 || tr.StaySeconds <= 0 || tr.WalkSpeed <= 0) errors.Add("trade: intervalDays, staySeconds and walkSpeed must be positive");
+        if (tr.BuyCapacity < 0 || tr.Markup < 1 || tr.PriceStep is < 0 or >= 1 || tr.PriceRecoveryPerDay is < 0 or > 1)
+            errors.Add("trade: need buyCapacity >= 0, markup >= 1, 0 <= priceStep < 1, 0 <= priceRecoveryPerDay <= 1");
+        if (tr.MinPriceFactor <= 0 || tr.MaxPriceFactor < 1 || tr.MinPriceFactor > 1) errors.Add("trade: need 0 < minPriceFactor <= 1 <= maxPriceFactor");
+        foreach (var season in tr.Seasons)
+            if (!seasonIds.Contains(season)) errors.Add($"trade: unknown season '{season}'");
+        foreach (var g in tr.Goods)
+        {
+            if (!s.Resources.Any(r => r.Id == g.Resource && r.Price > 0)) errors.Add($"trade: goods '{g.Resource}' must be a known resource with a price");
+            if (g.Amount <= 0) errors.Add($"trade: goods amount of '{g.Resource}' must be positive");
+        }
+        foreach (var r in s.Resources)
+            if (r.Price < 0) errors.Add($"resource '{r.Id}': price must not be negative");
+    }
+
+    private static void CheckNeedFactors(string owner, Dictionary<string, double> factors, HashSet<string> needIds, List<string> errors)
+    {
+        foreach (var (need, factor) in factors)
+        {
+            if (!needIds.Contains(need)) errors.Add($"{owner}: unknown need '{need}'");
+            if (factor < 0) errors.Add($"{owner}: factor for '{need}' must not be negative");
+        }
     }
 
     private static void CheckUniqueIds(IEnumerable<string> ids, string kind, List<string> errors)
@@ -369,6 +522,16 @@ public sealed partial class DefDatabase
     private sealed record RecipesFileModel
     {
         public List<RecipeDef> Recipes { get; init; } = [];
+    }
+
+    private sealed record CropsFileModel
+    {
+        public List<CropDef> Crops { get; init; } = [];
+    }
+
+    private sealed record TechsFileModel
+    {
+        public List<TechDef> Techs { get; init; } = [];
     }
 
     private sealed record RacesFileModel

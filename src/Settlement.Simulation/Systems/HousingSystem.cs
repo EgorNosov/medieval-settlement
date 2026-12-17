@@ -12,8 +12,8 @@ public sealed class HousingSystem : ISimulationSystem
         {
             if (s.Home is not null) continue;
             var house = w.Buildings
-                .Where(b => w.Defs.Building(b.DefId).Beds > 0 && w.IsComplete(b.Id)
-                            && w.GetState(b.Id)!.Residents.Count < w.Defs.Building(b.DefId).Beds)
+                .Where(b => w.BedsOf(b.Id) > 0 && w.IsComplete(b.Id)
+                            && w.GetState(b.Id)!.Residents.Count < w.BedsOf(b.Id))
                 .OrderBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value)
                 .FirstOrDefault();
             if (house is null) return; // no free beds anywhere
