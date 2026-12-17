@@ -48,9 +48,10 @@ tests/Settlement.Tests → тестує Core і Simulation без запуску
 * Сутності зберігаються в типізованих сховищах з цілими ID
   (`BuildingId`, `SettlerId`…), а не як Godot-вузли. Без стороннього ECS на старті.
 * Система = клас з `Tick(SimContext)` і `Interval` (кожні N тіків). Порядок виконання задає
-  `SystemScheduler` явно (`GameSimulation`): зараз **Labor → Housing → Settler**
-  (спершу розподіл роботи й житла, потім дії мешканців). Пізніше: Weather → Needs →
-  Jobs → Movement → Production → Storage → Threats → Events.
+  `SystemScheduler` явно (`GameSimulation`): зараз **Calendar → Needs → Labor → Housing →
+  Immigration → Settler** (закрити день і статистику, оновити потреби й настрій, розподілити
+  роботу й житло, впустити новоприбулих, потім дії мешканців: їжа, робота, виробництво).
+  Пізніше додадуться Weather, Threats, Events.
 * Системи **не викликають одна одну напряму**. Взаємодія через:
   1. спільний стан `World` (читання),
   2. доменні події (`EventBus`, черга, розбирається в кінці тіку),
@@ -113,7 +114,7 @@ data/defs/
 | Pathfinding        | Simulation/Navigation (інтерфейс у Core)  | 1–2  |
 | Resource System    | Simulation/Resources                      | 2    |
 | Population System  | Simulation/Population                     | 2–3  |
-| Production System  | Simulation/Production                     | 3    |
+| Production System  | Simulation/Systems/SettlerSystem (рецепти), буфери в World/BuildingState | 3 |
 | Economy System     | Simulation/Economy                        | 3–4  |
 | Weather & Seasons  | Simulation/Climate                        | 4    |
 | Combat System      | Simulation/Combat                         | 5    |
@@ -125,7 +126,7 @@ data/defs/
 ### Шари всередині Simulation (перевіряє `tests/Settlement.Tests/ArchitectureTests.cs`)
 
 ```
-дані:     Buildings, Roads, Resources, Construction, Navigation, Population  (без циклів)
+дані:     Buildings, Roads, Resources, Construction, Navigation, Population, Economy  (без циклів)
    ↑
 World:    GameWorld, BuildingState, TerrainMap, DepositLayer, Generation
    ↑
@@ -150,3 +151,34 @@ Engine:   GameSimulation (годинник, черга команд, плану�
 збереться на старішому TFM. Крім того, строк підтримки .NET 8 закінчився
 в листопаді 2026. Усі проєкти використовують один TFM, щоб тести
 виконувалися на тому ж runtime, що й гра.
+
+## 10. Виробництво, потреби, праця (етап 3)
+
+* **Рецепти** (`recipes.json`): будівля → входи, виходи, час роботи. Одна будівля — один
+  рецепт. Будівля з рецептом має два буфери: **сировина** (Input) і **вироби** (Output).
+  Робітник сам носить сировину зі складу в буфер, працює цикл (крок `Produce`) і відносить
+  вироби на склад. Усе через резерви, як у будівництві. Коли сировини мало, її не набирають
+  більше ніж на два цикли, щоб не забрати в іншої майстерні.
+* **Інструменти** (`population.json`: `toolResource`, `toolLifetime`, `toolBonus`): робітник
+  бере інструмент зі складу. Інструмент зношується робочими секундами. Будівлі з
+  `toolsRequired` без нього не працюють; в інших він дає +`toolBonus` до швидкості. Для бонусу
+  беруть лише «зайві» інструменти, щоб не залишити без них кузню чи рудню.
+* **Потреби** (`needs.json`) мають вид:
+  * `consume` — їсти/взяти ресурс зі складу; `atHome` означає віднести додому (тепло);
+  * `visit` — відвідати будівлю з `services` (колодязь, таверна);
+  * `home` — пасивна, мати житло;
+  * `coverage` — пасивна, житло в радіусі будівлі з `coverageNeed` (вежа → безпека).
+
+  Цінність ресурсу для потреби задає `resources.json` (`needs`). Настрій — зважене середнє
+  потреб; працездатність = `minEfficiency` + решта × настрій. Нуль життєво важливої потреби
+  шкодить здоров'ю; здоров'я 0 — смерть (`SettlerDied`).
+* **Розподіл праці** (`LaborSystem`): попит будівлі = 0, якщо вона на паузі або досягнуто
+  ліміту запасу її продукції. Інакше попит = ліміт робочих місць. Будівлі без роботи
+  («немає сировини», «склади повні»…) тримають лише одного робітника. Спершу заповнюються
+  вищі пріоритети; за потреби робітника забирають з нижчого пріоритету. Гравець змінює
+  налаштування командами `SetBuildingPriority`, `SetWorkerLimit`, `SetBuildingPaused`,
+  `SetStockLimit`.
+* **Календар і статистика** (`calendar.json`, `Economy/EconomyStats`): день = 300 ігрових
+  секунд, рік = 48 днів. За день рахується вироблене й спожите по ресурсах; закритий день
+  потрапляє в історію (`DayEnded`). Імміграція перевіряється раз на день: потрібні вільні ліжка,
+  добрий настрій і запас їжі.

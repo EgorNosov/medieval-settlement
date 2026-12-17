@@ -22,9 +22,18 @@ public enum SettlerActivity
     DeliveringMaterials,
     Building,
     Waiting,
+    FetchingInputs,
+    Producing,
+    CarryingOutputs,
+    GettingSupplies,
+    Eating,
+    Visiting,
 }
 
-public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait }
+public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip }
+
+/// <summary>Which stock of a building a step or reservation refers to.</summary>
+public enum BufferKind { Storage, Input, Output }
 
 /// <summary>One step of a settler's plan. Plain data so plans can be saved later.</summary>
 public sealed record TaskStep(StepKind Kind)
@@ -37,8 +46,13 @@ public sealed record TaskStep(StepKind Kind)
     public int CellY { get; init; }
     public double Duration { get; init; }
     public SettlerActivity Activity { get; init; }
+    public BufferKind Buffer { get; init; }
+    /// <summary>Need a Consume, UseCargo or Visit step satisfies.</summary>
+    public string? Need { get; init; }
+    public double Value { get; init; }
 }
 
+/// <summary>StorageOut/StorageIn apply to the stock named by <see cref="Reservation.Buffer"/>.</summary>
 public enum ReservationKind { StorageOut, StorageIn, SiteDelivery, Deposit, SiteBuilder }
 
 /// <summary>A claim a settler holds; released if the plan is abandoned.</summary>
@@ -49,6 +63,7 @@ public sealed record Reservation(ReservationKind Kind)
     public int Amount { get; init; }
     public int CellX { get; init; }
     public int CellY { get; init; }
+    public BufferKind Buffer { get; init; }
 }
 
 public sealed class Settler(SettlerId id, string name, string raceId, Vec2 position)
@@ -81,6 +96,20 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
 
     public SettlerActivity Activity { get; set; } = SettlerActivity.Idle;
     public List<Reservation> Reservations { get; } = [];
+
+    /// <summary>Need values 0..1 in the order of <c>DefDatabase.Needs</c>.</summary>
+    public double[] Needs { get; set; } = [];
+    public double Health { get; set; } = 1;
+    /// <summary>Weighted average of needs, 0..1 (updated by the needs system).</summary>
+    public double Mood { get; set; } = 1;
+    /// <summary>Work speed multiplier from mood (tools are applied on top).</summary>
+    public double Efficiency { get; set; } = 1;
+    /// <summary>Remaining work seconds of the equipped tool; 0 = no tool.</summary>
+    public double ToolLife { get; set; }
+    public bool HasTools => ToolLife > 0;
 }
+
+public sealed record SettlerDied(SettlerId Id, string Name, string Cause) : IDomainEvent;
+public sealed record SettlerArrived(Settler Settler) : IDomainEvent;
 
 public sealed record SettlerSpawned(Settler Settler) : IDomainEvent;

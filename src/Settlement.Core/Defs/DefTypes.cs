@@ -28,6 +28,8 @@ public sealed record ResourceDef
     public string Name { get; init; } = "";
     public string Category { get; init; } = "";
     public string Color { get; init; } = "#ffffff";
+    /// <summary>How much one unit restores of each need when consumed (e.g. food: 0.5).</summary>
+    public Dictionary<string, double> Needs { get; init; } = new();
 }
 
 public sealed record BuildingCategoryDef
@@ -66,6 +68,17 @@ public sealed record BuildingDef
     public int StorageCapacity { get; init; }
     public int Beds { get; init; }
     public HarvestDef? Harvest { get; init; }
+    /// <summary>Workers cannot work here without tools (otherwise tools only speed them up).</summary>
+    public bool ToolsRequired { get; init; }
+    /// <summary>Default cap on the settlement stock of what this building makes; workers stop at it. Null = none.</summary>
+    public int? StockLimit { get; init; }
+    /// <summary>Needs restored by visiting the building (need id → amount per visit).</summary>
+    public Dictionary<string, double> Services { get; init; } = new();
+    /// <summary>Game seconds one visit takes.</summary>
+    public double ServiceTime { get; init; }
+    /// <summary>A need satisfied for everyone whose home is within <see cref="CoverageRadius"/>.</summary>
+    public string? CoverageNeed { get; init; }
+    public double CoverageRadius { get; init; }
 }
 
 public sealed record RoadDef
@@ -103,6 +116,14 @@ public sealed record PopulationSettings
     public double IdleWait { get; init; }
     /// <summary>Share of construction materials returned when a finished building is demolished.</summary>
     public double DemolishRefund { get; init; }
+    /// <summary>Resource that workers equip as tools.</summary>
+    public string ToolResource { get; init; } = "";
+    /// <summary>Work seconds one tool lasts.</summary>
+    public double ToolLifetime { get; init; }
+    /// <summary>Work speed bonus with tools in buildings that do not require them (0.5 = +50 %).</summary>
+    public double ToolBonus { get; init; }
+    /// <summary>Game seconds to eat or use one unit of a consumable.</summary>
+    public double ConsumeTime { get; init; }
 }
 
 public sealed record StartBuilding
@@ -201,4 +222,91 @@ public sealed record DefSet
     public WorldGenSettings WorldGen { get; init; } = new();
     public PopulationSettings Population { get; init; } = new();
     public StartSettings Start { get; init; } = new();
+    public List<RecipeDef> Recipes { get; init; } = [];
+    public NeedsSettings Needs { get; init; } = new();
+    public CalendarSettings Calendar { get; init; } = new();
+}
+
+/// <summary>A production recipe: workers turn inputs (from the building's input buffer) into outputs.</summary>
+public sealed record RecipeDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    /// <summary>Building that runs the recipe (one recipe per building for now).</summary>
+    public string Building { get; init; } = "";
+    public Dictionary<string, int> Inputs { get; init; } = new();
+    public Dictionary<string, int> Outputs { get; init; } = new();
+    /// <summary>Worker-seconds per cycle at full efficiency.</summary>
+    public double WorkTime { get; init; }
+}
+
+public enum NeedKind
+{
+    /// <summary>Eat/use a resource that has a value for this need (see <see cref="ResourceDef.Needs"/>).</summary>
+    Consume,
+    /// <summary>Visit a building that offers it as a service.</summary>
+    Visit,
+    /// <summary>Satisfied while the settler has a home.</summary>
+    Home,
+    /// <summary>Satisfied while the settler's home is covered by a building (e.g. a watchtower).</summary>
+    Coverage,
+}
+
+public sealed record NeedDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public NeedKind Kind { get; init; }
+    /// <summary>Loss per game day (needs range 0..1). Passive needs also recover at this rate.</summary>
+    public double DecayPerDay { get; init; }
+    /// <summary>Settlers act on the need when it drops below this value (active needs only).</summary>
+    public double SeekBelow { get; init; }
+    /// <summary>Share in mood.</summary>
+    public double Weight { get; init; } = 1;
+    /// <summary>At zero the settler loses health (food, water).</summary>
+    public bool Vital { get; init; }
+    /// <summary>Consume needs only: the resource is carried home and used there (firewood).</summary>
+    public bool AtHome { get; init; }
+}
+
+public sealed record HealthSettings
+{
+    /// <summary>Health lost per game day while any vital need is at zero.</summary>
+    public double DamagePerDay { get; init; }
+    /// <summary>Health regained per game day while vital needs are above <see cref="RecoverAbove"/>.</summary>
+    public double RecoveryPerDay { get; init; }
+    public double RecoverAbove { get; init; }
+}
+
+public sealed record MoodSettings
+{
+    /// <summary>Work speed at mood 0; it rises linearly to 1 at mood 1.</summary>
+    public double MinEfficiency { get; init; } = 1;
+}
+
+public sealed record ImmigrationSettings
+{
+    public double IntervalDays { get; init; }
+    public double MinMood { get; init; }
+    public int MaxPerArrival { get; init; }
+    /// <summary>Food units (sum of food values) in storage required per current settler.</summary>
+    public double MinFoodPerSettler { get; init; }
+}
+
+public sealed record NeedsSettings
+{
+    public List<NeedDef> Needs { get; init; } = [];
+    public HealthSettings Health { get; init; } = new();
+    public MoodSettings Mood { get; init; } = new();
+    public ImmigrationSettings Immigration { get; init; } = new();
+    /// <summary>Need whose lack means famine (shown to the player).</summary>
+    public string FoodNeed { get; init; } = "";
+}
+
+public sealed record CalendarSettings
+{
+    public double SecondsPerDay { get; init; }
+    public int DaysPerYear { get; init; }
+    /// <summary>Days of economy statistics kept.</summary>
+    public int StatsDays { get; init; }
 }

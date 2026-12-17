@@ -1,0 +1,19 @@
+{
+  // Needs range 0..1 and fall by decayPerDay. Active needs (consume, visit) are acted on below
+  // seekBelow; passive ones (home, coverage) rise back at the same rate while satisfied.
+  // Mood = weighted average of needs; work speed = minEfficiency + (1 - minEfficiency) * mood.
+  "needs": [
+    { "id": "food",     "name": "Їжа",      "kind": "consume",  "decayPerDay": 0.5, "seekBelow": 0.5, "weight": 3, "vital": true },
+    { "id": "water",    "name": "Вода",     "kind": "visit",    "decayPerDay": 0.8, "seekBelow": 0.5, "weight": 3, "vital": true },
+    { "id": "housing",  "name": "Житло",    "kind": "home",     "decayPerDay": 0.5, "weight": 2 },
+    { "id": "warmth",   "name": "Тепло",    "kind": "consume",  "decayPerDay": 0.3, "seekBelow": 0.5, "weight": 2, "atHome": true },
+    { "id": "clothing", "name": "Одяг",     "kind": "consume",  "decayPerDay": 0.1, "seekBelow": 0.4, "weight": 1 },
+    { "id": "safety",   "name": "Безпека",  "kind": "coverage", "decayPerDay": 0.5, "weight": 1 },
+    { "id": "leisure",  "name": "Дозвілля", "kind": "visit",    "decayPerDay": 0.4, "seekBelow": 0.4, "weight": 1 }
+  ],
+  "foodNeed": "food",
+  "health": { "damagePerDay": 0.5, "recoveryPerDay": 0.25, "recoverAbove": 0.2 },
+  "mood": { "minEfficiency": 0.5 },
+  // New settlers arrive while there are free beds, the mood is good and food is stocked.
+  "immigration": { "intervalDays": 1, "minMood": 0.6, "maxPerArrival": 2, "minFoodPerSettler": 1.5 }
+}

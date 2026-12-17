@@ -1,7 +1,9 @@
+using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Navigation;
 using Settlement.Simulation.Population;
+using Settlement.Simulation.Resources;
 using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Systems;
@@ -10,9 +12,10 @@ namespace Settlement.Simulation.Systems;
 /// Settler behaviour. Each settler follows a plan (list of steps). When the plan is empty a new
 /// one is chosen, in priority order:
 ///   1. unload anything carried into a storage;
-///   2. a worker harvests for its workplace;
-///   3. a free settler hauls materials to, or works on, a construction site;
-///   4. otherwise rest at home (or wait).
+///   2. satisfy an urgent need (eat, drink, warm up at home, get clothes, have fun);
+///   3. a worker works for its workplace (harvest or recipe), fetching tools first if needed;
+///   4. a free settler hauls materials to, or works on, a construction site;
+///   5. otherwise rest at home (or wait).
 /// Every claim (stock, space, deposit, site slot) is reserved while planning and released if the
 /// plan fails, so settlers never compete for the same units.
 /// </summary>
@@ -47,8 +50,12 @@ public sealed class SettlerSystem : ISimulationSystem
 
     private static void Plan(SimContext c, Settler s)
     {
-        if (s.HasCargo && PlanUnload(c, s)) return;
-        if (s.HasCargo) { Wait(c, s, SettlerActivity.Waiting); return; }
+        if (s.HasCargo)
+        {
+            if (!PlanUnload(c, s)) Wait(c, s, SettlerActivity.Waiting);
+            return;
+        }
+        if (PlanUrgentNeed(c, s)) return;
 
         if (s.Workplace is { } wp && c.World.IsComplete(wp))
         {
@@ -68,7 +75,7 @@ public sealed class SettlerSystem : ISimulationSystem
             if (storage.FreeSpace < s.CargoAmount) continue;
             if (ReachableAccess(w, s, b.Id) is not { } access) continue;
             storage.ReserveIn(s.CargoAmount);
-            s.Reservations.Add(new Reservation(ReservationKind.StorageIn) { Building = b.Id, Amount = s.CargoAmount });
+            s.Reservations.Add(new Reservation(ReservationKind.StorageIn) { Building = b.Id, Resource = s.CargoResource, Amount = s.CargoAmount });
             s.Plan.Add(Move(access, SettlerActivity.CarryingToStorage));
             s.Plan.Add(new TaskStep(StepKind.Store) { Building = b.Id, Resource = s.CargoResource, Amount = s.CargoAmount, Activity = SettlerActivity.CarryingToStorage });
             if (s.Workplace is { } wp && w.GetState(wp) is { } ws && ws.Status == WorkStatus.StorageFull) ws.Status = WorkStatus.Ok;
@@ -78,15 +85,142 @@ public sealed class SettlerSystem : ISimulationSystem
         return false;
     }
 
+    // ---------- Needs ----------
+
+    /// <summary>Acts on the lowest active need that is below its threshold and can be satisfied now.</summary>
+    private static bool PlanUrgentNeed(SimContext c, Settler s)
+    {
+        var needs = c.World.Defs.Needs;
+        var order = Enumerable.Range(0, needs.Count)
+            .Where(i => needs[i].Kind is NeedKind.Consume or NeedKind.Visit && s.Needs[i] < needs[i].SeekBelow)
+            .OrderBy(i => s.Needs[i]).ThenBy(i => i);
+        foreach (var i in order)
+            if (needs[i].Kind == NeedKind.Consume ? PlanConsume(c, s, needs[i]) : PlanVisit(c, s, needs[i]))
+                return true;
+        return false;
+    }
+
+    private static bool PlanConsume(SimContext c, Settler s, NeedDef need)
+    {
+        var w = c.World;
+        Vec2? homeAccess = null;
+        if (need.AtHome)
+        {
+            if (s.Home is not { } home || !w.IsComplete(home) || ReachableAccess(w, s, home) is not { } h) return false;
+            homeAccess = h;
+        }
+
+        foreach (var (b, storage) in w.StoragesByDistance(s.Position))
+        {
+            // The most satisfying resource this storage has.
+            ResourceDef? best = null;
+            foreach (var r in w.Defs.Resources)
+                if (r.Needs.TryGetValue(need.Id, out var v) && storage.Available(r.Id) > 0 && (best is null || v > best.Needs[need.Id]))
+                    best = r;
+            if (best is null) continue;
+            if (ReachableAccess(w, s, b.Id) is not { } access) continue;
+
+            var value = best.Needs[need.Id];
+            var time = w.Defs.Population.ConsumeTime;
+            storage.ReserveOut(best.Id, 1);
+            s.Reservations.Add(new Reservation(ReservationKind.StorageOut) { Building = b.Id, Resource = best.Id, Amount = 1 });
+            s.Plan.Add(Move(access, SettlerActivity.GettingSupplies));
+            if (homeAccess is { } ha)
+            {
+                s.Plan.Add(new TaskStep(StepKind.PickUp) { Building = b.Id, Resource = best.Id, Amount = 1, Activity = SettlerActivity.GettingSupplies });
+                s.Plan.Add(Move(ha, SettlerActivity.GoingHome));
+                s.Plan.Add(new TaskStep(StepKind.UseCargo) { Building = s.Home, Need = need.Id, Value = value, Duration = time, Activity = SettlerActivity.Resting });
+            }
+            else
+            {
+                s.Plan.Add(new TaskStep(StepKind.Consume)
+                {
+                    Building = b.Id, Resource = best.Id, Amount = 1, Need = need.Id, Value = value, Duration = time,
+                    Activity = SettlerActivity.Eating,
+                });
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static bool PlanVisit(SimContext c, Settler s, NeedDef need)
+    {
+        var w = c.World;
+        var place = w.Buildings
+            .Where(b => w.Defs.Building(b.DefId).Services.ContainsKey(need.Id) && w.IsComplete(b.Id))
+            .OrderBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value)
+            .FirstOrDefault(b => ReachableAccess(w, s, b.Id) is not null);
+        if (place is null) return false;
+        var def = w.Defs.Building(place.DefId);
+        s.Plan.Add(Move(ReachableAccess(w, s, place.Id)!.Value, SettlerActivity.Visiting));
+        s.Plan.Add(new TaskStep(StepKind.Visit)
+        {
+            Building = place.Id, Need = need.Id, Value = def.Services[need.Id], Duration = def.ServiceTime,
+            Activity = SettlerActivity.Visiting,
+        });
+        return true;
+    }
+
+    // ---------- Work ----------
+
     private static void PlanWork(SimContext c, Settler s, BuildingId workplaceId)
     {
         var w = c.World;
         var building = w.GetBuilding(workplaceId)!;
         var def = w.Defs.Building(building.DefId);
         var state = w.GetState(workplaceId)!;
+        if (state.Paused || w.IsStockLimitReached(workplaceId)) { Wait(c, s, SettlerActivity.Waiting); return; }
 
-        if (def.Harvest is not { } harvest) { PlanIdle(c, s); return; }
+        // Tools: required ones are a must; elsewhere a worker takes one if any are spare.
+        if (!s.HasTools && (def.Harvest is not null || w.Defs.RecipeFor(def.Id) is not null))
+        {
+            if ((def.ToolsRequired || SpareTools(w) > 0) && PlanEquip(c, s)) return;
+            if (def.ToolsRequired)
+            {
+                state.Status = WorkStatus.NoTools;
+                Wait(c, s, SettlerActivity.Waiting);
+                return;
+            }
+        }
 
+        if (def.Harvest is { } harvest) PlanHarvest(c, s, workplaceId, building, state, harvest);
+        else if (w.Defs.RecipeFor(def.Id) is { } recipe) PlanProduction(c, s, building, state, recipe);
+        else PlanIdle(c, s);
+    }
+
+    /// <summary>
+    /// Tools in storage beyond what workers of tool-only buildings still need: only these may be
+    /// taken just for the speed bonus.
+    /// </summary>
+    private static int SpareTools(GameWorld w)
+    {
+        var tool = w.Defs.Population.ToolResource;
+        var needed = w.Buildings
+            .Where(b => w.Defs.Building(b.DefId).ToolsRequired && w.IsComplete(b.Id))
+            .Sum(b => w.GetState(b.Id)!.Workers.Count(id => w.GetSettler(id) is { HasTools: false }));
+        return w.Storages().Sum(x => x.Storage.Available(tool)) - needed;
+    }
+
+    private static bool PlanEquip(SimContext c, Settler s)
+    {
+        var w = c.World;
+        var tool = w.Defs.Population.ToolResource;
+        foreach (var (b, storage) in w.StoragesByDistance(s.Position))
+        {
+            if (storage.Available(tool) <= 0 || ReachableAccess(w, s, b.Id) is not { } access) continue;
+            storage.ReserveOut(tool, 1);
+            s.Reservations.Add(new Reservation(ReservationKind.StorageOut) { Building = b.Id, Resource = tool, Amount = 1 });
+            s.Plan.Add(Move(access, SettlerActivity.GettingSupplies));
+            s.Plan.Add(new TaskStep(StepKind.Equip) { Building = b.Id, Resource = tool, Amount = 1, Activity = SettlerActivity.GettingSupplies });
+            return true;
+        }
+        return false;
+    }
+
+    private static void PlanHarvest(SimContext c, Settler s, BuildingId workplaceId, Building building, BuildingState state, HarvestDef harvest)
+    {
+        var w = c.World;
         if (!w.Storages().Any(x => x.Storage.FreeSpace >= harvest.AmountPerTrip))
         {
             state.Status = WorkStatus.StorageFull;
@@ -114,6 +248,114 @@ public sealed class SettlerSystem : ISimulationSystem
         });
     }
 
+    /// <summary>
+    /// One production job: carry products out when they pile up, otherwise work a cycle if the
+    /// inputs are there, otherwise fetch the scarcest input, otherwise carry out what is left.
+    /// </summary>
+    private static void PlanProduction(SimContext c, Settler s, Building building, BuildingState state, RecipeDef recipe)
+    {
+        var w = c.World;
+        var carry = w.Defs.Population.CarryCapacity;
+        var input = state.Input!;
+        var output = state.Output!;
+        var outSum = recipe.Outputs.Values.Sum();
+        if (ReachableAccess(w, s, building.Id) is not { } access) { Wait(c, s, SettlerActivity.Waiting); return; }
+
+        if ((output.FreeSpace < outSum || output.Contents.Sum(kv => output.Available(kv.Key)) >= carry) && PlanCarryOut(c, s, building, state, access))
+            return;
+
+        var inputsReady = recipe.Inputs.All(kv => input.Available(kv.Key) >= kv.Value);
+        if (inputsReady && output.FreeSpace >= outSum)
+        {
+            foreach (var (res, n) in recipe.Inputs)
+            {
+                input.ReserveOut(res, n);
+                s.Reservations.Add(new Reservation(ReservationKind.StorageOut) { Building = building.Id, Resource = res, Amount = n, Buffer = BufferKind.Input });
+            }
+            output.ReserveIn(outSum);
+            s.Reservations.Add(new Reservation(ReservationKind.StorageIn) { Building = building.Id, Amount = outSum, Buffer = BufferKind.Output });
+            state.Status = WorkStatus.Ok;
+            s.Plan.Add(Move(access, SettlerActivity.GoingToWork));
+            s.Plan.Add(new TaskStep(StepKind.Produce) { Building = building.Id, Duration = recipe.WorkTime, Activity = SettlerActivity.Producing });
+            return;
+        }
+
+        if (!inputsReady && PlanFetchInput(c, s, building, state, recipe, access)) return;
+        if (PlanCarryOut(c, s, building, state, access)) return;
+
+        // Only "no inputs" when nobody is already bringing them.
+        if (!inputsReady && recipe.Inputs.All(kv => Incoming(w, building.Id, kv.Key) == 0)) state.Status = WorkStatus.NoInputs;
+        Wait(c, s, SettlerActivity.Waiting);
+    }
+
+    private static bool PlanCarryOut(SimContext c, Settler s, Building building, BuildingState state, Vec2 access)
+    {
+        var w = c.World;
+        var output = state.Output!;
+        var resource = output.Contents.Select(kv => kv.Key).OrderByDescending(output.Available).ThenBy(r => r, StringComparer.Ordinal).FirstOrDefault();
+        if (resource is null) return false;
+        var amount = Math.Min(output.Available(resource), w.Defs.Population.CarryCapacity);
+        if (amount <= 0) return false;
+
+        foreach (var (store, storage) in w.StoragesByDistance(building.Position))
+        {
+            if (storage.FreeSpace < amount || ReachableAccess(w, s, store.Id) is not { } storeAccess) continue;
+            output.ReserveOut(resource, amount);
+            storage.ReserveIn(amount);
+            s.Reservations.Add(new Reservation(ReservationKind.StorageOut) { Building = building.Id, Resource = resource, Amount = amount, Buffer = BufferKind.Output });
+            s.Reservations.Add(new Reservation(ReservationKind.StorageIn) { Building = store.Id, Resource = resource, Amount = amount });
+            s.Plan.Add(Move(access, SettlerActivity.CarryingOutputs));
+            s.Plan.Add(new TaskStep(StepKind.PickUp) { Building = building.Id, Resource = resource, Amount = amount, Buffer = BufferKind.Output, Activity = SettlerActivity.CarryingOutputs });
+            s.Plan.Add(Move(storeAccess, SettlerActivity.CarryingOutputs));
+            s.Plan.Add(new TaskStep(StepKind.Store) { Building = store.Id, Resource = resource, Amount = amount, Activity = SettlerActivity.CarryingOutputs });
+            return true;
+        }
+        state.Status = WorkStatus.StorageFull;
+        return false;
+    }
+
+    private static bool PlanFetchInput(SimContext c, Settler s, Building building, BuildingState state, RecipeDef recipe, Vec2 access)
+    {
+        var w = c.World;
+        var input = state.Input!;
+        // Scarcest input first, counting what other workers are already bringing.
+        var candidates = recipe.Inputs
+            .Select(kv => (Resource: kv.Key, Need: kv.Value, Have: input.Amount(kv.Key) + Incoming(w, building.Id, kv.Key)))
+            .Where(x => x.Have < Target(x.Resource, x.Need))
+            .OrderBy(x => (double)x.Have / x.Need).ThenBy(x => x.Resource, StringComparer.Ordinal);
+
+        // Keep two cycles in stock. When goods are plentiful fetch a full load per trip, but never
+        // hoard more than half of what is left, so other workshops using it are not starved.
+        int Target(string res, int need) =>
+            Math.Max(need * 2, Math.Min(w.Defs.Population.CarryCapacity, w.Storages().Sum(x => x.Storage.Available(res)) / 2));
+
+        foreach (var (res, need, have) in candidates)
+        {
+            var wanted = Math.Min(Math.Min(Target(res, need) - have, w.Defs.Population.CarryCapacity), input.FreeSpace);
+            if (wanted <= 0) continue;
+            foreach (var (store, storage) in w.StoragesByDistance(building.Position))
+            {
+                var amount = Math.Min(wanted, storage.Available(res));
+                if (amount <= 0 || ReachableAccess(w, s, store.Id) is not { } storeAccess) continue;
+                storage.ReserveOut(res, amount);
+                input.ReserveIn(amount);
+                s.Reservations.Add(new Reservation(ReservationKind.StorageOut) { Building = store.Id, Resource = res, Amount = amount });
+                s.Reservations.Add(new Reservation(ReservationKind.StorageIn) { Building = building.Id, Resource = res, Amount = amount, Buffer = BufferKind.Input });
+                s.Plan.Add(Move(storeAccess, SettlerActivity.FetchingInputs));
+                s.Plan.Add(new TaskStep(StepKind.PickUp) { Building = store.Id, Resource = res, Amount = amount, Activity = SettlerActivity.FetchingInputs });
+                s.Plan.Add(Move(access, SettlerActivity.FetchingInputs));
+                s.Plan.Add(new TaskStep(StepKind.Store) { Building = building.Id, Resource = res, Amount = amount, Buffer = BufferKind.Input, Activity = SettlerActivity.FetchingInputs });
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int Incoming(GameWorld w, BuildingId building, string resource) =>
+        w.Settlers.Sum(o => o.Reservations
+            .Where(r => r.Kind == ReservationKind.StorageIn && r.Buffer == BufferKind.Input && r.Building == building && r.Resource == resource)
+            .Sum(r => r.Amount));
+
     /// <summary>Nearest unclaimed walkable deposit of the resource within the radius of the workplace.</summary>
     private static (int X, int Y)? FindDeposit(GameWorld w, Vec2 centre, double radius, string resourceId, Vec2 from)
     {
@@ -139,6 +381,8 @@ public sealed class SettlerSystem : ISimulationSystem
         }
         return best;
     }
+
+    // ---------- Construction and idling ----------
 
     private static bool PlanConstruction(SimContext c, Settler s)
     {
@@ -234,6 +478,11 @@ public sealed class SettlerSystem : ISimulationSystem
             StepKind.Store => AtBuilding(c, s, step) && ExecuteStore(c, s, step),
             StepKind.Deliver => AtBuilding(c, s, step) && ExecuteDeliver(c, s, step),
             StepKind.Build => AtBuilding(c, s, step) && ExecuteBuild(c, s, step),
+            StepKind.Produce => AtBuilding(c, s, step) && ExecuteProduce(c, s, step),
+            StepKind.Consume => AtBuilding(c, s, step) && ExecuteConsume(c, s, step),
+            StepKind.UseCargo => AtBuilding(c, s, step) && ExecuteUseCargo(c, s, step),
+            StepKind.Visit => AtBuilding(c, s, step) && ExecuteVisit(c, s, step),
+            StepKind.Equip => AtBuilding(c, s, step) && ExecuteEquip(c, s, step),
             _ => Fail(c, s),
         };
     }
@@ -285,31 +534,75 @@ public sealed class SettlerSystem : ISimulationSystem
         return s.Timer <= 1e-9 && Advance(s);
     }
 
+    /// <summary>
+    /// Work done per game second at a workplace: mood efficiency, plus the tool bonus where tools
+    /// are optional. Wears the tool down.
+    /// </summary>
+    private static double WorkProgress(SimContext c, Settler s, BuildingId? workplace)
+    {
+        var w = c.World;
+        var speed = s.Efficiency;
+        if (s.HasTools)
+        {
+            var required = workplace is { } id && w.GetBuilding(id) is { } b && w.Defs.Building(b.DefId).ToolsRequired;
+            if (!required) speed *= 1 + w.Defs.Population.ToolBonus;
+            s.ToolLife = Math.Max(0, s.ToolLife - c.Dt);
+        }
+        return c.Dt * speed;
+    }
+
     private static bool ExecuteHarvest(SimContext c, Settler s, TaskStep step)
     {
         var w = c.World;
         if (!w.Map.Deposits.HasDeposit(step.CellX, step.CellY)) return Fail(c, s);
         if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
-        s.Timer -= c.Dt;
+        s.Timer -= WorkProgress(c, s, step.Building);
         if (s.Timer > 1e-9) return false;
 
         var (taken, changed) = w.HarvestDeposit(step.CellX, step.CellY, step.Amount);
-        Consume(w, s, ReservationKind.Deposit, null, null, step.CellX, step.CellY);
+        Consume(w, s, ReservationKind.Deposit, null, null, x: step.CellX, y: step.CellY);
         if (taken > 0)
         {
             s.CargoResource = step.Resource;
             s.CargoAmount += taken;
+            w.Stats.Produced(step.Resource!, taken);
         }
         if (changed) c.Events.Publish(new CellChanged(step.CellX, step.CellY));
         return Advance(s);
     }
 
+    private static bool ExecuteProduce(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        var id = step.Building!.Value;
+        var state = w.GetState(id);
+        var recipe = w.GetBuilding(id) is { } b ? w.Defs.RecipeFor(b.DefId) : null;
+        if (state?.Input is null || state.Output is null || recipe is null) return Fail(c, s);
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= WorkProgress(c, s, id);
+        if (s.Timer > 1e-9) return false;
+
+        foreach (var (res, n) in recipe.Inputs)
+        {
+            state.Input.TakeReserved(res, n);
+            Consume(w, s, ReservationKind.StorageOut, id, res, BufferKind.Input);
+            w.Stats.Consumed(res, n);
+        }
+        foreach (var (res, n) in recipe.Outputs)
+        {
+            state.Output.StoreReserved(res, n);
+            w.Stats.Produced(res, n);
+        }
+        Consume(w, s, ReservationKind.StorageIn, id, null, BufferKind.Output);
+        return Advance(s);
+    }
+
     private static bool ExecutePickUp(SimContext c, Settler s, TaskStep step)
     {
-        var storage = c.World.GetState(step.Building!.Value)?.Storage;
-        if (storage is null) return Fail(c, s);
-        storage.TakeReserved(step.Resource!, step.Amount);
-        Consume(c.World, s, ReservationKind.StorageOut, step.Building, step.Resource);
+        var stock = c.World.GetState(step.Building!.Value)?.Buffer(step.Buffer);
+        if (stock is null) return Fail(c, s);
+        stock.TakeReserved(step.Resource!, step.Amount);
+        Consume(c.World, s, ReservationKind.StorageOut, step.Building, step.Resource, step.Buffer);
         s.CargoResource = step.Resource;
         s.CargoAmount += step.Amount;
         return Advance(s);
@@ -317,12 +610,11 @@ public sealed class SettlerSystem : ISimulationSystem
 
     private static bool ExecuteStore(SimContext c, Settler s, TaskStep step)
     {
-        var storage = c.World.GetState(step.Building!.Value)?.Storage;
-        if (storage is null || !s.HasCargo) return Fail(c, s);
-        storage.StoreReserved(s.CargoResource!, step.Amount);
-        Consume(c.World, s, ReservationKind.StorageIn, step.Building, null);
-        s.CargoAmount -= step.Amount;
-        if (s.CargoAmount <= 0) { s.CargoAmount = 0; s.CargoResource = null; }
+        var stock = c.World.GetState(step.Building!.Value)?.Buffer(step.Buffer);
+        if (stock is null || !s.HasCargo) return Fail(c, s);
+        stock.StoreReserved(s.CargoResource!, step.Amount);
+        Consume(c.World, s, ReservationKind.StorageIn, step.Building, null, step.Buffer);
+        DropCargo(s, step.Amount);
         return Advance(s);
     }
 
@@ -332,8 +624,8 @@ public sealed class SettlerSystem : ISimulationSystem
         if (site is null || !s.HasCargo) return Fail(c, s);
         site.Deliver(step.Resource!, step.Amount);
         Consume(c.World, s, ReservationKind.SiteDelivery, step.Building, step.Resource);
-        s.CargoAmount -= step.Amount;
-        if (s.CargoAmount <= 0) { s.CargoAmount = 0; s.CargoResource = null; }
+        c.World.Stats.Consumed(step.Resource!, step.Amount);
+        DropCargo(s, step.Amount);
         return Advance(s);
     }
 
@@ -350,7 +642,7 @@ public sealed class SettlerSystem : ISimulationSystem
         }
         if (!state.Site.AllDelivered) return Fail(c, s);
 
-        if (state.Site.AddWork(c.Dt))
+        if (state.Site.AddWork(c.Dt * s.Efficiency))
         {
             w.CompleteConstruction(id);
             c.Events.Publish(new BuildingCompleted(id));
@@ -358,6 +650,66 @@ public sealed class SettlerSystem : ISimulationSystem
             return Advance(s);
         }
         return false;
+    }
+
+    private static bool ExecuteConsume(SimContext c, Settler s, TaskStep step)
+    {
+        var stock = c.World.GetState(step.Building!.Value)?.Storage;
+        if (stock is null) return Fail(c, s);
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt;
+        if (s.Timer > 1e-9) return false;
+        stock.TakeReserved(step.Resource!, step.Amount);
+        Consume(c.World, s, ReservationKind.StorageOut, step.Building, step.Resource);
+        c.World.Stats.Consumed(step.Resource!, step.Amount);
+        Satisfy(c.World, s, step.Need!, step.Value);
+        return Advance(s);
+    }
+
+    private static bool ExecuteUseCargo(SimContext c, Settler s, TaskStep step)
+    {
+        if (!s.HasCargo) return Fail(c, s);
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt;
+        if (s.Timer > 1e-9) return false;
+        c.World.Stats.Consumed(s.CargoResource!, 1);
+        DropCargo(s, 1);
+        Satisfy(c.World, s, step.Need!, step.Value);
+        return Advance(s);
+    }
+
+    private static bool ExecuteVisit(SimContext c, Settler s, TaskStep step)
+    {
+        if (!c.World.IsComplete(step.Building!.Value)) return Fail(c, s);
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt;
+        if (s.Timer > 1e-9) return false;
+        Satisfy(c.World, s, step.Need!, step.Value);
+        return Advance(s);
+    }
+
+    private static bool ExecuteEquip(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        var stock = w.GetState(step.Building!.Value)?.Storage;
+        if (stock is null) return Fail(c, s);
+        stock.TakeReserved(step.Resource!, 1);
+        Consume(w, s, ReservationKind.StorageOut, step.Building, step.Resource);
+        w.Stats.Consumed(step.Resource!, 1);
+        s.ToolLife = w.Defs.Population.ToolLifetime;
+        return Advance(s);
+    }
+
+    private static void Satisfy(GameWorld w, Settler s, string need, double value)
+    {
+        var i = w.Defs.NeedIndex(need);
+        s.Needs[i] = Math.Min(1, s.Needs[i] + value);
+    }
+
+    private static void DropCargo(Settler s, int amount)
+    {
+        s.CargoAmount -= amount;
+        if (s.CargoAmount <= 0) { s.CargoAmount = 0; s.CargoResource = null; }
     }
 
     /// <summary>
@@ -395,11 +747,13 @@ public sealed class SettlerSystem : ISimulationSystem
     }
 
     /// <summary>Removes a fulfilled reservation without releasing it (the goods already moved).</summary>
-    private static void Consume(GameWorld w, Settler s, ReservationKind kind, BuildingId? building, string? resource, int x = 0, int y = 0)
+    private static void Consume(GameWorld w, Settler s, ReservationKind kind, BuildingId? building, string? resource,
+        BufferKind buffer = BufferKind.Storage, int x = 0, int y = 0)
     {
         var index = s.Reservations.FindIndex(r => r.Kind == kind
             && (building is null || r.Building == building)
             && (resource is null || r.Resource == resource)
+            && (kind is not (ReservationKind.StorageIn or ReservationKind.StorageOut) || r.Buffer == buffer)
             && (kind != ReservationKind.Deposit || (r.CellX == x && r.CellY == y)));
         if (index < 0) return;
         if (kind == ReservationKind.Deposit) w.Map.Deposits.Release(x, y);

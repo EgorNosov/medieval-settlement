@@ -8,6 +8,8 @@ public class GameSimulationTests
 {
     private static GameSimulation NewSim() => new(TestData.Defs, seed: 42);
 
+    private static int StartCount => TestData.Defs.Start.Buildings.Count;
+
     /// <summary>Free land next to the starting storehouse.</summary>
     private static Settlement.Core.Geometry.Vec2 FreeSpot(GameSimulation sim) =>
         sim.World.Map.StartPosition with { Y = sim.World.Map.StartPosition.Y + 12 };
@@ -20,10 +22,10 @@ public class GameSimulationTests
         sim.Events.Subscribe<BuildingPlaced>(placed.Add);
 
         sim.Enqueue(new PlaceBuildingCommand("house", FreeSpot(sim), 0));
-        Assert.Equal(1, sim.World.BuildingCount); // only the starting storehouse until Update
+        Assert.Equal(StartCount, sim.World.BuildingCount); // only the starting camp until Update
         sim.Update(0.016);
 
-        Assert.Equal(2, sim.World.BuildingCount);
+        Assert.Equal(StartCount + 1, sim.World.BuildingCount);
         Assert.Single(placed);
     }
 
@@ -36,7 +38,7 @@ public class GameSimulationTests
         var ticks = sim.Update(5.0);
         Assert.Equal(0, ticks);
         Assert.Equal(0, sim.Clock.CurrentTick);
-        Assert.Equal(2, sim.World.BuildingCount);
+        Assert.Equal(StartCount + 1, sim.World.BuildingCount);
     }
 
     [Fact]
@@ -67,7 +69,7 @@ public class GameSimulationTests
         Assert.Equal(a.World.Buildings.Select(x => (x.Id, x.DefId, x.Position, x.Rotation)),
                      b.World.Buildings.Select(x => (x.Id, x.DefId, x.Position, x.Rotation)));
         Assert.Equal(a.World.RoadCount, b.World.RoadCount);
-        Assert.Equal(3, a.World.BuildingCount);
+        Assert.Equal(StartCount + 2, a.World.BuildingCount);
         Assert.Equal(1, a.World.RoadCount);
     }
 }

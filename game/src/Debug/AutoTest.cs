@@ -65,10 +65,10 @@ public partial class AutoTest : Node
         // ---------- Camera ----------
         var cam = _main.Camera;
         var p0 = cam.Position;
-        await HoldKey(Key.D, 30);
+        await HoldKeyFor(Key.D, 0.5);
         Check("camera pans right with D", cam.Position.X > p0.X + 50, $"{p0.X:0} -> {cam.Position.X:0}");
         p0 = cam.Position;
-        await HoldKey(Key.W, 30);
+        await HoldKeyFor(Key.W, 0.5);
         Check("camera pans up with W", cam.Position.Y < p0.Y - 50, $"{p0.Y:0} -> {cam.Position.Y:0}");
 
         var centre = GetViewport().GetVisibleRect().Size / 2;
@@ -89,12 +89,13 @@ public partial class AutoTest : Node
         await Frames(2);
 
         // ---------- Placement ----------
+        var b0 = world.BuildingCount; // the start camp
         await ClickButton("build:house");
         Check("build button selects house tool", _main.Tools.Mode == ToolMode.PlaceBuilding && _main.Tools.BuildingDefId == "house");
         await MoveTo(At(-12, -10));
         Check("ghost valid on free land", _main.Tools.GhostError == PlacementError.None, _main.Tools.GhostError.ToString());
         await ClickWorld(At(-12, -10));
-        Check("house placed", world.BuildingCount == 2 && _main.WorldView.BuildingViewCount == 2);
+        Check("house placed", world.BuildingCount == b0 + 1 && _main.WorldView.BuildingViewCount == b0 + 1);
         var house = world.Buildings.Last();
         Check("house at clicked point", house.Position.DistanceTo(At(-12, -10)) < 0.3, house.Position.ToString());
 
@@ -102,7 +103,7 @@ public partial class AutoTest : Node
         Check("ghost invalid over building", _main.Tools.GhostError == PlacementError.OverlapsBuilding, _main.Tools.GhostError.ToString());
         await Shot("02_ghost_invalid");
         await ClickWorld(At(-10, -9));
-        Check("overlapping placement rejected", world.BuildingCount == 2);
+        Check("overlapping placement rejected", world.BuildingCount == b0 + 1);
         Check("rejection shown to player", _main.Hud.StatusLabel.Text.Contains("Перетинається"), _main.Hud.StatusLabel.Text);
 
         await TapKey(Key.E);
@@ -110,7 +111,7 @@ public partial class AutoTest : Node
         Check("E rotates ghost by 2 x 15°", Math.Abs(_main.Tools.GhostRotation - Math.PI / 6) < 1e-6, $"{_main.Tools.GhostRotation:0.000}");
         await ClickWorld(At(2, -12));
         var rotated = world.Buildings.Last();
-        Check("rotated house placed", world.BuildingCount == 3 && Math.Abs(rotated.Rotation - Math.PI / 6) < 1e-6);
+        Check("rotated house placed", world.BuildingCount == b0 + 2 && Math.Abs(rotated.Rotation - Math.PI / 6) < 1e-6);
 
         await ClickButton("build:storehouse");
         await ClickWorld(At(-12, 12));
@@ -120,7 +121,7 @@ public partial class AutoTest : Node
         await ClickWorld(At(14, -14));
         await ClickButton("build:woodcutter");
         await ClickWorld(At(2, 14));
-        Check("all five test building types placed", world.BuildingCount == 7 && world.Buildings.Select(b => b.DefId).Distinct().Count() == 5,
+        Check("all five test building types placed", world.BuildingCount == b0 + 6 && world.Buildings.Select(b => b.DefId).Distinct().Count() == 5,
             string.Join(",", world.Buildings.Select(b => b.DefId)));
         Check("views match simulation", _main.WorldView.BuildingViewCount == world.BuildingCount);
 
@@ -140,7 +141,7 @@ public partial class AutoTest : Node
         await MoveTo(At(10, 6));
         Check("building on road shows invalid", _main.Tools.GhostError == PlacementError.OverlapsRoad, _main.Tools.GhostError.ToString());
         await ClickWorld(At(10, 6));
-        Check("building on road rejected", world.BuildingCount == 7);
+        Check("building on road rejected", world.BuildingCount == b0 + 6);
         await Shot("03_built");
 
         // ---------- Terrain ----------
@@ -153,7 +154,7 @@ public partial class AutoTest : Node
             Check("ghost invalid on water", _main.Tools.GhostError == PlacementError.BlockedTerrain, _main.Tools.GhostError.ToString());
             await Shot("04_water_ghost");
             await ClickWorld(w);
-            Check("placement on water rejected", world.BuildingCount == 7 && _main.Hud.StatusLabel.Text.Contains("Непридатна"), _main.Hud.StatusLabel.Text);
+            Check("placement on water rejected", world.BuildingCount == b0 + 6 && _main.Hud.StatusLabel.Text.Contains("Непридатна"), _main.Hud.StatusLabel.Text);
             cam.CenterOn(Bridge.Units.ToPixels(_s));
             await Frames(2);
         }
@@ -172,11 +173,11 @@ public partial class AutoTest : Node
         Check("building moved", moved.Position.DistanceTo(At(-12, -16)) < 0.3 && _main.Tools.Mode == ToolMode.Select, moved.Position.ToString());
 
         await ClickButton("demolish_selected");
-        Check("demolish from info panel", world.GetBuilding(house.Id) is null && world.BuildingCount == 6);
+        Check("demolish from info panel", world.GetBuilding(house.Id) is null && world.BuildingCount == b0 + 5);
 
         await ClickButton("tool:demolish");
         await ClickWorld(At(10, 12));
-        Check("demolish tool removes building", world.BuildingCount == 5 && _main.WorldView.BuildingViewCount == 5);
+        Check("demolish tool removes building", world.BuildingCount == b0 + 4 && _main.WorldView.BuildingViewCount == b0 + 4);
         await ClickWorld(At(-10, 6));
         Check("demolish tool removes road", world.RoadCount == 1 && _main.WorldView.RoadViewCount == 1);
 
@@ -206,7 +207,8 @@ public partial class AutoTest : Node
         var oldSeed = world.Seed;
         await ClickButton("newmap");
         await Frames(3);
-        Check("new map generated", _main.Sim.World.Seed != oldSeed && _main.WorldView.BuildingViewCount == _main.Sim.World.BuildingCount);
+        Check("new map generated", _main.Sim.World.Seed != oldSeed && _main.WorldView.BuildingViewCount == _main.Sim.World.BuildingCount,
+            $"views {_main.WorldView.BuildingViewCount}, buildings {_main.Sim.World.BuildingCount}");
         CheckStartCamp(_main.Sim.World);
         await Shot("07_new_map");
 
@@ -265,7 +267,8 @@ public partial class AutoTest : Node
         }, 60);
         Check("materials were delivered to the site", sawDelivery);
         Check("woodcutter built by settlers", built, $"game time {sim.GameSeconds:0} s");
-        Check("its cost left the storehouse", world.StockTotal("wood") == woodBefore - cost, $"{woodBefore} -> {world.StockTotal("wood")}");
+        Check("its cost left the storehouse", world.StockTotal("wood") == woodBefore - cost,
+            $"{woodBefore} -> {world.StockTotal("wood")}, used {world.Stats.TotalConsumed("wood")}, carried {world.Settlers.Where(s => s.CargoResource == "wood").Sum(s => s.CargoAmount)}, storages {world.Storages().Count()}");
         await Shot("08_woodcutter_built");
 
         // ---- Work and harvest ----
@@ -301,6 +304,130 @@ public partial class AutoTest : Node
         Check("storehouse panel lists stock", _main.Tools.Selected == store.Id && _main.Hud.InfoBody.Text.Contains("Склад:") && !_main.Hud.InfoBody.Text.Contains('\r'), _main.Hud.InfoBody.Text);
         Check("finished building cannot be moved", !_main.Hud.Buttons["move"].Visible);
         await Shot("10_storehouse");
+
+        await Production();
+    }
+
+    /// <summary>
+    /// Stage 3: calendar and settlement summary in the top bar, category tabs, a workshop built by
+    /// clicks that turns wood into firewood, its labour controls, settler needs and the statistics panel.
+    /// </summary>
+    private async Task Production()
+    {
+        var sim = _main.Sim;
+        var world = sim.World;
+        var cam = _main.Camera;
+        var hud = _main.Hud;
+        sim.Clock.Pause();
+        await Frames(15);
+        Check("top bar shows the date", hud.TimeLabel.Text.StartsWith("Рік 1, день"), hud.TimeLabel.Text);
+        Check("top bar shows food and mood", hud.SummaryLabel.Text.Contains("Їжа:") && hud.SummaryLabel.Text.Contains("Настрій:"), hud.SummaryLabel.Text);
+
+        // ---- Category tabs ----
+        await ClickButton("cat:production");
+        Check("category tab shows its buildings", hud.OpenCategory == "production"
+            && hud.Buttons.TryGetValue("build:woodshed", out var shedButton) && shedButton.IsVisibleInTree()
+            && !hud.Buttons.ContainsKey("build:house"));
+        await Shot("11_production_tab");
+
+        // ---- Build a woodshed by clicks ----
+        var spot = FindFreeSpot(world, "woodshed", world.Storages().First().Building.Position);
+        if (spot is not { } at) { Fail("woodshed spot", "no free spot near the storehouse"); return; }
+        cam.CenterOn(Bridge.Units.ToPixels(at));
+        await Frames(2);
+        await ClickButton("build:woodshed");
+        await ClickWorld(at);
+        var shed = world.Buildings.LastOrDefault(x => x.DefId == "woodshed");
+        Check("woodshed site placed", shed is not null);
+        if (shed is null) return;
+        await TapKey(Key.Escape);
+
+        sim.Clock.SetSpeed(20);
+        sim.Clock.Resume();
+        var built = await WaitFor(() => world.IsComplete(shed.Id), 60);
+        Check("woodshed built", built, $"game time {sim.GameSeconds:0} s, wood {world.StockTotal("wood")}");
+        var firewood0 = world.Stats.TotalProduced("firewood");
+        var produced = await WaitFor(() => world.Stats.TotalProduced("firewood") > firewood0 && world.StockTotal("firewood") > 0, 60);
+        Check("woodshed turns wood into firewood", produced,
+            $"made {world.Stats.TotalProduced("firewood") - firewood0}, status {world.GetState(shed.Id)!.Status}");
+        Check("settler views follow the population", _main.WorldView.SettlerViewCount == world.SettlerCount,
+            $"{_main.WorldView.SettlerViewCount} views, {world.SettlerCount} settlers");
+
+        // ---- Labour controls in the building panel ----
+        sim.Clock.Pause();
+        sim.Clock.SetSpeed(1);
+        cam.CenterOn(Bridge.Units.ToPixels(shed.Position));
+        await Frames(2);
+        await ClickButton("tool:select");
+        await ClickWorld(shed.Position);
+        await Frames(15);
+        Check("workshop panel shows recipe and buffers", hud.InfoBody.Text.Contains("Рецепт:") && hud.InfoBody.Text.Contains("Сировина:"), hud.InfoBody.Text);
+        await Shot("12_workshop_panel");
+
+        var state = world.GetState(shed.Id)!;
+        var priority = state.Priority;
+        await ClickButton("prio_up");
+        await Step();
+        Check("priority button raises priority", state.Priority == priority + 1, $"{priority} -> {state.Priority}");
+        var limit = state.WorkerLimit;
+        await ClickButton("workers_down");
+        await Step();
+        Check("workers button lowers the job limit", state.WorkerLimit == limit - 1, $"{limit} -> {state.WorkerLimit}");
+        await ClickButton("limit_up");
+        await Step();
+        Check("stock limit button sets a limit", state.StockLimit is not null, $"{state.StockLimit}");
+        await ClickButton("pause_building");
+        await Step(10); // the labour system reassigns jobs every few ticks
+        Check("pause stops the workshop", state.Paused && state.Workers.Count == 0, $"paused {state.Paused}, workers {state.Workers.Count}");
+        await Frames(15);
+        Check("panel shows the pause", hud.InfoBody.Text.Contains("ПРИЗУПИНЕНО"), hud.InfoBody.Text);
+        await ClickButton("pause_building");
+        await Step();
+        Check("resume button restarts it", !state.Paused);
+
+        // ---- Settler needs ----
+        var settler = world.Settlers.First();
+        cam.CenterOn(Bridge.Units.ToPixels(settler.Position));
+        await Frames(2);
+        await ClickScreen(_main.WorldView.GetSettlerView(settler.Id)!.GetGlobalTransformWithCanvas().Origin);
+        await Frames(15);
+        Check("settler panel shows needs and mood", hud.InfoBody.Text.Contains("Потреби:") && hud.InfoBody.Text.Contains("Настрій:"), hud.InfoBody.Text);
+        await Shot("13_settler_needs");
+
+        // ---- Statistics ----
+        await ClickButton("stats");
+        await Frames(15);
+        Check("statistics panel lists production", hud.StatsPanel.Visible && hud.StatsBody.Text.Contains("Дрова"), hud.StatsBody.Text);
+        await Shot("14_stats");
+        await ClickButton("stats");
+        Check("statistics panel closes", !hud.StatsPanel.Visible);
+    }
+
+    /// <summary>Runs one simulation tick while paused so queued commands get applied.</summary>
+    private async Task Step(int ticks = 1)
+    {
+        for (var i = 0; i < ticks; i++) _main.Sim.StepOnce();
+        await Frames(2);
+    }
+
+    /// <summary>Closest spot to a point where the building can be placed and its entrance is reachable.</summary>
+    private static Vec2? FindFreeSpot(GameWorld world, string defId, Vec2 near)
+    {
+        Vec2? best = null;
+        var bestDistance = double.MaxValue;
+        var region = world.Nav.RegionOf(world.Map.StartPosition + new Vec2(0, 6));
+        for (var y = -40.0; y <= 40; y += 2)
+        for (var x = -40.0; x <= 40; x += 2)
+        {
+            var p = new Vec2(near.X + x, near.Y + y);
+            var d = p.DistanceTo(near);
+            if (d < 12 || d >= bestDistance) continue;
+            if (world.CheckBuildingPlacement(defId, p, 0) != PlacementError.None) continue;
+            if (world.Nav.RegionOf(p + new Vec2(0, world.Defs.Building(defId).Depth)) != region) continue;
+            best = p;
+            bestDistance = d;
+        }
+        return best;
     }
 
     private void CheckStartCamp(GameWorld world)
@@ -308,7 +435,8 @@ public partial class AutoTest : Node
         var start = world.Defs.Start;
         Check("start camp: settlers spawned", world.SettlerCount == start.Settlers && _main.WorldView.SettlerViewCount == start.Settlers,
             $"{world.SettlerCount}/{start.Settlers}");
-        Check("start camp: buildings finished", world.BuildingCount == start.Buildings.Count && world.Buildings.All(b => world.IsComplete(b.Id)));
+        Check("start camp: buildings finished", world.BuildingCount == start.Buildings.Count && world.Buildings.All(b => world.IsComplete(b.Id)),
+            string.Join(",", world.Buildings.Select(b => $"{b.DefId}:{world.IsComplete(b.Id)}")));
         Check("start camp: goods in storage", start.Resources.All(kv => world.StockTotal(kv.Key) == kv.Value));
     }
 
@@ -431,6 +559,15 @@ public partial class AutoTest : Node
         await Frames(2);
     }
 
+    /// <summary>Holds a key for real time, so camera panning does not depend on the frame rate.</summary>
+    private async Task HoldKeyFor(Key key, double seconds)
+    {
+        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+        await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
+        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+        await Frames(2);
+    }
+
     private async Task TapKey(Key key) => await HoldKey(key, 1);
 
     private async Task MoveTo(Vec2 world) => await MoveScreen(_main.Tools.WorldToScreen(world));
@@ -456,6 +593,12 @@ public partial class AutoTest : Node
 
     private async Task ClickButton(string key)
     {
+        // Building buttons live in category tabs: open the right tab first, as a player would.
+        if (key.StartsWith("build:") && (!_main.Hud.Buttons.TryGetValue(key, out var shown) || !shown.IsVisibleInTree()))
+        {
+            var category = _main.Sim.World.Defs.Building(key["build:".Length..]).Category;
+            await ClickButton("cat:" + category);
+        }
         if (!_main.Hud.Buttons.TryGetValue(key, out var button) || !button.IsVisibleInTree())
         {
             Fail($"button '{key}'", "not found or hidden");
