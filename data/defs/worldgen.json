@@ -1,0 +1,24 @@
+{
+  // Map size in internal cells; world size in metres = cells * cellSize.
+  "width": 256,
+  "height": 256,
+  "cellSize": 2.0,
+  "elevation": { "scale": 0.012, "octaves": 5, "persistence": 0.5 },
+  "moisture":  { "scale": 0.02,  "octaves": 4, "persistence": 0.5 },
+  // Elevation thresholds in [0, 1].
+  "levels": { "deepWater": 0.30, "water": 0.36, "beach": 0.385, "hills": 0.64, "mountain": 0.70 },
+  // Moisture above this turns plains into forest.
+  "forestMoisture": 0.56,
+  "rivers": { "count": 4, "minSourceHeight": 0.6, "minLength": 25, "maxLength": 700 },
+  "terrain": {
+    "deepWater": "deep_water",
+    "water": "shallow_water",
+    "beach": "sand",
+    "grass": "grass",
+    "forest": "forest",
+    "hills": "rock",
+    "mountain": "mountain",
+    "river": "shallow_water"
+  },
+  "startAreaSize": 40
+}
