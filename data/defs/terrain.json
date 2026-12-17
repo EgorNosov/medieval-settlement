@@ -1,0 +1,12 @@
+{
+  // Terrain types. Order matters only for save compatibility: the map stores the index.
+  "terrains": [
+    { "id": "deep_water",    "name": "Глибока вода", "color": "#24507a", "buildable": false, "water": true },
+    { "id": "shallow_water", "name": "Мілководдя",   "color": "#3a78a8", "buildable": false, "water": true },
+    { "id": "sand",          "name": "Пісок",        "color": "#d8c88e", "buildable": true,  "water": false },
+    { "id": "grass",         "name": "Рівнина",      "color": "#7aa457", "buildable": true,  "water": false },
+    { "id": "forest",        "name": "Ліс",          "color": "#3f6b32", "buildable": false, "water": false },
+    { "id": "rock",          "name": "Пагорби",      "color": "#9a8f78", "buildable": true,  "water": false },
+    { "id": "mountain",      "name": "Гори",         "color": "#6e6862", "buildable": false, "water": false }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  // Stage 1: footprint and placeholder look only. Costs, workers and upgrades arrive in later stages.
+  "categories": [
+    { "id": "residential",  "name": "Житлові" },
+    { "id": "utility",      "name": "Господарські" },
+    { "id": "production",   "name": "Виробничі" },
+    { "id": "agricultural", "name": "Сільськогосподарські" },
+    { "id": "storage",      "name": "Складські" },
+    { "id": "trade",        "name": "Торговельні" },
+    { "id": "public",       "name": "Громадські" },
+    { "id": "military",     "name": "Військові" },
+    { "id": "defensive",    "name": "Оборонні" }
+  ],
+  "buildings": [
+    { "id": "house",       "name": "Хата",              "category": "residential", "width": 6,  "depth": 5,  "color": "#b5835a", "label": "Х" },
+    { "id": "storehouse",  "name": "Склад",             "category": "storage",     "width": 10, "depth": 7,  "color": "#8c6d46", "label": "С" },
+    { "id": "woodcutter",  "name": "Хатина лісоруба",   "category": "production",  "width": 6,  "depth": 6,  "color": "#a0522d", "label": "Л" },
+    { "id": "well",        "name": "Колодязь",          "category": "public",      "width": 3,  "depth": 3,  "color": "#6f8fa8", "label": "К" },
+    { "id": "watchtower",  "name": "Сторожова вежа",    "category": "defensive",   "width": 4,  "depth": 4,  "color": "#7d7468", "label": "В" }
+  ],
+  "roads": [
+    { "id": "dirt_road", "name": "Ґрунтова дорога", "width": 3, "minLength": 2, "maxLength": 80, "color": "#8b6b45" }
+  ]
+}

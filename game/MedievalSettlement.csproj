@@ -1,0 +1,11 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>Settlement.Game</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\Settlement.Core\Settlement.Core.csproj" />
+    <ProjectReference Include="..\src\Settlement.Simulation\Settlement.Simulation.csproj" />
+  </ItemGroup>
+</Project>
