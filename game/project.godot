@@ -1,0 +1,25 @@
+; Godot 4.8 .NET project. Presentation layer only: all game rules live in
+; src/Settlement.Core and src/Settlement.Simulation (see CLAUDE.md).
+
+config_version=5
+
+[application]
+
+config/name="Medieval Settlement"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.8", "C#", "Forward Plus")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+
+[dotnet]
+
+project/assembly_name="MedievalSettlement"
+project/solution_directory="../"
+
+[rendering]
+
+environment/defaults/default_clear_color=Color(0.12, 0.12, 0.14, 1)

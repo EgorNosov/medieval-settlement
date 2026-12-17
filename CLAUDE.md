@@ -29,9 +29,17 @@ docs/                       ТЗ, архітектура, план, статус
 ## Команди
 
 ```
-dotnet build MedievalSettlement.sln
-dotnet test  MedievalSettlement.sln
+dotnet build MedievalSettlement.sln          # збирає й game/
+dotnet test  MedievalSettlement.sln          # unit-тести Core і Simulation
+godot --path game                            # запустити гру
+godot --path game -- --seed=777              # гра з фіксованою картою
+godot --path game -- --autotest --seed=777 --shots=<папка>   # наскрізний UI-тест, код виходу 0 = успіх
 ```
+
+* `godot` = консольний exe Godot (шлях вище). Перед запуском гри виконати `dotnet build`.
+* Наскрізний тест (`game/src/Debug/AutoTest.cs`) керує грою лише справжніми подіями
+  вводу. Нова функція в UI → додати в нього перевірку. Перед комітом він має проходити.
+* Простори імен у Core: `Geometry`, `Randomness` (не `Math`/`Random`, щоб не затіняти `System`).
 
 ## Обов'язкові правила
 
