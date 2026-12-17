@@ -48,10 +48,11 @@ tests/Settlement.Tests → тестує Core і Simulation без запуску
 * Сутності зберігаються в типізованих сховищах з цілими ID
   (`BuildingId`, `SettlerId`…), а не як Godot-вузли. Без стороннього ECS на старті.
 * Система = клас з `Tick(SimContext)` і `Interval` (кожні N тіків). Порядок виконання задає
-  `SystemScheduler` явно (`GameSimulation`): зараз **Calendar → Needs → Labor → Housing →
-  Immigration → Settler** (закрити день і статистику, оновити потреби й настрій, розподілити
-  роботу й житло, впустити новоприбулих, потім дії мешканців: їжа, робота, виробництво).
-  Пізніше додадуться Weather, Threats, Events.
+  `SystemScheduler` явно (`GameSimulation`): зараз **Calendar → Climate → Farming → Needs →
+  Labor → Housing → Immigration → Settler → Caravan** (закрити день і статистику, вибрати погоду
+  дня, виростити посіви, оновити потреби й настрій, розподілити роботу й житло, впустити
+  новоприбулих, потім дії мешканців: їжа, робота, виробництво, і нарешті рух і обмін караван).
+  Пізніше додадуться Threats, Events.
 * Системи **не викликають одна одну напряму**. Взаємодія через:
   1. спільний стан `World` (читання),
   2. доменні події (`EventBus`, черга, розбирається в кінці тіку),
@@ -116,7 +117,10 @@ data/defs/
 | Population System  | Simulation/Population                     | 2–3  |
 | Production System  | Simulation/Systems/SettlerSystem (рецепти), буфери в World/BuildingState | 3 |
 | Economy System     | Simulation/Economy                        | 3–4  |
-| Weather & Seasons  | Simulation/Climate                        | 4    |
+| Weather & Seasons  | Simulation/Climate + Systems/ClimateSystem  | 4    |
+| Agriculture        | Simulation/Farming + Systems/FarmingSystem | 4    |
+| Technologies       | Simulation/Research (очки — SettlerSystem) | 4    |
+| Trade              | Simulation/Trade + Systems/CaravanSystem  | 4    |
 | Combat System      | Simulation/Combat                         | 5    |
 | Event System       | Simulation/Events                         | 5    |
 | Diplomacy System   | Simulation/Diplomacy                      | 7    |
@@ -126,7 +130,8 @@ data/defs/
 ### Шари всередині Simulation (перевіряє `tests/Settlement.Tests/ArchitectureTests.cs`)
 
 ```
-дані:     Buildings, Roads, Resources, Construction, Navigation, Population, Economy  (без циклів)
+дані:     Buildings, Roads, Resources, Construction, Navigation, Population, Economy,
+          Climate, Farming, Research, Trade  (без циклів)
    ↑
 World:    GameWorld, BuildingState, TerrainMap, DepositLayer, Generation
    ↑
@@ -182,3 +187,29 @@ Engine:   GameSimulation (годинник, черга команд, плану�
   секунд, рік = 48 днів. За день рахується вироблене й спожите по ресурсах; закритий день
   потрапляє в історію (`DayEnded`). Імміграція перевіряється раз на день: потрібні вільні ліжка,
   добрий настрій і запас їжі.
+
+## 11. Пори року, поля, технології, торгівля (етап 4)
+
+* **Клімат** (`climate.json`, `Climate/ClimateState`): пора визначається днем року
+  (`DefDatabase.SeasonIndexOfDay`). `ClimateSystem` раз на день вибирає погоду зважено за шансами
+  пори; зерно RNG — seed світу і номер дня, тож погода не залежить від порядку інших випадковостей.
+  Пора й погода дають множники: ріст і шкода посівам, розпад потреб, швидкість ходьби, заборона
+  збору (ягоди взимку). Системи читають їх через `GameWorld` (`CropGrowthFactor`,
+  `NeedDecayFactor`, `WalkSpeedFactor`, `IsHarvestBlocked`).
+* **Ґрунти**: `TerrainMap` має шар родючості 0..1 = генерація × `fertility` типу місцевості.
+* **Поля** (`crops.json`, `Farming/FieldState`): поле — будівля з `field: true` і `walkable: true`
+  (не блокує навігацію, точка доступу — центр). Стани: переліг → росте → стигле. `FarmingSystem`
+  кожну секунду додає ріст і шкоду; стигле отримує урожай, загибель (здоров'я 0) очищає поле.
+  Посів і збір — кроки `Sow`/`Reap` фермерів у `SettlerSystem`; поле резервується
+  (`ReservationKind.FieldWork`), щоб двоє не працювали на одному.
+* **Технології** (`techs.json`, `Research/ResearchState`): будівля з `research` (школа) — робоче
+  місце, цикл якого (`Research`) додає очки до обраної технології. `requiresTech` у будівлі чи
+  рівні блокує розміщення (`PlacementError.Locked`) або покращення (`UpgradeError.Locked`).
+* **Рівні** (`levels` у `buildings.json`): покращення — другий майданчик будівництва
+  (`BuildingState.Upgrade`), що будується як звичайний; будівля тим часом працює. Значення з
+  урахуванням рівня дають `WorkersOf`, `BedsOf`, `StorageCapacityOf`, `WorkSpeedOf`.
+* **Торгівля** (`trade.json`, `Trade/Caravan`): `CaravanSystem` створює каравану з краю карти,
+  коли є готовий торговий пункт, минув інтервал і пора дозволяє. Каравана йде до пункту, обмінює
+  товари за наказами гравця (`SetTradeOrderCommand`) і йде геть. Ціни — множники до базових
+  (`price` у `resources.json`) у `Market`: падають/ростуть з кожною одиницею й щодня
+  повертаються до 1. Обмін зі складами миттєвий (див. STATUS).
