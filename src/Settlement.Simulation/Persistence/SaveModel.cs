@@ -78,6 +78,8 @@ public sealed class WorldData
     public long LastThreatDay { get; set; }
     public List<string> ForcedEvents { get; set; } = [];
     public long LastEventRollDay { get; set; }
+    /// <summary>Factions, requests and offers (format 2; null in files migrated from format 1).</summary>
+    public Diplomacy.DiplomacyState? Diplomacy { get; set; }
 }
 
 public sealed class CreativeData
@@ -283,6 +285,7 @@ public sealed class CaravanData
     public int PathIndex { get; set; }
     public double Timer { get; set; }
     public SortedDictionary<string, int> Goods { get; set; } = new(StringComparer.Ordinal);
+    public string? Faction { get; set; }
 }
 
 public sealed class EnemyData
@@ -318,6 +321,7 @@ public sealed class RaidData
     public int Killed { get; set; }
     public int InitialCount { get; set; }
     public SortedDictionary<string, int> Stolen { get; set; } = new(StringComparer.Ordinal);
+    public string? Faction { get; set; }
 }
 
 public sealed class SquadData

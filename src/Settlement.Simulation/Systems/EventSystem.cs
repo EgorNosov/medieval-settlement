@@ -89,10 +89,7 @@ public sealed class EventSystem : ISimulationSystem
         return true;
     }
 
-    /// <summary>Where raiders head and migrants arrive: the storehouse nearest to the start.</summary>
-    private static Vec2 Heart(GameWorld w) =>
-        w.StoragesByDistance(w.Map.StartPosition).Select(x => w.AccessPoint(x.Building.Id)).FirstOrDefault(p => p is not null)
-        ?? w.Map.StartPosition;
+    private static Vec2 Heart(GameWorld w) => w.SettlementHeart();
 
     private static IEnumerable<World.BuildingState> GrowingFields(GameWorld w) =>
         w.Buildings.Select(b => w.GetState(b.Id)!).Where(s => s.Field is { Stage: FieldStage.Growing });
@@ -108,19 +105,8 @@ public sealed class EventSystem : ISimulationSystem
         var w = c.World;
         if (w.EdgeEntry(Heart(w)) is not { } entry) return false;
         var count = e.Count + (e.CountPerSettlers > 0 ? w.SettlerCount / e.CountPerSettlers : 0);
-        var raid = new Raid(w.NextRaidId++, e.Id, e.Enemy!, entry, c.Tick * c.Dt);
-        w.Raids.Add(raid);
-        for (var i = 0; i < count; i++)
-        {
-            // A small cluster around the entry; overlapping is fine.
-            var angle = i * 2.4;
-            var p = entry + new Vec2(Math.Cos(angle), Math.Sin(angle)) * (1 + i * 0.4);
-            if (!w.Map.InWorldBounds(p) || !w.EnemyNav.IsWalkable(p)) p = entry;
-            var enemy = w.AddEnemy(e.Enemy!, raid.Id, p);
-            raid.Members.Add(enemy.Id);
-            c.Events.Publish(new EnemySpawned(enemy));
-        }
-        raid.InitialCount = count;
+        var raid = w.StartRaid(e.Id, e.Enemy!, entry, count, c.Tick * c.Dt);
+        foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));
         c.Events.Publish(new RaidArrived(raid.Id, e.Id, e.Enemy!, count));
         return true;
     }

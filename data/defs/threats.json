@@ -15,6 +15,8 @@
   "enemies": [
     { "id": "bandit", "name": "Бандит", "color": "#7a2a2a", "label": "Б", "hp": 70, "attack": 9, "defense": 2, "range": 1.5,
       "cooldown": 1.3, "speed": 1.0, "behavior": "raider", "aggroRadius": 12, "loot": 15, "fleeBelow": 0.4, "buildingDamage": 0.6 },
+    { "id": "warrior", "name": "Воїн", "color": "#5a1f3a", "label": "Д", "hp": 90, "attack": 11, "defense": 3, "range": 1.5,
+      "cooldown": 1.2, "speed": 1.0, "behavior": "raider", "aggroRadius": 14, "loot": 20, "fleeBelow": 0.3, "buildingDamage": 0.8 },
     { "id": "wolf", "name": "Вовк", "color": "#5d5d66", "label": "В", "hp": 40, "attack": 7, "defense": 0, "range": 1.2,
       "cooldown": 1.0, "speed": 1.4, "behavior": "predator", "aggroRadius": 45, "loot": 0, "fleeBelow": 0.5, "buildingDamage": 0.2,
       "leavesAfterKill": true },

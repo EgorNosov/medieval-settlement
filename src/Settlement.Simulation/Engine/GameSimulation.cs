@@ -35,12 +35,12 @@ public sealed class GameSimulation
         World = world;
         Clock = clock ?? new GameClock();
         Events = new EventBus();
-        // Fixed order: close the day, set season and weather, roll random events, grow crops, sickness
+        // Fixed order: close the day, set season and weather, roll random events, the outside world's day, grow crops, sickness
         // and fires, update needs, assign jobs and homes, let newcomers in, settlers act on all of that,
         // then soldiers and towers, enemies, and caravans move and trade; last, creative mode refills storages.
         Scheduler = new SystemScheduler(
         [
-            new CalendarSystem(), new ClimateSystem(), new EventSystem(), new FarmingSystem(), new DiseaseSystem(),
+            new CalendarSystem(), new ClimateSystem(), new EventSystem(), new DiplomacySystem(), new FarmingSystem(), new DiseaseSystem(),
             new FireSystem(), new NeedsSystem(), new LaborSystem(), new HousingSystem(), new ImmigrationSystem(),
             new SettlerSystem(), new MilitarySystem(), new EnemySystem(), new CaravanSystem(), new CreativeSystem(),
         ]);

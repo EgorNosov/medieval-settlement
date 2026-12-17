@@ -32,6 +32,7 @@ public sealed partial class DefDatabase
     public const string MilitaryFile = "military.json";
     public const string ThreatsFile = "threats.json";
     public const string CreativeFile = "creative.json";
+    public const string DiplomacyFile = "diplomacy.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -105,6 +106,8 @@ public sealed partial class DefDatabase
     public IReadOnlyList<UnitDef> Units => Set.Military.Units;
     public ThreatSettings Threats => Set.Threats;
     public CreativeSettings Creative => Set.Creative;
+    public DiplomacySettings Diplomacy => Set.Diplomacy;
+    public IReadOnlyList<FactionDef> Factions => Set.Diplomacy.Factions;
 
     public static DefDatabase LoadFromDirectory(string directory)
     {
@@ -134,6 +137,7 @@ public sealed partial class DefDatabase
             Military = Read<MilitarySettings>(directory, MilitaryFile),
             Threats = Read<ThreatSettings>(directory, ThreatsFile),
             Creative = Read<CreativeSettings>(directory, CreativeFile),
+            Diplomacy = Read<DiplomacySettings>(directory, DiplomacyFile),
         });
     }
 
@@ -160,6 +164,7 @@ public sealed partial class DefDatabase
     public RoadDef Road(string id) => _roads[id];
     public bool TryGetRoad(string id, out RoadDef def) => _roads.TryGetValue(id, out def!);
     public ResourceDef Resource(string id) => _resources[id];
+    public bool HasResource(string id) => _resources.ContainsKey(id);
     public RaceDef Race(string id) => _races[id];
     public bool TryGetResource(string id, out ResourceDef def) => _resources.TryGetValue(id, out def!);
     /// <summary>The recipe a building runs, or null for non-production buildings.</summary>
@@ -389,6 +394,7 @@ public sealed partial class DefDatabase
 
         ValidateStage4(s, errors, colour, terrainIds, resourceIds, needIds);
         ValidateStage5(s, errors, colour, resourceIds);
+        ValidateDiplomacy(s, errors, colour, resourceIds);
 
         return errors;
     }
@@ -498,6 +504,54 @@ public sealed partial class DefDatabase
         }
         foreach (var r in s.Resources)
             if (r.Price < 0) errors.Add($"resource '{r.Id}': price must not be negative");
+    }
+
+    private static void ValidateDiplomacy(DefSet s, List<string> errors, Regex colour, HashSet<string> resourceIds)
+    {
+        var d = s.Diplomacy;
+        if (!d.Enabled) return;
+        bool Attitude(double x) => x is >= -100 and <= 100;
+        if (d.AttitudeDriftPerDay is < 0 or > 1 || d.RelationDriftPerDay is < 0 or > 1 || d.StrengthRecoveryPerDay is < 0 or > 1
+            || d.FactionWarLossPerDay is < 0 or > 1 || d.TradeAgreementDiscount is < 0 or >= 1 || d.RequestPayShare < 0
+            || d.RequestChancePerDay is < 0 or > 1 || d.OfferChancePerDay is < 0 or > 1 || d.FactionWarChancePerDay is < 0 or > 1
+            || d.PeaceOfferBelowStrength is < 0 or > 1)
+            errors.Add("diplomacy: shares and chances must be within 0..1 (tradeAgreementDiscount below 1)");
+        if (d.GiftValuePerPoint <= 0 || d.MaxGiftAttitude <= 0 || d.StrengthPerWarrior <= 0 || d.MaxWarBand <= 0 || d.StrengthPerKill < 0
+            || d.PeaceTributePerStrength < 0 || d.GrowthPerDay < 0 || d.WealthPerPersonPerDay < 0 || d.RelationNoisePerDay < 0)
+            errors.Add("diplomacy: giftValuePerPoint, maxGiftAttitude, strengthPerWarrior and maxWarBand must be positive, the rest not negative");
+        if (d.RequestDays <= 0 || d.OfferDays <= 0 || d.TradeAgreementIntervalDays <= 0 || d.WarRaidEveryDays <= 0 || d.WarFirstRaidDays < 0 || d.AidCooldownDays < 0
+            || d.PeaceOfferAfterDays <= 0 || d.FactionWarMinDays <= 0 || d.FactionWarMaxDays < d.FactionWarMinDays || d.RequestAmountPer10 <= 0)
+            errors.Add("diplomacy: day counts out of range");
+        foreach (var x in new[] { d.TradeAgreementFrom, d.AllianceFrom, d.WarBelow, d.WarAttitude, d.PeaceAttitude, d.AidMinAttitude })
+            if (!Attitude(x)) errors.Add($"diplomacy: attitude threshold {x} is outside -100..100");
+        if (d.TradeAgreementFrom > d.AllianceFrom) errors.Add("diplomacy: tradeAgreementFrom must not exceed allianceFrom");
+        if (s.Threats.Enemies.All(e => e.Id != d.WarEnemy)) errors.Add($"diplomacy: unknown warEnemy '{d.WarEnemy}'");
+        foreach (var (res, n) in d.AidGoods)
+            if (!resourceIds.Contains(res) || n <= 0) errors.Add($"diplomacy: aid goods '{res}' must be a known resource with a positive amount");
+
+        CheckUniqueIds(d.Factions.Select(f => f.Id), "faction", errors);
+        var factionIds = d.Factions.Select(f => f.Id).ToHashSet();
+        string[] sides = ["north", "east", "south", "west"];
+        foreach (var f in d.Factions)
+        {
+            var owner = $"faction '{f.Id}'";
+            if (f.Name.Length == 0 || f.Settlement.Length == 0) errors.Add($"{owner}: name and settlement are required");
+            if (s.Races.All(r => r.Id != f.Race)) errors.Add($"{owner}: unknown race '{f.Race}'");
+            if (!colour.IsMatch(f.Color)) errors.Add($"{owner}: colour must be #RRGGBB");
+            if (!Attitude(f.BaseAttitude)) errors.Add($"{owner}: baseAttitude outside -100..100");
+            if (f.Aggression is < 0 or > 1 || f.MilitaryShare is <= 0 or > 1) errors.Add($"{owner}: aggression must be 0..1, militaryShare 0..1 and positive");
+            if (f.Population <= 0 || f.Wealth < 0) errors.Add($"{owner}: population must be positive, wealth not negative");
+            if (!sides.Contains(f.Side)) errors.Add($"{owner}: side must be north, east, south or west");
+            foreach (var w in f.Wants)
+                if (!s.Resources.Any(r => r.Id == w && r.Price > 0)) errors.Add($"{owner}: wanted '{w}' must be a known resource with a price");
+            foreach (var (res, n) in f.Goods)
+                if (!s.Resources.Any(r => r.Id == res && r.Price > 0) || n <= 0) errors.Add($"{owner}: goods '{res}' must be a priced resource with a positive amount");
+            foreach (var (other, x) in f.Relations)
+            {
+                if (!factionIds.Contains(other) || other == f.Id) errors.Add($"{owner}: relation to unknown faction '{other}'");
+                if (!Attitude(x)) errors.Add($"{owner}: relation to '{other}' outside -100..100");
+            }
+        }
     }
 
     private static void ValidateStage5(DefSet s, List<string> errors, Regex colour, HashSet<string> resourceIds)

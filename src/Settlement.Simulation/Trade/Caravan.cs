@@ -22,6 +22,8 @@ public sealed class Caravan(int id, Vec2 position, Vec2 exit, BuildingId post)
     public double Timer { get; set; }
     /// <summary>Goods for sale (resource → units).</summary>
     public SortedDictionary<string, int> Goods { get; } = new(StringComparer.Ordinal);
+    /// <summary>The faction whose merchants these are (null without factions).</summary>
+    public string? Faction { get; set; }
 }
 
 public enum TradeMode { None, Sell, Buy }
