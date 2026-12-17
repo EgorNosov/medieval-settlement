@@ -69,8 +69,8 @@ public class MapGeneratorTests
         foreach (var seed in new ulong[] { 1, 2, 3, 4, 5 })
         {
             var map = MapGenerator.Generate(defs, seed);
-            var noRiverDefs = new Settlement.Core.Defs.DefDatabase(defs.Terrains, defs.Categories, defs.Buildings, defs.Roads,
-                defs.WorldGen with { Rivers = defs.WorldGen.Rivers with { Count = 0 } });
+            var noRiverDefs = new Settlement.Core.Defs.DefDatabase(defs.Set with { WorldGen =
+                defs.WorldGen with { Rivers = defs.WorldGen.Rivers with { Count = 0 } } });
             var dry = MapGenerator.Generate(noRiverDefs, seed);
             if (WaterCells(map, defs) > WaterCells(dry, defs)) withRivers++;
         }

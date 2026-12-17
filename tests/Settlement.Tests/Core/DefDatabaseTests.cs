@@ -22,7 +22,7 @@ public class DefDatabaseTests
     {
         var d = TestData.Defs;
         var dup = d.Buildings.Concat([d.Buildings[0]]).ToList();
-        var ex = Assert.Throws<DefValidationException>(() => new DefDatabase(d.Terrains, d.Categories, dup, d.Roads, d.WorldGen));
+        var ex = Assert.Throws<DefValidationException>(() => new DefDatabase(d.Set with { Buildings = dup }));
         Assert.Contains(ex.Errors, e => e.Contains("duplicate id"));
     }
 
@@ -32,7 +32,7 @@ public class DefDatabaseTests
         var d = TestData.Defs;
         var bad = new BuildingDef { Id = "bad", Name = "Bad", Category = "nope", Width = 0, Depth = 3, Color = "red" };
         var ex = Assert.Throws<DefValidationException>(() =>
-            new DefDatabase(d.Terrains, d.Categories, [.. d.Buildings, bad], d.Roads, d.WorldGen));
+            new DefDatabase(d.Set with { Buildings = [.. d.Buildings, bad] }));
         Assert.Contains(ex.Errors, e => e.Contains("unknown category 'nope'"));
         Assert.Contains(ex.Errors, e => e.Contains("width and depth"));
         Assert.Contains(ex.Errors, e => e.Contains("colour"));
@@ -43,7 +43,7 @@ public class DefDatabaseTests
     {
         var d = TestData.Defs;
         var wg = ValidWorldGen with { Terrain = ValidWorldGen.Terrain with { Forest = "jungle" } };
-        var ex = Assert.Throws<DefValidationException>(() => new DefDatabase(d.Terrains, d.Categories, d.Buildings, d.Roads, wg));
+        var ex = Assert.Throws<DefValidationException>(() => new DefDatabase(d.Set with { WorldGen = wg }));
         Assert.Contains(ex.Errors, e => e.Contains("jungle"));
     }
 
@@ -52,7 +52,7 @@ public class DefDatabaseTests
     {
         var d = TestData.Defs;
         var wg = ValidWorldGen with { Levels = ValidWorldGen.Levels with { Water = 0.9 } };
-        Assert.Throws<DefValidationException>(() => new DefDatabase(d.Terrains, d.Categories, d.Buildings, d.Roads, wg));
+        Assert.Throws<DefValidationException>(() => new DefDatabase(d.Set with { WorldGen = wg }));
     }
 
     [Fact]

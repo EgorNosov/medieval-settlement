@@ -8,6 +8,10 @@ public class GameSimulationTests
 {
     private static GameSimulation NewSim() => new(TestData.Defs, seed: 42);
 
+    /// <summary>Free land next to the starting storehouse.</summary>
+    private static Settlement.Core.Geometry.Vec2 FreeSpot(GameSimulation sim) =>
+        sim.World.Map.StartPosition with { Y = sim.World.Map.StartPosition.Y + 12 };
+
     [Fact]
     public void CommandIsAppliedOnNextUpdateAndEventDelivered()
     {
@@ -15,11 +19,11 @@ public class GameSimulationTests
         var placed = new List<BuildingPlaced>();
         sim.Events.Subscribe<BuildingPlaced>(placed.Add);
 
-        sim.Enqueue(new PlaceBuildingCommand("house", sim.World.Map.StartPosition, 0));
-        Assert.Equal(0, sim.World.BuildingCount); // nothing happens until Update
+        sim.Enqueue(new PlaceBuildingCommand("house", FreeSpot(sim), 0));
+        Assert.Equal(1, sim.World.BuildingCount); // only the starting storehouse until Update
         sim.Update(0.016);
 
-        Assert.Equal(1, sim.World.BuildingCount);
+        Assert.Equal(2, sim.World.BuildingCount);
         Assert.Single(placed);
     }
 
@@ -28,11 +32,11 @@ public class GameSimulationTests
     {
         var sim = NewSim();
         sim.Clock.Pause();
-        sim.Enqueue(new PlaceBuildingCommand("house", sim.World.Map.StartPosition, 0));
+        sim.Enqueue(new PlaceBuildingCommand("house", FreeSpot(sim), 0));
         var ticks = sim.Update(5.0);
         Assert.Equal(0, ticks);
         Assert.Equal(0, sim.Clock.CurrentTick);
-        Assert.Equal(1, sim.World.BuildingCount);
+        Assert.Equal(2, sim.World.BuildingCount);
     }
 
     [Fact]
@@ -50,7 +54,7 @@ public class GameSimulationTests
         GameSimulation Play()
         {
             var sim = NewSim();
-            var p = sim.World.Map.StartPosition;
+            var p = FreeSpot(sim);
             sim.Enqueue(new PlaceBuildingCommand("house", p, 0));
             sim.Enqueue(new PlaceBuildingCommand("well", p with { X = p.X + 8 }, 0.3));
             sim.Enqueue(new PlaceRoadCommand("dirt_road", p with { Y = p.Y + 6 }, p with { X = p.X + 12, Y = p.Y + 6 }));
@@ -63,7 +67,7 @@ public class GameSimulationTests
         Assert.Equal(a.World.Buildings.Select(x => (x.Id, x.DefId, x.Position, x.Rotation)),
                      b.World.Buildings.Select(x => (x.Id, x.DefId, x.Position, x.Rotation)));
         Assert.Equal(a.World.RoadCount, b.World.RoadCount);
-        Assert.Equal(2, a.World.BuildingCount);
+        Assert.Equal(3, a.World.BuildingCount);
         Assert.Equal(1, a.World.RoadCount);
     }
 }

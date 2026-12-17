@@ -53,9 +53,14 @@ public partial class AutoTest : Node
         var world = sim.World;
         _s = world.Map.StartPosition;
 
-        Check("map generated", world.Map.Width > 0 && world.BuildingCount == 0, $"{world.Map.Width}x{world.Map.Height}");
-        Check("start area buildable", world.CheckBuildingPlacement("storehouse", _s, 0) == PlacementError.None);
+        Check("map generated", world.Map.Width > 0, $"{world.Map.Width}x{world.Map.Height}");
+        CheckStartCamp(world);
         await Shot("01_start");
+
+        // The layout checks below place buildings by clicks; pause so settlers do not finish
+        // (and lock in place) the sites before the move test. Commands still apply on pause.
+        await TapKey(Key.Space);
+        Check("space pauses", sim.Clock.IsPaused);
 
         // ---------- Camera ----------
         var cam = _main.Camera;
@@ -86,56 +91,56 @@ public partial class AutoTest : Node
         // ---------- Placement ----------
         await ClickButton("build:house");
         Check("build button selects house tool", _main.Tools.Mode == ToolMode.PlaceBuilding && _main.Tools.BuildingDefId == "house");
-        await MoveTo(At(-8, -8));
+        await MoveTo(At(-12, -10));
         Check("ghost valid on free land", _main.Tools.GhostError == PlacementError.None, _main.Tools.GhostError.ToString());
-        await ClickWorld(At(-8, -8));
-        Check("house placed", world.BuildingCount == 1 && _main.WorldView.BuildingViewCount == 1);
-        var house = world.Buildings.First();
-        Check("house at clicked point", house.Position.DistanceTo(At(-8, -8)) < 0.3, house.Position.ToString());
+        await ClickWorld(At(-12, -10));
+        Check("house placed", world.BuildingCount == 2 && _main.WorldView.BuildingViewCount == 2);
+        var house = world.Buildings.Last();
+        Check("house at clicked point", house.Position.DistanceTo(At(-12, -10)) < 0.3, house.Position.ToString());
 
-        await MoveTo(At(-6, -7));
+        await MoveTo(At(-10, -9));
         Check("ghost invalid over building", _main.Tools.GhostError == PlacementError.OverlapsBuilding, _main.Tools.GhostError.ToString());
         await Shot("02_ghost_invalid");
-        await ClickWorld(At(-6, -7));
-        Check("overlapping placement rejected", world.BuildingCount == 1);
+        await ClickWorld(At(-10, -9));
+        Check("overlapping placement rejected", world.BuildingCount == 2);
         Check("rejection shown to player", _main.Hud.StatusLabel.Text.Contains("Перетинається"), _main.Hud.StatusLabel.Text);
 
         await TapKey(Key.E);
         await TapKey(Key.E);
         Check("E rotates ghost by 2 x 15°", Math.Abs(_main.Tools.GhostRotation - Math.PI / 6) < 1e-6, $"{_main.Tools.GhostRotation:0.000}");
-        await ClickWorld(At(4, -8));
+        await ClickWorld(At(2, -12));
         var rotated = world.Buildings.Last();
-        Check("rotated house placed", world.BuildingCount == 2 && Math.Abs(rotated.Rotation - Math.PI / 6) < 1e-6);
+        Check("rotated house placed", world.BuildingCount == 3 && Math.Abs(rotated.Rotation - Math.PI / 6) < 1e-6);
 
         await ClickButton("build:storehouse");
-        await ClickWorld(At(-6, 10));
+        await ClickWorld(At(-12, 12));
         await ClickButton("build:well");
-        await ClickWorld(At(10, 10));
+        await ClickWorld(At(10, 12));
         await ClickButton("build:watchtower");
         await ClickWorld(At(14, -14));
         await ClickButton("build:woodcutter");
-        await ClickWorld(At(-15, 12));
-        Check("all five test building types placed", world.BuildingCount == 6 && world.Buildings.Select(b => b.DefId).Distinct().Count() == 5,
+        await ClickWorld(At(2, 14));
+        Check("all five test building types placed", world.BuildingCount == 7 && world.Buildings.Select(b => b.DefId).Distinct().Count() == 5,
             string.Join(",", world.Buildings.Select(b => b.DefId)));
         Check("views match simulation", _main.WorldView.BuildingViewCount == world.BuildingCount);
 
         // ---------- Roads ----------
         await ClickButton("tool:road");
-        await ClickWorld(At(-18, 2));
-        await MoveTo(At(16, 2));
+        await ClickWorld(At(-18, 6));
+        await MoveTo(At(16, 6));
         Check("road ghost valid", _main.Tools.GhostError == PlacementError.None, _main.Tools.GhostError.ToString());
-        await ClickWorld(At(16, 2));
+        await ClickWorld(At(16, 6));
         Check("road placed", world.RoadCount == 1 && _main.WorldView.RoadViewCount == 1);
         await ClickWorld(At(16, -4));
-        Check("road continues from previous end", world.RoadCount == 2 && world.Roads.Last().Start.DistanceTo(At(16, 2)) < 0.3);
+        Check("road continues from previous end", world.RoadCount == 2 && world.Roads.Last().Start.DistanceTo(At(16, 6)) < 0.3);
         await ClickWorld(At(0, 0), MouseButton.Right);
         Check("right click ends road chain", _main.Tools.Mode == ToolMode.Road && _main.Tools.RoadStart is null);
 
         await ClickButton("build:house");
-        await MoveTo(At(0, 2));
+        await MoveTo(At(10, 6));
         Check("building on road shows invalid", _main.Tools.GhostError == PlacementError.OverlapsRoad, _main.Tools.GhostError.ToString());
-        await ClickWorld(At(0, 2));
-        Check("building on road rejected", world.BuildingCount == 6);
+        await ClickWorld(At(10, 6));
+        Check("building on road rejected", world.BuildingCount == 7);
         await Shot("03_built");
 
         // ---------- Terrain ----------
@@ -148,7 +153,7 @@ public partial class AutoTest : Node
             Check("ghost invalid on water", _main.Tools.GhostError == PlacementError.BlockedTerrain, _main.Tools.GhostError.ToString());
             await Shot("04_water_ghost");
             await ClickWorld(w);
-            Check("placement on water rejected", world.BuildingCount == 6 && _main.Hud.StatusLabel.Text.Contains("Непридатна"), _main.Hud.StatusLabel.Text);
+            Check("placement on water rejected", world.BuildingCount == 7 && _main.Hud.StatusLabel.Text.Contains("Непридатна"), _main.Hud.StatusLabel.Text);
             cam.CenterOn(Bridge.Units.ToPixels(_s));
             await Frames(2);
         }
@@ -156,28 +161,27 @@ public partial class AutoTest : Node
 
         // ---------- Select, move, demolish ----------
         await ClickButton("tool:select");
-        await ClickWorld(At(-8, -8));
+        await ClickWorld(At(-12, -10));
         Check("click selects building", _main.Tools.Selected == house.Id && _main.Hud.InfoPanel.Visible);
         await Shot("05_selected");
 
         await ClickButton("move");
         Check("move mode", _main.Tools.Mode == ToolMode.MoveBuilding);
-        await ClickWorld(At(-8, -16));
+        await ClickWorld(At(-12, -16));
         var moved = world.GetBuilding(house.Id)!;
-        Check("building moved", moved.Position.DistanceTo(At(-8, -16)) < 0.3 && _main.Tools.Mode == ToolMode.Select, moved.Position.ToString());
+        Check("building moved", moved.Position.DistanceTo(At(-12, -16)) < 0.3 && _main.Tools.Mode == ToolMode.Select, moved.Position.ToString());
 
         await ClickButton("demolish_selected");
-        Check("demolish from info panel", world.GetBuilding(house.Id) is null && world.BuildingCount == 5);
+        Check("demolish from info panel", world.GetBuilding(house.Id) is null && world.BuildingCount == 6);
 
         await ClickButton("tool:demolish");
-        await ClickWorld(At(10, 10));
-        Check("demolish tool removes building", world.BuildingCount == 4 && _main.WorldView.BuildingViewCount == 4);
-        await ClickWorld(At(-10, 2));
+        await ClickWorld(At(10, 12));
+        Check("demolish tool removes building", world.BuildingCount == 5 && _main.WorldView.BuildingViewCount == 5);
+        await ClickWorld(At(-10, 6));
         Check("demolish tool removes road", world.RoadCount == 1 && _main.WorldView.RoadViewCount == 1);
 
         // ---------- Time ----------
-        await TapKey(Key.Space);
-        Check("space pauses", sim.Clock.IsPaused);
+        Check("still paused after building", sim.Clock.IsPaused);
         var tick = sim.Clock.CurrentTick;
         await Frames(20);
         Check("no ticks while paused", sim.Clock.CurrentTick == tick);
@@ -202,8 +206,171 @@ public partial class AutoTest : Node
         var oldSeed = world.Seed;
         await ClickButton("newmap");
         await Frames(3);
-        Check("new map generated", _main.Sim.World.Seed != oldSeed && _main.Sim.World.BuildingCount == 0 && _main.WorldView.BuildingViewCount == 0);
+        Check("new map generated", _main.Sim.World.Seed != oldSeed && _main.WorldView.BuildingViewCount == _main.Sim.World.BuildingCount);
+        CheckStartCamp(_main.Sim.World);
         await Shot("07_new_map");
+
+        await Economy();
+    }
+
+    /// <summary>
+    /// Stage 2 acceptance on a fresh map: place a woodcutter by clicks → settlers carry wood from
+    /// the storehouse and build it → workers go there → harvested wood arrives in storage.
+    /// </summary>
+    private async Task Economy()
+    {
+        var sim = _main.Sim;
+        var world = sim.World;
+        var cam = _main.Camera;
+        _s = world.Map.StartPosition;
+        sim.Clock.Pause();
+
+        // ---- Deposits block placement ----
+        var bush = FindDepositSpot(world, r => r != "wood", 200);
+        if (bush is { } b)
+        {
+            cam.CenterOn(Bridge.Units.ToPixels(b));
+            await Frames(2);
+            await ClickButton("build:well");
+            await MoveTo(b);
+            Check("ghost invalid on a resource deposit", _main.Tools.GhostError == PlacementError.BlockedByResource, _main.Tools.GhostError.ToString());
+            await TapKey(Key.Escape);
+        }
+        else GD.Print("  SKIP  no stone/berry deposit near start on this seed");
+
+        // ---- Place the woodcutter ----
+        var spot = FindWoodcutterSpot(world);
+        if (spot is not { } site) { Fail("woodcutter spot", "no buildable spot near forest; choose another seed"); return; }
+        cam.CenterOn(Bridge.Units.ToPixels(site));
+        await Frames(2);
+        var woodBefore = world.StockTotal("wood");
+        await ClickButton("build:woodcutter");
+        await ClickWorld(site);
+        var cutter = world.Buildings.LastOrDefault(x => x.DefId == "woodcutter");
+        Check("woodcutter site placed", cutter is not null && !world.IsComplete(cutter.Id));
+        if (cutter is null) return;
+        Check("site drawn as construction", _main.WorldView.GetBuildingView(cutter.Id)?.SiteProgress is not null);
+        await TapKey(Key.Escape);
+
+        // ---- Fast-forward until built ----
+        sim.Clock.SetSpeed(20);
+        sim.Clock.Resume();
+        var cost = world.Defs.Building("woodcutter").Cost["wood"];
+        var sawDelivery = false;
+        var built = await WaitFor(() =>
+        {
+            var state = world.GetState(cutter.Id);
+            if (state?.Site is { } s && s.DeliveredAmount("wood") > 0) sawDelivery = true;
+            return world.IsComplete(cutter.Id);
+        }, 60);
+        Check("materials were delivered to the site", sawDelivery);
+        Check("woodcutter built by settlers", built, $"game time {sim.GameSeconds:0} s");
+        Check("its cost left the storehouse", world.StockTotal("wood") == woodBefore - cost, $"{woodBefore} -> {world.StockTotal("wood")}");
+        await Shot("08_woodcutter_built");
+
+        // ---- Work and harvest ----
+        var hired = await WaitFor(() => world.GetState(cutter.Id)!.Workers.Count > 0, 10);
+        Check("settler assigned to the woodcutter", hired);
+        var afterBuild = world.StockTotal("wood");
+        var harvested = await WaitFor(() => world.StockTotal("wood") > afterBuild, 60);
+        Check("harvested wood arrives in storage", harvested, $"{afterBuild} -> {world.StockTotal("wood")}");
+        await Frames(15);
+        Check("HUD shows stock and population", _main.Hud.ResourcesLabel.Text.Contains("Дерево:") && _main.Hud.ResourcesLabel.Text.Contains($"Мешканці: {world.SettlerCount}"), _main.Hud.ResourcesLabel.Text);
+        var depleted = await WaitFor(() => _main.WorldView.CellUpdates > 0, 60);
+        Check("exhausted forest cell redrawn", depleted);
+
+        // ---- Inspect by clicking ----
+        sim.Clock.Pause();
+        sim.Clock.SetSpeed(1);
+        await Frames(2);
+        var settler = world.Settlers.First(s => s.Workplace == cutter.Id);
+        cam.CenterOn(Bridge.Units.ToPixels(settler.Position));
+        await Frames(2);
+        await ClickButton("tool:select");
+        await ClickScreen(_main.WorldView.GetSettlerView(settler.Id)!.GetGlobalTransformWithCanvas().Origin);
+        await Frames(15); // HUD refreshes its info text a few times per second
+        Check("click selects a settler", _main.Tools.SelectedSettler == settler.Id && _main.Hud.InfoBody.Text.Contains("Зараз:"),
+            $"{_main.Tools.SelectedSettler} {_main.Hud.InfoBody.Text}");
+        await Shot("09_settler_selected");
+
+        var store = world.Storages().First().Building;
+        cam.CenterOn(Bridge.Units.ToPixels(store.Position));
+        await Frames(2);
+        await ClickWorld(store.Position);
+        await Frames(15);
+        Check("storehouse panel lists stock", _main.Tools.Selected == store.Id && _main.Hud.InfoBody.Text.Contains("Склад:") && !_main.Hud.InfoBody.Text.Contains('\r'), _main.Hud.InfoBody.Text);
+        Check("finished building cannot be moved", !_main.Hud.Buttons["move"].Visible);
+        await Shot("10_storehouse");
+    }
+
+    private void CheckStartCamp(GameWorld world)
+    {
+        var start = world.Defs.Start;
+        Check("start camp: settlers spawned", world.SettlerCount == start.Settlers && _main.WorldView.SettlerViewCount == start.Settlers,
+            $"{world.SettlerCount}/{start.Settlers}");
+        Check("start camp: buildings finished", world.BuildingCount == start.Buildings.Count && world.Buildings.All(b => world.IsComplete(b.Id)));
+        Check("start camp: goods in storage", start.Resources.All(kv => world.StockTotal(kv.Key) == kv.Value));
+    }
+
+    /// <summary>Runs frames until the condition holds or the real-time limit passes.</summary>
+    private async Task<bool> WaitFor(Func<bool> condition, double realSeconds)
+    {
+        var until = Time.GetTicksMsec() + (ulong)(realSeconds * 1000);
+        while (!condition())
+        {
+            if (Time.GetTicksMsec() > until) return false;
+            await Frames(1);
+        }
+        return true;
+    }
+
+    /// <summary>Centre of the deposit cell (of a matching resource) nearest to the start.</summary>
+    private static Vec2? FindDepositSpot(GameWorld world, Func<string, bool> resource, int maxRadius, bool buildableOnly = true)
+    {
+        var map = world.Map;
+        var d = map.Deposits;
+        var (cx, cy) = map.CellOf(map.StartPosition);
+        for (var r = 1; r < maxRadius; r++)
+        for (var dy = -r; dy <= r; dy++)
+        for (var dx = -r; dx <= r; dx++)
+        {
+            if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+            int x = cx + dx, y = cy + dy;
+            if (x < 1 || y < 1 || x >= map.Width - 1 || y >= map.Height - 1) continue;
+            if (!d.HasDeposit(x, y) || !resource(world.Defs.Resources[d.ResourceAt(x, y)].Id)) continue;
+            if (buildableOnly) // the terrain error would win over the deposit one, so need buildable ground around
+            {
+                var ok = true;
+                for (var j = -2; j <= 2 && ok; j++)
+                for (var i = -2; i <= 2 && ok; i++)
+                    ok = map.InBounds(x + i, y + j) && world.Defs.Terrain(map.TerrainAt(x + i, y + j)).Buildable;
+                if (!ok) continue;
+            }
+            return map.CellCenter(x, y);
+        }
+        return null;
+    }
+
+    /// <summary>Buildable woodcutter spot closest to the start with forest deposits well within its radius.</summary>
+    private static Vec2? FindWoodcutterSpot(GameWorld world)
+    {
+        var map = world.Map;
+        var def = world.Defs.Building("woodcutter");
+        var wood = FindDepositSpot(world, r => r == "wood", 150, buildableOnly: false);
+        if (wood is not { } forest) return null;
+        Vec2? best = null;
+        var bestDistance = double.MaxValue;
+        for (var y = -30.0; y <= 30; y += 2)
+        for (var x = -30.0; x <= 30; x += 2)
+        {
+            var p = new Vec2(forest.X + x, forest.Y + y);
+            if (p.DistanceTo(forest) > def.Harvest!.Radius * 0.6) continue;
+            if (world.CheckBuildingPlacement("woodcutter", p, 0) != PlacementError.None) continue;
+            if (world.Nav.RegionOf(p + new Vec2(0, def.Depth)) != world.Nav.RegionOf(map.StartPosition + new Vec2(0, 6))) continue;
+            var dist = p.DistanceTo(map.StartPosition);
+            if (dist < bestDistance) { bestDistance = dist; best = p; }
+        }
+        return best;
     }
 
     // ---------- Helpers ----------

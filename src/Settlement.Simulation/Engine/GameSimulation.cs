@@ -1,30 +1,44 @@
 using Settlement.Core.Defs;
 using Settlement.Core.Events;
+using Settlement.Core.Geometry;
 using Settlement.Core.Time;
+using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Commands;
+using Settlement.Simulation.Population;
+using Settlement.Simulation.Systems;
 using Settlement.Simulation.World;
 using Settlement.Simulation.World.Generation;
 
 namespace Settlement.Simulation.Engine;
 
 /// <summary>
-/// Entry point used by the presentation layer: owns the world, clock, event bus and
-/// command queue. The host calls <see cref="Update"/> once per frame with real elapsed time.
+/// Entry point used by the presentation layer: owns the world, clock, event bus, command queue
+/// and systems. The host calls <see cref="Update"/> once per frame with real elapsed time.
 /// </summary>
 public sealed class GameSimulation
 {
     private readonly Queue<IGameCommand> _commands = new();
 
-    public GameSimulation(DefDatabase defs, ulong seed, GameClock? clock = null)
+    /// <param name="applyStart">Place the starting buildings, goods and settlers from start.json.</param>
+    public GameSimulation(DefDatabase defs, ulong seed, GameClock? clock = null, bool applyStart = true)
+        : this(new GameWorld(defs, MapGenerator.Generate(defs, seed), seed), clock, applyStart)
     {
-        World = new GameWorld(defs, MapGenerator.Generate(defs, seed), seed);
+    }
+
+    public GameSimulation(GameWorld world, GameClock? clock = null, bool applyStart = false)
+    {
+        World = world;
         Clock = clock ?? new GameClock();
         Events = new EventBus();
+        // Fixed order: assign jobs and homes first, then settlers act on them.
+        Scheduler = new SystemScheduler([new LaborSystem(), new HousingSystem(), new SettlerSystem()]);
+        if (applyStart) ApplyStart();
     }
 
     public GameWorld World { get; }
     public GameClock Clock { get; }
     public EventBus Events { get; }
+    public SystemScheduler Scheduler { get; }
 
     /// <summary>Game time elapsed, in seconds.</summary>
     public double GameSeconds => Clock.CurrentTick * Clock.TickDuration;
@@ -32,23 +46,64 @@ public sealed class GameSimulation
     public void Enqueue(IGameCommand command) => _commands.Enqueue(command);
 
     /// <summary>
-    /// Applies queued commands, then advances time. Commands are applied even while paused,
-    /// so the player can plan construction on pause (stamped with the current tick).
+    /// Applies queued commands, then advances time tick by tick. Commands are applied even while
+    /// paused, so the player can plan construction on pause (stamped with the current tick).
     /// Returns the number of ticks simulated.
     /// </summary>
     public int Update(double realDeltaSeconds)
     {
         ApplyCommands();
+        var startTick = Clock.CurrentTick;
         var ticks = Clock.Advance(realDeltaSeconds);
-        // Stage 1 has no per-tick systems yet (construction is instant). Systems are
-        // introduced with their first real user in stage 2; see docs/STATUS.md.
+        for (var i = 1; i <= ticks; i++) Step(startTick + i);
         Events.Flush();
         return ticks;
+    }
+
+    /// <summary>Runs exactly one tick without touching the clock's real-time accounting (tests, tools).</summary>
+    public void StepOnce()
+    {
+        ApplyCommands();
+        Clock.RestoreTick(Clock.CurrentTick + 1);
+        Step(Clock.CurrentTick);
+        Events.Flush();
+    }
+
+    private void Step(long tick)
+    {
+        Scheduler.Tick(new SimContext(World, Events, tick, Clock.TickDuration));
+        Events.Flush();
     }
 
     private void ApplyCommands()
     {
         var context = new CommandContext(World, Events, Clock.CurrentTick);
         while (_commands.Count > 0) _commands.Dequeue().Execute(context);
+    }
+
+    /// <summary>Starting camp: buildings (finished), goods in storage and settlers around it.</summary>
+    private void ApplyStart()
+    {
+        var start = World.Defs.Start;
+        var origin = World.Map.StartPosition;
+        foreach (var sb in start.Buildings)
+        {
+            var b = World.AddBuilding(sb.Id, new Vec2(origin.X + sb.OffsetX, origin.Y + sb.OffsetY), sb.Rotation, complete: true);
+            Events.Publish(new BuildingPlaced(b));
+            Events.Publish(new BuildingCompleted(b.Id));
+        }
+        foreach (var (res, amount) in start.Resources.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            World.AddToStorages(res, amount, origin);
+
+        var anchor = World.Buildings.FirstOrDefault() is { } first ? World.AccessPoint(first.Id) ?? origin : origin;
+        for (var i = 0; i < start.Settlers; i++)
+        {
+            // Small deterministic ring around the entrance of the first building.
+            var angle = i * (Math.PI * 2 / Math.Max(1, start.Settlers));
+            var p = anchor + new Vec2(Math.Cos(angle), Math.Sin(angle)) * 2.5;
+            if (!World.Nav.IsWalkable(p)) p = anchor;
+            Events.Publish(new SettlerSpawned(World.AddSettler(start.Race, p)));
+        }
+        Events.Flush();
     }
 }

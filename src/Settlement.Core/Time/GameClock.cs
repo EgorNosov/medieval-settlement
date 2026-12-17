@@ -30,6 +30,12 @@ public sealed class GameClock
 
     public bool IsPaused { get; private set; }
 
+    /// <summary>
+    /// How far real time has progressed towards the next tick (0..1). Renderers use it to
+    /// interpolate positions between ticks; it never affects the simulation.
+    /// </summary>
+    public double Alpha => Math.Clamp(_accumulatedSeconds * TicksPerSecond, 0, 1);
+
     /// <summary>Speed multiplier applied to real time (1 = normal).</summary>
     public double Speed { get; private set; } = 1.0;
 
