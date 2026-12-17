@@ -7,6 +7,11 @@
     { "id": "chop_firewood", "name": "Колоття дров",      "building": "woodshed",   "inputs": { "wood": 1 },                 "outputs": { "firewood": 2 }, "workTime": 5 },
     { "id": "sew_clothes",   "name": "Шиття одягу",       "building": "tailor",     "inputs": { "flax": 2 },                 "outputs": { "clothes": 1 },  "workTime": 10 },
     { "id": "smelt_iron",    "name": "Виплавка заліза",   "building": "smelter",    "inputs": { "iron_ore": 2, "wood": 1 },  "outputs": { "iron": 1 },     "workTime": 10 },
-    { "id": "forge_tools",   "name": "Кування інструментів", "building": "smithy",  "inputs": { "iron": 1, "wood": 1 },      "outputs": { "tools": 1 },    "workTime": 12 }
+    { "id": "forge_tools",   "name": "Кування інструментів", "building": "smithy",  "inputs": { "iron": 1, "wood": 1 },      "outputs": { "tools": 1 },    "workTime": 12 },
+    { "id": "forge_weapons", "name": "Кування зброї",  "building": "weaponsmith", "inputs": { "iron": 1, "wood": 1 }, "outputs": { "weapons": 1 }, "workTime": 20 },
+    { "id": "make_spears",   "name": "Виготовлення списів", "building": "spearmaker", "inputs": { "wood": 1 },    "outputs": { "spears": 2 },  "workTime": 8 },
+    { "id": "raise_horses",  "name": "Вирощування коней", "building": "stable", "inputs": { "grain": 6 },        "outputs": { "horses": 1 },  "workTime": 40 },
+    { "id": "make_bows",     "name": "Виготовлення луків", "building": "bowyer", "inputs": { "wood": 2 },           "outputs": { "bows": 1 },    "workTime": 15 },
+    { "id": "forge_armor",   "name": "Кування обладунків", "building": "armorer", "inputs": { "iron": 2 },          "outputs": { "armor": 1 },   "workTime": 30 }
   ]
 }

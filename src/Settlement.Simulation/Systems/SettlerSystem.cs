@@ -6,6 +6,7 @@ using Settlement.Simulation.Navigation;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.Research;
 using Settlement.Simulation.Resources;
+using Settlement.Simulation.Threats;
 using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Systems;
@@ -31,7 +32,10 @@ public sealed class SettlerSystem : ISimulationSystem
     {
         foreach (var s in c.World.Settlers)
         {
+            // Soldiers on duty are moved by the military system.
+            if (s.Soldier is { OnDuty: true }) continue;
             s.PreviousPosition = s.Position;
+            if (!s.IsSoldier) React(c, s);
             // A few instant steps (pick up, store…) may follow each other within one tick.
             for (var i = 0; i < MaxStepsPerTick; i++)
             {
@@ -57,6 +61,7 @@ public sealed class SettlerSystem : ISimulationSystem
             if (!PlanUnload(c, s)) Wait(c, s, SettlerActivity.Waiting);
             return;
         }
+        if (s.Disease is not null && PlanTreatment(c, s)) return;
         if (PlanUrgentNeed(c, s)) return;
 
         if (s.Workplace is { } wp && c.World.IsComplete(wp))
@@ -65,7 +70,7 @@ public sealed class SettlerSystem : ISimulationSystem
             return;
         }
 
-        if (s.Workplace is null && PlanConstruction(c, s)) return;
+        if (s.Workplace is null && !s.IsSoldier && PlanConstruction(c, s)) return;
         PlanIdle(c, s);
     }
 
@@ -189,6 +194,7 @@ public sealed class SettlerSystem : ISimulationSystem
         if (def.Harvest is { } harvest) PlanHarvest(c, s, workplaceId, building, state, harvest);
         else if (def.Farming is { } farming) PlanFarming(c, s, building, state, farming);
         else if (def.Research is { } research) PlanResearch(c, s, building, state, research);
+        else if (def.Healing is { } healing) PlanHealer(c, s, building, state, healing);
         else if (w.Defs.RecipeFor(def.Id) is { } recipe) PlanProduction(c, s, building, state, recipe);
         else PlanIdle(c, s);
     }
@@ -541,6 +547,158 @@ public sealed class SettlerSystem : ISimulationSystem
         Wait(c, s, SettlerActivity.Idle);
     }
 
+    // =====================================================================
+    // Threats (stage 5): hiding from enemies, firefighting, treatment
+    // =====================================================================
+
+    /// <summary>
+    /// Interrupts a civilian's plan when something urgent happens: an enemy close by (hide) or a fire
+    /// nearby that needs more hands (fetch water and put it out). Fires are checked once a second.
+    /// </summary>
+    private static void React(SimContext c, Settler s)
+    {
+        var w = c.World;
+        if (IsHiding(s)) return;
+        var alarm = w.Defs.Threats.AlarmRadius;
+        if (w.EnemyCount > 0 && w.Enemies.Any(e => e.Position.DistanceTo(s.Position) <= alarm))
+        {
+            w.AbortPlan(s);
+            PlanHide(c, s);
+            return;
+        }
+        if ((c.Tick + s.Id.Value) % 10 != 0 || s.HasCargo || s.Disease is not null) return;
+        if (s.Reservations.Any(r => r.Kind == ReservationKind.Firefighting)) return;
+        if (FindFire(w, s) is not { } fire) return;
+        w.AbortPlan(s);
+        PlanFirefighting(c, s, fire.Fire, fire.FireAccess, fire.Water, fire.WaterAccess);
+    }
+
+    private static bool IsHiding(Settler s) => s.Plan.Skip(s.StepIndex).Any(p => p.Kind == StepKind.Hide);
+
+    /// <summary>Nearest burning building that still needs firefighters and has water close enough.</summary>
+    private static (BuildingId Fire, Vec2 FireAccess, BuildingId Water, Vec2 WaterAccess)? FindFire(GameWorld w, Settler s)
+    {
+        var settings = w.Defs.Threats.Fire;
+        foreach (var b in w.Buildings
+                     .Where(b => w.GetState(b.Id)!.Burning && b.Position.DistanceTo(s.Position) <= settings.AlarmRadius)
+                     .OrderBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value))
+        {
+            var helpers = w.Settlers.Count(o => o.Reservations.Any(r => r.Kind == ReservationKind.Firefighting && r.Building == b.Id));
+            if (helpers >= settings.Firefighters) continue;
+            if (ReachableAccess(w, s, b.Id) is not { } fireAccess) continue;
+            var water = w.Buildings
+                .Where(x => w.Defs.Building(x.DefId).WaterSource && w.IsComplete(x.Id) && x.Position.DistanceTo(b.Position) <= settings.WaterRadius)
+                .OrderBy(x => x.Position.DistanceTo(b.Position)).ThenBy(x => x.Id.Value)
+                .FirstOrDefault(x => ReachableAccess(w, s, x.Id) is not null);
+            if (water is null) continue;
+            return (b.Id, fireAccess, water.Id, ReachableAccess(w, s, water.Id)!.Value);
+        }
+        return null;
+    }
+
+    private static void PlanFirefighting(SimContext c, Settler s, BuildingId fire, Vec2 fireAccess, BuildingId water, Vec2 waterAccess)
+    {
+        var settings = c.World.Defs.Threats.Fire;
+        s.Reservations.Add(new Reservation(ReservationKind.Firefighting) { Building = fire });
+        s.Plan.Add(Move(waterAccess, SettlerActivity.FetchingWater));
+        s.Plan.Add(new TaskStep(StepKind.FetchWater) { Building = water, Duration = settings.FetchTime, Activity = SettlerActivity.FetchingWater });
+        s.Plan.Add(Move(fireAccess, SettlerActivity.Extinguishing));
+        s.Plan.Add(new TaskStep(StepKind.Extinguish) { Building = fire, Value = settings.ExtinguishPerTrip, Activity = SettlerActivity.Extinguishing });
+    }
+
+    private static bool ExecuteExtinguish(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        var id = step.Building!.Value;
+        if (w.GetState(id) is { Burning: true } state)
+        {
+            state.Fire = Math.Max(0, state.Fire - step.Value);
+            if (!state.Burning) c.Events.Publish(new FireOut(id));
+        }
+        Consume(w, s, ReservationKind.Firefighting, id, null);
+        return Advance(s);
+    }
+
+    /// <summary>
+    /// Run to a shelter (own home if it is away from the enemies, else the nearest house or storage
+    /// away from them, else the nearest one) and stay inside while enemies are near.
+    /// </summary>
+    private static void PlanHide(SimContext c, Settler s)
+    {
+        var w = c.World;
+        var alarm = w.Defs.Threats.AlarmRadius;
+        bool Safe(Buildings.Building b) => !w.Enemies.Any(e => e.Position.DistanceTo(b.Position) <= alarm);
+        var shelters = w.Buildings
+            .Where(b => w.IsComplete(b.Id) && (w.BedsOf(b.Id) > 0 || w.GetState(b.Id)!.Storage is not null))
+            .Where(b => ReachableAccess(w, s, b.Id) is not null)
+            .OrderBy(b => b.Id == s.Home ? 0 : 1).ThenBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value)
+            .ToList();
+        var shelter = shelters.FirstOrDefault(Safe) ?? shelters.OrderBy(b => b.Position.DistanceTo(s.Position)).FirstOrDefault();
+        if (shelter is null)
+        {
+            Wait(c, s, SettlerActivity.Hiding);
+            return;
+        }
+        s.Plan.Add(Move(ReachableAccess(w, s, shelter.Id)!.Value, SettlerActivity.Hiding));
+        s.Plan.Add(new TaskStep(StepKind.Hide) { Building = shelter.Id, Duration = w.Defs.Population.IdleWait, Activity = SettlerActivity.Hiding });
+    }
+
+    private static bool ExecuteHide(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        s.Hiding = true;
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt;
+        if (s.Timer > 1e-9) return false;
+        // Come out only when no enemy is around any more.
+        var clear = w.Defs.Threats.AlarmRadius * 1.5;
+        if (w.Enemies.Any(e => e.Position.DistanceTo(s.Position) <= clear)) { s.Timer = step.Duration; return false; }
+        s.Hiding = false;
+        return Advance(s);
+    }
+
+    /// <summary>A sick settler goes to a staffed healer to be cured.</summary>
+    private static bool PlanTreatment(SimContext c, Settler s)
+    {
+        var w = c.World;
+        var healer = w.Buildings
+            .Where(b => w.Defs.Building(b.DefId).Healing is not null && w.IsComplete(b.Id) && w.GetState(b.Id)!.Workers.Count > 0)
+            .OrderBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value)
+            .FirstOrDefault(b => ReachableAccess(w, s, b.Id) is not null);
+        if (healer is null) return false;
+        var healing = w.Defs.Building(healer.DefId).Healing!;
+        s.Plan.Add(Move(ReachableAccess(w, s, healer.Id)!.Value, SettlerActivity.BeingTreated));
+        s.Plan.Add(new TaskStep(StepKind.Treat) { Building = healer.Id, Duration = healing.TreatTime, Activity = SettlerActivity.BeingTreated });
+        return true;
+    }
+
+    private static bool ExecuteTreat(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        if (w.GetState(step.Building!.Value) is not { Workers.Count: > 0 }) return Fail(c, s);
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt;
+        if (s.Timer > 1e-9) return false;
+        if (w.Cure(s)) c.Events.Publish(new SettlerRecovered(s.Id, Treated: true));
+        return Advance(s);
+    }
+
+    /// <summary>The healer stays at work while anyone is sick.</summary>
+    private static void PlanHealer(SimContext c, Settler s, Building building, BuildingState state, HealingDef healing)
+    {
+        var w = c.World;
+        if (!w.Settlers.Any(x => x.Disease is not null))
+        {
+            state.Status = WorkStatus.NoPatients;
+            Wait(c, s, SettlerActivity.Waiting);
+            return;
+        }
+        if (ReachableAccess(w, s, building.Id) is not { } access) { Wait(c, s, SettlerActivity.Waiting); return; }
+        state.Status = WorkStatus.Ok;
+        s.Plan.Add(Move(access, SettlerActivity.GoingToWork));
+        s.Plan.Add(new TaskStep(StepKind.Tend) { Building = building.Id, Duration = healing.WorkTime, Activity = SettlerActivity.Treating });
+    }
+
     /// <summary>The building's entrance if the settler can walk there (same connected area), else null.</summary>
     private static Vec2? ReachableAccess(GameWorld w, Settler s, BuildingId id)
     {
@@ -580,6 +738,11 @@ public sealed class SettlerSystem : ISimulationSystem
             StepKind.Sow => ExecuteSow(c, s, step),
             StepKind.Reap => ExecuteReap(c, s, step),
             StepKind.Research => AtBuilding(c, s, step) && ExecuteResearch(c, s, step),
+            StepKind.Hide => AtBuilding(c, s, step) && ExecuteHide(c, s, step),
+            StepKind.FetchWater => AtBuilding(c, s, step) && ExecuteWait(c, s, step),
+            StepKind.Extinguish => AtBuilding(c, s, step) && ExecuteExtinguish(c, s, step),
+            StepKind.Tend => AtBuilding(c, s, step) && ExecuteWait(c, s, step),
+            StepKind.Treat => AtBuilding(c, s, step) && ExecuteTreat(c, s, step),
             _ => Fail(c, s),
         };
     }

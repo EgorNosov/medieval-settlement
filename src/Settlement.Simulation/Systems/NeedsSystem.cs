@@ -46,6 +46,7 @@ public sealed class NeedsSystem : ISimulationSystem
             for (var i = 0; i < defs.Needs.Count; i++) mood += defs.Needs[i].Weight * s.Needs[i];
             s.Mood = totalWeight > 0 ? mood / totalWeight : 1;
             s.Efficiency = minEfficiency + (1 - minEfficiency) * s.Mood;
+            if (s.Disease is { } disease) s.Efficiency *= defs.Disease(disease).WorkSpeed;
 
             string? lacking = null;
             var allVitalOk = true;
@@ -56,9 +57,11 @@ public sealed class NeedsSystem : ISimulationSystem
                 if (s.Needs[i] <= settings.Health.RecoverAbove) allVitalOk = false;
             }
             if (lacking is not null) s.Health -= settings.Health.DamagePerDay * days;
-            else if (allVitalOk) s.Health += settings.Health.RecoveryPerDay * days;
+            // Health at zero (wounds, disease) is fatal: recovery must not lift it back before the check.
+            else if (allVitalOk && s.Disease is null && s.Health > 0) s.Health += settings.Health.RecoveryPerDay * days;
             s.Health = Math.Clamp(s.Health, 0, 1);
-            if (s.Health <= 0) dead.Add((s, lacking ?? "health"));
+            // Cause: a missing vital need, else what hurt it last (enemy, disease), else plain health.
+            if (s.Health <= 0) dead.Add((s, lacking ?? s.HarmCause ?? "health"));
         }
 
         foreach (var (s, cause) in dead)

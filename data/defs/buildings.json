@@ -64,12 +64,38 @@
       "cost": { "wood": 40, "stone": 20 }, "buildWork": 30, "tradePost": true, "requiresTech": "commerce" },
 
     { "id": "well", "name": "Колодязь", "category": "public", "width": 3, "depth": 3, "color": "#6f8fa8", "label": "О",
-      "cost": { "stone": 15 }, "buildWork": 15, "services": { "water": 1.0 }, "serviceTime": 3 },
+      "cost": { "stone": 15 }, "buildWork": 15, "services": { "water": 1.0 }, "serviceTime": 3, "waterSource": true, "flammable": false },
     { "id": "tavern", "name": "Таверна", "category": "public", "width": 8, "depth": 6, "color": "#9c5b2e", "label": "Т",
       "cost": { "wood": 35, "stone": 10 }, "buildWork": 30, "services": { "leisure": 0.6 }, "serviceTime": 6 },
-    // Watchtowers make homes nearby feel safe; real defence arrives in stage 5.
+    // Watchtowers make homes nearby feel safe; garrisoned soldiers shoot from them (damage per soldier).
     { "id": "watchtower", "name": "Сторожова вежа", "category": "defensive", "width": 4, "depth": 4, "color": "#7d7468", "label": "В",
-      "cost": { "wood": 20, "stone": 20 }, "buildWork": 30, "coverageNeed": "safety", "coverageRadius": 45 }
+      "cost": { "wood": 20, "stone": 20 }, "buildWork": 30, "coverageNeed": "safety", "coverageRadius": 45, "hp": 300,
+      "defense": { "range": 30, "damage": 8, "cooldown": 2, "garrison": 3 } },
+    // Walls are placed along a line, one 2×2 m segment per map cell; enemies must break through them.
+    { "id": "palisade", "name": "Частокіл", "category": "defensive", "width": 2, "depth": 2, "color": "#8a6a44", "label": "",
+      "cost": { "wood": 2 }, "buildWork": 2, "hp": 150, "wall": true },
+    { "id": "stone_wall", "name": "Кам'яна стіна", "category": "defensive", "width": 2, "depth": 2, "color": "#9a958c", "label": "",
+      "cost": { "stone": 3 }, "buildWork": 4, "hp": 500, "wall": true, "flammable": false, "requiresTech": "masonry" },
+    // Settlers pass through gates, enemies do not.
+    { "id": "gate", "name": "Ворота", "category": "defensive", "width": 2, "depth": 2, "color": "#6b4f2e", "label": "Г",
+      "cost": { "wood": 6 }, "buildWork": 6, "hp": 250, "gate": true },
+    { "id": "barracks", "name": "Казарма", "category": "military", "width": 10, "depth": 8, "color": "#7a4b4b", "label": "К",
+      "cost": { "wood": 40, "stone": 20 }, "buildWork": 40, "hp": 300,
+      "barracks": { "units": [ "militia", "infantry", "archer", "heavy_infantry", "cavalry" ] } },
+    { "id": "weaponsmith", "name": "Зброярня", "category": "military", "width": 6, "depth": 5, "color": "#5c5c70", "label": "З",
+      "cost": { "wood": 25, "stone": 15 }, "buildWork": 25, "workers": 2, "stockLimit": 20 },
+    { "id": "bowyer", "name": "Лучна майстерня", "category": "military", "width": 6, "depth": 5, "color": "#7b6a3a", "label": "Л",
+      "cost": { "wood": 25 }, "buildWork": 20, "workers": 2, "stockLimit": 20 },
+    { "id": "armorer", "name": "Обладунковий цех", "category": "military", "width": 6, "depth": 5, "color": "#4d5560", "label": "О",
+      "cost": { "wood": 20, "stone": 25 }, "buildWork": 30, "workers": 2, "stockLimit": 10, "requiresTech": "guilds" },
+    // Cheap spears for arming ordinary settlers in an emergency ("До зброї!" in the army panel).
+    { "id": "spearmaker", "name": "Майстерня списів", "category": "military", "width": 5, "depth": 4, "color": "#8a6a4a", "label": "Сп",
+      "cost": { "wood": 15 }, "buildWork": 12, "workers": 1, "stockLimit": 30 },
+    // Horses for cavalry are raised on grain.
+    { "id": "stable", "name": "Стайня", "category": "military", "width": 8, "depth": 6, "color": "#8b6b4a", "label": "Ст",
+      "cost": { "wood": 30, "stone": 10 }, "buildWork": 25, "workers": 1, "stockLimit": 6 },
+    { "id": "healer", "name": "Хата травниці", "category": "public", "width": 6, "depth": 5, "color": "#6a8f5a", "label": "+",
+      "cost": { "wood": 25 }, "buildWork": 20, "workers": 1, "healing": { "treatTime": 10, "workTime": 10 } }
   ],
   "roads": [
     // TEMP: roads are free and instant; costs come with balancing.

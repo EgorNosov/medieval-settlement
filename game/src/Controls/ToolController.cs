@@ -7,13 +7,14 @@ using Settlement.Game.View;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.Engine;
+using Settlement.Simulation.Military;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.Roads;
 using Settlement.Simulation.World;
 
 namespace Settlement.Game.Controls;
 
-public enum ToolMode { Select, PlaceBuilding, MoveBuilding, Road, Demolish }
+public enum ToolMode { Select, PlaceBuilding, MoveBuilding, Road, Demolish, Wall, SquadOrder }
 
 /// <summary>
 /// Turns mouse/keyboard input on the map into simulation commands and shows placement ghosts.
@@ -29,6 +30,7 @@ public partial class ToolController : Node2D
     private WorldView _worldView = null!;
     private BuildingView? _ghost;
     private RoadView? _roadGhost;
+    private WallGhostView? _wallGhost;
     private Vector2 _mouseScreen;
     private bool _hasMouse;
     private Vec2? _roadStart;
@@ -38,6 +40,12 @@ public partial class ToolController : Node2D
     public double GhostRotation { get; private set; }
     public BuildingId? Selected { get; private set; }
     public SettlerId? SelectedSettler { get; private set; }
+    public int? SelectedEnemy { get; private set; }
+    /// <summary>Squad and order waiting for a click on the map (mode <see cref="ToolMode.SquadOrder"/>).</summary>
+    public int? OrderSquad { get; private set; }
+    public OrderKind PendingOrder { get; private set; }
+    /// <summary>Wall segments the current line would place.</summary>
+    public int WallGhostCells { get; private set; }
     public PlacementError GhostError { get; private set; }
 
     /// <summary>Hint text of the placement ghost (soil fertility, missing technology), empty without a ghost.</summary>
@@ -93,6 +101,22 @@ public partial class ToolController : Node2D
         _worldView.SetDimmed(id, true);
     }
 
+    /// <summary>Wall tool: clicks give the ends of a line of segments.</summary>
+    public void BeginWall(string defId)
+    {
+        BuildingDefId = defId;
+        SetMode(ToolMode.Wall);
+    }
+
+    /// <summary>The next left click on the map gives the squad's order its point, enemy or tower.</summary>
+    public void BeginSquadOrder(int squad, OrderKind kind)
+    {
+        SetMode(ToolMode.SquadOrder);
+        OrderSquad = squad;
+        PendingOrder = kind;
+        StateChanged?.Invoke();
+    }
+
     public void DemolishSelected()
     {
         if (Selected is { } id) _sim.Enqueue(new DemolishBuildingCommand(id));
@@ -103,7 +127,8 @@ public partial class ToolController : Node2D
         if (Mode == ToolMode.MoveBuilding && Selected is { } moving) _worldView?.SetDimmed(moving, false);
         Mode = mode;
         _roadStart = null;
-        if (mode != ToolMode.PlaceBuilding && mode != ToolMode.MoveBuilding) BuildingDefId = null;
+        if (mode is not (ToolMode.PlaceBuilding or ToolMode.MoveBuilding or ToolMode.Wall)) BuildingDefId = null;
+        if (mode != ToolMode.SquadOrder) OrderSquad = null;
         if (mode == ToolMode.PlaceBuilding) GhostRotation = 0;
         RebuildGhosts();
         StateChanged?.Invoke();
@@ -129,7 +154,7 @@ public partial class ToolController : Node2D
                 break;
 
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }:
-                if (Mode == ToolMode.Road && _roadStart is not null) { _roadStart = null; UpdateGhosts(); }
+                if (Mode is ToolMode.Road or ToolMode.Wall && _roadStart is not null) { _roadStart = null; UpdateGhosts(); }
                 else SetMode(ToolMode.Select);
                 GetViewport().SetInputAsHandled();
                 break;
@@ -149,7 +174,7 @@ public partial class ToolController : Node2D
     public override void _Process(double delta)
     {
         // The camera may move under a still mouse; keep ghosts glued to the cursor.
-        if (_hasMouse && (_ghost is not null || _roadGhost is not null)) UpdateGhosts();
+        if (_hasMouse && (_ghost is not null || _roadGhost is not null || _wallGhost is not null)) UpdateGhosts();
     }
 
     private void OnLeftClick(Vec2 world)
@@ -157,8 +182,16 @@ public partial class ToolController : Node2D
         switch (Mode)
         {
             case ToolMode.Select:
-                if (_sim.World.FindSettlerAt(world) is { } settler) SelectSettler(settler.Id);
+                if (_sim.World.FindEnemyAt(world) is { } enemy) SelectEnemy(enemy.Id);
+                else if (_sim.World.FindSettlerAt(world) is { } settler) SelectSettler(settler.Id);
                 else Select(_sim.World.FindBuildingAt(world)?.Id);
+                break;
+            case ToolMode.Wall when BuildingDefId is not null:
+                if (_roadStart is not { } from) { _roadStart = world; UpdateGhosts(); }
+                else { _sim.Enqueue(new PlaceWallCommand(BuildingDefId, from, world)); _roadStart = null; UpdateGhosts(); }
+                break;
+            case ToolMode.SquadOrder when OrderSquad is { } squad:
+                IssueOrder(squad, world);
                 break;
             case ToolMode.PlaceBuilding when BuildingDefId is not null:
                 _sim.Enqueue(new PlaceBuildingCommand(BuildingDefId, world, GhostRotation));
@@ -177,6 +210,25 @@ public partial class ToolController : Node2D
         }
     }
 
+    private void IssueOrder(int squad, Vec2 world)
+    {
+        var w = _sim.World;
+        IGameCommand? command = PendingOrder switch
+        {
+            OrderKind.Attack => w.FindEnemyAt(world, 3) is { } e ? new SquadOrderCommand(squad, OrderKind.Attack, Enemy: e.Id) : null,
+            OrderKind.Garrison => w.FindBuildingAt(world) is { } b && w.Defs.Building(b.DefId).Defense is not null
+                ? new SquadOrderCommand(squad, OrderKind.Garrison, Building: b.Id) : null,
+            _ => new SquadOrderCommand(squad, PendingOrder, world),
+        };
+        if (command is null)
+        {
+            Message?.Invoke(PendingOrder == OrderKind.Attack ? "Клацніть по ворогу" : "Клацніть по вежі");
+            return;
+        }
+        _sim.Enqueue(command);
+        SetMode(ToolMode.Select);
+    }
+
     private void OnRejected(CommandRejected e)
     {
         var maxRoad = _sim.World.Defs.Road(RoadDefId).MaxLength;
@@ -185,20 +237,36 @@ public partial class ToolController : Node2D
 
     private void Select(BuildingId? id)
     {
+        ClearSelection();
         Selected = id;
         _worldView?.SetSelected(id);
-        SelectedSettler = null;
-        _worldView?.SetSelectedSettler(null);
         StateChanged?.Invoke();
     }
 
     private void SelectSettler(SettlerId id)
     {
-        Selected = null;
-        _worldView?.SetSelected(null);
+        ClearSelection();
         SelectedSettler = id;
         _worldView?.SetSelectedSettler(id);
         StateChanged?.Invoke();
+    }
+
+    private void SelectEnemy(int id)
+    {
+        ClearSelection();
+        SelectedEnemy = id;
+        _worldView?.SetSelectedEnemy(id);
+        StateChanged?.Invoke();
+    }
+
+    private void ClearSelection()
+    {
+        Selected = null;
+        SelectedSettler = null;
+        SelectedEnemy = null;
+        _worldView?.SetSelected(null);
+        _worldView?.SetSelectedSettler(null);
+        _worldView?.SetSelectedEnemy(null);
     }
 
     private void Rotate(double delta)
@@ -219,6 +287,9 @@ public partial class ToolController : Node2D
         _ghost = null;
         _roadGhost?.QueueFree();
         _roadGhost = null;
+        _wallGhost?.QueueFree();
+        _wallGhost = null;
+        WallGhostCells = 0;
 
         if (Mode is ToolMode.PlaceBuilding or ToolMode.MoveBuilding && BuildingDefId is not null)
         {
@@ -231,6 +302,12 @@ public partial class ToolController : Node2D
             _roadGhost = RoadView.Create(_sim.World.Defs.Road(RoadDefId));
             _roadGhost.Name = "RoadGhost";
             AddChild(_roadGhost);
+        }
+        else if (Mode == ToolMode.Wall)
+        {
+            _wallGhost = WallGhostView.Create(_sim.World.Map.CellSize);
+            _wallGhost.Name = "WallGhost";
+            AddChild(_wallGhost);
         }
         UpdateGhosts();
     }
@@ -252,6 +329,17 @@ public partial class ToolController : Node2D
             _ghost.Note = def.Field
                 ? $"Родючість {_sim.World.FertilityUnder(_sim.World.BuildingFootprint(def, world, GhostRotation)) * 100:0}%"
                 : GhostError == PlacementError.Locked ? "Потрібна технологія" : "";
+        }
+
+        if (_wallGhost is not null && BuildingDefId is not null)
+        {
+            var w = _sim.World;
+            var cells = new List<(Vec2, bool)>();
+            foreach (var p in w.WallCells(_roadStart ?? world, world))
+                cells.Add((p, w.CheckBuildingPlacement(BuildingDefId, p, 0) == PlacementError.None));
+            _wallGhost.SetCells(cells);
+            WallGhostCells = cells.Count;
+            GhostError = cells.Exists(c => c.Item2) ? PlacementError.None : w.CheckBuildingPlacement(BuildingDefId, world, 0);
         }
 
         if (_roadGhost is not null)

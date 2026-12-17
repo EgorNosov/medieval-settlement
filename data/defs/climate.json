@@ -13,13 +13,13 @@
   "weather": [
     { "id": "clear", "name": "Ясно",  "chance": { "spring": 0.45, "summer": 0.5, "autumn": 0.35, "winter": 0.3 } },
     { "id": "rain",  "name": "Дощ",   "chance": { "spring": 0.35, "summer": 0.2, "autumn": 0.35, "winter": 0.05 },
-      "growth": 1.3, "walkSpeed": 0.9, "needDecay": { "warmth": 1.1 } },
+      "growth": 1.3, "walkSpeed": 0.9, "needDecay": { "warmth": 1.1 }, "fireDamp": 0.02 },
     { "id": "heat",  "name": "Спека", "chance": { "spring": 0.05, "summer": 0.22 },
       "growth": 0.6, "needDecay": { "water": 1.6 } },
     { "id": "storm", "name": "Буря",  "chance": { "spring": 0.05, "summer": 0.08, "autumn": 0.15, "winter": 0.05 },
-      "growth": 0.8, "cropDamage": 0.05, "walkSpeed": 0.7, "needDecay": { "warmth": 1.2 } },
+      "growth": 0.8, "cropDamage": 0.05, "walkSpeed": 0.7, "needDecay": { "warmth": 1.2 }, "fireDamp": 0.01 },
     { "id": "snow",  "name": "Сніг",  "chance": { "autumn": 0.05, "winter": 0.3 },
-      "walkSpeed": 0.75, "needDecay": { "warmth": 1.15 } },
+      "walkSpeed": 0.75, "needDecay": { "warmth": 1.15 }, "fireDamp": 0.015 },
     { "id": "frost", "name": "Мороз", "chance": { "spring": 0.1, "autumn": 0.1, "winter": 0.3 },
       "cropDamage": 0.1, "needDecay": { "warmth": 1.3 } }
   ]

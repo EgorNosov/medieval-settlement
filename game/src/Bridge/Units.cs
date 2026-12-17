@@ -32,6 +32,8 @@ public static class Units
         PlacementError.CannotMoveCompleted => "Збудовану будівлю не можна перемістити",
         PlacementError.Locked => "Потрібна технологія, якої ще немає",
         PlacementError.NotAvailable => "Тут це недоступно",
+        PlacementError.NotEnoughResources => "Бракує ресурсів на складах",
+        PlacementError.NoOneAvailable => "Немає вільних мешканців",
         _ => error.ToString(),
     };
 
@@ -56,7 +58,27 @@ public static class Units
         SettlerActivity.Sowing => "сіє",
         SettlerActivity.Reaping => "збирає врожай",
         SettlerActivity.Researching => "досліджує",
+        SettlerActivity.Hiding => "ховається від ворога",
+        SettlerActivity.FetchingWater => "несе воду до пожежі",
+        SettlerActivity.Extinguishing => "гасить пожежу",
+        SettlerActivity.Treating => "лікує",
+        SettlerActivity.BeingTreated => "лікується",
+        SettlerActivity.Fighting => "б'ється",
+        SettlerActivity.Marching => "йде за наказом",
+        SettlerActivity.Garrisoned => "у вежі",
         _ => activity.ToString(),
+    };
+
+    public static string Describe(Settlement.Simulation.Military.OrderKind order) => order switch
+    {
+        Settlement.Simulation.Military.OrderKind.None => "без наказу (захищаються поруч)",
+        Settlement.Simulation.Military.OrderKind.Move => "рух",
+        Settlement.Simulation.Military.OrderKind.Guard => "охорона",
+        Settlement.Simulation.Military.OrderKind.Attack => "атака",
+        Settlement.Simulation.Military.OrderKind.Hold => "утримувати позицію",
+        Settlement.Simulation.Military.OrderKind.Retreat => "відступ до казарми",
+        Settlement.Simulation.Military.OrderKind.Garrison => "гарнізон у вежі",
+        _ => order.ToString(),
     };
 
     public static string Describe(Settlement.Simulation.Farming.FieldStage stage) => stage switch

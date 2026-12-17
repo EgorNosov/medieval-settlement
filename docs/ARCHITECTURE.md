@@ -48,11 +48,11 @@ tests/Settlement.Tests → тестує Core і Simulation без запуску
 * Сутності зберігаються в типізованих сховищах з цілими ID
   (`BuildingId`, `SettlerId`…), а не як Godot-вузли. Без стороннього ECS на старті.
 * Система = клас з `Tick(SimContext)` і `Interval` (кожні N тіків). Порядок виконання задає
-  `SystemScheduler` явно (`GameSimulation`): зараз **Calendar → Climate → Farming → Needs →
-  Labor → Housing → Immigration → Settler → Caravan** (закрити день і статистику, вибрати погоду
-  дня, виростити посіви, оновити потреби й настрій, розподілити роботу й житло, впустити
-  новоприбулих, потім дії мешканців: їжа, робота, виробництво, і нарешті рух і обмін караван).
-  Пізніше додадуться Threats, Events.
+  `SystemScheduler` явно (`GameSimulation`): зараз **Calendar → Climate → Event → Farming → Disease →
+  Fire → Needs → Labor → Housing → Immigration → Settler → Military → Enemy → Caravan** (закрити
+  день і статистику, вибрати погоду дня, кинути випадкові події, виростити посіви, перебіг хвороб
+  і пожеж, оновити потреби й настрій, розподілити роботу й житло, впустити новоприбулих, потім дії
+  мешканців: їжа, робота, виробництво; далі солдати, вороги і нарешті рух і обмін караван).
 * Системи **не викликають одна одну напряму**. Взаємодія через:
   1. спільний стан `World` (читання),
   2. доменні події (`EventBus`, черга, розбирається в кінці тіку),
@@ -121,8 +121,8 @@ data/defs/
 | Agriculture        | Simulation/Farming + Systems/FarmingSystem | 4    |
 | Technologies       | Simulation/Research (очки — SettlerSystem) | 4    |
 | Trade              | Simulation/Trade + Systems/CaravanSystem  | 4    |
-| Combat System      | Simulation/Combat                         | 5    |
-| Event System       | Simulation/Events                         | 5    |
+| Combat System      | Simulation/Military + Systems/MilitarySystem, EnemySystem | 5 |
+| Event System       | Simulation/Threats + Systems/EventSystem, DiseaseSystem, FireSystem | 5 |
 | Diplomacy System   | Simulation/Diplomacy                      | 7    |
 | Save System        | Simulation/Persistence                    | 6 (формат закладається з 1) |
 | UI System          | game/ (Godot)                             | 1+   |
@@ -131,7 +131,7 @@ data/defs/
 
 ```
 дані:     Buildings, Roads, Resources, Construction, Navigation, Population, Economy,
-          Climate, Farming, Research, Trade  (без циклів)
+          Climate, Farming, Research, Trade, Military, Threats  (без циклів)
    ↑
 World:    GameWorld, BuildingState, TerrainMap, DepositLayer, Generation
    ↑
@@ -213,3 +213,28 @@ Engine:   GameSimulation (годинник, черга команд, плану�
   товари за наказами гравця (`SetTradeOrderCommand`) і йде геть. Ціни — множники до базових
   (`price` у `resources.json`) у `Market`: падають/ростуть з кожною одиницею й щодня
   повертаються до 1. Обмін зі складами миттєвий (див. STATUS).
+
+## 12. Загрози і військо (етап 5)
+
+* **Події** (`threats.json`, `Threats/`): `EventSystem` раз на день кидає подію з RNG, зерно якого —
+  seed світу й номер дня. Подія має вагу, умови (`minDay`, населення, наявність будівель) і
+  кулдаун; між подіями — тихі дні. Види: набіг (`raid`), хвороба, пожежа (блискавка), град,
+  переселенці. `TriggerEventCommand` ставить подію в `GameWorld.ForcedEvents` (панель F9); якщо умов
+  немає, публікується `ThreatImpossible`.
+* **Вороги** (`Threats/Enemy`): `EnemySystem` веде їх за поведінкою: `raider` краде зі складів і
+  тікає зі здобиччю, `predator` полює на людей (з `leavesAfterKill` іде з жертвою), `monster`
+  руйнує будівлі. Кожен ворог іде з карти після `maxStaySeconds`. Жителі поруч ховаються
+  (`Sheltered`) або б'ють у відповідь (`civilianAttack`). Зруйнований склад віддає частку
+  вмісту (`salvageShare`) на інші склади (`GameWorld.WreckBuilding`).
+* **Хвороби й пожежі**: `DiseaseSystem` (втрата здоров'я, поширення на співмешканців, імунітет,
+  лікування у травниці), `FireSystem` (горіння, поширення, гасіння водою з колодязя і дощем).
+* **Військо** (`military.json`, `Military/`): юніт — мешканець з `Soldier` (юніт і загін).
+  Навчання в казармі списує спорядження зі складу (`GameWorld.Enlist`), розпуск повертає жителя до
+  праці (`Discharge`). `MilitarySystem` виконує накази загону (`SquadOrderCommand`: рух, охорона,
+  атака, утримання, відступ, гарнізон) і самозахист без наказу. Ополчення
+  (`CallToArmsCommand`) озброює здорових жителів списами з найближчого до старту складу юнітом
+  `levyUnit` в окремому загоні (`Squad.Levy`); «Відбій» роззброює.
+* **Стіни**: `PlaceWallCommand` ставить лінію сегментів по клітинках; ворота прохідні для своїх,
+  стіни блокують навігацію ворогів, які обходять або ламають їх. Вежі приймають гарнізон.
+* Смерть ворога від солдата чи жителя — спільний `EnemyDeaths.Kill`, щоб `MilitarySystem` і
+  `EnemySystem` не викликали одна одну.

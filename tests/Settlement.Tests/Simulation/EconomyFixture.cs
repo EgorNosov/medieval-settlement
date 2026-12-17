@@ -19,9 +19,9 @@ internal sealed class EconomyFixture
     public GameWorld World => Sim.World;
     public BuildingId Store { get; }
 
-    public EconomyFixture(int settlers = 3, int wood = 100, int stone = 50, bool forest = true)
+    public EconomyFixture(int settlers = 3, int wood = 100, int stone = 50, bool forest = true, Settlement.Core.Defs.DefDatabase? defs = null)
     {
-        var world = TestData.FlatWorld(60);
+        var world = TestData.FlatWorld(defs ?? TestData.Defs, 60);
         if (forest)
         {
             TestData.Paint(world, "forest", 40, 5, 55, 55);
@@ -45,12 +45,13 @@ internal sealed class EconomyFixture
         for (var i = 0; i < ticks; i++) Sim.StepOnce();
     }
 
-    /// <summary>Runs until the condition holds; returns the game seconds it took, or fails.</summary>
-    public double RunUntil(Func<bool> condition, double maxSeconds)
+    /// <summary>Runs until the condition holds; returns the game seconds it took, or fails (or stops, with <paramref name="fail"/> false).</summary>
+    public double RunUntil(Func<bool> condition, double maxSeconds, bool fail = true)
     {
         var start = Sim.GameSeconds;
         while (!condition())
         {
+            if (Sim.GameSeconds - start > maxSeconds && !fail) break;
             if (Sim.GameSeconds - start > maxSeconds)
                 throw new Xunit.Sdk.XunitException($"Condition not reached within {maxSeconds} game seconds.");
             Sim.StepOnce();
