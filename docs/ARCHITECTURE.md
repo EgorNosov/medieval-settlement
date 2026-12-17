@@ -48,9 +48,10 @@ tests/Settlement.Tests → тестує Core і Simulation без запуску
 * Сутності зберігаються в типізованих сховищах з цілими ID
   (`BuildingId`, `SettlerId`…), а не як Godot-вузли. Без стороннього ECS на старті.
 * Система = клас з `Tick(SimContext)` і `Interval` (кожні N тіків). Порядок виконання задає
-  `SystemScheduler` явно (`GameSimulation`): зараз **Calendar → Climate → Event → Farming → Disease →
+  `SystemScheduler` явно (`GameSimulation`): зараз **Calendar → Climate → Event → Diplomacy → Farming → Disease →
   Fire → Needs → Labor → Housing → Immigration → Settler → Military → Enemy → Caravan → Creative** (закрити
-  день і статистику, вибрати погоду дня, кинути випадкові події, виростити посіви, перебіг хвороб
+  день і статистику, вибрати погоду дня, кинути випадкові події, прожити день зовнішнього світу
+  (фракції), виростити посіви, перебіг хвороб
   і пожеж, оновити потреби й настрій, розподілити роботу й житло, впустити новоприбулих, потім дії
   мешканців: їжа, робота, виробництво; далі солдати, вороги, рух і обмін караван і нарешті
   поповнення складів у творчості).
@@ -111,7 +112,9 @@ data/defs/
   розпакування (список слотів).
 * `SaveStore`: тека зі слотами `slot1…N` і автослотами `auto1…M` (порожній, інакше найстаріший);
   запис через тимчасовий файл і перейменування. Помилки — `SaveException` з `SaveError`.
-* Міграції версій формату — явні функції `vN → vN+1` (поки версія одна; інші відхиляються).
+* Міграції версій формату — явні функції `vN → vN+1` над JSON-деревом (`SaveFile.Migrate`). Формат 2
+  (етап 7) додав дипломатію; файл формату 1 отримує фракції в стартовому стані. Новіші версії
+  відхиляються.
 * SQLite — тільки якщо JSON стане вузьким місцем.
 
 ## 8. Модулі (ТЗ §15) → розміщення в коді
@@ -131,7 +134,7 @@ data/defs/
 | Trade              | Simulation/Trade + Systems/CaravanSystem  | 4    |
 | Combat System      | Simulation/Military + Systems/MilitarySystem, EnemySystem | 5 |
 | Event System       | Simulation/Threats + Systems/EventSystem, DiseaseSystem, FireSystem | 5 |
-| Diplomacy System   | Simulation/Diplomacy                      | 7    |
+| Diplomacy System   | Simulation/Diplomacy + Systems/DiplomacySystem, Commands/DiplomacyCommands, World/DiplomacyRules | 7 |
 | Save System        | Simulation/Persistence                    | 6    |
 | Creative Mode      | Simulation/Creative + Systems/CreativeSystem, Commands/CreativeCommands | 6 |
 | UI System          | game/ (Godot)                             | 1+   |
@@ -140,7 +143,7 @@ data/defs/
 
 ```
 дані:     Buildings, Roads, Resources, Construction, Navigation, Population, Economy,
-          Climate, Farming, Research, Trade, Military, Threats, Creative  (без циклів)
+          Climate, Farming, Research, Trade, Military, Threats, Creative, Diplomacy  (без циклів)
    ↑
 World:    GameWorld, BuildingState, TerrainMap, DepositLayer, Generation
    ↑
@@ -264,3 +267,28 @@ Persistence: Snapshot, SaveFile, SaveStore
   воно прив'язане до ігрового часу.
 * **Перевірка балансу**: `StartingCampTests` — скриптовий «гравець», який щодня ставить будівлі
   так, як підказує гра, і має виростити стартовий табір у село за рік.
+
+## 14. Фракції та дипломатія (етап 7)
+
+* **Дані** (`diplomacy.json`, `Core/Defs/DiplomacyDefs.cs`): фракції (назва, поселення, раса, колір,
+  базове ставлення, агресивність, населення, частка війська, багатство, чого хочуть, товари карави,
+  край карти, стосунки з іншими) і всі числа правил: пороги ставлення, ціни подарунків, частоти
+  звернень, війни.
+* **Стан** (`Diplomacy/Faction.cs`): `DiplomacyState` — фракції, відкриті прохання й пропозиції. Прості
+  дані, тож знімок серіалізує їх напряму. `GameWorld` створює фракції в конструкторі: дім кожної —
+  прохідна клітинка свого краю карти, з якої досяжний старт.
+* **Правила** (`World/DiplomacyRules`): зміна ставлення, ціна подарунка (бажане — удвічі), данина за
+  мир, націнка з договором, оголошення війни (реакція інших — за їхніми стосунками з жертвою), мир.
+  Їх використовують і команди, і системи, тож вони не викликають одна одну.
+* **`DiplomacySystem`** раз на день (кидок RNG від seed і дня): прострочені прохання (штраф),
+  життя фракцій (зростання, багатство, відновлення війська, дрейф ставлення й стосунків), війни між
+  фракціями (виснаження, прохання підтримки), прохання товарів, пропозиції договору/союзу/миру,
+  оголошення війни агресивною фракцією, загони фракції у війні (`GameWorld.StartRaid` з
+  `Raid.Faction`; кожен убитий воїн зменшує її військо через `EnemyDeaths`).
+* **Каравани**: `CaravanSystem` бере купців лише від фракцій у мирі — з договором частіше
+  (`tradeAgreementIntervalDays`) і з меншою націнкою; кожен візит з обміном додає ставлення. Без
+  фракцій (дані вимкнено) — як на етапі 4.
+* **Команди** (`Commands/DiplomacyCommands`): подарунок, договір і союз, розірвання, війна, мир за
+  данину, допомога союзника, відповіді на прохання й пропозиції.
+* **Інтерфейс**: панель «Дипломатія» (фракція, дії, звернення з кнопками «так/ні»), прапорці
+  поселень на краю карти (червоні під час війни), підпис фракції на караванах.
