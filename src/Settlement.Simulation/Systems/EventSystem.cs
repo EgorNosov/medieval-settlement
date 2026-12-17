@@ -22,6 +22,14 @@ public sealed class EventSystem : ISimulationSystem
     public void Tick(SimContext c)
     {
         var w = c.World;
+        if (w.ForcedEvents.Count > 0)
+        {
+            var forced = new DeterministicRng(w.Seed ^ (0x94D049BB133111EBUL * (ulong)(c.Tick + 1)) ^ 0xF0CEUL);
+            foreach (var id in w.ForcedEvents.ToList())
+                if (!Trigger(c, w.Defs.Threats.Events.First(e => e.Id == id), forced))
+                    c.Events.Publish(new ThreatImpossible(id));
+            w.ForcedEvents.Clear();
+        }
         if (w.LastEventRollDay == w.Day) return;
         w.LastEventRollDay = w.Day;
         if (!w.ThreatsEnabled || w.Day == 0) return;
@@ -160,7 +168,7 @@ public sealed class EventSystem : ISimulationSystem
     private static bool Migrants(SimContext c, EventDef e)
     {
         var w = c.World;
-        if (w.EdgeEntry(Heart(w)) is not { } entry) return false;
+        if (FreeBeds(w) <= 0 || w.EdgeEntry(Heart(w)) is not { } entry) return false;
         var race = w.Settlers.FirstOrDefault()?.RaceId ?? w.Defs.Start.Race;
         for (var i = 0; i < e.Count; i++)
         {

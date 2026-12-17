@@ -45,12 +45,13 @@ internal sealed class EconomyFixture
         for (var i = 0; i < ticks; i++) Sim.StepOnce();
     }
 
-    /// <summary>Runs until the condition holds; returns the game seconds it took, or fails.</summary>
-    public double RunUntil(Func<bool> condition, double maxSeconds)
+    /// <summary>Runs until the condition holds; returns the game seconds it took, or fails (or stops, with <paramref name="fail"/> false).</summary>
+    public double RunUntil(Func<bool> condition, double maxSeconds, bool fail = true)
     {
         var start = Sim.GameSeconds;
         while (!condition())
         {
+            if (Sim.GameSeconds - start > maxSeconds && !fail) break;
             if (Sim.GameSeconds - start > maxSeconds)
                 throw new Xunit.Sdk.XunitException($"Condition not reached within {maxSeconds} game seconds.");
             Sim.StepOnce();

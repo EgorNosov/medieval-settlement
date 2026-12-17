@@ -113,6 +113,8 @@ public sealed class GameWorld
     public SortedDictionary<string, long> EventLastDay { get; } = new(StringComparer.Ordinal);
     /// <summary>Day of the last event of any kind (quiet days follow it).</summary>
     public long LastThreatDay { get; internal set; } = -1000;
+    /// <summary>Events asked for by <c>TriggerEventCommand</c>; the event system starts them on its next run.</summary>
+    public List<string> ForcedEvents { get; } = [];
     /// <summary>Day the event roll last ran.</summary>
     public long LastEventRollDay { get; internal set; } = -1;
 

@@ -299,6 +299,24 @@ public sealed record SquadOrderCommand(int Squad, Military.OrderKind Kind, Vec2 
 /// Places wall segments (or a single gate) along a line, one per map cell. Cells where a segment
 /// cannot stand are skipped; rejected only if none could be placed.
 /// </summary>
+/// <summary>
+/// Debug/testing: starts an event from threats.json now, skipping chance, day, cooldown, season and
+/// weather. It still needs something to act on (fields for hail, free beds for migrants…); if there
+/// is nothing, it does not happen.
+/// </summary>
+public sealed record TriggerEventCommand(string EventId) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!c.World.Defs.Threats.Events.Any(e => e.Id == EventId))
+        {
+            c.Reject(this, PlacementError.UnknownDefinition);
+            return;
+        }
+        c.World.ForcedEvents.Add(EventId);
+    }
+}
+
 public sealed record PlaceWallCommand(string DefId, Vec2 Start, Vec2 End) : IGameCommand
 {
     /// <summary>Longest wall placed at once, in segments.</summary>
