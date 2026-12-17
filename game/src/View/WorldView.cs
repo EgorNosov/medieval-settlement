@@ -80,6 +80,7 @@ public partial class WorldView : Node2D
         _subscriptions.Add(sim.Events.Subscribe<RoadPlaced>(e => AddRoad(e.Road)));
         _subscriptions.Add(sim.Events.Subscribe<RoadRemoved>(e => RemoveRoad(e.Id)));
         _subscriptions.Add(sim.Events.Subscribe<SettlerSpawned>(e => AddSettler(e.Settler)));
+        _subscriptions.Add(sim.Events.Subscribe<SettlerDied>(e => RemoveSettler(e.Id)));
         _subscriptions.Add(sim.Events.Subscribe<CellChanged>(e => { _terrain.UpdateCell(e.X, e.Y); CellUpdates++; }));
     }
 
@@ -151,6 +152,12 @@ public partial class WorldView : Node2D
         view.SetSegment(r.Start, r.End);
         _roadLayer.AddChild(view);
         _roads[r.Id] = view;
+    }
+
+    private void RemoveSettler(SettlerId id)
+    {
+        if (_selectedSettler == id) SetSelectedSettler(null);
+        if (_settlers.Remove(id, out var view)) view.QueueFree();
     }
 
     private void RemoveRoad(RoadId id)
