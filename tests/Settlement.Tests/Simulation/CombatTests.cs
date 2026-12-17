@@ -77,7 +77,7 @@ public class CombatTests
         f.RunUntil(() => f.World.Settlers.All(s => !s.Hiding), 60);
     }
 
-    [Fact(Skip = "WIP stage 5: wolf reaches the settler but no death within 120 s; investigate")]
+    [Fact]
     public void AWolfKillsASettlerWhoCannotHide()
     {
         var f = new EconomyFixture(settlers: 0, wood: 0, stone: 0, forest: false);
@@ -174,19 +174,27 @@ public class CombatTests
         Assert.All(soldiers, s => Assert.False(s.Soldier!.OnDuty)); // back to everyday life
     }
 
-    [Fact(Skip = "WIP stage 5: troll is null after 5 s under an attack order; investigate")]
+    [Fact]
     public void AttackOrderChasesTheEnemy()
     {
         var f = new EconomyFixture(settlers: 2, wood: 0, stone: 0, forest: false);
         var barracks = Barracks(f);
         f.World.AddToStorages("bows", 2, EconomyFixture.StorePos);
-        Train(f, barracks, "archer", 2);
+        var archers = Train(f, barracks, "archer", 2);
         var squad = f.World.Squads.Values.Single();
         var raid = Spawn(f, "troll", 1, new Vec2(100, 20));
-        f.Sim.Enqueue(new SquadOrderCommand(squad.Id, OrderKind.Attack, Enemy: raid.Members[0]));
-        f.Run(5);
         var troll = f.World.GetEnemy(raid.Members[0])!;
-        Assert.True(troll.Hp < f.World.Defs.Enemy("troll").Hp, "archers should be shooting");
+        var full = f.World.Defs.Enemy("troll").Hp;
+        // Far beyond the aggro radius: without an order the archers do not notice it.
+        Assert.True(archers.Min(a => a.Position.DistanceTo(troll.Position)) > f.World.Defs.Military.AggroRadius);
+        f.Run(1);
+        Assert.All(archers, a => Assert.Null(a.Soldier!.Target));
+
+        f.Sim.Enqueue(new SquadOrderCommand(squad.Id, OrderKind.Attack, Enemy: troll.Id));
+        f.Run(1);
+        Assert.All(archers, a => Assert.Equal(troll.Id, a.Soldier!.Target));
+        f.RunUntil(() => troll.Hp < full, 120);
+        Assert.Equal(OrderKind.Attack, squad.Order.Kind);
     }
 
     [Fact]

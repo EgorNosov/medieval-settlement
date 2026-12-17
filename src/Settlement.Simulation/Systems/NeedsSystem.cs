@@ -57,7 +57,8 @@ public sealed class NeedsSystem : ISimulationSystem
                 if (s.Needs[i] <= settings.Health.RecoverAbove) allVitalOk = false;
             }
             if (lacking is not null) s.Health -= settings.Health.DamagePerDay * days;
-            else if (allVitalOk && s.Disease is null) s.Health += settings.Health.RecoveryPerDay * days;
+            // Health at zero (wounds, disease) is fatal: recovery must not lift it back before the check.
+            else if (allVitalOk && s.Disease is null && s.Health > 0) s.Health += settings.Health.RecoveryPerDay * days;
             s.Health = Math.Clamp(s.Health, 0, 1);
             // Cause: a missing vital need, else what hurt it last (enemy, disease), else plain health.
             if (s.Health <= 0) dead.Add((s, lacking ?? s.HarmCause ?? "health"));
