@@ -42,19 +42,27 @@ public static class MapGenerator
 
     private static void PlaceDeposits(TerrainMap map, DefDatabase defs, DeterministicRng rng)
     {
-        var rules = new Dictionary<int, (int Resource, DepositRule Rule)>();
+        // Several rules may share a terrain: one roll per cell, chances stacked in file order.
+        var rules = new Dictionary<int, List<(int Resource, DepositRule Rule)>>();
         foreach (var rule in defs.WorldGen.Deposits)
         {
             var resourceIndex = defs.Resources.Select((r, i) => (r, i)).First(x => x.r.Id == rule.Resource).i;
-            rules[defs.TerrainIndexOf(rule.Terrain)] = (resourceIndex, rule);
+            var terrain = defs.TerrainIndexOf(rule.Terrain);
+            if (!rules.TryGetValue(terrain, out var list)) rules[terrain] = list = [];
+            list.Add((resourceIndex, rule));
         }
 
         for (var y = 0; y < map.Height; y++)
         for (var x = 0; x < map.Width; x++)
         {
             var roll = rng.NextDouble(); // always drawn, so changing one rule does not reshuffle the rest
-            if (!rules.TryGetValue(map.TerrainAt(x, y), out var r)) continue;
-            if (roll < r.Rule.Chance) map.Deposits.Set(x, y, r.Resource, r.Rule.Amount);
+            if (!rules.TryGetValue(map.TerrainAt(x, y), out var list)) continue;
+            var threshold = 0.0;
+            foreach (var r in list)
+            {
+                threshold += r.Rule.Chance;
+                if (roll < threshold) { map.Deposits.Set(x, y, r.Resource, r.Rule.Amount); break; }
+            }
         }
     }
 

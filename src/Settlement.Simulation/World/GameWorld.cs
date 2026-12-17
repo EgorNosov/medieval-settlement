@@ -2,6 +2,7 @@ using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Construction;
+using Settlement.Simulation.Economy;
 using Settlement.Simulation.Navigation;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.Resources;
@@ -56,6 +57,14 @@ public sealed class GameWorld
     public TerrainMap Map { get; }
     public NavGrid Nav { get; }
     public ulong Seed { get; }
+
+    // ----- Settlement-wide state -----
+    public EconomyStats Stats { get; } = new();
+    /// <summary>Current game day (0-based), advanced by the stats system.</summary>
+    public long Day { get; internal set; }
+    public long LastArrivalDay { get; internal set; }
+    /// <summary>Someone is starving and there is no food in storage.</summary>
+    public bool Famine { get; internal set; }
 
     public IEnumerable<Building> Buildings => _buildings.Values;
     public IEnumerable<Road> Roads => _roads.Values;
@@ -214,7 +223,7 @@ public sealed class GameWorld
         var def = Defs.Building(defId);
         var b = new Building(new BuildingId(_nextBuildingId++), defId, position, rotation, BuildingFootprint(def, position, rotation));
         _buildings.Add(b.Id.Value, b);
-        var state = new BuildingState();
+        var state = new BuildingState { WorkerLimit = def.Workers, StockLimit = def.StockLimit };
         _states.Add(b.Id.Value, state);
         if (complete) Finish(def, state);
         else state.Site = new ConstructionSite(def.Cost, def.BuildWork);
@@ -231,10 +240,17 @@ public sealed class GameWorld
         return true;
     }
 
-    private static void Finish(BuildingDef def, BuildingState state)
+    private void Finish(BuildingDef def, BuildingState state)
     {
         state.Site = null;
         if (def.StorageCapacity > 0) state.Storage = new Stockpile(def.StorageCapacity);
+        if (Defs.RecipeFor(def.Id) is { } recipe)
+        {
+            // Room for two cycles of inputs (one being worked, one fetched) and a few of outputs.
+            var carry = Defs.Population.CarryCapacity;
+            state.Input = new Stockpile(Math.Max(recipe.Inputs.Values.Sum() * 2, carry * Math.Max(1, recipe.Inputs.Count)));
+            state.Output = new Stockpile(Math.Max(recipe.Outputs.Values.Sum() * 3, carry));
+        }
     }
 
     internal Building MoveBuilding(BuildingId id, Vec2 position, double rotation)
@@ -271,6 +287,10 @@ public sealed class GameWorld
             var refund = state.Site is { } site
                 ? site.Delivered.ToDictionary(kv => kv.Key, kv => kv.Value)
                 : def.Cost.ToDictionary(kv => kv.Key, kv => (int)Math.Floor(kv.Value * Defs.Population.DemolishRefund));
+            foreach (var buffer in new[] { state.Input, state.Output })
+                if (buffer is not null)
+                    foreach (var (res, amount) in buffer.Contents)
+                        refund[res] = refund.GetValueOrDefault(res) + amount;
             foreach (var (res, amount) in refund.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                 AddToStorages(res, amount, b.Position);
         }
@@ -312,10 +332,45 @@ public sealed class GameWorld
         var n = _nextSettlerId++;
         var name = race.Names[(n - 1) % race.Names.Count];
         if (n > race.Names.Count) name += $" {(n - 1) / race.Names.Count + 1}";
-        var s = new Settler(new SettlerId(n), name, raceId, position);
+        var s = new Settler(new SettlerId(n), name, raceId, position) { Needs = Enumerable.Repeat(1.0, Defs.Needs.Count).ToArray() };
         _settlers.Add(n, s);
         return s;
     }
+
+    /// <summary>Removes a settler (death): releases claims and frees its bed and job. Cargo is lost.</summary>
+    internal bool RemoveSettler(SettlerId id)
+    {
+        if (!_settlers.TryGetValue(id.Value, out var s)) return false;
+        AbortPlan(s);
+        if (s.Home is { } home) GetState(home)?.Residents.Remove(id);
+        if (s.Workplace is { } work) GetState(work)?.Workers.Remove(id);
+        _settlers.Remove(id.Value);
+        return true;
+    }
+
+    // =====================================================================
+    // Economy queries
+    // =====================================================================
+
+    /// <summary>What a building makes: its harvested resource or its recipe outputs.</summary>
+    public IEnumerable<string> ProductsOf(BuildingDef def)
+    {
+        if (def.Harvest is { } h) yield return h.Resource;
+        if (Defs.RecipeFor(def.Id) is { } r)
+            foreach (var res in r.Outputs.Keys) yield return res;
+    }
+
+    /// <summary>The building's stock limit is set and the settlement already holds that much of every product.</summary>
+    public bool IsStockLimitReached(BuildingId id)
+    {
+        if (GetBuilding(id) is not { } b || GetState(id)?.StockLimit is not { } limit) return false;
+        var products = ProductsOf(Defs.Building(b.DefId)).ToList();
+        return products.Count > 0 && products.All(res => StockTotal(res) >= limit);
+    }
+
+    /// <summary>Sum of the values of all stored resources for a need (e.g. food units in storage).</summary>
+    public double StockValueFor(string needId) =>
+        Defs.Resources.Sum(r => r.Needs.TryGetValue(needId, out var v) ? v * StockTotal(r.Id) : 0);
 
     /// <summary>
     /// Takes resource from a deposit cell. When the deposit runs out the cell may turn into
@@ -328,7 +383,8 @@ public sealed class GameWorld
         if (Map.Deposits.HasDeposit(x, y) || resource < 0) return (taken, false);
 
         var terrainId = Defs.Terrain(Map.TerrainAt(x, y)).Id;
-        var rule = Defs.WorldGen.Deposits.FirstOrDefault(d => d.Terrain == terrainId);
+        var resourceId = Defs.Resources[resource].Id;
+        var rule = Defs.WorldGen.Deposits.FirstOrDefault(d => d.Terrain == terrainId && d.Resource == resourceId);
         if (rule?.DepletedTerrain is { } depleted) Map.SetTerrain(x, y, Defs.TerrainIndexOf(depleted));
         RecomputeNav(x, y, x, y);
         return (taken, true);
@@ -350,10 +406,10 @@ public sealed class GameWorld
     {
         switch (r.Kind)
         {
-            case ReservationKind.StorageOut when r.Building is { } b && GetState(b)?.Storage is { } st:
+            case ReservationKind.StorageOut when r.Building is { } b && GetState(b)?.Buffer(r.Buffer) is { } st:
                 st.ReleaseOut(r.Resource!, r.Amount);
                 break;
-            case ReservationKind.StorageIn when r.Building is { } b && GetState(b)?.Storage is { } st:
+            case ReservationKind.StorageIn when r.Building is { } b && GetState(b)?.Buffer(r.Buffer) is { } st:
                 st.ReleaseIn(r.Amount);
                 break;
             case ReservationKind.SiteDelivery when r.Building is { } b && GetState(b)?.Site is { } site:

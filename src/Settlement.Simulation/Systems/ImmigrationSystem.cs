@@ -1,0 +1,53 @@
+using Settlement.Core.Geometry;
+using Settlement.Simulation.Population;
+
+namespace Settlement.Simulation.Systems;
+
+/// <summary>
+/// Population growth (stage 3): newcomers arrive at the main storehouse while there are free beds,
+/// the average mood is good enough and enough food is stored for everyone, at most once per
+/// <c>immigration.intervalDays</c>. Births and ageing are not modelled yet.
+/// </summary>
+public sealed class ImmigrationSystem : ISimulationSystem
+{
+    public int Interval => 10;
+
+    public void Tick(SimContext c)
+    {
+        var w = c.World;
+        var rules = w.Defs.NeedSettings.Immigration;
+        if (rules.MaxPerArrival <= 0 || w.Day - w.LastArrivalDay < rules.IntervalDays) return;
+
+        var freeBeds = 0;
+        foreach (var b in w.Buildings)
+        {
+            var beds = w.Defs.Building(b.DefId).Beds;
+            if (beds > 0 && w.IsComplete(b.Id)) freeBeds += beds - w.GetState(b.Id)!.Residents.Count;
+        }
+        if (freeBeds <= 0) return;
+
+        var population = w.SettlerCount;
+        var mood = population == 0 ? 1 : w.Settlers.Average(s => s.Mood);
+        if (mood < rules.MinMood) return;
+
+        var count = Math.Min(rules.MaxPerArrival, freeBeds);
+        var food = w.StockValueFor(w.Defs.NeedSettings.FoodNeed);
+        while (count > 0 && food < rules.MinFoodPerSettler * (population + count)) count--;
+        if (count <= 0) return;
+
+        // Arrive at the entrance of the storehouse nearest to the start (the heart of the settlement).
+        var anchor = w.StoragesByDistance(w.Map.StartPosition).Select(x => w.AccessPoint(x.Building.Id)).FirstOrDefault(p => p is not null);
+        if (anchor is not { } spot) return;
+
+        var race = w.Settlers.FirstOrDefault()?.RaceId ?? w.Defs.Start.Race;
+        for (var i = 0; i < count; i++)
+        {
+            var s = w.AddSettler(race, spot + new Vec2(i * 0.8, 0));
+            if (!w.Nav.IsWalkable(s.Position)) s.Position = s.PreviousPosition = spot;
+            c.Events.Publish(new SettlerSpawned(s));
+            c.Events.Publish(new SettlerArrived(s));
+        }
+        w.Stats.Arrived(count);
+        w.LastArrivalDay = w.Day;
+    }
+}

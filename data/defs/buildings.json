@@ -1,6 +1,7 @@
 {
   // cost: materials delivered to the site; buildWork: builder-seconds after delivery.
   // The entrance of every building is in the middle of its +Y side (marked on the placeholder).
+  // Production recipes live in recipes.json; services/coverage satisfy needs from needs.json.
   "categories": [
     { "id": "residential",  "name": "Житлові" },
     { "id": "utility",      "name": "Господарські" },
@@ -17,23 +18,47 @@
       "cost": { "wood": 20 }, "buildWork": 15, "beds": 4 },
     { "id": "storehouse", "name": "Склад", "category": "storage", "width": 10, "depth": 7, "color": "#8c6d46", "label": "С",
       "cost": { "wood": 30, "stone": 10 }, "buildWork": 25, "storageCapacity": 300 },
+
     { "id": "woodcutter", "name": "Хатина лісоруба", "category": "production", "width": 6, "depth": 6, "color": "#a0522d", "label": "Л",
-      "cost": { "wood": 15 }, "buildWork": 12, "workers": 2,
+      "cost": { "wood": 15 }, "buildWork": 12, "workers": 2, "stockLimit": 150,
       "harvest": { "resource": "wood", "radius": 30, "workTime": 6, "amountPerTrip": 5 } },
     { "id": "quarry", "name": "Каменоломня", "category": "production", "width": 7, "depth": 6, "color": "#857c70", "label": "К",
-      "cost": { "wood": 20 }, "buildWork": 15, "workers": 2,
+      "cost": { "wood": 20 }, "buildWork": 15, "workers": 2, "stockLimit": 100,
       "harvest": { "resource": "stone", "radius": 30, "workTime": 8, "amountPerTrip": 5 } },
-    { "id": "gatherer", "name": "Хатина збирача", "category": "utility", "width": 5, "depth": 5, "color": "#9b5a6e", "label": "З",
-      "cost": { "wood": 12 }, "buildWork": 10, "workers": 2,
+    { "id": "mine", "name": "Рудня", "category": "production", "width": 6, "depth": 6, "color": "#6e4c42", "label": "Р",
+      "cost": { "wood": 25 }, "buildWork": 18, "workers": 2, "toolsRequired": true, "stockLimit": 60,
+      "harvest": { "resource": "iron_ore", "radius": 40, "workTime": 10, "amountPerTrip": 4 } },
+    { "id": "woodshed", "name": "Дровітня", "category": "production", "width": 5, "depth": 4, "color": "#8a6038", "label": "Д",
+      "cost": { "wood": 15 }, "buildWork": 10, "workers": 2, "stockLimit": 80 },
+    { "id": "mill", "name": "Млин", "category": "production", "width": 6, "depth": 6, "color": "#c2b280", "label": "М",
+      "cost": { "wood": 25, "stone": 10 }, "buildWork": 20, "workers": 2, "stockLimit": 80 },
+    { "id": "bakery", "name": "Пекарня", "category": "production", "width": 6, "depth": 5, "color": "#b0703a", "label": "П",
+      "cost": { "wood": 20, "stone": 15 }, "buildWork": 20, "workers": 2, "stockLimit": 120 },
+    { "id": "tailor", "name": "Кравецька", "category": "production", "width": 5, "depth": 5, "color": "#5f7fb3", "label": "Кр",
+      "cost": { "wood": 20 }, "buildWork": 15, "workers": 1, "stockLimit": 40 },
+    { "id": "smelter", "name": "Плавильня", "category": "production", "width": 6, "depth": 6, "color": "#5b5048", "label": "Пл",
+      "cost": { "wood": 10, "stone": 30 }, "buildWork": 25, "workers": 1, "stockLimit": 30 },
+    { "id": "smithy", "name": "Кузня", "category": "production", "width": 6, "depth": 5, "color": "#4a4a52", "label": "Ку",
+      "cost": { "wood": 15, "stone": 20 }, "buildWork": 25, "workers": 1, "toolsRequired": true, "stockLimit": 20 },
+
+    { "id": "farm", "name": "Ферма", "category": "agricultural", "width": 10, "depth": 8, "color": "#c9a94f", "label": "Ф",
+      "cost": { "wood": 25 }, "buildWork": 15, "workers": 2, "stockLimit": 80 },
+    { "id": "flax_farm", "name": "Льонарня", "category": "agricultural", "width": 8, "depth": 6, "color": "#7d97b8", "label": "Ль",
+      "cost": { "wood": 15 }, "buildWork": 12, "workers": 1, "stockLimit": 60 },
+    { "id": "gatherer", "name": "Хатина збирача", "category": "agricultural", "width": 5, "depth": 5, "color": "#9b5a6e", "label": "З",
+      "cost": { "wood": 12 }, "buildWork": 10, "workers": 2, "stockLimit": 60,
       "harvest": { "resource": "berries", "radius": 35, "workTime": 5, "amountPerTrip": 5 } },
-    // Function of the next two arrives in later stages (water need — stage 3, defence — stage 5).
+
     { "id": "well", "name": "Колодязь", "category": "public", "width": 3, "depth": 3, "color": "#6f8fa8", "label": "О",
-      "cost": { "stone": 15 }, "buildWork": 15 },
+      "cost": { "stone": 15 }, "buildWork": 15, "services": { "water": 1.0 }, "serviceTime": 3 },
+    { "id": "tavern", "name": "Таверна", "category": "public", "width": 8, "depth": 6, "color": "#9c5b2e", "label": "Т",
+      "cost": { "wood": 35, "stone": 10 }, "buildWork": 30, "services": { "leisure": 0.6 }, "serviceTime": 6 },
+    // Watchtowers make homes nearby feel safe; real defence arrives in stage 5.
     { "id": "watchtower", "name": "Сторожова вежа", "category": "defensive", "width": 4, "depth": 4, "color": "#7d7468", "label": "В",
-      "cost": { "wood": 20, "stone": 20 }, "buildWork": 30 }
+      "cost": { "wood": 20, "stone": 20 }, "buildWork": 30, "coverageNeed": "safety", "coverageRadius": 45 }
   ],
   "roads": [
-    // TEMP: roads are free and instant in stage 2; costs come with balancing.
+    // TEMP: roads are free and instant; costs come with balancing.
     { "id": "dirt_road", "name": "Ґрунтова дорога", "width": 3, "minLength": 2, "maxLength": 80, "color": "#8b6b45", "speedMultiplier": 1.5 }
   ]
 }
