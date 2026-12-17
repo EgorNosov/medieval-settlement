@@ -69,6 +69,11 @@ public partial class Hud : CanvasLayer
     private double _infoRefresh;
 
     public event Action? NewMapRequested;
+    public event Action? MenuRequested;
+
+    private PanelContainer _creativePanel = null!;
+    private Label _creativeBody = null!;
+    private int _creativeResource;
 
     /// <summary>Named buttons, so the automated UI test can click them like a player.</summary>
     public Dictionary<string, Button> Buttons { get; } = new();
@@ -91,6 +96,10 @@ public partial class Hud : CanvasLayer
     public PanelContainer LogPanel => _logPanel;
     public Label LogBody => _logBody;
     public PanelContainer DebugPanel => _debugPanel;
+    public PanelContainer CreativePanel => _creativePanel;
+    public Label CreativeBody => _creativeBody;
+    /// <summary>Resource the creative panel adds or removes.</summary>
+    public string CreativeResource => _sim.World.Defs.Resources[_creativeResource].Id;
     /// <summary>Squad the army panel's order buttons act on.</summary>
     public Squad? SelectedSquad => _sim.World.Squads.Values.ElementAtOrDefault(_squadIndex);
     /// <summary>Resource the trade panel's order buttons act on.</summary>
@@ -143,7 +152,9 @@ public partial class Hud : CanvasLayer
         alertRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _seed = AddLabel(alertRow, "", 0);
         _seed.AddThemeFontSizeOverride("font_size", 13);
+        AddButton(alertRow, "creative", "Творчість", () => TogglePanel(_creativePanel));
         AddButton(alertRow, "newmap", "Нова карта", () => NewMapRequested?.Invoke());
+        AddButton(alertRow, "menu", "Меню", () => MenuRequested?.Invoke());
 
         // ----- Bottom bar: category tabs + tools, then buildings of the open category -----
         var bottom = new PanelContainer { Name = "BuildBar" };
@@ -295,6 +306,36 @@ public partial class Hud : CanvasLayer
         _logBody.AddThemeFontSizeOverride("font_size", 13);
         _logBody.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 
+        // ----- Creative mode panel (only in creative games) -----
+        _creativePanel = SidePanel("CreativePanel");
+        var creativeCol = new VBoxContainer();
+        _creativePanel.AddChild(creativeCol);
+        AddLabel(creativeCol, "Творчість", 0).AddThemeFontSizeOverride("font_size", 18);
+        _creativeBody = AddLabel(creativeCol, "", 0);
+        _creativeBody.AddThemeFontSizeOverride("font_size", 13);
+        var crRow1 = new HBoxContainer();
+        creativeCol.AddChild(crRow1);
+        AddButton(crRow1, "cr:infinite", "Нескінченні ресурси", () => Creative(new SetInfiniteResourcesCommand(!_sim.World.Creative.InfiniteResources)));
+        AddButton(crRow1, "cr:threats", "Напади", () => Creative(new SetThreatsCommand(!_sim.World.ThreatsEnabled)));
+        var crRow2 = new HBoxContainer();
+        creativeCol.AddChild(crRow2);
+        AddButton(crRow2, "cr:season", "Пора року", () => Creative(new SetSeasonCommand(NextIndex(_sim.World.Creative.Season, _sim.World.Defs.Seasons.Count))));
+        AddButton(crRow2, "cr:weather", "Погода", () => Creative(new SetWeatherCommand(NextIndex(_sim.World.Creative.Weather, _sim.World.Defs.Weather.Count))));
+        var crRow3 = new HBoxContainer();
+        creativeCol.AddChild(crRow3);
+        AddButton(crRow3, "cr:res_prev", "<", () => { StepCreativeResource(-1); RefreshCreative(); });
+        AddButton(crRow3, "cr:res_next", ">", () => { StepCreativeResource(1); RefreshCreative(); });
+        AddButton(crRow3, "cr:res_add", "+50", () => Creative(new AddResourceCommand(CreativeResource, 50)));
+        AddButton(crRow3, "cr:res_remove", "−50", () => Creative(new AddResourceCommand(CreativeResource, -50)));
+        var crRow4 = new HBoxContainer();
+        creativeCol.AddChild(crRow4);
+        AddButton(crRow4, "cr:pop_add", "Мешканці +5", () => Creative(new ChangePopulationCommand(5)));
+        AddButton(crRow4, "cr:pop_remove", "Мешканці −5", () => Creative(new ChangePopulationCommand(-5)));
+        var crRow5 = new HBoxContainer();
+        creativeCol.AddChild(crRow5);
+        AddButton(crRow5, "cr:research_all", "Усі технології", () => Creative(new ResearchAllCommand()));
+        AddButton(crRow5, "cr:finish_all", "Добудувати все", () => Creative(new FinishAllConstructionCommand()));
+
         // ----- Debug panel (F9): start any event now, for testing -----
         _debugPanel = new PanelContainer { Name = "DebugPanel", Visible = false };
         _debugPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterRight);
@@ -313,7 +354,7 @@ public partial class Hud : CanvasLayer
         {
             Name = "Help",
             Text = "WASD/стрілки, середня кнопка — камера · коліщатко — масштаб · Q/E — поворот\n" +
-                   "ЛКМ — дія · ПКМ/Esc — скасувати · R — дорога · X — знесення · Пробіл — пауза · 1/2/3 — швидкість · F9 — події (налагодження)",
+                   "ЛКМ — дія · ПКМ/Esc — скасувати · R — дорога · X — знесення · Пробіл — пауза · 1/2/3 — швидкість · Esc/F10 — меню · F9 — події (налагодження)",
         };
         help.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
         help.OffsetTop = 100;
@@ -383,7 +424,11 @@ public partial class Hud : CanvasLayer
         AddButton(_categoryTabs, "tool:select", "Вибір", () => _tools.SetMode(ToolMode.Select));
 
         ShowCategory(defs.Buildings[0].Category);
-        _seed.Text = $"Seed: {sim.World.Seed}";
+        _seed.Text = sim.World.Creative.Enabled ? $"Творчість · Seed: {sim.World.Seed}" : $"Seed: {sim.World.Seed}";
+        Buttons["creative"].Visible = sim.World.Creative.Enabled;
+        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel, _militaryPanel, _logPanel, _creativePanel }) p.Visible = false;
+        _creativeResource = 0;
+        _subscriptions.Add(sim.Events.Subscribe<SettlerRemoved>(_ => _infoRefresh = 0));
         RefreshTools();
     }
 
@@ -477,7 +522,9 @@ public partial class Hud : CanvasLayer
         var seasonIndex = _sim.World.Defs.SeasonIndexOfDay(day);
         var seasonStart = _sim.World.Defs.Seasons.Take(seasonIndex).Sum(s => s.Days);
         var season = _sim.World.Defs.Seasons[seasonIndex];
-        return $"Рік {day / cal.DaysPerYear + 1}, {season.Name}, день {dayOfYear - seasonStart + 1}/{season.Days}, " +
+        // Creative mode can fix another season: show the one in effect, the day count stays the calendar's.
+        var shown = _sim.World.Creative.Season is not null ? $"{_sim.World.Season.Name} (обрано)" : season.Name;
+        return $"Рік {day / cal.DaysPerYear + 1}, {shown}, день {dayOfYear - seasonStart + 1}/{season.Days}, " +
                $"{minutes / 60:00}:{minutes % 60:00} · {_sim.World.Weather.Name}";
     }
 
@@ -548,11 +595,41 @@ public partial class Hud : CanvasLayer
 
     private void ToggleStats() => TogglePanel(_statsPanel);
 
+    // ---------- Creative mode ----------
+
+    private void Creative(IGameCommand command)
+    {
+        _sim.Enqueue(command);
+        _infoRefresh = 0;
+    }
+
+    /// <summary>Cycles null (automatic) → 0 → 1 → … → last → null.</summary>
+    private static int? NextIndex(int? current, int count) => current is { } i ? (i + 1 < count ? i + 1 : null) : 0;
+
+    private void StepCreativeResource(int step)
+    {
+        var n = _sim.World.Defs.Resources.Count;
+        _creativeResource = ((_creativeResource + step) % n + n) % n;
+    }
+
+    private void RefreshCreative()
+    {
+        var w = _sim.World;
+        var c = w.Creative;
+        _creativeBody.Text =
+            "Будівництво безкоштовне й миттєве.\n" +
+            $"Нескінченні ресурси: {(c.InfiniteResources ? "так" : "ні")}   Напади й події: {(w.ThreatsEnabled ? "увімкнено" : "вимкнено")}\n" +
+            $"Пора року: {(c.Season is { } s ? w.Defs.Seasons[s].Name : "за календарем")} ({w.Season.Name})\n" +
+            $"Погода: {(c.Weather is { } x ? w.Defs.Weather[x].Name : "випадкова")} ({w.Weather.Name})\n" +
+            $"Ресурс: {w.Defs.Resources[_creativeResource].Name} — на складах {w.StockTotal(CreativeResource)}\n" +
+            $"Мешканців: {w.SettlerCount}";
+    }
+
     /// <summary>Opens one of the left-side panels (statistics, research, trade) and closes the others.</summary>
     private void TogglePanel(PanelContainer panel)
     {
         var open = !panel.Visible;
-        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel, _militaryPanel, _logPanel }) p.Visible = false;
+        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel, _militaryPanel, _logPanel, _creativePanel }) p.Visible = false;
         panel.Visible = open;
         if (open) RefreshPanels();
     }
@@ -560,6 +637,7 @@ public partial class Hud : CanvasLayer
     private void RefreshPanels()
     {
         if (_statsPanel.Visible) RefreshStats();
+        if (_creativePanel.Visible) RefreshCreative();
         if (_researchPanel.Visible) RefreshResearch();
         if (_tradePanel.Visible) RefreshTrade();
         if (_militaryPanel.Visible) RefreshMilitary();

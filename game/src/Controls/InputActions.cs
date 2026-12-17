@@ -19,6 +19,7 @@ public static class InputActions
     public const string Demolish = "tool_demolish";
     public const string Road = "tool_road";
     public const string DebugPanel = "debug_panel";
+    public const string GameMenu = "game_menu";
 
     public static void Register()
     {
@@ -36,6 +37,7 @@ public static class InputActions
         Add(Demolish, Key.X);
         Add(Road, Key.R);
         Add(DebugPanel, Key.F9);
+        Add(GameMenu, Key.F10);
     }
 
     private static void Add(string action, params Key[] keys)
