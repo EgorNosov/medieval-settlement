@@ -15,6 +15,17 @@ data/defs/                  JSON-дефініції ресурсів, будів
 docs/                       ТЗ, архітектура, план, статус
 ```
 
+## Середовище
+
+* Godot **4.8 .NET** (не звичайна збірка без C#!), .NET SDK **10.0.405** LTS (закріплено в `global.json`).
+* Target Framework усіх проєктів: **`net10.0`**, C# 14. Не знижувати TFM:
+  GodotSharp 4.8 вимагає net10.0. Деталі: `docs/ARCHITECTURE.md` §9.
+* Godot-проєкт: `<Project Sdk="Godot.NET.Sdk/4.8.0">`. Версія SDK повинна
+  збігатися з версією редактора.
+* Консольний виконуваний файл Godot (встановлено через winget):
+  `%LOCALAPPDATA%\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe`
+  (аліаси `godot` / `godot_console` доступні в PATH після перезапуску оболонки).
+
 ## Команди
 
 ```
@@ -58,7 +69,7 @@ dotnet test  MedievalSettlement.sln
 
 ## Стиль коду
 
-* C# 12, `nullable enable`, попередження як помилки.
+* C# 14, `nullable enable`, попередження як помилки.
 * Простори імен = шляхи папок (`Settlement.Simulation.Buildings`).
 * Класи симуляції — без статичного змінного стану.
 * Коментарі в коді — англійською; документація в `docs/` — українською.
