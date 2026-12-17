@@ -24,6 +24,7 @@
   // Natural resources. Exhausted forest becomes plain ground that can be built on.
   "deposits": [
     { "resource": "wood",    "terrain": "forest", "chance": 1.0,  "amount": 20, "depletedTerrain": "grass" },
+    { "resource": "iron_ore", "terrain": "rock",  "chance": 0.04, "amount": 40 },
     { "resource": "stone",   "terrain": "rock",   "chance": 0.3,  "amount": 40 },
     { "resource": "berries", "terrain": "grass",  "chance": 0.025, "amount": 15 }
   ]

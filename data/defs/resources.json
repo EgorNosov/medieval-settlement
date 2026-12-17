@@ -1,5 +1,6 @@
 {
   // Resource categories from GDD §5.1. Only resources that the implemented stages use are listed.
+  // needs: what one unit restores when eaten/used (needs range 0..1, see needs.json).
   "categories": [
     { "id": "building",  "name": "Будівельні" },
     { "id": "food",      "name": "Продовольчі" },
@@ -8,8 +9,17 @@
     { "id": "magic",     "name": "Магічні" }
   ],
   "resources": [
-    { "id": "wood",    "name": "Дерево", "category": "building", "color": "#a0703c" },
-    { "id": "stone",   "name": "Камінь", "category": "building", "color": "#a8a8a8" },
-    { "id": "berries", "name": "Ягоди",  "category": "food",     "color": "#b03a5b" }
+    { "id": "wood",     "name": "Дерево",      "category": "building",  "color": "#a0703c" },
+    { "id": "stone",    "name": "Камінь",      "category": "building",  "color": "#a8a8a8" },
+    { "id": "berries",  "name": "Ягоди",       "category": "food",      "color": "#b03a5b", "needs": { "food": 0.25 } },
+    { "id": "grain",    "name": "Зерно",       "category": "food",      "color": "#d8b65a" },
+    { "id": "flour",    "name": "Борошно",     "category": "food",      "color": "#ece3cf" },
+    { "id": "bread",    "name": "Хліб",        "category": "food",      "color": "#c48a3f", "needs": { "food": 0.5 } },
+    { "id": "firewood", "name": "Дрова",       "category": "household", "color": "#7a5230", "needs": { "warmth": 0.5 } },
+    { "id": "flax",     "name": "Льон",        "category": "materials", "color": "#8fa7c9" },
+    { "id": "clothes",  "name": "Одяг",        "category": "household", "color": "#5f7fb3", "needs": { "clothing": 1.0 } },
+    { "id": "iron_ore", "name": "Залізна руда", "category": "materials", "color": "#8a5a4a" },
+    { "id": "iron",     "name": "Залізо",      "category": "materials", "color": "#6d7780" },
+    { "id": "tools",    "name": "Інструменти", "category": "household", "color": "#c9c9c9" }
   ]
 }

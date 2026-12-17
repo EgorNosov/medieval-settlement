@@ -45,6 +45,12 @@ public static class Units
         SettlerActivity.DeliveringMaterials => "несе матеріали на будову",
         SettlerActivity.Building => "будує",
         SettlerActivity.Waiting => "чекає",
+        SettlerActivity.FetchingInputs => "несе сировину в майстерню",
+        SettlerActivity.Producing => "виготовляє",
+        SettlerActivity.CarryingOutputs => "несе вироби на склад",
+        SettlerActivity.GettingSupplies => "бере припаси",
+        SettlerActivity.Eating => "їсть",
+        SettlerActivity.Visiting => "відвідує",
         _ => activity.ToString(),
     };
 
@@ -53,6 +59,10 @@ public static class Units
         WorkStatus.Ok => "працює",
         WorkStatus.NoDeposits => "поблизу немає ресурсів",
         WorkStatus.StorageFull => "склади заповнені",
+        WorkStatus.NoInputs => "немає сировини",
+        WorkStatus.StockLimitReached => "досягнуто ліміту запасу",
+        WorkStatus.NoTools => "немає інструментів",
+        WorkStatus.Paused => "призупинено",
         _ => status.ToString(),
     };
 }

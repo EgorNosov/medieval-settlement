@@ -22,12 +22,16 @@ public sealed partial class DefDatabase
     public const string WorldGenFile = "worldgen.json";
     public const string PopulationFile = "population.json";
     public const string StartFile = "start.json";
+    public const string RecipesFile = "recipes.json";
+    public const string NeedsFile = "needs.json";
+    public const string CalendarFile = "calendar.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
     private readonly Dictionary<string, int> _terrainIndex;
@@ -35,6 +39,8 @@ public sealed partial class DefDatabase
     private readonly Dictionary<string, RoadDef> _roads;
     private readonly Dictionary<string, ResourceDef> _resources;
     private readonly Dictionary<string, RaceDef> _races;
+    private readonly Dictionary<string, RecipeDef> _recipeByBuilding;
+    private readonly Dictionary<string, int> _needIndex;
 
     public DefDatabase(DefSet set)
     {
@@ -47,6 +53,8 @@ public sealed partial class DefDatabase
         _roads = set.Roads.ToDictionary(r => r.Id);
         _resources = set.Resources.ToDictionary(r => r.Id);
         _races = set.Races.ToDictionary(r => r.Id);
+        _recipeByBuilding = set.Recipes.ToDictionary(r => r.Building);
+        _needIndex = set.Needs.Needs.Select((n, i) => (n.Id, i)).ToDictionary(x => x.Id, x => x.i);
     }
 
     /// <summary>The raw definitions (useful to derive modified copies in tests and tools).</summary>
@@ -64,6 +72,11 @@ public sealed partial class DefDatabase
     public WorldGenSettings WorldGen => Set.WorldGen;
     public PopulationSettings Population => Set.Population;
     public StartSettings Start => Set.Start;
+    public IReadOnlyList<RecipeDef> Recipes => Set.Recipes;
+    /// <summary>Needs in file order; settlers store need values in this order.</summary>
+    public IReadOnlyList<NeedDef> Needs => Set.Needs.Needs;
+    public NeedsSettings NeedSettings => Set.Needs;
+    public CalendarSettings Calendar => Set.Calendar;
 
     public static DefDatabase LoadFromDirectory(string directory)
     {
@@ -83,6 +96,9 @@ public sealed partial class DefDatabase
             WorldGen = Read<WorldGenSettings>(directory, WorldGenFile),
             Population = Read<PopulationSettings>(directory, PopulationFile),
             Start = Read<StartSettings>(directory, StartFile),
+            Recipes = Read<RecipesFileModel>(directory, RecipesFile).Recipes,
+            Needs = Read<NeedsSettings>(directory, NeedsFile),
+            Calendar = Read<CalendarSettings>(directory, CalendarFile),
         });
     }
 
@@ -110,6 +126,11 @@ public sealed partial class DefDatabase
     public bool TryGetRoad(string id, out RoadDef def) => _roads.TryGetValue(id, out def!);
     public ResourceDef Resource(string id) => _resources[id];
     public RaceDef Race(string id) => _races[id];
+    public bool TryGetResource(string id, out ResourceDef def) => _resources.TryGetValue(id, out def!);
+    /// <summary>The recipe a building runs, or null for non-production buildings.</summary>
+    public RecipeDef? RecipeFor(string buildingId) => _recipeByBuilding.GetValueOrDefault(buildingId);
+    public int NeedIndex(string id) => _needIndex[id];
+    public bool TryGetNeedIndex(string id, out int index) => _needIndex.TryGetValue(id, out index);
 
     private static List<string> Validate(DefSet s)
     {
@@ -214,8 +235,10 @@ public sealed partial class DefDatabase
             if (d.Chance is < 0 or > 1) errors.Add($"worldgen: deposit '{d.Resource}' chance must be within 0..1");
             if (d.Amount is <= 0 or > ushort.MaxValue) errors.Add($"worldgen: deposit '{d.Resource}' amount must be 1..65535");
         }
-        if (w.Deposits.Select(d => d.Terrain).Distinct().Count() != w.Deposits.Count)
-            errors.Add("worldgen: at most one deposit rule per terrain");
+        if (w.Deposits.Select(d => (d.Terrain, d.Resource)).Distinct().Count() != w.Deposits.Count)
+            errors.Add("worldgen: duplicate deposit rule (same terrain and resource)");
+        foreach (var g in w.Deposits.GroupBy(d => d.Terrain).Where(g => g.Sum(d => d.Chance) > 1 + 1e-9))
+            errors.Add($"worldgen: deposit chances on terrain '{g.Key}' add up to more than 1");
 
         // ----- Population and start -----
         var p = s.Population;
@@ -239,6 +262,75 @@ public sealed partial class DefDatabase
         }
         if (st.Resources.Values.Sum() > 0 && !st.Buildings.Any(b => buildingIds.Contains(b.Id) && s.Buildings.First(x => x.Id == b.Id).StorageCapacity > 0))
             errors.Add("start: starting resources need at least one starting storage building");
+
+        if (!resourceIds.Contains(p.ToolResource)) errors.Add($"population: toolResource '{p.ToolResource}' is unknown");
+        if (p.ToolLifetime <= 0) errors.Add("population: toolLifetime must be positive");
+        if (p.ToolBonus < 0) errors.Add("population: toolBonus must not be negative");
+        if (p.ConsumeTime <= 0) errors.Add("population: consumeTime must be positive");
+
+        // ----- Recipes -----
+        CheckUniqueIds(s.Recipes.Select(r => r.Id), "recipe", errors);
+        foreach (var r in s.Recipes)
+        {
+            if (!buildingIds.Contains(r.Building)) { errors.Add($"recipe '{r.Id}': unknown building '{r.Building}'"); continue; }
+            var b = s.Buildings.First(x => x.Id == r.Building);
+            if (b.Workers <= 0) errors.Add($"recipe '{r.Id}': building '{r.Building}' has no workers");
+            if (b.Harvest is not null) errors.Add($"recipe '{r.Id}': building '{r.Building}' already harvests");
+            if (r.Outputs.Count == 0) errors.Add($"recipe '{r.Id}': needs at least one output");
+            if (r.WorkTime <= 0) errors.Add($"recipe '{r.Id}': workTime must be positive");
+            foreach (var (res, n) in r.Inputs.Concat(r.Outputs))
+            {
+                if (!resourceIds.Contains(res)) errors.Add($"recipe '{r.Id}': unknown resource '{res}'");
+                if (n <= 0) errors.Add($"recipe '{r.Id}': amount of '{res}' must be positive");
+            }
+            if (r.Inputs.Values.Sum() > 0 && r.Inputs.Values.Max() > p.CarryCapacity * 4)
+                errors.Add($"recipe '{r.Id}': an input amount is too large to fetch");
+        }
+        foreach (var dup in s.Recipes.GroupBy(r => r.Building).Where(g => g.Count() > 1))
+            errors.Add($"recipe: building '{dup.Key}' has more than one recipe (not supported yet)");
+
+        // ----- Needs -----
+        var n0 = s.Needs;
+        CheckUniqueIds(n0.Needs.Select(x => x.Id), "need", errors);
+        var needIds = n0.Needs.Select(x => x.Id).ToHashSet();
+        foreach (var need in n0.Needs)
+        {
+            if (need.DecayPerDay < 0) errors.Add($"need '{need.Id}': decayPerDay must not be negative");
+            if (need.SeekBelow is < 0 or > 1) errors.Add($"need '{need.Id}': seekBelow must be within 0..1");
+            if (need.Weight < 0) errors.Add($"need '{need.Id}': weight must not be negative");
+            if (need.AtHome && need.Kind != NeedKind.Consume) errors.Add($"need '{need.Id}': atHome applies to consume needs only");
+        }
+        if (n0.Needs.Count > 0 && n0.Needs.Sum(x => x.Weight) <= 0) errors.Add("needs: total weight must be positive");
+        if (!needIds.Contains(n0.FoodNeed)) errors.Add($"needs: foodNeed '{n0.FoodNeed}' is unknown");
+        if (n0.Health.DamagePerDay <= 0) errors.Add("needs: health.damagePerDay must be positive");
+        if (n0.Health.RecoveryPerDay < 0) errors.Add("needs: health.recoveryPerDay must not be negative");
+        if (n0.Mood.MinEfficiency is <= 0 or > 1) errors.Add("needs: mood.minEfficiency must be within (0, 1]");
+        if (n0.Immigration.IntervalDays <= 0) errors.Add("needs: immigration.intervalDays must be positive");
+        if (n0.Immigration.MaxPerArrival < 0) errors.Add("needs: immigration.maxPerArrival must not be negative");
+        foreach (var r in s.Resources)
+        foreach (var (need, value) in r.Needs)
+        {
+            if (!needIds.Contains(need)) errors.Add($"resource '{r.Id}': unknown need '{need}'");
+            if (value <= 0) errors.Add($"resource '{r.Id}': value for need '{need}' must be positive");
+        }
+        foreach (var b in s.Buildings)
+        {
+            foreach (var (need, value) in b.Services)
+            {
+                if (!needIds.Contains(need)) errors.Add($"building '{b.Id}': service for unknown need '{need}'");
+                if (value <= 0) errors.Add($"building '{b.Id}': service value for '{need}' must be positive");
+            }
+            if (b.Services.Count > 0 && b.ServiceTime <= 0) errors.Add($"building '{b.Id}': serviceTime must be positive");
+            if (b.CoverageNeed is { } cn && (!needIds.Contains(cn) || b.CoverageRadius <= 0))
+                errors.Add($"building '{b.Id}': coverage needs a known need and a positive radius");
+            if (b.StockLimit is < 0) errors.Add($"building '{b.Id}': stockLimit must not be negative");
+        }
+
+        // ----- Calendar -----
+        var cal = s.Calendar;
+        if (cal.SecondsPerDay <= 0) errors.Add("calendar: secondsPerDay must be positive");
+        if (cal.DaysPerYear <= 0) errors.Add("calendar: daysPerYear must be positive");
+        if (cal.StatsDays <= 0) errors.Add("calendar: statsDays must be positive");
 
         return errors;
     }
@@ -272,6 +364,11 @@ public sealed partial class DefDatabase
         public List<BuildingCategoryDef> Categories { get; init; } = [];
         public List<BuildingDef> Buildings { get; init; } = [];
         public List<RoadDef> Roads { get; init; } = [];
+    }
+
+    private sealed record RecipesFileModel
+    {
+        public List<RecipeDef> Recipes { get; init; } = [];
     }
 
     private sealed record RacesFileModel

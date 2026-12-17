@@ -30,8 +30,13 @@ public sealed class GameSimulation
         World = world;
         Clock = clock ?? new GameClock();
         Events = new EventBus();
-        // Fixed order: assign jobs and homes first, then settlers act on them.
-        Scheduler = new SystemScheduler([new LaborSystem(), new HousingSystem(), new SettlerSystem()]);
+        // Fixed order: close the day, update needs, assign jobs and homes, let newcomers in,
+        // then settlers act on all of that.
+        Scheduler = new SystemScheduler(
+        [
+            new CalendarSystem(), new NeedsSystem(), new LaborSystem(), new HousingSystem(),
+            new ImmigrationSystem(), new SettlerSystem(),
+        ]);
         if (applyStart) ApplyStart();
     }
 
