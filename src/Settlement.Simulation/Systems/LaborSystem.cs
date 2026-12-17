@@ -1,13 +1,19 @@
+using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Systems;
 
 /// <summary>
-/// Automatic workforce allocation (stage 2 rules):
-/// finished workplaces are filled with free settlers in building order, but while any
-/// construction site exists at least <c>minBuilders</c> settlers stay free to build.
-/// Player-set priorities arrive in stage 3.
+/// Automatic workforce allocation.
+/// <list type="number">
+/// <item>Each finished workplace wants <c>min(workerLimit, workers)</c> people, or none while it is
+/// paused or its stock limit is reached; surplus workers are released.</item>
+/// <item>While construction sites exist, <c>minBuilders</c> settlers stay free for building
+/// (lowest-priority workers give up their jobs first).</item>
+/// <item>Free settlers fill workplaces in priority order (5 → 1, then oldest building); if a
+/// higher-priority job is still empty, a worker is moved from a lower-priority building.</item>
+/// </list>
 /// </summary>
 public sealed class LaborSystem : ISimulationSystem
 {
@@ -16,55 +22,86 @@ public sealed class LaborSystem : ISimulationSystem
     public void Tick(SimContext c)
     {
         var w = c.World;
-        var sitesExist = w.ConstructionSites().Any();
-        var reserve = sitesExist ? w.Defs.Population.MinBuilders : 0;
-        var free = w.Settlers.Where(s => s.Workplace is null).ToList();
 
-        // Free workers back up if construction is starving (newest workplaces give theirs up first).
-        if (free.Count < reserve)
-        {
-            var needed = reserve - free.Count;
-            foreach (var b in w.Buildings.Reverse())
-            {
-                var state = w.GetState(b.Id)!;
-                while (needed > 0 && state.Workers.Count > 0)
-                {
-                    var id = state.Workers[^1];
-                    state.Workers.RemoveAt(state.Workers.Count - 1);
-                    var s = w.GetSettler(id)!;
-                    s.Workplace = null;
-                    w.AbortPlan(s); // any cargo is kept and unloaded by the next plan
-                    needed--;
-                }
-                if (needed == 0) break;
-            }
-            return;
-        }
-
-        var assignable = free.Count - reserve;
-        if (assignable <= 0) return;
-
+        // ----- 1. Demand per workplace; release surplus -----
+        var demand = new List<(Building Building, BuildingState State, int Wanted)>();
         foreach (var b in w.Buildings)
         {
             var def = w.Defs.Building(b.DefId);
             var state = w.GetState(b.Id)!;
             if (def.Workers <= 0 || !state.IsComplete) continue;
+            var limitReached = w.IsStockLimitReached(b.Id);
+            if (state.Paused) state.Status = WorkStatus.Paused;
+            else if (limitReached) state.Status = WorkStatus.StockLimitReached;
+            else if (state.Status is WorkStatus.Paused or WorkStatus.StockLimitReached) state.Status = WorkStatus.Ok;
 
-            while (state.Workers.Count < def.Workers && assignable > 0)
+            var wanted = state.Paused || limitReached ? 0 : Math.Clamp(state.WorkerLimit, 0, def.Workers);
+            // Nothing to work on: keep a single worker who notices when that changes.
+            if (state.Status is WorkStatus.NoDeposits or WorkStatus.NoInputs or WorkStatus.NoTools or WorkStatus.StorageFull)
+                wanted = Math.Min(wanted, 1);
+            while (state.Workers.Count > wanted) Release(w, state);
+            demand.Add((b, state, wanted));
+        }
+        // Highest priority first; ties go to the older building.
+        demand.Sort((a, b) => a.State.Priority != b.State.Priority
+            ? b.State.Priority.CompareTo(a.State.Priority)
+            : a.Building.Id.Value.CompareTo(b.Building.Id.Value));
+
+        // ----- 2. Builder reserve -----
+        var reserve = w.ConstructionSites().Any() ? w.Defs.Population.MinBuilders : 0;
+        var free = w.Settlers.Count(s => s.Workplace is null);
+        for (var i = demand.Count - 1; i >= 0 && free < reserve; i--)
+        {
+            while (free < reserve && demand[i].State.Workers.Count > 0)
             {
-                // Prefer settlers that are not in the middle of something.
-                var candidate = free
-                    .Where(s => s.Workplace is null && !s.HasCargo && IsInterruptible(s))
-                    .OrderBy(s => s.Position.DistanceTo(b.Position)).ThenBy(s => s.Id.Value)
-                    .FirstOrDefault();
-                if (candidate is null) return;
+                Release(w, demand[i].State);
+                free++;
+            }
+        }
+        var assignable = free - reserve;
+
+        // ----- 3. Fill by priority, moving workers from lower priorities if needed -----
+        for (var i = 0; i < demand.Count; i++)
+        {
+            var (b, state, wanted) = demand[i];
+            while (state.Workers.Count < wanted)
+            {
+                Settler? candidate = null;
+                if (assignable > 0)
+                {
+                    candidate = w.Settlers
+                        .Where(s => s.Workplace is null && !s.HasCargo && IsInterruptible(s))
+                        .OrderBy(s => s.Position.DistanceTo(b.Position)).ThenBy(s => s.Id.Value)
+                        .FirstOrDefault();
+                    if (candidate is not null) assignable--;
+                }
+                if (candidate is null)
+                {
+                    // Take one from the lowest-priority workplace that is strictly less important.
+                    for (var j = demand.Count - 1; j > i && candidate is null; j--)
+                        if (demand[j].State.Priority < state.Priority && demand[j].State.Workers.Count > 0)
+                            candidate = w.GetSettler(Release(w, demand[j].State));
+                }
+                if (candidate is null) break;
 
                 candidate.Workplace = b.Id;
                 state.Workers.Add(candidate.Id);
-                w.AbortPlan(candidate);
-                assignable--;
+                w.AbortPlan(candidate); // any cargo is kept and unloaded by the next plan
             }
         }
+    }
+
+    /// <summary>Removes the newest worker of a building; returns that settler.</summary>
+    private static SettlerId Release(GameWorld w, BuildingState state)
+    {
+        var id = state.Workers[^1];
+        state.Workers.RemoveAt(state.Workers.Count - 1);
+        if (w.GetSettler(id) is { } s)
+        {
+            s.Workplace = null;
+            w.AbortPlan(s);
+        }
+        return id;
     }
 
     private static bool IsInterruptible(Settler s) =>

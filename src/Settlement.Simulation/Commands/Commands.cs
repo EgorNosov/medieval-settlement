@@ -75,3 +75,52 @@ public sealed record DemolishRoadCommand(RoadId Id) : IGameCommand
         c.Events.Publish(new RoadRemoved(Id));
     }
 }
+
+// ----- Labour settings of a workplace (applied by the labour system on its next pass) -----
+
+/// <summary>Raised after a player changed a building's labour settings.</summary>
+public sealed record BuildingSettingsChanged(BuildingId Id) : IDomainEvent;
+
+/// <summary>Sets how important a workplace is (1…5); workers fill higher priorities first.</summary>
+public sealed record SetBuildingPriorityCommand(BuildingId Id, int Priority) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (c.World.GetState(Id) is not { } state) { c.Reject(this, PlacementError.NotFound); return; }
+        state.Priority = Math.Clamp(Priority, BuildingState.MinPriority, BuildingState.MaxPriority);
+        c.Events.Publish(new BuildingSettingsChanged(Id));
+    }
+}
+
+/// <summary>Limits how many of the building's job slots are used (0…workers).</summary>
+public sealed record SetWorkerLimitCommand(BuildingId Id, int Limit) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (c.World.GetBuilding(Id) is not { } b || c.World.GetState(Id) is not { } state) { c.Reject(this, PlacementError.NotFound); return; }
+        state.WorkerLimit = Math.Clamp(Limit, 0, c.World.Defs.Building(b.DefId).Workers);
+        c.Events.Publish(new BuildingSettingsChanged(Id));
+    }
+}
+
+/// <summary>Stops or resumes work in a building (its workers are released while paused).</summary>
+public sealed record SetBuildingPausedCommand(BuildingId Id, bool Paused) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (c.World.GetState(Id) is not { } state) { c.Reject(this, PlacementError.NotFound); return; }
+        state.Paused = Paused;
+        c.Events.Publish(new BuildingSettingsChanged(Id));
+    }
+}
+
+/// <summary>Workers stop when the settlement holds this much of the product (null = no limit).</summary>
+public sealed record SetStockLimitCommand(BuildingId Id, int? Limit) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (c.World.GetState(Id) is not { } state) { c.Reject(this, PlacementError.NotFound); return; }
+        state.StockLimit = Limit is { } l ? Math.Max(0, l) : null;
+        c.Events.Publish(new BuildingSettingsChanged(Id));
+    }
+}
