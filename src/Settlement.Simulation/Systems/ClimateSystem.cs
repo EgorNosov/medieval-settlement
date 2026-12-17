@@ -18,10 +18,11 @@ public sealed class ClimateSystem : ISimulationSystem
         var climate = w.Climate;
         if (climate.WeatherDay == w.Day) return;
 
-        var season = w.Defs.SeasonIndexOfDay(w.Day);
+        // Creative mode can fix the season and the weather (CreativeState); otherwise the calendar and the draw decide.
+        var season = w.Creative.Season ?? w.Defs.SeasonIndexOfDay(w.Day);
         var seasonChanged = climate.WeatherDay < 0 || season != climate.Season;
         climate.Season = season;
-        var weather = DrawWeather(w.Defs, w.Seed, w.Day, season);
+        var weather = w.Creative.Weather ?? DrawWeather(w.Defs, w.Seed, w.Day, season);
         var weatherChanged = climate.WeatherDay < 0 || weather != climate.Weather;
         climate.Weather = weather;
         climate.WeatherDay = w.Day;

@@ -1,0 +1,70 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using Godot;
+
+namespace Settlement.Game.UI;
+
+/// <summary>
+/// Player preferences (presentation only, not part of saves): window, interface scale, camera speed
+/// and autosave interval. Stored as JSON in user://settings.json.
+/// </summary>
+public sealed class GameSettings
+{
+    public static readonly int[] AutosaveChoices = [0, 1, 2, 5];
+    public static readonly float[] UiScaleChoices = [1f, 1.25f, 1.5f];
+    public static readonly float[] CameraSpeedChoices = [600f, 900f, 1400f];
+
+    public bool Fullscreen { get; set; }
+    /// <summary>Autosave every N game days; 0 = off.</summary>
+    public int AutosaveDays { get; set; } = 1;
+    public float UiScale { get; set; } = 1f;
+    public float CameraSpeed { get; set; } = 900f;
+    /// <summary>Written to disk on change (false for the autotest, which must not touch the player's settings).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Persistent { get; set; }
+
+    private static string FilePath => ProjectSettings.GlobalizePath("user://settings.json");
+
+    public static GameSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath) && JsonSerializer.Deserialize<GameSettings>(File.ReadAllText(FilePath)) is { } saved)
+                return saved.Sanitized();
+        }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            GD.PushWarning("Settings file ignored: " + ex.Message);
+        }
+        return new GameSettings { Persistent = true };
+    }
+
+    public void Save()
+    {
+        if (!Persistent) return;
+        try
+        {
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (IOException ex)
+        {
+            GD.PushWarning("Settings not saved: " + ex.Message);
+        }
+    }
+
+    private GameSettings Sanitized()
+    {
+        if (Array.IndexOf(AutosaveChoices, AutosaveDays) < 0) AutosaveDays = 1;
+        if (Array.IndexOf(UiScaleChoices, UiScale) < 0) UiScale = 1f;
+        if (Array.IndexOf(CameraSpeedChoices, CameraSpeed) < 0) CameraSpeed = 900f;
+        Persistent = true;
+        return this;
+    }
+
+    /// <summary>The next value in a list of choices, wrapping around.</summary>
+    public static T Next<T>(T[] choices, T current)
+    {
+        var i = Array.IndexOf(choices, current);
+        return choices[(i + 1) % choices.Length];
+    }
+}

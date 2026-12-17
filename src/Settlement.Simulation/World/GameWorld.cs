@@ -3,6 +3,7 @@ using Settlement.Core.Geometry;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Climate;
 using Settlement.Simulation.Construction;
+using Settlement.Simulation.Creative;
 using Settlement.Simulation.Economy;
 using Settlement.Simulation.Farming;
 using Settlement.Simulation.Military;
@@ -85,6 +86,8 @@ public sealed class GameWorld
     /// <summary>Someone is starving and there is no food in storage.</summary>
     public bool Famine { get; internal set; }
     public ClimateState Climate { get; } = new();
+    /// <summary>Creative mode settings (stage 6).</summary>
+    public CreativeState Creative { get; } = new();
     public ResearchState Research { get; } = new();
     public Market Market { get; } = new();
     /// <summary>Player trade orders by resource.</summary>
@@ -310,6 +313,15 @@ public sealed class GameWorld
         if (state.WorkerLimit >= oldWorkers) state.WorkerLimit = WorkersOf(id); // a full limit stays full
         if (state.Storage is { } storage) storage.Resize(StorageCapacityOf(def, state.Level));
         return true;
+    }
+
+    /// <summary>Creative mode: the upgrade gets its materials and work at once and is finished.</summary>
+    internal bool FinishUpgradeNow(BuildingId id)
+    {
+        if (GetState(id)?.Upgrade is not { } site) return false;
+        foreach (var (res, amount) in site.Required) site.Deliver(res, Math.Max(0, amount - site.DeliveredAmount(res)));
+        site.AddWork(site.WorkRequired);
+        return CompleteUpgrade(id);
     }
 
     /// <summary>Why the building cannot be upgraded now; None when it can.</summary>
@@ -857,6 +869,30 @@ public sealed class GameWorld
             if (e2 <= dx) { err += dx; y0 += sy; }
         }
     }
+
+    // =====================================================================
+    // Saves: raw access for Persistence (no rules applied, navigation rebuilt once at the end)
+    // =====================================================================
+
+    internal (int Building, int Road, int Settler) NextIds
+    {
+        get => (_nextBuildingId, _nextRoadId, _nextSettlerId);
+        set => (_nextBuildingId, _nextRoadId, _nextSettlerId) = value;
+    }
+
+    internal void RestoreBuilding(string defId, BuildingId id, Vec2 position, double rotation, BuildingState state)
+    {
+        var b = new Building(id, defId, position, rotation, BuildingFootprint(Defs.Building(defId), position, rotation));
+        _buildings.Add(id.Value, b);
+        _states.Add(id.Value, state);
+    }
+
+    internal void RestoreRoad(string defId, RoadId id, Vec2 start, Vec2 end) =>
+        _roads.Add(id.Value, new Road(id, defId, start, end, OrientedRect.FromSegment(start, end, Defs.Road(defId).Width)));
+
+    internal void RestoreSettler(Settler s) => _settlers.Add(s.Id.Value, s);
+
+    internal void RestoreEnemy(Enemy e) => _enemies.Add(e.Id, e);
 
     // =====================================================================
     // Navigation grid upkeep

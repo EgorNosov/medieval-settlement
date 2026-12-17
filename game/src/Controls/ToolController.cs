@@ -162,7 +162,13 @@ public partial class ToolController : Node2D
             default:
                 if (@event.IsActionPressed(InputActions.RotateLeft)) Rotate(-RotationStep);
                 else if (@event.IsActionPressed(InputActions.RotateRight)) Rotate(RotationStep);
-                else if (@event.IsActionPressed(InputActions.Cancel)) { SetMode(ToolMode.Select); Select(null); }
+                else if (@event.IsActionPressed(InputActions.Cancel))
+                {
+                    // Nothing to cancel: let Esc through to open the game menu.
+                    if (Mode == ToolMode.Select && Selected is null && SelectedSettler is null && SelectedEnemy is null) return;
+                    SetMode(ToolMode.Select);
+                    Select(null);
+                }
                 else if (@event.IsActionPressed(InputActions.Demolish)) SetMode(ToolMode.Demolish);
                 else if (@event.IsActionPressed(InputActions.Road)) SetMode(ToolMode.Road);
                 else return;

@@ -11,6 +11,30 @@ namespace Settlement.Tests.Simulation;
 /// <summary>End-to-end economy behaviour on a small hand-made world (see EconomyFixture).</summary>
 public class EconomyTests
 {
+    /// <summary>
+    /// Bug (stage 6 start-camp test): a building placed on top of idle settlers left them on a blocked
+    /// cell; every target counted as unreachable from there, so they waited until they starved.
+    /// </summary>
+    [Fact]
+    public void SettlersWalkOutOfABuildingPlacedOnThem()
+    {
+        var f = new EconomyFixture(settlers: 2, forest: false);
+        f.World.AddToStorages("bread", 40, EconomyFixture.StorePos);
+        var s = f.World.Settlers.First();
+        f.Run(1);
+        var spot = s.Position;
+        f.Sim.Enqueue(new PlaceBuildingCommand("storehouse", spot, 0));
+        f.Run(0.1);
+        Assert.False(f.World.Nav.IsWalkable(s.Position), "test needs the settler inside the new building");
+
+        f.Run(30);
+        Assert.True(f.World.Nav.IsWalkable(s.Position), $"settler still inside at {s.Position}");
+
+        // And it lives normally afterwards: hungry, it walks to the storehouse and eats.
+        s.Needs[f.World.Defs.NeedIndex(f.World.Defs.NeedSettings.FoodNeed)] = 0.1;
+        f.RunUntil(() => s.Needs[f.World.Defs.NeedIndex(f.World.Defs.NeedSettings.FoodNeed)] > 0.5, 120);
+    }
+
     [Fact]
     public void SiteIsBuiltFromDeliveredMaterials()
     {

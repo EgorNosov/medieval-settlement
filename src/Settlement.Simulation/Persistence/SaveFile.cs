@@ -1,0 +1,134 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Settlement.Core.Defs;
+using Settlement.Simulation.Engine;
+
+namespace Settlement.Simulation.Persistence;
+
+public enum SaveError
+{
+    /// <summary>Not a save file, or the header cannot be read.</summary>
+    NotASave,
+    /// <summary>The body does not match its checksum: the file was damaged or edited.</summary>
+    Corrupted,
+    /// <summary>Saved by a newer version of the game.</summary>
+    UnsupportedVersion,
+    /// <summary>The save refers to game data (buildings, map, needs…) that changed since.</summary>
+    DataMismatch,
+    /// <summary>No file in this slot.</summary>
+    Missing,
+}
+
+public sealed class SaveException(SaveError error, string message, Exception? inner = null) : Exception(message, inner)
+{
+    public SaveError Error { get; } = error;
+}
+
+/// <summary>
+/// Save file layout (docs/ARCHITECTURE.md §7):
+/// <code>
+/// MSAVE\n
+/// {header JSON}\n          ← version, seed, tick, day, population, mode, SHA-256 of the body
+/// GZip(body JSON)          ← <see cref="SaveModel"/>
+/// </code>
+/// The header stays readable without unpacking, so the load menu lists slots quickly.
+/// </summary>
+public static class SaveFile
+{
+    public const int FormatVersion = 1;
+    private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
+
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        Converters = { new JsonStringEnumConverter() },
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
+
+    public static byte[] Write(GameSimulation sim, string savedAt = "")
+    {
+        var model = Snapshot.Capture(sim);
+        var body = Compress(JsonSerializer.SerializeToUtf8Bytes(model, Json));
+        var header = new SaveHeader
+        {
+            Version = FormatVersion,
+            Seed = model.Seed,
+            Tick = model.Tick,
+            Day = model.World.Day,
+            Population = model.World.Settlers.Count,
+            Creative = model.World.Creative.Enabled,
+            SavedAt = savedAt,
+            Checksum = Convert.ToHexStringLower(SHA256.HashData(body)),
+        };
+        using var ms = new MemoryStream();
+        ms.Write(Magic);
+        ms.Write(JsonSerializer.SerializeToUtf8Bytes(header, Json));
+        ms.WriteByte((byte)'\n');
+        ms.Write(body);
+        return ms.ToArray();
+    }
+
+    public static SaveHeader ReadHeader(byte[] file) => Split(file).Header;
+
+    /// <summary>Checks the file and unpacks its body. Throws <see cref="SaveException"/>.</summary>
+    public static SaveModel ReadModel(byte[] file)
+    {
+        var (header, body) = Split(file);
+        if (header.Version > FormatVersion)
+            throw new SaveException(SaveError.UnsupportedVersion, $"Save format {header.Version} is newer than {FormatVersion}.");
+        if (Convert.ToHexStringLower(SHA256.HashData(body)) != header.Checksum)
+            throw new SaveException(SaveError.Corrupted, "The save file is damaged (checksum mismatch).");
+        try
+        {
+            var json = Decompress(body);
+            // Future format versions migrate the JSON here, one version at a time (v1 → v2 → …).
+            return JsonSerializer.Deserialize<SaveModel>(json, Json) ?? throw new JsonException("empty body");
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or NotSupportedException)
+        {
+            throw new SaveException(SaveError.Corrupted, "The save body cannot be read: " + ex.Message, ex);
+        }
+    }
+
+    public static GameSimulation Load(DefDatabase defs, byte[] file) => Snapshot.Restore(defs, ReadModel(file));
+
+    private static (SaveHeader Header, byte[] Body) Split(byte[] file)
+    {
+        if (file.Length < Magic.Length || !file.AsSpan(0, Magic.Length).SequenceEqual(Magic))
+            throw new SaveException(SaveError.NotASave, "Not a save file.");
+        var end = Array.IndexOf(file, (byte)'\n', Magic.Length);
+        if (end < 0) throw new SaveException(SaveError.NotASave, "Save header is cut off.");
+        SaveHeader? header;
+        try
+        {
+            header = JsonSerializer.Deserialize<SaveHeader>(file.AsSpan(Magic.Length, end - Magic.Length), Json);
+        }
+        catch (JsonException ex)
+        {
+            throw new SaveException(SaveError.NotASave, "Save header cannot be read: " + ex.Message, ex);
+        }
+        if (header is null) throw new SaveException(SaveError.NotASave, "Empty save header.");
+        return (header, file[(end + 1)..]);
+    }
+
+    private static byte[] Compress(byte[] data)
+    {
+        using var ms = new MemoryStream();
+        using (var gz = new GZipStream(ms, CompressionLevel.Optimal, leaveOpen: true)) gz.Write(data);
+        return ms.ToArray();
+    }
+
+    private static byte[] Decompress(byte[] data)
+    {
+        using var input = new MemoryStream(data);
+        using var gz = new GZipStream(input, CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        gz.CopyTo(output);
+        return output.ToArray();
+    }
+
+    /// <summary>Body JSON as text, for tests and debugging.</summary>
+    public static string ToJson(SaveModel model) => Encoding.UTF8.GetString(JsonSerializer.SerializeToUtf8Bytes(model, Json));
+}

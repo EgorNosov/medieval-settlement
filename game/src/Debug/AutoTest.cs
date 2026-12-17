@@ -5,6 +5,9 @@ using System.Threading.Tasks;
 using Godot;
 using Settlement.Core.Geometry;
 using Settlement.Game.Controls;
+using Settlement.Game.UI;
+using Settlement.Simulation.Engine;
+using Settlement.Simulation.Persistence;
 using Settlement.Simulation.Military;
 using Settlement.Simulation.World;
 
@@ -30,6 +33,8 @@ public partial class AutoTest : Node
         var shots = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--shots="));
         _shotsDir = shots is null ? ProjectSettings.GlobalizePath("user://autotest") : shots["--shots=".Length..];
         Directory.CreateDirectory(_shotsDir);
+        // Start from empty save slots (the autotest has its own folder, see Main).
+        if (Directory.Exists(_main.Saves.Directory)) Directory.Delete(_main.Saves.Directory, true);
         _ = Run();
     }
 
@@ -50,6 +55,16 @@ public partial class AutoTest : Node
     private async Task Steps()
     {
         await Frames(5);
+
+        // ---------- Main menu ----------
+        Check("main menu shown at start", _main.Menus.Current == GameMenus.Screen.Main && !_main.Hud.Visible && !_main.HasGame);
+        var seedArg = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--seed="));
+        if (seedArg is not null) Check("seed field filled from --seed", _main.Menus.SeedField.Text == seedArg["--seed=".Length..], _main.Menus.SeedField.Text);
+        await Shot("00_main_menu");
+        await ClickButton("menu:new");
+        await Frames(5);
+        Check("new game starts from the menu", _main.HasGame && !_main.Menus.IsOpen && _main.Hud.Visible && !_main.Sim.World.Creative.Enabled);
+
         var sim = _main.Sim;
         var world = sim.World;
         _s = world.Map.StartPosition;
@@ -237,7 +252,7 @@ public partial class AutoTest : Node
             await ClickButton("build:well");
             await MoveTo(b);
             Check("ghost invalid on a resource deposit", _main.Tools.GhostError == PlacementError.BlockedByResource, _main.Tools.GhostError.ToString());
-            await TapKey(Key.Escape);
+            await CancelTool();
         }
         else GD.Print("  SKIP  no stone/berry deposit near start on this seed");
 
@@ -253,7 +268,7 @@ public partial class AutoTest : Node
         Check("woodcutter site placed", cutter is not null && !world.IsComplete(cutter.Id));
         if (cutter is null) return;
         Check("site drawn as construction", _main.WorldView.GetBuildingView(cutter.Id)?.SiteProgress is not null);
-        await TapKey(Key.Escape);
+        await CancelTool();
 
         // ---- Fast-forward until built ----
         sim.Clock.SetSpeed(20);
@@ -341,7 +356,7 @@ public partial class AutoTest : Node
         var shed = world.Buildings.LastOrDefault(x => x.DefId == "woodshed");
         Check("woodshed site placed", shed is not null);
         if (shed is null) return;
-        await TapKey(Key.Escape);
+        await CancelTool();
 
         sim.Clock.SetSpeed(20);
         sim.Clock.Resume();
@@ -448,7 +463,7 @@ public partial class AutoTest : Node
                 }
             await Step();
         }
-        await TapKey(Key.Escape);
+        await CancelTool();
 
         // ---- Gatherer: food for the long fast-forwards below ----
         await ClickButton("cat:agricultural");
@@ -481,7 +496,7 @@ public partial class AutoTest : Node
         var field = world.Buildings.LastOrDefault(b => b.DefId == "field");
         Check("field site placed", field is not null);
         if (field is null) return;
-        await TapKey(Key.Escape);
+        await CancelTool();
 
         var ready = await StepUntil(() => world.IsComplete(farm.Id) && world.IsComplete(field.Id), 6000);
         Check("farm and field built", ready, $"wood {world.StockTotal("wood")}");
@@ -513,7 +528,7 @@ public partial class AutoTest : Node
         await Frames(2);
         await ClickButton("build:school");
         await ClickWorld(schoolAt);
-        await TapKey(Key.Escape);
+        await CancelTool();
         var school = world.Buildings.LastOrDefault(b => b.DefId == "school");
         Check("school site placed", school is not null);
         if (school is null) return;
@@ -551,7 +566,7 @@ public partial class AutoTest : Node
         await Frames(2);
         await ClickButton("build:trading_post");
         await ClickWorld(postAt);
-        await TapKey(Key.Escape);
+        await CancelTool();
         var post = world.Buildings.LastOrDefault(b => b.DefId == "trading_post");
         Check("trading post site placed", post is not null);
         if (post is null) return;
@@ -612,7 +627,7 @@ public partial class AutoTest : Node
         var hud = _main.Hud;
         var view = _main.WorldView;
         sim.Clock.Pause();
-        await TapKey(Key.Escape);
+        await CancelTool();
         var storePos = world.Storages().First().Building.Position;
 
         await ClickButton("military");
@@ -631,7 +646,7 @@ public partial class AutoTest : Node
         await Frames(2);
         await ClickButton("build:watchtower");
         await ClickWorld(towerAt);
-        await TapKey(Key.Escape);
+        await CancelTool();
         var barracks = world.Buildings.LastOrDefault(b => b.DefId == "barracks");
         var tower = world.Buildings.LastOrDefault(b => b.DefId == "watchtower");
         Check("barracks and tower sites placed", barracks is not null && tower is not null);
@@ -752,7 +767,7 @@ public partial class AutoTest : Node
         await Step();
         var walls = world.Buildings.Count(b => b.DefId == "palisade") - walls0;
         Check("wall placed along the line, one segment per ghost cell", walls == ghostCells, $"{walls} of {ghostCells} segments");
-        await TapKey(Key.Escape);
+        await CancelTool();
 
         // ---- Garrison ----
         cam.CenterOn(Bridge.Units.ToPixels(tower.Position));
@@ -808,6 +823,179 @@ public partial class AutoTest : Node
         Check("army panel shows the smaller squad", hud.MilitaryBody.Text.Contains($"Ополченець ×{army - 1}"), hud.MilitaryBody.Text);
         await Shot("26_army");
         await ClickButton("military");
+
+        await Release();
+    }
+
+    private static string StateJson(GameSimulation sim) => SaveFile.ToJson(Snapshot.Capture(sim));
+
+    /// <summary>
+    /// Stage 6: game menu, saving to a slot, loading it back (state identical), a damaged save, the
+    /// autosave, settings, back to the main menu and a creative game with its panel.
+    /// </summary>
+    private async Task Release()
+    {
+        var menus = _main.Menus;
+        var hud = _main.Hud;
+        var sim = _main.Sim;
+        await ClickButton("tool:select");
+        await CancelTool();
+        if (!sim.Clock.IsPaused) await TapKey(Key.Space);
+
+        // ---------- Save ----------
+        await TapKey(Key.Escape);
+        Check("Esc with nothing to cancel opens the game menu", menus.Current == GameMenus.Screen.Game && sim.Clock.IsPaused);
+        await Shot("27_game_menu");
+        await ClickButton("game:save");
+        Check("save list shows only manual slots", menus.Current == GameMenus.Screen.Save && menus.Buttons.ContainsKey("slot:slot1")
+            && !menus.Buttons.ContainsKey("slot:auto1"));
+        var savedJson = StateJson(sim);
+        var savedTick = sim.Clock.CurrentTick;
+        await ClickButton("slot:slot1");
+        await Frames(2);
+        Check("game saved into slot 1", File.Exists(_main.Saves.PathOf("slot1")) && menus.Buttons["slot:slot1"].Text.Contains("мешканців"),
+            menus.Buttons.GetValueOrDefault("slot:slot1")?.Text ?? "");
+        await Shot("28_saved");
+        await ClickButton("slots:back");
+        await ClickButton("game:resume");
+        Check("resume closes the menu, still paused", !menus.IsOpen && sim.Clock.IsPaused);
+
+        // ---------- Play on, then load ----------
+        await TapKey(Key.Key3);
+        await Frames(30);
+        Check("the game went on after saving", sim.Clock.CurrentTick > savedTick);
+        await TapKey(Key.Escape);
+        Check("game menu pauses time", menus.Current == GameMenus.Screen.Game && sim.Clock.IsPaused);
+        await ClickButton("game:load");
+        Check("load list shows autosave slots too", menus.Current == GameMenus.Screen.Load && menus.Buttons.ContainsKey("slot:auto1"));
+        await ClickButton("slot:slot1");
+        await Frames(3);
+        var loaded = _main.Sim;
+        Check("loading replaces the running game", loaded != sim && !menus.IsOpen && loaded.Clock.IsPaused);
+        Check("loaded game equals the saved one", loaded.Clock.CurrentTick == savedTick && StateJson(loaded) == savedJson);
+        Check("views rebuilt for the loaded game", _main.WorldView.BuildingViewCount == loaded.World.BuildingCount
+            && _main.WorldView.SettlerViewCount == loaded.World.SettlerCount,
+            $"buildings {_main.WorldView.BuildingViewCount}/{loaded.World.BuildingCount}, settlers {_main.WorldView.SettlerViewCount}/{loaded.World.SettlerCount}");
+        await Shot("29_loaded");
+
+        // ---------- A damaged save ----------
+        var bytes = File.ReadAllBytes(_main.Saves.PathOf("slot1"));
+        bytes[^50] ^= 0x5A;
+        File.WriteAllBytes(_main.Saves.PathOf("slot2"), bytes);
+        await TapKey(Key.Escape);
+        await ClickButton("game:load");
+        await ClickButton("slot:slot2");
+        await Frames(2);
+        Check("damaged save is refused with a message", _main.Sim == loaded && menus.Note.Text.Contains("пошкоджене"), menus.Note.Text);
+        await Shot("30_damaged_save");
+        await ClickButton("slots:back");
+        await ClickButton("game:resume");
+
+        // ---------- Autosave on a new day ----------
+        var world = loaded.World;
+        var day = world.Day;
+        await StepUntil(() => world.Day > day, (int)(world.Defs.Calendar.SecondsPerDay * loaded.Clock.TicksPerSecond) + 400);
+        await Frames(3);
+        var auto = _main.LastAutosave;
+        Check("autosave written when a day starts", auto is not null && _main.Saves.Info(auto, true).Header?.Day == world.Day,
+            $"{auto}, day {world.Day}");
+
+        // ---------- Settings ----------
+        await TapKey(Key.Escape);
+        await ClickButton("game:settings");
+        Check("settings open from the game menu", menus.Current == GameMenus.Screen.Settings && menus.SettingsBody.Text.Contains("Автозбереження: щодня"));
+        await ClickButton("set:autosave");
+        Check("autosave interval changes", _main.Settings.AutosaveDays == 2 && menus.SettingsBody.Text.Contains("кожні 2"), menus.SettingsBody.Text);
+        await ClickButton("set:uiscale");
+        await Frames(2);
+        Check("interface scale changes", Math.Abs(GetTree().Root.ContentScaleFactor - 1.25f) < 1e-3, $"{GetTree().Root.ContentScaleFactor}");
+        await Shot("31_settings");
+        await ClickButton("set:uiscale");
+        await ClickButton("set:uiscale");
+        await ClickButton("set:camspeed");
+        Check("camera speed changes", Math.Abs(_main.Camera.PanSpeed - 1400f) < 1e-3, $"{_main.Camera.PanSpeed}");
+        await ClickButton("set:camspeed");
+        for (var i = 0; i < 3; i++) await ClickButton("set:autosave");
+        Check("settings back to defaults", _main.Settings.AutosaveDays == 1 && Math.Abs(GetTree().Root.ContentScaleFactor - 1f) < 1e-3
+            && Math.Abs(_main.Camera.PanSpeed - 600f) < 1e-3, $"{_main.Settings.AutosaveDays}, {GetTree().Root.ContentScaleFactor}, {_main.Camera.PanSpeed}");
+        await ClickButton("set:camspeed");
+        await ClickButton("set:back");
+        Check("settings return to the game menu", menus.Current == GameMenus.Screen.Game);
+
+        // ---------- Main menu → creative game ----------
+        await ClickButton("game:mainmenu");
+        Check("main menu from the game", menus.Current == GameMenus.Screen.Main);
+        await ClickButton("menu:creative");
+        await Frames(5);
+        var creative = _main.Sim;
+        world = creative.World;
+        _s = world.Map.StartPosition;
+        Check("creative game started", creative != loaded && world.Creative.Enabled && !world.ThreatsEnabled
+            && hud.Buttons["creative"].IsVisibleInTree(), $"creative {world.Creative.Enabled}, threats {world.ThreatsEnabled}");
+        await TapKey(Key.Space);
+        var wood = world.StockTotal("wood");
+        if (FindFreeSpot(world, "barracks", _s) is { } spot)
+        {
+            _main.Camera.CenterOn(Bridge.Units.ToPixels(spot));
+            await Frames(2);
+            await ClickButton("build:barracks");
+            await ClickWorld(spot);
+            await Step();
+            var barracks = world.Buildings.LastOrDefault(b => b.DefId == "barracks");
+            Check("creative: building finished at once and free", barracks is not null && world.IsComplete(barracks.Id)
+                && world.StockTotal("wood") >= wood, $"wood {wood} -> {world.StockTotal("wood")}");
+            await CancelTool();
+        }
+        else Fail("creative building", "no room for a barracks");
+
+        await ClickButton("creative");
+        Check("creative panel opens", hud.CreativePanel.Visible);
+        var settlers = world.SettlerCount;
+        await ClickButton("cr:pop_add");
+        await Step();
+        Check("creative: +5 settlers", world.SettlerCount == settlers + 5 && _main.WorldView.SettlerViewCount == world.SettlerCount);
+        await ClickButton("cr:pop_remove");
+        await Step();
+        Check("creative: -5 settlers", world.SettlerCount == settlers && _main.WorldView.SettlerViewCount == world.SettlerCount);
+        await ClickButton("cr:season");
+        await ClickButton("cr:season");
+        await Step();
+        Check("creative: season chosen", world.Creative.Season == 1 && world.Climate.Season == 1, $"{world.Creative.Season} / {world.Climate.Season}");
+        await Frames(15); // the top bar refreshes a few times a second
+        Check("creative: top bar shows the chosen season", _main.Hud.TimeLabel.Text.Contains($"{world.Season.Name} (обрано)"), _main.Hud.TimeLabel.Text);
+        await ClickButton("cr:weather");
+        await Step();
+        Check("creative: weather chosen", world.Creative.Weather == 0 && world.Climate.Weather == 0);
+        await ClickButton("cr:infinite");
+        await Step();
+        Check("creative: infinite resources off", !world.Creative.InfiniteResources);
+        await ClickButton("cr:res_next");
+        var res = hud.CreativeResource;
+        var amount = world.StockTotal(res);
+        await ClickButton("cr:res_add");
+        await Step();
+        Check("creative: +50 of a resource", world.StockTotal(res) == amount + 50, $"{res}: {amount} -> {world.StockTotal(res)}");
+        await ClickButton("cr:threats");
+        await Step();
+        Check("creative: threats can be turned on", world.ThreatsEnabled);
+        await ClickButton("cr:research_all");
+        await Step();
+        Check("creative: all technologies", world.Defs.Techs.All(t => world.Research.IsDone(t.Id)));
+        await Frames(15);
+        Check("creative panel describes the settings", hud.CreativeBody.Text.Contains("Нескінченні ресурси: ні") && hud.CreativeBody.Text.Contains("увімкнено"),
+            hud.CreativeBody.Text);
+        await Shot("32_creative");
+        await ClickButton("creative");
+
+        // ---------- Load from the main menu ----------
+        await TapKey(Key.Escape);
+        await ClickButton("game:mainmenu");
+        await ClickButton("menu:load");
+        await ClickButton("slot:slot1");
+        await Frames(3);
+        Check("load from the main menu returns to the ordinary game", !_main.Sim.World.Creative.Enabled && !hud.Buttons["creative"].IsVisibleInTree()
+            && StateJson(_main.Sim) == savedJson);
+        await Shot("33_final");
     }
 
     /// <summary>A 12 m east-west line near a spot where every palisade segment can stand.</summary>
@@ -1039,6 +1227,14 @@ public partial class AutoTest : Node
 
     private async Task TapKey(Key key) => await HoldKey(key, 1);
 
+    /// <summary>Esc to drop the current tool or selection. With nothing to cancel Esc opens the game menu, so it is not pressed then.</summary>
+    private async Task CancelTool()
+    {
+        var t = _main.Tools;
+        if (t.Mode == ToolMode.Select && t.Selected is null && t.SelectedSettler is null && t.SelectedEnemy is null) return;
+        await TapKey(Key.Escape);
+    }
+
     private async Task MoveTo(Vec2 world) => await MoveScreen(_main.Tools.WorldToScreen(world));
 
     private async Task MoveScreen(Vector2 screen, MouseButtonMask mask = 0, Vector2 relative = default)
@@ -1068,12 +1264,13 @@ public partial class AutoTest : Node
             var category = _main.Sim.World.Defs.Building(key["build:".Length..]).Category;
             await ClickButton("cat:" + category);
         }
-        if (!_main.Hud.Buttons.TryGetValue(key, out var button) || !button.IsVisibleInTree())
+        if ((!_main.Hud.Buttons.TryGetValue(key, out var button) && !_main.Menus.Buttons.TryGetValue(key, out button)) || !button.IsVisibleInTree())
         {
             Fail($"button '{key}'", "not found or hidden");
             return;
         }
-        await ClickScreen(button.GetGlobalRect().GetCenter());
+        // Window coordinates: the interface scale setting stretches the canvas.
+        await ClickScreen(GetViewport().GetFinalTransform() * button.GetGlobalRect().GetCenter());
     }
 
     private async Task Wheel(Vector2 screen, MouseButton wheel)

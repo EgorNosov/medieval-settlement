@@ -56,6 +56,16 @@ public sealed class SettlerSystem : ISimulationSystem
 
     private static void Plan(SimContext c, Settler s)
     {
+        // Standing inside something built on top of us: nothing counts as reachable from a blocked
+        // cell (and A* cannot leave a blocked area), so first walk straight out to the nearest free cell.
+        if (!c.World.Nav.IsWalkable(s.Position) && NearestFreeCell(c.World, s.Position) is { } exit)
+        {
+            s.Plan.Add(Move(exit, SettlerActivity.Idle));
+            s.Path = [exit];
+            s.PathIndex = 0;
+            s.StepStarted = true;
+            return;
+        }
         if (s.HasCargo)
         {
             if (!PlanUnload(c, s)) Wait(c, s, SettlerActivity.Waiting);
@@ -705,6 +715,28 @@ public sealed class SettlerSystem : ISimulationSystem
         if (w.AccessPoint(id) is not { } access) return null;
         var region = w.Nav.RegionOf(s.Position);
         return region >= 0 && w.Nav.RegionOf(access) == region ? access : null;
+    }
+
+    /// <summary>Centre of the walkable cell nearest to a point (rings of growing radius), or null if none is near.</summary>
+    internal static Vec2? NearestFreeCell(GameWorld w, Vec2 from, int maxRadius = 40)
+    {
+        var nav = w.Nav;
+        var (cx, cy) = nav.CellOf(from);
+        for (var r = 1; r <= maxRadius; r++)
+        {
+            Vec2? best = null;
+            var bestD = double.MaxValue;
+            for (var y = cy - r; y <= cy + r; y++)
+            for (var x = cx - r; x <= cx + r; x++)
+            {
+                if (Math.Max(Math.Abs(x - cx), Math.Abs(y - cy)) != r || !nav.IsWalkable(x, y)) continue;
+                var p = w.Map.CellCenter(x, y);
+                var d = p.DistanceTo(from);
+                if (d < bestD) (best, bestD) = (p, d);
+            }
+            if (best is not null) return best;
+        }
+        return null;
     }
 
     private static void Wait(SimContext c, Settler s, SettlerActivity activity) =>

@@ -7,27 +7,39 @@ using Settlement.Game.Debug;
 using Settlement.Game.UI;
 using Settlement.Game.View;
 using Settlement.Simulation.Engine;
+using Settlement.Simulation.Persistence;
 
 namespace Settlement.Game;
 
 /// <summary>
-/// Composition root: loads definitions, creates the simulation and wires the
-/// presentation nodes to it. Drives the simulation once per frame.
+/// Composition root: loads definitions and settings, shows the main menu, creates or loads the
+/// simulation and wires the presentation nodes to it. Drives the simulation once per frame and
+/// writes autosaves.
 ///
 /// Command-line user arguments (after "--"):
-///   --seed=N        start with a fixed map seed
+///   --seed=N        put N into the main menu's seed field
+///   --saves=DIR     folder for save slots (default user://saves)
 ///   --autotest      run the scripted UI test (see Debug/AutoTest.cs) and quit
 ///   --shots=DIR     where the autotest stores screenshots
 /// </summary>
 public partial class Main : Node2D
 {
     private DefDatabase _defs = null!;
+    private long _lastAutosaveDay;
+    private bool _wasPaused;
 
     public GameSimulation Sim { get; private set; } = null!;
+    /// <summary>A game is running or loaded (false while the main menu is shown at start).</summary>
+    public bool HasGame => Sim is not null;
     public WorldView WorldView { get; private set; } = null!;
     public CameraController Camera { get; private set; } = null!;
     public ToolController Tools { get; private set; } = null!;
     public Hud Hud { get; private set; } = null!;
+    public GameMenus Menus { get; private set; } = null!;
+    public SaveStore Saves { get; private set; } = null!;
+    public GameSettings Settings { get; private set; } = null!;
+    /// <summary>Slot of the last autosave written in this session (for the autotest).</summary>
+    public string? LastAutosave { get; private set; }
 
     public override void _Ready()
     {
@@ -44,53 +56,168 @@ public partial class Main : Node2D
             return;
         }
 
+        var args = OS.GetCmdlineUserArgs();
+        var autotest = Array.IndexOf(args, "--autotest") >= 0;
+        string? savesDir = null;
+        ulong? seed = null;
+        foreach (var a in args)
+        {
+            if (a.StartsWith("--seed=") && ulong.TryParse(a["--seed=".Length..], out var s)) seed = s;
+            if (a.StartsWith("--saves=")) savesDir = a["--saves=".Length..];
+        }
+        // The autotest never touches the player's own saves.
+        Saves = new SaveStore(savesDir ?? ProjectSettings.GlobalizePath(autotest ? "user://autotest_saves" : "user://saves"));
+        Settings = autotest ? new GameSettings() : GameSettings.Load();
+
         WorldView = new WorldView { Name = "WorldView" };
         Tools = new ToolController { Name = "Tools" };
         Camera = new CameraController { Name = "Camera" };
-        Hud = new Hud { Name = "Hud" };
+        Hud = new Hud { Name = "Hud", Visible = false };
+        Menus = new GameMenus { Name = "Menus" };
         AddChild(WorldView);
         AddChild(Tools);
         AddChild(Camera);
         AddChild(Hud);
+        AddChild(Menus);
         Camera.MakeCurrent();
-        Hud.NewMapRequested += () => StartNewGame(NewRandomSeed());
 
-        var args = OS.GetCmdlineUserArgs();
-        ulong? seed = null;
-        foreach (var a in args)
-            if (a.StartsWith("--seed=") && ulong.TryParse(a["--seed=".Length..], out var s)) seed = s;
-        StartNewGame(seed ?? NewRandomSeed());
+        Hud.NewMapRequested += () => StartNewGame(NewRandomSeed(), Sim.World.Creative.Enabled);
+        Hud.MenuRequested += OpenGameMenu;
+        Menus.NewGameRequested += (s, creative) => StartNewGame(s ?? NewRandomSeed(), creative);
+        Menus.LoadRequested += LoadSlot;
+        Menus.SaveRequested += SaveSlot;
+        Menus.ResumeRequested += CloseGameMenu;
+        Menus.MainMenuRequested += () => Menus.Show(GameMenus.Screen.Main);
+        Menus.SettingsChanged += ApplySettings;
+        Menus.Bind(Saves.List, Settings, DayText);
+        ApplySettings(Settings);
 
-        if (Array.IndexOf(args, "--autotest") >= 0) AddChild(new AutoTest { Name = "AutoTest" });
+        if (seed is { } fixedSeed) Menus.SeedField.Text = fixedSeed.ToString();
+        Menus.Show(GameMenus.Screen.Main);
+
+        if (autotest) AddChild(new AutoTest { Name = "AutoTest" });
     }
 
-    public void StartNewGame(ulong seed)
+    public void StartNewGame(ulong seed, bool creative = false)
     {
-        Sim = new GameSimulation(_defs, seed);
+        Bind(new GameSimulation(_defs, seed, creative: creative));
+        Hud.ShowMessage(creative ? $"Творчість: нова карта, seed {seed}" : $"Нова карта, seed {seed}");
+        GD.Print($"New game: seed={seed}, creative={creative}, map {Sim.World.Map.Width}x{Sim.World.Map.Height} cells, start={Sim.World.Map.StartPosition}");
+    }
+
+    private void Bind(GameSimulation sim)
+    {
+        Sim = sim;
         WorldView.Bind(Sim);
         Tools.Bind(Sim, WorldView);
         Hud.Bind(Sim, Tools);
+        Hud.Visible = true;
+        _lastAutosaveDay = Sim.World.Day;
 
         var map = Sim.World.Map;
         Camera.SetMapBounds(new Vector2(Units.ToPixels(map.WorldWidth), Units.ToPixels(map.WorldHeight)));
         Camera.Zoom = Vector2.One;
         Camera.CenterOn(Units.ToPixels(map.StartPosition));
-        Hud.ShowMessage($"Нова карта, seed {seed}");
-        GD.Print($"New game: seed={seed}, map {map.Width}x{map.Height} cells ({map.WorldWidth:0} x {map.WorldHeight:0} m), start={map.StartPosition}");
+        Menus.Show(GameMenus.Screen.None);
+    }
+
+    public void SaveSlot(string slot)
+    {
+        if (Sim is null) return;
+        try
+        {
+            Saves.Save(Sim, slot, SavedAt());
+            Menus.RefreshSlots();
+            Menus.ShowNote($"Збережено: {slot}");
+            Hud.ShowMessage("Гру збережено");
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Menus.ShowNote("Не вдалося зберегти: " + ex.Message);
+        }
+    }
+
+    public void LoadSlot(string slot)
+    {
+        try
+        {
+            var sim = Saves.Load(_defs, slot);
+            sim.Clock.Pause();
+            Bind(sim);
+            Hud.ShowMessage($"Завантажено: {DayText(sim.World.Day)} (пауза — пробіл, щоб продовжити)");
+        }
+        catch (SaveException ex)
+        {
+            Menus.ShowNote(ex.Error switch
+            {
+                SaveError.Corrupted => "Збереження пошкоджене (контрольна сума не збігається).",
+                SaveError.UnsupportedVersion => "Збереження з новішої версії гри.",
+                SaveError.DataMismatch => "Збереження не відповідає поточним даним гри.",
+                SaveError.Missing => "Слот порожній.",
+                _ => "Це не файл збереження.",
+            });
+        }
+        catch (System.IO.IOException ex)
+        {
+            Menus.ShowNote("Не вдалося прочитати файл: " + ex.Message);
+        }
+    }
+
+    public void OpenGameMenu()
+    {
+        if (Sim is null || Menus.IsOpen) return;
+        _wasPaused = Sim.Clock.IsPaused;
+        Sim.Clock.Pause();
+        Menus.Show(GameMenus.Screen.Game);
+    }
+
+    private void CloseGameMenu()
+    {
+        Menus.Show(GameMenus.Screen.None);
+        if (!_wasPaused) Sim.Clock.Resume();
+    }
+
+    private void ApplySettings(GameSettings s)
+    {
+        var fullscreen = DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
+        if (s.Fullscreen != fullscreen)
+            DisplayServer.WindowSetMode(s.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
+        GetTree().Root.ContentScaleFactor = s.UiScale;
+        Camera.PanSpeed = s.CameraSpeed;
     }
 
     public override void _Process(double delta)
     {
-        Sim?.Update(delta);
+        if (Sim is null || Menus.IsOpen) return;
+        Sim.Update(delta);
+        Autosave();
+    }
+
+    /// <summary>Writes an autosave when a new game day starts (every N days, see settings).</summary>
+    private void Autosave()
+    {
+        var day = Sim.World.Day;
+        if (Settings.AutosaveDays <= 0 || day == _lastAutosaveDay || day % Settings.AutosaveDays != 0) return;
+        _lastAutosaveDay = day;
+        try
+        {
+            LastAutosave = Saves.AutoSave(Sim, SavedAt());
+            Hud.ShowMessage("Автозбереження");
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Hud.ShowMessage("Автозбереження не вдалося: " + ex.Message);
+        }
     }
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (Sim is null) return;
+        if (Sim is null || Menus.IsOpen) return;
         if (@event.IsActionPressed(InputActions.TogglePause)) Sim.Clock.TogglePause();
         else if (@event.IsActionPressed(InputActions.Speed1)) SetSpeed(1);
         else if (@event.IsActionPressed(InputActions.Speed2)) SetSpeed(2);
         else if (@event.IsActionPressed(InputActions.Speed3)) SetSpeed(3);
+        else if (@event.IsActionPressed(InputActions.Cancel) || @event.IsActionPressed(InputActions.GameMenu)) OpenGameMenu();
         else return;
         GetViewport().SetInputAsHandled();
     }
@@ -100,6 +227,15 @@ public partial class Main : Node2D
         Sim.Clock.SetSpeed(speed);
         Sim.Clock.Resume();
     }
+
+    private string DayText(long day)
+    {
+        var perYear = _defs.Calendar.DaysPerYear;
+        return $"рік {day / perYear + 1}, день {day % perYear + 1}";
+    }
+
+    // Wall-clock time is only a label for the player; the simulation never sees it.
+    private static string SavedAt() => DateTime.Now.ToString("yyyy-MM-dd HH:mm");
 
     // The seed itself is player input, so a non-deterministic source is fine here.
     private static ulong NewRandomSeed() => (ulong)System.Random.Shared.NextInt64(1, int.MaxValue);

@@ -20,6 +20,17 @@ public sealed class ConstructionSite
     public double WorkRequired { get; }
     public double WorkDone { get; private set; }
 
+    /// <summary>Units settlers are bringing right now (saves).</summary>
+    internal IReadOnlyDictionary<string, int> Incoming => _incoming;
+
+    /// <summary>Restores progress from a save.</summary>
+    internal void Restore(IReadOnlyDictionary<string, int> delivered, IReadOnlyDictionary<string, int> incoming, double workDone)
+    {
+        foreach (var (k, v) in delivered) _delivered[k] = v;
+        foreach (var (k, v) in incoming) _incoming[k] = v;
+        WorkDone = workDone;
+    }
+
     public int DeliveredAmount(string resource) => _delivered.GetValueOrDefault(resource);
 
     /// <summary>Units still needed that nobody is bringing yet.</summary>

@@ -1,0 +1,21 @@
+using Settlement.Core.Events;
+
+namespace Settlement.Simulation.Creative;
+
+/// <summary>
+/// Creative mode (GDD §13): a separate kind of game with free, instant building and sandbox tools.
+/// Chosen when the game starts and kept in saves; the tools are commands that ordinary games reject.
+/// </summary>
+public sealed class CreativeState
+{
+    /// <summary>The game was started in creative mode.</summary>
+    public bool Enabled { get; internal set; }
+    /// <summary>Storages are kept full of every resource.</summary>
+    public bool InfiniteResources { get; internal set; }
+    /// <summary>Season fixed by the player; null follows the calendar.</summary>
+    public int? Season { get; internal set; }
+    /// <summary>Weather fixed by the player; null draws it every day.</summary>
+    public int? Weather { get; internal set; }
+}
+
+public sealed record CreativeChanged : IDomainEvent;

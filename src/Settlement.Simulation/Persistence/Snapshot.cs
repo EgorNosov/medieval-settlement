@@ -1,0 +1,445 @@
+using System.Security.Cryptography;
+using Settlement.Core.Defs;
+using Settlement.Core.Time;
+using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Construction;
+using Settlement.Simulation.Engine;
+using Settlement.Simulation.Farming;
+using Settlement.Simulation.Military;
+using Settlement.Simulation.Population;
+using Settlement.Simulation.Resources;
+using Settlement.Simulation.Roads;
+using Settlement.Simulation.Trade;
+using Settlement.Simulation.World;
+using Settlement.Simulation.World.Generation;
+
+namespace Settlement.Simulation.Persistence;
+
+/// <summary>
+/// Converts the running simulation to <see cref="SaveModel"/> and back. Terrain heights and soil are
+/// made again from the seed (they never change); everything that changes during play is copied.
+/// A restored game continues exactly as the original would have (see PersistenceTests).
+/// </summary>
+public static class Snapshot
+{
+    public static SaveModel Capture(GameSimulation sim)
+    {
+        var w = sim.World;
+        var ids = w.NextIds;
+        var d = new WorldData
+        {
+            Day = w.Day,
+            LastArrivalDay = w.LastArrivalDay,
+            Famine = w.Famine,
+            ThreatsEnabled = w.ThreatsEnabled,
+            Creative = new CreativeData
+            {
+                Enabled = w.Creative.Enabled,
+                InfiniteResources = w.Creative.InfiniteResources,
+                Season = w.Creative.Season,
+                Weather = w.Creative.Weather,
+            },
+            NextBuildingId = ids.Building,
+            NextRoadId = ids.Road,
+            NextSettlerId = ids.Settler,
+            NextCaravanId = w.NextCaravanId,
+            NextEnemyId = w.NextEnemyId,
+            NextRaidId = w.NextRaidId,
+            NextSquadId = w.NextSquadId,
+            Terrain = Convert.ToBase64String(w.Map.TerrainCells),
+            DepositResources = Convert.ToBase64String(w.Map.Deposits.RawResources),
+            DepositAmounts = Convert.ToBase64String(ToBytes(w.Map.Deposits.RawAmounts)),
+            ReservedDeposits = w.Map.Deposits.ReservedCells.ToList(),
+            Buildings = w.Buildings.Select(b => CaptureBuilding(b, w.GetState(b.Id)!)).ToList(),
+            Roads = w.Roads.Select(r => new RoadData { Id = r.Id.Value, Def = r.DefId, Start = r.Start, End = r.End }).ToList(),
+            Settlers = w.Settlers.Select(CaptureSettler).ToList(),
+            Climate = new ClimateData { Season = w.Climate.Season, Weather = w.Climate.Weather, WeatherDay = w.Climate.WeatherDay },
+            Research = new ResearchData
+            {
+                Current = w.Research.Current,
+                Progress = new(w.Research.Progress, StringComparer.Ordinal),
+                Done = w.Research.Done.ToList(),
+            },
+            Stats = new StatsData
+            {
+                ProducedToday = Sorted(w.Stats.ProducedToday),
+                ConsumedToday = Sorted(w.Stats.ConsumedToday),
+                ProducedTotal = Sorted(w.Stats.ProducedTotals),
+                ConsumedTotal = Sorted(w.Stats.ConsumedTotals),
+                ArrivalsToday = w.Stats.ArrivalsToday,
+                DeathsToday = w.Stats.DeathsToday,
+                TotalArrivals = w.Stats.TotalArrivals,
+                TotalDeaths = w.Stats.TotalDeaths,
+                History = w.Stats.History.Select(DayData.From).ToList(),
+            },
+            Market = new MarketData
+            {
+                SellFactor = new(w.Market.SellFactor, StringComparer.Ordinal),
+                BuyFactor = new(w.Market.BuyFactor, StringComparer.Ordinal),
+                CoinBalance = w.Market.CoinBalance,
+                LastRecoveryDay = w.Market.LastRecoveryDay,
+            },
+            TradeOrders = new(w.TradeOrders, StringComparer.Ordinal),
+            Caravans = w.Caravans.Select(c => new CaravanData
+            {
+                Id = c.Id, Position = c.Position, PreviousPosition = c.PreviousPosition, Exit = c.Exit, Post = c.Post.Value,
+                Phase = c.Phase, Path = c.Path?.ToList(), PathIndex = c.PathIndex, Timer = c.Timer,
+                Goods = new(c.Goods, StringComparer.Ordinal),
+            }).ToList(),
+            LastCaravanDay = w.LastCaravanDay,
+            LastTrade = w.LastTrade,
+            Enemies = w.Enemies.Select(e => new EnemyData
+            {
+                Id = e.Id, Def = e.DefId, Raid = e.Raid, Position = e.Position, PreviousPosition = e.PreviousPosition, Hp = e.Hp,
+                Cooldown = e.Cooldown, Path = e.Path?.ToList(), PathIndex = e.PathIndex, PathGoal = e.PathGoal,
+                RepathTimer = e.RepathTimer, Leaving = e.Leaving, Stealing = e.Stealing, LootResource = e.LootResource,
+                LootAmount = e.LootAmount, TargetSettler = e.TargetSettler?.Value, TargetBuilding = e.TargetBuilding?.Value,
+            }).ToList(),
+            Raids = w.Raids.Select(r => new RaidData
+            {
+                Id = r.Id, EventId = r.EventId, Enemy = r.Enemy, Exit = r.Exit, StartSeconds = r.StartSeconds,
+                Members = r.Members.ToList(), Phase = r.Phase, Killed = r.Killed, InitialCount = r.InitialCount,
+                Stolen = new(r.Stolen, StringComparer.Ordinal),
+            }).ToList(),
+            Squads = w.Squads.Values.Select(q => new SquadData
+            {
+                Id = q.Id, Name = q.Name, Home = q.Home.Value, Members = q.Members.Select(m => m.Value).ToList(), Order = q.Order, Levy = q.Levy,
+            }).ToList(),
+            EventLog = w.EventLog.ToList(),
+            EventLastDay = new(w.EventLastDay, StringComparer.Ordinal),
+            LastThreatDay = w.LastThreatDay,
+            ForcedEvents = w.ForcedEvents.ToList(),
+            LastEventRollDay = w.LastEventRollDay,
+        };
+        return new SaveModel { Seed = w.Seed, Tick = sim.Clock.CurrentTick, MapFingerprint = MapFingerprint(w.Map), World = d };
+    }
+
+    /// <summary>Builds a simulation from a save. Throws <see cref="SaveException"/> if the save does not fit the data.</summary>
+    public static GameSimulation Restore(DefDatabase defs, SaveModel save, GameClock? clock = null)
+    {
+        var map = MapGenerator.Generate(defs, save.Seed);
+        if (MapFingerprint(map) != save.MapFingerprint)
+            throw new SaveException(SaveError.DataMismatch, "The map made from this seed differs from the saved one: game data changed.");
+
+        var d = save.World;
+        try
+        {
+            RestoreMap(map, d);
+            var w = new GameWorld(defs, map, save.Seed);
+            RestoreWorld(w, d);
+            var sim = new GameSimulation(w, clock);
+            sim.Clock.RestoreTick(save.Tick);
+            return sim;
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or ArgumentException or InvalidDataException or FormatException
+                                       or InvalidOperationException or IndexOutOfRangeException)
+        {
+            throw new SaveException(SaveError.DataMismatch, "The save does not fit the current game data: " + ex.Message, ex);
+        }
+    }
+
+    // ----- Capture helpers -----
+
+    private static BuildingData CaptureBuilding(Building b, BuildingState s) => new()
+    {
+        Id = b.Id.Value,
+        Def = b.DefId,
+        Position = b.Position,
+        Rotation = b.Rotation,
+        Site = CaptureSite(s.Site),
+        Upgrade = CaptureSite(s.Upgrade),
+        Level = s.Level,
+        Field = s.Field is { } f ? new FieldData
+        {
+            Crop = f.Crop, Growing = f.Growing, Stage = f.Stage, Growth = f.Growth, Health = f.Health, Remaining = f.Remaining,
+            Claimed = f.Claimed, Fertility = f.Fertility, AreaM2 = f.AreaM2,
+        } : null,
+        Storage = CaptureStock(s.Storage),
+        Input = CaptureStock(s.Input),
+        Output = CaptureStock(s.Output),
+        Workers = s.Workers.Select(x => x.Value).ToList(),
+        Residents = s.Residents.Select(x => x.Value).ToList(),
+        Garrison = s.Garrison.Select(x => x.Value).ToList(),
+        Status = s.Status,
+        Unreachable = s.Unreachable,
+        Hp = s.Hp,
+        Fire = s.Fire,
+        DefenseCooldown = s.DefenseCooldown,
+        Priority = s.Priority,
+        WorkerLimit = s.WorkerLimit,
+        Paused = s.Paused,
+        StockLimit = s.StockLimit,
+    };
+
+    private static SiteData? CaptureSite(ConstructionSite? site) => site is null ? null : new SiteData
+    {
+        Required = Sorted(site.Required),
+        Delivered = Sorted(site.Delivered),
+        Incoming = Sorted(site.Incoming),
+        WorkRequired = site.WorkRequired,
+        WorkDone = site.WorkDone,
+    };
+
+    private static StockData? CaptureStock(Stockpile? stock) => stock is null ? null : new StockData
+    {
+        Capacity = stock.Capacity,
+        Amounts = Sorted(stock.Contents),
+        ReservedOut = Sorted(stock.ReservedOut.Where(kv => kv.Value != 0)),
+        ReservedIn = stock.ReservedIn,
+    };
+
+    private static SettlerData CaptureSettler(Settler s) => new()
+    {
+        Id = s.Id.Value,
+        Name = s.Name,
+        Race = s.RaceId,
+        Position = s.Position,
+        PreviousPosition = s.PreviousPosition,
+        Home = s.Home?.Value,
+        Workplace = s.Workplace?.Value,
+        CargoResource = s.CargoResource,
+        CargoAmount = s.CargoAmount,
+        Plan = s.Plan.ToList(),
+        StepIndex = s.StepIndex,
+        Path = s.Path?.ToList(),
+        PathIndex = s.PathIndex,
+        Timer = s.Timer,
+        StepStarted = s.StepStarted,
+        Activity = s.Activity,
+        Reservations = s.Reservations.ToList(),
+        Needs = s.Needs.ToArray(),
+        Health = s.Health,
+        Mood = s.Mood,
+        Efficiency = s.Efficiency,
+        ToolLife = s.ToolLife,
+        Soldier = s.Soldier is { } q ? new SoldierData
+        {
+            Unit = q.Unit, Squad = q.Squad, OnDuty = q.OnDuty, GarrisonedIn = q.GarrisonedIn?.Value, Cooldown = q.Cooldown,
+            Target = q.Target, RepathTimer = q.RepathTimer, PathGoal = q.PathGoal,
+        } : null,
+        Disease = s.Disease,
+        DiseaseLeft = s.DiseaseLeft,
+        ImmuneUntilDay = s.ImmuneUntilDay,
+        Hiding = s.Hiding,
+        HarmCause = s.HarmCause,
+    };
+
+    // ----- Restore helpers -----
+
+    private static void RestoreMap(TerrainMap map, WorldData d)
+    {
+        var terrain = Convert.FromBase64String(d.Terrain);
+        if (terrain.Length != map.TerrainCells.Length) throw new InvalidDataException("Terrain size does not match the map.");
+        terrain.CopyTo(map.TerrainCells, 0);
+        map.Deposits.Restore(Convert.FromBase64String(d.DepositResources), ToUShorts(Convert.FromBase64String(d.DepositAmounts)), d.ReservedDeposits);
+    }
+
+    private static void RestoreWorld(GameWorld w, WorldData d)
+    {
+        w.Day = d.Day;
+        w.LastArrivalDay = d.LastArrivalDay;
+        w.Famine = d.Famine;
+        w.ThreatsEnabled = d.ThreatsEnabled;
+        w.Creative.Enabled = d.Creative.Enabled;
+        w.Creative.InfiniteResources = d.Creative.InfiniteResources;
+        w.Creative.Season = d.Creative.Season;
+        w.Creative.Weather = d.Creative.Weather;
+        w.NextIds = (d.NextBuildingId, d.NextRoadId, d.NextSettlerId);
+        w.NextCaravanId = d.NextCaravanId;
+        w.NextEnemyId = d.NextEnemyId;
+        w.NextRaidId = d.NextRaidId;
+        w.NextSquadId = d.NextSquadId;
+
+        foreach (var b in d.Buildings)
+        {
+            _ = w.Defs.Building(b.Def); // unknown building → KeyNotFoundException → DataMismatch
+            var state = new BuildingState
+            {
+                Site = RestoreSite(b.Site),
+                Upgrade = RestoreSite(b.Upgrade),
+                Level = b.Level,
+                Field = b.Field is { } f ? new FieldState
+                {
+                    Crop = f.Crop, Growing = f.Growing, Stage = f.Stage, Growth = f.Growth, Health = f.Health, Remaining = f.Remaining,
+                    Claimed = f.Claimed, Fertility = f.Fertility, AreaM2 = f.AreaM2,
+                } : null,
+                Storage = RestoreStock(b.Storage),
+                Input = RestoreStock(b.Input),
+                Output = RestoreStock(b.Output),
+                Status = b.Status,
+                Unreachable = b.Unreachable,
+                Hp = b.Hp,
+                Fire = b.Fire,
+                DefenseCooldown = b.DefenseCooldown,
+                Priority = b.Priority,
+                WorkerLimit = b.WorkerLimit,
+                Paused = b.Paused,
+                StockLimit = b.StockLimit,
+            };
+            state.Workers.AddRange(b.Workers.Select(x => new SettlerId(x)));
+            state.Residents.AddRange(b.Residents.Select(x => new SettlerId(x)));
+            state.Garrison.AddRange(b.Garrison.Select(x => new SettlerId(x)));
+            w.RestoreBuilding(b.Def, new BuildingId(b.Id), b.Position, b.Rotation, state);
+        }
+        foreach (var r in d.Roads) w.RestoreRoad(r.Def, new RoadId(r.Id), r.Start, r.End);
+
+        foreach (var x in d.Settlers)
+        {
+            _ = w.Defs.Race(x.Race);
+            if (x.Needs.Length != w.Defs.Needs.Count) throw new InvalidDataException("The list of needs changed.");
+            var s = new Settler(new SettlerId(x.Id), x.Name, x.Race, x.Position)
+            {
+                PreviousPosition = x.PreviousPosition,
+                Home = x.Home is { } h ? new BuildingId(h) : null,
+                Workplace = x.Workplace is { } wp ? new BuildingId(wp) : null,
+                CargoResource = x.CargoResource,
+                CargoAmount = x.CargoAmount,
+                StepIndex = x.StepIndex,
+                Path = x.Path?.ToList(),
+                PathIndex = x.PathIndex,
+                Timer = x.Timer,
+                StepStarted = x.StepStarted,
+                Activity = x.Activity,
+                Needs = x.Needs.ToArray(),
+                Health = x.Health,
+                Mood = x.Mood,
+                Efficiency = x.Efficiency,
+                ToolLife = x.ToolLife,
+                Soldier = x.Soldier is { } q ? new SoldierInfo(q.Unit, q.Squad)
+                {
+                    OnDuty = q.OnDuty, GarrisonedIn = q.GarrisonedIn is { } g ? new BuildingId(g) : null, Cooldown = q.Cooldown,
+                    Target = q.Target, RepathTimer = q.RepathTimer, PathGoal = q.PathGoal,
+                } : null,
+                Disease = x.Disease,
+                DiseaseLeft = x.DiseaseLeft,
+                ImmuneUntilDay = x.ImmuneUntilDay,
+                Hiding = x.Hiding,
+                HarmCause = x.HarmCause,
+            };
+            s.Plan.AddRange(x.Plan);
+            s.Reservations.AddRange(x.Reservations);
+            w.RestoreSettler(s);
+        }
+
+        w.Climate.Season = d.Climate.Season;
+        w.Climate.Weather = d.Climate.Weather;
+        w.Climate.WeatherDay = d.Climate.WeatherDay;
+        if (d.Climate.Season >= w.Defs.Seasons.Count || d.Climate.Weather >= w.Defs.Weather.Count)
+            throw new InvalidDataException("Seasons or weather changed.");
+
+        w.SetResearch(d.Research.Current);
+        foreach (var (k, v) in d.Research.Progress) w.Research.Progress[k] = v;
+        foreach (var t in d.Research.Done) w.Research.Done.Add(t);
+
+        w.Stats.Restore(d.Stats.ProducedToday, d.Stats.ConsumedToday, d.Stats.ProducedTotal, d.Stats.ConsumedTotal,
+            d.Stats.ArrivalsToday, d.Stats.DeathsToday, d.Stats.TotalArrivals, d.Stats.TotalDeaths,
+            d.Stats.History.Select(h => h.ToRecord()));
+
+        foreach (var (k, v) in d.Market.SellFactor) w.Market.SellFactor[k] = v;
+        foreach (var (k, v) in d.Market.BuyFactor) w.Market.BuyFactor[k] = v;
+        w.Market.CoinBalance = d.Market.CoinBalance;
+        w.Market.LastRecoveryDay = d.Market.LastRecoveryDay;
+        foreach (var (k, v) in d.TradeOrders) w.TradeOrders[k] = v;
+        foreach (var c in d.Caravans)
+        {
+            var caravan = new Caravan(c.Id, c.Position, c.Exit, new BuildingId(c.Post))
+            {
+                PreviousPosition = c.PreviousPosition, Phase = c.Phase, Path = c.Path?.ToList(), PathIndex = c.PathIndex, Timer = c.Timer,
+            };
+            foreach (var (k, v) in c.Goods) caravan.Goods[k] = v;
+            w.Caravans.Add(caravan);
+        }
+        w.LastCaravanDay = d.LastCaravanDay;
+        w.LastTrade = d.LastTrade;
+
+        foreach (var e in d.Enemies)
+        {
+            _ = w.Defs.Enemy(e.Def);
+            w.RestoreEnemy(new Enemy(e.Id, e.Def, e.Raid, e.Position, e.Hp)
+            {
+                PreviousPosition = e.PreviousPosition, Cooldown = e.Cooldown, Path = e.Path?.ToList(), PathIndex = e.PathIndex,
+                PathGoal = e.PathGoal, RepathTimer = e.RepathTimer, Leaving = e.Leaving, Stealing = e.Stealing,
+                LootResource = e.LootResource, LootAmount = e.LootAmount,
+                TargetSettler = e.TargetSettler is { } ts ? new SettlerId(ts) : null,
+                TargetBuilding = e.TargetBuilding is { } tb ? new BuildingId(tb) : null,
+            });
+        }
+        foreach (var r in d.Raids)
+        {
+            var raid = new Raid(r.Id, r.EventId, r.Enemy, r.Exit, r.StartSeconds) { Phase = r.Phase, Killed = r.Killed, InitialCount = r.InitialCount };
+            raid.Members.AddRange(r.Members);
+            foreach (var (k, v) in r.Stolen) raid.Stolen[k] = v;
+            w.Raids.Add(raid);
+        }
+        foreach (var q in d.Squads)
+        {
+            var squad = new Squad(q.Id, q.Name, new BuildingId(q.Home)) { Order = q.Order, Levy = q.Levy };
+            squad.Members.AddRange(q.Members.Select(m => new SettlerId(m)));
+            w.Squads.Add(q.Id, squad);
+        }
+        w.EventLog.AddRange(d.EventLog);
+        foreach (var (k, v) in d.EventLastDay) w.EventLastDay[k] = v;
+        w.LastThreatDay = d.LastThreatDay;
+        w.ForcedEvents.AddRange(d.ForcedEvents);
+        w.LastEventRollDay = d.LastEventRollDay;
+
+        w.RefreshNavigation();
+    }
+
+    private static ConstructionSite? RestoreSite(SiteData? d)
+    {
+        if (d is null) return null;
+        var site = new ConstructionSite(d.Required, d.WorkRequired);
+        site.Restore(d.Delivered, d.Incoming, d.WorkDone);
+        return site;
+    }
+
+    private static Stockpile? RestoreStock(StockData? d)
+    {
+        if (d is null) return null;
+        var stock = new Stockpile(d.Capacity);
+        stock.Restore(d.Amounts, d.ReservedOut, d.ReservedIn);
+        return stock;
+    }
+
+    // ----- Utilities -----
+
+    /// <summary>SHA-256 of the soil layer: made by the generator from seed and data, never changed by play.</summary>
+    public static string MapFingerprint(TerrainMap map)
+    {
+        var bytes = new byte[map.Width * map.Height * 4 + 8];
+        BitConverter.TryWriteBytes(bytes.AsSpan(0, 4), map.Width);
+        BitConverter.TryWriteBytes(bytes.AsSpan(4, 4), map.Height);
+        var i = 8;
+        for (var y = 0; y < map.Height; y++)
+        for (var x = 0; x < map.Width; x++, i += 4)
+            BitConverter.TryWriteBytes(bytes.AsSpan(i, 4), map.SoilAt(x, y) + map.ElevationAt(x, y) * 1000f);
+        return Convert.ToHexStringLower(SHA256.HashData(bytes));
+    }
+
+    private static SortedDictionary<string, int> Sorted(IEnumerable<KeyValuePair<string, int>> source)
+    {
+        var d = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (k, v) in source) d[k] = v;
+        return d;
+    }
+
+    private static byte[] ToBytes(ushort[] values)
+    {
+        var bytes = new byte[values.Length * 2];
+        for (var i = 0; i < values.Length; i++)
+        {
+            bytes[2 * i] = (byte)(values[i] & 0xFF);
+            bytes[2 * i + 1] = (byte)(values[i] >> 8);
+        }
+        return bytes;
+    }
+
+    private static ushort[] ToUShorts(byte[] bytes)
+    {
+        if (bytes.Length % 2 != 0) throw new InvalidDataException("Odd deposit data length.");
+        var values = new ushort[bytes.Length / 2];
+        for (var i = 0; i < values.Length; i++) values[i] = (ushort)(bytes[2 * i] | (bytes[2 * i + 1] << 8));
+        return values;
+    }
+}

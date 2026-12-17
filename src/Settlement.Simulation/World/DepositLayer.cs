@@ -39,6 +39,21 @@ public sealed class DepositLayer(int width, int height)
         return taken;
     }
 
+    // ----- Saves -----
+    internal byte[] RawResources => _resource;
+    internal ushort[] RawAmounts => _amount;
+    internal IEnumerable<int> ReservedCells => _reserved.Order();
+
+    internal void Restore(byte[] resources, ushort[] amounts, IEnumerable<int> reserved)
+    {
+        if (resources.Length != _resource.Length || amounts.Length != _amount.Length)
+            throw new InvalidDataException("Deposit layer size does not match the map.");
+        resources.CopyTo(_resource, 0);
+        amounts.CopyTo(_amount, 0);
+        _reserved.Clear();
+        foreach (var i in reserved) _reserved.Add(i);
+    }
+
     public bool IsReserved(int x, int y) => _reserved.Contains(y * Width + x);
     public bool Reserve(int x, int y) => _reserved.Add(y * Width + x);
     public void Release(int x, int y) => _reserved.Remove(y * Width + x);
