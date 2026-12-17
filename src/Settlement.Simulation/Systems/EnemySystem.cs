@@ -48,7 +48,8 @@ public sealed class EnemySystem : ISimulationSystem
             var def = w.Defs.Enemy(raid.Enemy);
             var strength = alive.Sum(e => e.Hp) / (raid.InitialCount * def.Hp);
             var looted = def.Loot > 0 && alive.All(e => e.LootAmount > 0);
-            if (strength < def.FleeBelow || now - raid.StartSeconds > w.Defs.Threats.MaxStaySeconds || looted)
+            var maxStay = def.MaxStaySeconds > 0 ? def.MaxStaySeconds : w.Defs.Threats.MaxStaySeconds;
+            if (strength < def.FleeBelow || now - raid.StartSeconds > maxStay || looted)
             {
                 raid.Phase = RaidPhase.Leaving;
                 foreach (var e in alive) e.Leaving = true;
@@ -155,6 +156,18 @@ public sealed class EnemySystem : ISimulationSystem
         e.Cooldown = def.Cooldown;
         var defense = w.StatsOf(victim)?.Defense ?? 0;
         w.HurtSettler(victim, Combat.Damage(def.Attack, defense, w.CoverAt(victim.Position), w.Defs.Military.MinDamage), def.Id);
+        if (victim.Health <= 0)
+        {
+            // Dead (the needs system removes it); a predator takes its prey and goes.
+            if (def.LeavesAfterKill) e.Leaving = true;
+            return;
+        }
+        // A civilian strikes back with whatever is at hand (soldiers fight in the military system).
+        if (victim.Soldier is null && w.Defs.Military.CivilianAttack > 0)
+        {
+            e.Hp -= Combat.Damage(w.Defs.Military.CivilianAttack, def.Defense, w.CoverAt(e.Position), w.Defs.Military.MinDamage);
+            if (e.Hp <= 0) EnemyDeaths.Kill(c, e);
+        }
     }
 
     private static void HitBuilding(SimContext c, Enemy e, EnemyDef def, Building b)
@@ -164,7 +177,7 @@ public sealed class EnemySystem : ISimulationSystem
         e.Cooldown = def.Cooldown;
         var damage = Combat.Damage(def.Attack * def.BuildingDamage, 0, 1, w.Defs.Military.MinDamage);
         if (!w.DamageBuilding(b.Id, damage)) return;
-        w.DestroyBuilding(b.Id);
+        w.WreckBuilding(b.Id);
         c.Events.Publish(new BuildingDestroyed(b.Id, b.DefId, def.Id));
         c.Events.Publish(new BuildingRemoved(b.Id));
     }

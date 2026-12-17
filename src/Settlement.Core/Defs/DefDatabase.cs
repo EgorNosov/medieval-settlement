@@ -530,6 +530,7 @@ public sealed partial class DefDatabase
         if (m.AggroRadius <= 0 || m.GuardRadius <= 0) errors.Add("military: aggroRadius and guardRadius must be positive");
         if (m.MinDamage <= 0) errors.Add("military: minDamage must be positive");
         if (m.CivilianHp <= 0) errors.Add("military: civilianHp must be positive");
+        if (m.CivilianAttack < 0) errors.Add("military: civilianAttack must not be negative");
 
         foreach (var b in s.Buildings)
         {

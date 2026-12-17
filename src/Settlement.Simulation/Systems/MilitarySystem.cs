@@ -202,18 +202,7 @@ public sealed class MilitarySystem : ISimulationSystem
         var w = c.World;
         var def = w.Defs.Enemy(target.DefId);
         target.Hp -= Combat.Damage(unit.Attack, def.Defense, w.CoverAt(target.Position), w.Defs.Military.MinDamage);
-        if (target.Hp <= 0) Kill(c, target);
-    }
-
-    /// <summary>Removes a dead enemy; goods it carried go back to the nearest storages.</summary>
-    internal static void Kill(SimContext c, Enemy target)
-    {
-        var w = c.World;
-        if (!w.RemoveEnemy(target.Id)) return;
-        if (target.LootResource is { } res && target.LootAmount > 0) w.AddToStorages(res, target.LootAmount, target.Position);
-        if (w.Raids.FirstOrDefault(r => r.Id == target.Raid) is { } raid) raid.Killed++;
-        c.Events.Publish(new EnemyKilled(target.Id, target.DefId));
-        c.Events.Publish(new EnemyRemoved(target.Id));
+        if (target.Hp <= 0) EnemyDeaths.Kill(c, target);
     }
 
     private static void Towers(SimContext c)
@@ -234,7 +223,7 @@ public sealed class MilitarySystem : ISimulationSystem
             state.DefenseCooldown = defense.Cooldown;
             var def = w.Defs.Enemy(target.DefId);
             target.Hp -= Combat.Damage(defense.Damage * state.Garrison.Count, def.Defense, w.CoverAt(target.Position), w.Defs.Military.MinDamage);
-            if (target.Hp <= 0) Kill(c, target);
+            if (target.Hp <= 0) EnemyDeaths.Kill(c, target);
         }
     }
 

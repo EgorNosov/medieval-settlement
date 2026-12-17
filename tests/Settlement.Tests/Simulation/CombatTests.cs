@@ -306,6 +306,35 @@ public class CombatTests
     }
 
     [Fact]
+    public void WreckedStorehouseLosesHalfItsGoods()
+    {
+        var f = new EconomyFixture(settlers: 0, wood: 100, stone: 0, forest: false);
+        f.World.AddBuilding("storehouse", new Vec2(40, 100), 0, complete: true);
+        var destroyed = Collect<BuildingDestroyed>(f);
+        f.World.GetState(f.Store)!.Hp = 1;
+        var raid = Spawn(f, "troll", 1, new Vec2(44, 60));
+        f.RunUntil(() => destroyed.Count > 0, 60);
+        Assert.Equal(f.Store, destroyed[0].Id);
+        Assert.Equal(100 * TestData.Defs.Threats.SalvageShare, f.Stock("wood"));
+        Assert.NotNull(f.World.GetEnemy(raid.Members[0]));
+    }
+
+    [Fact]
+    public void SettlersStrikeBackAndWolvesLeaveWithTheirPrey()
+    {
+        var f = new EconomyFixture(settlers: 0, wood: 0, stone: 0, forest: false);
+        f.World.DestroyBuilding(f.Store); // nowhere to hide
+        var victim = f.World.AddSettler("human", new Vec2(50, 90));
+        var died = Collect<SettlerDied>(f);
+        var raid = Spawn(f, "wolf", 1, new Vec2(56, 90));
+        var wolf = f.World.GetEnemy(raid.Members[0])!;
+        f.RunUntil(() => wolf.Hp < TestData.Defs.Enemy("wolf").Hp, 30);  // the settler hit back
+        f.RunUntil(() => died.Count > 0, 120);
+        Assert.True(wolf.Leaving, "a wolf that killed leaves");
+        Assert.Equal(victim.Id, died[0].Id);
+    }
+
+    [Fact]
     public void WallCommandPlacesSegmentsAlongALine()
     {
         var f = new EconomyFixture(settlers: 0, wood: 0, stone: 0, forest: false);

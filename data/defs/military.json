@@ -19,5 +19,6 @@
   "aggroRadius": 18,     // idle and guarding soldiers attack enemies this close
   "guardRadius": 30,     // …but do not chase them further than this from their post
   "minDamage": 1,
-  "civilianHp": 40       // hit points of a settler who is not a soldier
+  "civilianHp": 40,      // hit points of a settler who is not a soldier
+  "civilianAttack": 3    // a civilian who is hit strikes back with this attack
 }

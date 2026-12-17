@@ -677,6 +677,21 @@ public sealed class GameWorld
         return true;
     }
 
+    /// <summary>
+    /// Removes a building wrecked by enemies: nothing is refunded; of a storage's goods the
+    /// <see cref="ThreatSettings.SalvageShare"/> is saved to other storages (as far as they have room).
+    /// </summary>
+    internal void WreckBuilding(BuildingId id)
+    {
+        var saved = new List<(string Resource, int Amount)>();
+        var position = GetBuilding(id)?.Position ?? Vec2.Zero;
+        if (GetState(id)?.Storage is { } storage)
+            foreach (var r in Defs.Resources)
+                if ((int)(storage.Amount(r.Id) * Defs.Threats.SalvageShare) is > 0 and var n) saved.Add((r.Id, n));
+        DestroyBuilding(id);
+        foreach (var (res, n) in saved) AddToStorages(res, n, position);
+    }
+
     /// <summary>Removes a destroyed building: nothing is refunded and goods inside are lost.</summary>
     internal bool DestroyBuilding(BuildingId id) => RemoveBuilding(id, refund: false);
 

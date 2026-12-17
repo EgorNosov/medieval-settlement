@@ -4,21 +4,26 @@
   "dailyChance": 0.35,       // chance per day that some event happens
   "minDaysBetween": 2,       // quiet days after any event
   "alarmRadius": 25,         // settlers hide when an enemy is this close
-  "maxStaySeconds": 900,     // enemies leave after this long
+  "maxStaySeconds": 300,     // enemies leave after this long (one day)
   "stealTime": 4,            // seconds a raider spends filling its sack
   "repairPerDay": 0.5,       // share of hit points a damaged building recovers per day
+  "salvageShare": 0.5,       // goods saved to other storages when enemies wreck a storehouse (fire burns all)
   "logSize": 30,
   // behavior: raider (steals from storages, runs with loot), predator (hunts settlers), monster (smashes buildings).
+  // leavesAfterKill: the enemy carries its prey off and leaves after killing a settler.
+  // maxStaySeconds: this enemy's own time limit on the map (0 or missing = the common one above).
   "enemies": [
     { "id": "bandit", "name": "Бандит", "color": "#7a2a2a", "label": "Б", "hp": 70, "attack": 9, "defense": 2, "range": 1.5,
       "cooldown": 1.3, "speed": 1.0, "behavior": "raider", "aggroRadius": 12, "loot": 15, "fleeBelow": 0.4, "buildingDamage": 0.6 },
     { "id": "wolf", "name": "Вовк", "color": "#5d5d66", "label": "В", "hp": 40, "attack": 7, "defense": 0, "range": 1.2,
-      "cooldown": 1.0, "speed": 1.4, "behavior": "predator", "aggroRadius": 45, "loot": 0, "fleeBelow": 0.5, "buildingDamage": 0.2 },
+      "cooldown": 1.0, "speed": 1.4, "behavior": "predator", "aggroRadius": 45, "loot": 0, "fleeBelow": 0.5, "buildingDamage": 0.2,
+      "leavesAfterKill": true },
     { "id": "troll", "name": "Троль", "color": "#4f6b3a", "label": "Т", "hp": 400, "attack": 25, "defense": 6, "range": 2.0,
-      "cooldown": 2.0, "speed": 0.7, "behavior": "monster", "aggroRadius": 15, "loot": 0, "fleeBelow": 0, "buildingDamage": 1.5 }
+      "cooldown": 2.0, "speed": 0.7, "behavior": "monster", "aggroRadius": 15, "loot": 0, "fleeBelow": 0, "buildingDamage": 0.4,
+      "maxStaySeconds": 150 }
   ],
   "diseases": [
-    { "id": "fever", "name": "Лихоманка", "durationDays": 4, "healthLossPerDay": 0.22, "spreadChancePerDay": 0.3,
+    { "id": "fever", "name": "Лихоманка", "durationDays": 4, "healthLossPerDay": 0.12, "spreadChancePerDay": 0.3,
       "spreadRadius": 6, "workSpeed": 0.5, "immuneDays": 12 }
   ],
   "fire": {
@@ -37,7 +42,7 @@
       "weight": 3, "minDay": 14, "cooldownDays": 10, "minPopulation": 10, "seasons": [ "spring", "summer", "autumn" ],
       "message": "Бандити йдуть грабувати склади!" },
     { "id": "troll", "name": "Троль", "kind": "raid", "enemy": "troll", "count": 1, "weight": 1, "minDay": 30,
-      "cooldownDays": 20, "minPopulation": 15, "message": "З гір спустився троль!" },
+      "cooldownDays": 20, "minPopulation": 20, "message": "З гір спустився троль!" },
     { "id": "fever", "name": "Пошесть", "kind": "disease", "disease": "fever", "count": 2, "weight": 2, "minDay": 8,
       "cooldownDays": 14, "minPopulation": 6, "seasons": [ "autumn", "winter", "spring" ],
       "message": "У поселенні лихоманка." },

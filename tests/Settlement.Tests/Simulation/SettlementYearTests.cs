@@ -1,4 +1,9 @@
+using Settlement.Core.Defs;
+using Settlement.Core.Geometry;
+using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Commands;
+using Settlement.Simulation.Population;
+using Settlement.Simulation.Threats;
 using Xunit.Abstractions;
 
 namespace Settlement.Tests.Simulation;
@@ -68,6 +73,39 @@ public class SettlementYearTests(ITestOutputHelper output)
         // Winter is meant to hurt (cold, firewood trips), but not to break the village.
         Assert.True(moods.Average() > 0.6, $"average mood {moods.Average():0.00}");
         Assert.True(moods.Min() > 0.45, $"lowest mood {moods.Min():0.00}");
+        Assert.True(w.StockValueFor("food") > 0, "food stock must not run out");
+    }
+
+    /// <summary>
+    /// Stage 5 balance: the same village with random threats on (raids, fever, fire, hail) and no
+    /// army. The only player action is rebuilding what enemies or fire destroyed. Threats must
+    /// hurt, but the village must not fall.
+    /// </summary>
+    [Fact]
+    public void VillageSurvivesAYearOfThreatsWhenThePlayerRebuilds()
+    {
+        var f = new SettlementFixture(settlers: 24, houses: 8, StartStock);
+        var w = f.World;
+        w.ThreatsEnabled = true;
+        var places = w.Buildings.ToDictionary(b => b.Id, b => (b.Position, b.Rotation));
+        var deaths = new List<string>();
+        var destroyed = 0;
+        f.Sim.Events.Subscribe<BuildingPlaced>(e => places[e.Building.Id] = (e.Building.Position, e.Building.Rotation));
+        f.Sim.Events.Subscribe<SettlerDied>(e => deaths.Add($"day {w.Day}: {e.Cause}"));
+        f.Sim.Events.Subscribe<BuildingDestroyed>(e =>
+        {
+            destroyed++;
+            if (places.TryGetValue(e.Id, out var at)) f.Sim.Enqueue(new PlaceBuildingCommand(e.DefId, at.Position, at.Rotation));
+        });
+
+        f.RunDays(w.Defs.Calendar.DaysPerYear, () => { });
+        foreach (var e in w.EventLog) output.WriteLine($"day {e.Day}: {e.Text}");
+        output.WriteLine(string.Join("\n", deaths));
+        var raids = w.EventLog.Count(e => w.Defs.Threats.Events.Any(d => d.Id == e.EventId && d.Kind == ThreatKind.Raid));
+        Assert.True(raids >= 3, $"threats should come: {raids} raids");
+        Assert.True(deaths.Count > 0 || destroyed > 0, "threats should hurt");
+        Assert.True(deaths.Count <= 8, $"{deaths.Count} deaths: " + string.Join(", ", deaths));
+        Assert.True(w.SettlerCount >= 20, $"population {w.SettlerCount}");
         Assert.True(w.StockValueFor("food") > 0, "food stock must not run out");
     }
 

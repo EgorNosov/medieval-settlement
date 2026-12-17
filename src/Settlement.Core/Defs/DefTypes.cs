@@ -542,6 +542,8 @@ public sealed record MilitarySettings
     public double MinDamage { get; init; } = 1;
     /// <summary>Hit points of a settler who is not a soldier.</summary>
     public double CivilianHp { get; init; }
+    /// <summary>A civilian who is hit strikes back with this attack (with whatever is at hand).</summary>
+    public double CivilianAttack { get; init; }
 }
 
 public enum EnemyBehavior
@@ -575,6 +577,10 @@ public sealed record EnemyDef : ICombatStats
     public double FleeBelow { get; init; }
     /// <summary>Multiplier of the attack against buildings.</summary>
     public double BuildingDamage { get; init; } = 1;
+    /// <summary>Leaves after this long on the map; 0 = <see cref="ThreatSettings.MaxStaySeconds"/>.</summary>
+    public double MaxStaySeconds { get; init; }
+    /// <summary>A predator that kills someone carries the prey off and leaves.</summary>
+    public bool LeavesAfterKill { get; init; }
 }
 
 public sealed record DiseaseDef
@@ -657,6 +663,8 @@ public sealed record ThreatSettings
     public double StealTime { get; init; }
     /// <summary>Share of hit points a damaged building recovers per day (no fire, no enemies).</summary>
     public double RepairPerDay { get; init; }
+    /// <summary>Share of the goods in a storage wrecked by enemies that settlers save to other storages (fire burns all).</summary>
+    public double SalvageShare { get; init; }
     public int LogSize { get; init; } = 30;
     public List<EnemyDef> Enemies { get; init; } = [];
     public List<DiseaseDef> Diseases { get; init; } = [];
