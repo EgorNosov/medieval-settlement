@@ -39,6 +39,8 @@ public enum PlacementError
     NotEnoughResources,
     /// <summary>No settler can be taken for it.</summary>
     NoOneAvailable,
+    /// <summary>A faction's camp stands there (stage 8).</summary>
+    FactionOutpost,
 }
 
 /// <summary>
@@ -92,8 +94,35 @@ public sealed class GameWorld
             foreach (var other in Defs.Factions.Where(o => o.Id != def.Id))
                 f.Relations[other.Id] = def.Relations.GetValueOrDefault(other.Id, other.Relations.GetValueOrDefault(def.Id));
             Diplomacy.Factions.Add(f);
+            _outposts[def.Id] = OutpostAround(f.Home);
         }
     }
+
+    /// <summary>
+    /// A faction's camp: a square of <see cref="DiplomacySettings.OutpostSize"/> moved in from the map edge
+    /// nearest its home by <see cref="DiplomacySettings.OutpostInset"/>. Derived from the map and the data, not saved.
+    /// </summary>
+    private OrientedRect OutpostAround(Vec2 home)
+    {
+        var d = Defs.Diplomacy;
+        var half = d.OutpostSize / 2;
+        var (w, h) = (Map.WorldWidth, Map.WorldHeight);
+        var edges = new[] { (home.Y, new Vec2(0, 1)), (h - home.Y, new Vec2(0, -1)), (home.X, new Vec2(1, 0)), (w - home.X, new Vec2(-1, 0)) };
+        var inward = edges.OrderBy(e => e.Item1).First().Item2;
+        var c = new Vec2(home.X + inward.X * d.OutpostInset, home.Y + inward.Y * d.OutpostInset);
+        c = new Vec2(Math.Clamp(c.X, half, Math.Max(half, w - half)), Math.Clamp(c.Y, half, Math.Max(half, h - half)));
+        return new OrientedRect(c, d.OutpostSize, d.OutpostSize, 0);
+    }
+
+    private readonly SortedDictionary<string, OrientedRect> _outposts = new(StringComparer.Ordinal);
+
+    /// <summary>Faction camps on the map (faction id → square); nothing can be built on them.</summary>
+    public IReadOnlyDictionary<string, OrientedRect> Outposts => _outposts;
+
+    /// <summary>The faction whose camp contains the point, if any.</summary>
+    public string? FindOutpostAt(Vec2 point) => _outposts.FirstOrDefault(o => o.Value.Contains(point)).Key;
+
+    private bool OnOutpost(OrientedRect rect) => _outposts.Values.Any(o => o.Intersects(rect));
 
     /// <summary>
     /// The walkable cell on one map edge ("north" = top row) nearest to that edge's middle, from which the
@@ -202,6 +231,7 @@ public sealed class GameWorld
 
         var terrain = CheckTerrain(rect);
         if (terrain != PlacementError.None) return terrain;
+        if (OnOutpost(rect)) return PlacementError.FactionOutpost;
 
         foreach (var b in _buildings.Values)
             if (b.Id != ignore && b.Footprint.Intersects(rect)) return PlacementError.OverlapsBuilding;
@@ -229,6 +259,7 @@ public sealed class GameWorld
         var rect = OrientedRect.FromSegment(start, end, def.Width);
         var terrain = CheckTerrain(rect);
         if (terrain != PlacementError.None) return terrain;
+        if (OnOutpost(rect)) return PlacementError.FactionOutpost;
 
         foreach (var b in _buildings.Values)
             if (b.Footprint.Intersects(rect)) return PlacementError.OverlapsBuilding;

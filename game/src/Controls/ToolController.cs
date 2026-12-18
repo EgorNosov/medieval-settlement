@@ -55,6 +55,8 @@ public partial class ToolController : Node2D
     /// <summary>Raised when the selection, mode or a status message changes.</summary>
     public event Action? StateChanged;
     public event Action<string>? Message;
+    /// <summary>A faction's camp was clicked in select mode (faction id).</summary>
+    public event Action<string>? OutpostClicked;
 
     public override void _Ready() => ZIndex = 3;
 
@@ -190,6 +192,11 @@ public partial class ToolController : Node2D
             case ToolMode.Select:
                 if (_sim.World.FindEnemyAt(world) is { } enemy) SelectEnemy(enemy.Id);
                 else if (_sim.World.FindSettlerAt(world) is { } settler) SelectSettler(settler.Id);
+                else if (_sim.World.FindBuildingAt(world) is null && _sim.World.FindOutpostAt(world) is { } faction)
+                {
+                    Select(null);
+                    OutpostClicked?.Invoke(faction);
+                }
                 else Select(_sim.World.FindBuildingAt(world)?.Id);
                 break;
             case ToolMode.Wall when BuildingDefId is not null:

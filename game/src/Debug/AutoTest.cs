@@ -854,8 +854,31 @@ public partial class AutoTest : Node
         var d = world.Defs.Diplomacy;
         string Name(Faction f) => world.Defs.Factions.First(x => x.Id == f.Id).Name;
 
-        Check("faction banners stand on the map edge", factions.Count == world.Defs.Factions.Count && factions.Count > 1
-            && factions.All(f => _main.WorldView.FactionMarkers.TryGetValue(f.Id, out var m) && m.Position == Units.ToPixels(f.Home)));
+        Check("faction camps stand by their map edges", factions.Count == world.Defs.Factions.Count && factions.Count > 1
+            && factions.All(f => _main.WorldView.FactionMarkers.TryGetValue(f.Id, out var m) && m.Position == Units.ToPixels(world.Outposts[f.Id].Center)
+                && world.Outposts[f.Id].Center.DistanceTo(f.Home) <= d.OutpostInset + 1e-6));
+
+        // A click on a camp opens that faction; nothing can be built on it.
+        await CancelTool();
+        var camp = world.Outposts[factions[1].Id].Center;
+        _main.Camera.CenterOn(Units.ToPixels(camp));
+        await Frames(2);
+        await ClickWorld(camp);
+        await Frames(5);
+        Check("click on a faction camp opens its diplomacy", hud.DiplomacyPanel.Visible && hud.SelectedFaction == factions[1]
+            && hud.DiplomacyBody.Text.Contains(Name(factions[1])), hud.SelectedFaction?.Id ?? "none");
+        await Shot("37_faction_camp");
+        await ClickButton("dip:prev");
+        await ClickButton("diplomacy");
+        var buildingsBefore = world.BuildingCount;
+        await ClickButton("build:house");
+        await ClickWorld(camp);
+        await Step();
+        Check("no building on a faction camp", world.BuildingCount == buildingsBefore
+            && world.CheckBuildingPlacement("house", camp, 0) != Settlement.Simulation.World.PlacementError.None);
+        await CancelTool();
+        _main.Camera.CenterOn(Units.ToPixels(_s));
+        await Frames(2);
 
         await ClickButton("diplomacy");
         await Frames(15);

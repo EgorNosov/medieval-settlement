@@ -434,11 +434,13 @@ public partial class Hud : CanvasLayer
         {
             _tools.StateChanged -= RefreshTools;
             _tools.Message -= ShowMessage;
+            _tools.OutpostClicked -= ShowFaction;
         }
         _sim = sim;
         _tools = tools;
         _tools.StateChanged += RefreshTools;
         _tools.Message += ShowMessage;
+        _tools.OutpostClicked += ShowFaction;
         foreach (var sub in _subscriptions) sub.Dispose();
         _subscriptions.Clear();
         _subscriptions.Add(sim.Events.Subscribe<ThreatStarted>(e => ShowMessage(e.Text, 6)));
@@ -698,6 +700,16 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>Opens one of the left-side panels (statistics, research, trade) and closes the others.</summary>
+    /// <summary>Opens the diplomacy panel on a faction (a click on its camp).</summary>
+    public void ShowFaction(string factionId)
+    {
+        var i = _sim.World.Diplomacy.Factions.FindIndex(f => f.Id == factionId);
+        if (i < 0) return;
+        _factionIndex = i;
+        if (!_diplomacyPanel.Visible) TogglePanel(_diplomacyPanel);
+        else RefreshPanels();
+    }
+
     private void TogglePanel(PanelContainer panel)
     {
         var open = !panel.Visible;

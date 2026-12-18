@@ -530,6 +530,8 @@ public sealed partial class DefDatabase
             || d.PeaceOfferBelowStrength is < 0 or > 1)
             errors.Add("diplomacy: shares and chances must be within 0..1 (tradeAgreementDiscount below 1)");
         if (d.ForeignMigrantChance is < 0 or > 1) errors.Add("diplomacy: foreignMigrantChance must be within 0..1");
+        if (d.OutpostSize <= 0 || d.OutpostInset < d.OutpostSize / 2)
+            errors.Add("diplomacy: outpostSize must be positive and outpostInset at least half of it");
         if (d.GiftValuePerPoint <= 0 || d.MaxGiftAttitude <= 0 || d.StrengthPerWarrior <= 0 || d.MaxWarBand <= 0 || d.StrengthPerKill < 0
             || d.PeaceTributePerStrength < 0 || d.GrowthPerDay < 0 || d.WealthPerPersonPerDay < 0 || d.RelationNoisePerDay < 0)
             errors.Add("diplomacy: giftValuePerPoint, maxGiftAttitude, strengthPerWarrior and maxWarBand must be positive, the rest not negative");

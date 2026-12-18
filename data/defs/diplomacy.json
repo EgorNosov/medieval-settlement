@@ -21,6 +21,8 @@
   "aidAttitudeCost": 10,
   "aidGoods": { "bread": 30, "wood": 40, "coins": 20 },
 
+  "outpostSize": 14,            // square faction camp on its map edge, metres; blocks building
+  "outpostInset": 12,           // camp centre's distance from the edge, metres (>= half the size)
   "migrantAttitudeFrom": 30,     // friendly factions at peace send some newcomers of their own race
   "foreignMigrantChance": 0.4,
 

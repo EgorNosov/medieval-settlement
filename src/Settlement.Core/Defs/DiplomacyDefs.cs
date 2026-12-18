@@ -39,6 +39,12 @@ public sealed record DiplomacySettings
     public double AidAttitudeCost { get; init; } = 10;
     public Dictionary<string, int> AidGoods { get; init; } = [];
 
+    // ----- Outposts (stage 8) -----
+    /// <summary>Side of a faction's square camp on its map edge, metres; nothing may be built on it.</summary>
+    public double OutpostSize { get; init; } = 14;
+    /// <summary>Distance of the camp's centre from the map edge, metres (at least half its size).</summary>
+    public double OutpostInset { get; init; } = 12;
+
     // ----- Migrants -----
     /// <summary>Factions at peace with at least this attitude send some of the newcomers, of their own race.</summary>
     public double MigrantAttitudeFrom { get; init; } = 30;

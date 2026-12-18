@@ -111,9 +111,10 @@ public partial class WorldView : Node2D
         foreach (var f in sim.World.Diplomacy.Factions)
         {
             var def = sim.World.Defs.Factions.First(x => x.Id == f.Id);
-            var marker = FactionMarkerView.Create(Units.ParseColour(def.Color), def.Settlement);
+            var camp = sim.World.Outposts[f.Id];
+            var marker = FactionMarkerView.Create(Units.ParseColour(def.Color), def.Settlement, (float)camp.Width);
             marker.Name = "Faction_" + f.Id;
-            marker.Position = Units.ToPixels(f.Home);
+            marker.Position = Units.ToPixels(camp.Center);
             _factionLayer.AddChild(marker);
             _factionMarkers[f.Id] = marker;
         }
