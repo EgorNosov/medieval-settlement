@@ -113,6 +113,7 @@ public static class Snapshot
             ForcedEvents = w.ForcedEvents.ToList(),
             LastEventRollDay = w.LastEventRollDay,
             Diplomacy = CopyDiplomacy(w.Diplomacy),
+            PlayerRace = w.PlayerRace,
         };
         return new SaveModel { Seed = w.Seed, Tick = sim.Clock.CurrentTick, MapFingerprint = MapFingerprint(w.Map), World = d };
     }
@@ -387,6 +388,9 @@ public static class Snapshot
         w.ForcedEvents.AddRange(d.ForcedEvents);
         w.LastEventRollDay = d.LastEventRollDay;
         RestoreDiplomacy(w, d.Diplomacy);
+        var race = string.IsNullOrEmpty(d.PlayerRace) ? w.Defs.Start.Race : d.PlayerRace;
+        _ = w.Defs.Race(race);
+        w.PlayerRace = race;
 
         w.RefreshNavigation();
     }

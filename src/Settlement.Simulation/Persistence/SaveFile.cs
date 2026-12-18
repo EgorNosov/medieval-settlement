@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 2;
+    public const int FormatVersion = 3;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -104,6 +104,14 @@ public static class SaveFile
                 // v2 adds factions and diplomacy (stage 7). A v1 game gets the factions at their
                 // starting values; caravans and raids of v1 belong to no faction.
                 if (root["World"] is JsonObject world) world["Diplomacy"] = null;
+                break;
+            case 2:
+                // v3 (stage 8) records the founders' race; before races there was one, the first settler's.
+                if (root["World"] is JsonObject w3)
+                {
+                    var first = (w3["Settlers"] as JsonArray)?.FirstOrDefault()?["Race"]?.GetValue<string>();
+                    if (first is not null) w3["PlayerRace"] = first; // none: the loader uses start.json's race
+                }
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

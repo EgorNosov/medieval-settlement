@@ -165,7 +165,7 @@ public sealed class EnemySystem : ISimulationSystem
         // A civilian strikes back with whatever is at hand (soldiers fight in the military system).
         if (victim.Soldier is null && w.Defs.Military.CivilianAttack > 0)
         {
-            e.Hp -= Combat.Damage(w.Defs.Military.CivilianAttack, def.Defense, w.CoverAt(e.Position), w.Defs.Military.MinDamage);
+            e.Hp -= Combat.Damage(w.AttackOf(victim), def.Defense, w.CoverAt(e.Position), w.Defs.Military.MinDamage);
             if (e.Hp <= 0) EnemyDeaths.Kill(c, e);
         }
     }

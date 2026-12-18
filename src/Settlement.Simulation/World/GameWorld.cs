@@ -65,6 +65,7 @@ public sealed class GameWorld
         Nav = new NavGrid(map.Width, map.Height, map.CellSize);
         EnemyNav = new NavGrid(map.Width, map.Height, map.CellSize);
         ThreatsEnabled = defs.Threats.Enabled;
+        PlayerRace = defs.Start.Race;
         var cheapestTerrain = defs.Terrains.Where(t => t.Walkable).Select(t => t.MoveCost).DefaultIfEmpty(1).Min();
         var fastestRoad = defs.Roads.Select(r => r.SpeedMultiplier).DefaultIfEmpty(1).Max();
         Nav.MinCost = (float)Math.Min(cheapestTerrain, cheapestTerrain / fastestRoad);
@@ -137,6 +138,8 @@ public sealed class GameWorld
     public CreativeState Creative { get; } = new();
     public ResearchState Research { get; } = new();
     public Market Market { get; } = new();
+    /// <summary>The race the player's settlement was founded by (chosen in a new game).</summary>
+    public string PlayerRace { get; internal set; } = "";
     /// <summary>Factions, their requests and offers (stage 7).</summary>
     public DiplomacyState Diplomacy { get; internal set; } = new();
     /// <summary>Player trade orders by resource.</summary>
@@ -702,7 +705,27 @@ public sealed class GameWorld
 
     /// <summary>Hit points of a settler: the unit's for soldiers, <see cref="MilitarySettings.CivilianHp"/> otherwise.</summary>
     public double MaxHpOf(Settler s) =>
-        s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Hp : Defs.Military.CivilianHp;
+        (s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Hp : Defs.Military.CivilianHp) * Defs.Race(s.RaceId).HpMultiplier;
+
+    /// <summary>Attack of a settler: the unit's for soldiers, the civilian one otherwise, times the race's.</summary>
+    public double AttackOf(Settler s) =>
+        (s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Attack : Defs.Military.CivilianAttack) * Defs.Race(s.RaceId).AttackMultiplier;
+
+    /// <summary>
+    /// The race's work speed at a building: by building id, else by its category; on a building site,
+    /// the "construction" multiplier. 1 when the race says nothing.
+    /// </summary>
+    public double RaceWorkFactor(string raceId, BuildingId? at)
+    {
+        var speeds = Defs.Race(raceId).WorkSpeed;
+        if (speeds.Count == 0 || at is not { } id || GetBuilding(id) is not { } b) return 1;
+        if (!IsComplete(id)) return speeds.GetValueOrDefault("construction", 1);
+        var def = Defs.Building(b.DefId);
+        return speeds.TryGetValue(def.Id, out var x) ? x : speeds.GetValueOrDefault(def.Category, 1);
+    }
+
+    /// <summary>How fast a need runs down for the race (1 = normal).</summary>
+    public double RaceNeedFactor(string raceId, string needId) => Defs.Race(raceId).NeedRates.GetValueOrDefault(needId, 1);
 
     public ICombatStats? StatsOf(Settler s) => s.Soldier is { } soldier ? Defs.Unit(soldier.Unit) : null;
 

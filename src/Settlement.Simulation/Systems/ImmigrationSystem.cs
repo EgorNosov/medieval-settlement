@@ -1,5 +1,6 @@
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Population;
+using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Systems;
 
@@ -39,10 +40,9 @@ public sealed class ImmigrationSystem : ISimulationSystem
         var anchor = w.StoragesByDistance(w.Map.StartPosition).Select(x => w.AccessPoint(x.Building.Id)).FirstOrDefault(p => p is not null);
         if (anchor is not { } spot) return;
 
-        var race = w.Settlers.FirstOrDefault()?.RaceId ?? w.Defs.Start.Race;
         for (var i = 0; i < count; i++)
         {
-            var s = w.AddSettler(race, spot + new Vec2(i * 0.8, 0));
+            var s = w.AddSettler(DiplomacyRules.MigrantRace(w), spot + new Vec2(i * 0.8, 0));
             if (!w.Nav.IsWalkable(s.Position)) s.Position = s.PreviousPosition = spot;
             c.Events.Publish(new SettlerSpawned(s));
             c.Events.Publish(new SettlerArrived(s));

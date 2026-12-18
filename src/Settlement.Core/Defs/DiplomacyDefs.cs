@@ -39,6 +39,12 @@ public sealed record DiplomacySettings
     public double AidAttitudeCost { get; init; } = 10;
     public Dictionary<string, int> AidGoods { get; init; } = [];
 
+    // ----- Migrants -----
+    /// <summary>Factions at peace with at least this attitude send some of the newcomers, of their own race.</summary>
+    public double MigrantAttitudeFrom { get; init; } = 30;
+    /// <summary>Chance that a newcomer comes from such a faction rather than from the player's own people.</summary>
+    public double ForeignMigrantChance { get; init; } = 0.4;
+
     // ----- Requests and offers from factions -----
     public double RequestChancePerDay { get; init; } = 0.2;
     public int RequestDays { get; init; } = 5;

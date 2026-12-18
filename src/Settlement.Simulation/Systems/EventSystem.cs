@@ -155,10 +155,9 @@ public sealed class EventSystem : ISimulationSystem
     {
         var w = c.World;
         if (FreeBeds(w) <= 0 || w.EdgeEntry(Heart(w)) is not { } entry) return false;
-        var race = w.Settlers.FirstOrDefault()?.RaceId ?? w.Defs.Start.Race;
         for (var i = 0; i < e.Count; i++)
         {
-            var s = w.AddSettler(race, entry);
+            var s = w.AddSettler(DiplomacyRules.MigrantRace(w), entry);
             c.Events.Publish(new SettlerSpawned(s));
             c.Events.Publish(new SettlerArrived(s));
         }

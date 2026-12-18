@@ -114,7 +114,7 @@ public sealed record ChangePopulationCommand(int Count) : IGameCommand
         {
             var spot = w.StoragesByDistance(w.Map.StartPosition).Select(x => w.AccessPoint(x.Building.Id)).FirstOrDefault(p => p is not null)
                        ?? w.Map.StartPosition;
-            var race = w.Settlers.FirstOrDefault()?.RaceId ?? w.Defs.Start.Race;
+            var race = w.PlayerRace;
             for (var i = 0; i < count; i++)
             {
                 var s = w.AddSettler(race, spot + new Vec2(i % 5 * 0.8, i / 5 * 0.8));

@@ -21,6 +21,9 @@
   "aidAttitudeCost": 10,
   "aidGoods": { "bread": 30, "wood": 40, "coins": 20 },
 
+  "migrantAttitudeFrom": 30,     // friendly factions at peace send some newcomers of their own race
+  "foreignMigrantChance": 0.4,
+
   "requestChancePerDay": 0.2,
   "requestDays": 5,
   "requestAmountPer10": 6,       // units asked per 10 of the faction's population
@@ -59,18 +62,24 @@
       "baseAttitude": 15, "aggression": 0, "population": 120, "militaryShare": 0.1, "wealth": 400,
       "wants": [ "bread", "clothes" ], "side": "east",
       "goods": { "tools": 14, "iron": 20, "clothes": 10, "grain": 40, "stone": 40 },
-      "relations": { "chornogor": -40, "lisovyky": 10 } },
+      "relations": { "chornogor": -40, "lisovyky": 10, "brama": 20 } },
     { "id": "chornogor", "name": "Баронство Чорногор", "settlement": "Чорногор", "race": "human", "color": "#8a2f2f",
       "description": "Гордий барон з дружиною. Шанує силу, швидко ображається.",
       "baseAttitude": -15, "aggression": 0.8, "population": 80, "militaryShare": 0.35, "wealth": 150,
       "wants": [ "weapons", "iron", "horses" ], "side": "north",
       "goods": { "iron": 25, "weapons": 6, "horses": 4, "stone": 50 },
-      "relations": { "lypova": -40, "lisovyky": -60 } },
-    { "id": "lisovyky", "name": "Лісові общини", "settlement": "Зелений Яр", "race": "human", "color": "#4f8a3a",
-      "description": "Мисливці й травники з пущі. Мирні, але пам'ятають кривди.",
+      "relations": { "lypova": -40, "lisovyky": -60, "brama": -20 } },
+    { "id": "lisovyky", "name": "Лісові общини", "settlement": "Зелений Яр", "race": "forestfolk", "color": "#4f8a3a",
+      "description": "Лісовики з пущі: мисливці й травники. Мирні, але пам'ятають кривди.",
       "baseAttitude": 5, "aggression": 0.2, "population": 50, "militaryShare": 0.25, "wealth": 60,
       "wants": [ "tools", "grain" ], "side": "west",
       "goods": { "wood": 60, "berries": 40, "flax": 30, "bows": 6 },
-      "relations": { "lypova": 10, "chornogor": -60 } }
+      "relations": { "lypova": 10, "chornogor": -60, "brama": -30 } },
+    { "id": "brama", "name": "Клан Залізної Брами", "settlement": "Залізна Брама", "race": "dwarf", "color": "#7a7f8c",
+      "description": "Гноми-рудокопи з гір. Чесні в торгівлі, вперті в суперечках.",
+      "baseAttitude": 0, "aggression": 0.3, "population": 60, "militaryShare": 0.3, "wealth": 250,
+      "wants": [ "grain", "bread", "wood" ], "side": "south",
+      "goods": { "iron": 30, "tools": 16, "weapons": 6, "armor": 4, "stone": 40 },
+      "relations": { "lypova": 20, "chornogor": -20, "lisovyky": -30 } }
   ]
 }

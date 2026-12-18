@@ -21,8 +21,9 @@ public sealed class GameSimulation
 
     /// <param name="applyStart">Place the starting buildings, goods and settlers from start.json.</param>
     /// <param name="creative">Creative mode (GDD §13): free, instant building, infinite resources, no threats.</param>
-    public GameSimulation(DefDatabase defs, ulong seed, GameClock? clock = null, bool applyStart = true, bool creative = false)
-        : this(new GameWorld(defs, MapGenerator.Generate(defs, seed), seed), clock, applyStart)
+    /// <param name="race">Race of the founders (races.json); null = start.json's.</param>
+    public GameSimulation(DefDatabase defs, ulong seed, GameClock? clock = null, bool applyStart = true, bool creative = false, string? race = null)
+        : this(WithRace(new GameWorld(defs, MapGenerator.Generate(defs, seed), seed), race), clock, applyStart)
     {
         if (!creative) return;
         World.Creative.Enabled = true;
@@ -45,6 +46,16 @@ public sealed class GameSimulation
             new SettlerSystem(), new MilitarySystem(), new EnemySystem(), new CaravanSystem(), new CreativeSystem(),
         ]);
         if (applyStart) ApplyStart();
+    }
+
+    private static GameWorld WithRace(GameWorld world, string? race)
+    {
+        if (race is not null)
+        {
+            _ = world.Defs.Race(race); // unknown race: KeyNotFoundException
+            world.PlayerRace = race;
+        }
+        return world;
     }
 
     public GameWorld World { get; }
@@ -114,7 +125,7 @@ public sealed class GameSimulation
             var angle = i * (Math.PI * 2 / Math.Max(1, start.Settlers));
             var p = anchor + new Vec2(Math.Cos(angle), Math.Sin(angle)) * 2.5;
             if (!World.Nav.IsWalkable(p)) p = anchor;
-            Events.Publish(new SettlerSpawned(World.AddSettler(start.Race, p)));
+            Events.Publish(new SettlerSpawned(World.AddSettler(World.PlayerRace, p)));
         }
         Events.Flush();
     }
