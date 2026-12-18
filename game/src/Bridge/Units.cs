@@ -107,4 +107,30 @@ public static class Units
         WorkStatus.NoResearch => "не вибрано дослідження",
         _ => status.ToString(),
     };
+
+    /// <summary>Caption of a faction's party on the map: what it is and whose.</summary>
+    public static string PartyCaption(Settlement.Simulation.World.GameWorld w, Settlement.Simulation.Diplomacy.Party p)
+    {
+        var who = w.Defs.Factions.FirstOrDefault(f => f.Id == p.Faction)?.Settlement ?? p.Faction;
+        return p.Kind switch
+        {
+            Settlement.Simulation.Diplomacy.PartyKind.Envoy => $"Посланець · {who}",
+            Settlement.Simulation.Diplomacy.PartyKind.Reinforcement => $"Підмога · {who}",
+            _ => $"Військо · {who}",
+        };
+    }
+
+    /// <summary>Where a faction's party is going, for the info panel and the diplomacy panel.</summary>
+    public static string PartyGoal(Settlement.Simulation.World.GameWorld w, Settlement.Simulation.Diplomacy.Party p)
+    {
+        if (p.Fighting is not null) return "б'ється з ворожим загоном";
+        if (p.Phase == Settlement.Simulation.Diplomacy.PartyPhase.Returning) return "повертається додому";
+        return p.Kind switch
+        {
+            Settlement.Simulation.Diplomacy.PartyKind.Envoy => p.Request is not null ? "несе прохання до поселення"
+                : p.Offer is not null ? "несе пропозицію до поселення" : "іде до поселення",
+            Settlement.Simulation.Diplomacy.PartyKind.Reinforcement => "іде на допомогу поселенню",
+            _ => $"іде війною на {w.Defs.Factions.FirstOrDefault(f => f.Id == p.Target)?.Settlement ?? p.Target}",
+        };
+    }
 }

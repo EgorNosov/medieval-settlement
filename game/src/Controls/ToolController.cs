@@ -41,6 +41,7 @@ public partial class ToolController : Node2D
     public BuildingId? Selected { get; private set; }
     public SettlerId? SelectedSettler { get; private set; }
     public int? SelectedEnemy { get; private set; }
+    public int? SelectedParty { get; private set; }
     /// <summary>Squad and order waiting for a click on the map (mode <see cref="ToolMode.SquadOrder"/>).</summary>
     public int? OrderSquad { get; private set; }
     public OrderKind PendingOrder { get; private set; }
@@ -57,6 +58,8 @@ public partial class ToolController : Node2D
     public event Action<string>? Message;
     /// <summary>A faction's camp was clicked in select mode (faction id).</summary>
     public event Action<string>? OutpostClicked;
+    /// <summary>A squad was ordered against a party of a faction at peace: the player must confirm the war (squad, party).</summary>
+    public event Action<int, int>? PartyAttackRequested;
 
     public override void _Ready() => ZIndex = 3;
 
@@ -167,7 +170,7 @@ public partial class ToolController : Node2D
                 else if (@event.IsActionPressed(InputActions.Cancel))
                 {
                     // Nothing to cancel: let Esc through to open the game menu.
-                    if (Mode == ToolMode.Select && Selected is null && SelectedSettler is null && SelectedEnemy is null) return;
+                    if (Mode == ToolMode.Select && Selected is null && SelectedSettler is null && SelectedEnemy is null && SelectedParty is null) return;
                     SetMode(ToolMode.Select);
                     Select(null);
                 }
@@ -191,6 +194,7 @@ public partial class ToolController : Node2D
         {
             case ToolMode.Select:
                 if (_sim.World.FindEnemyAt(world) is { } enemy) SelectEnemy(enemy.Id);
+                else if (PartyRules.FindAt(_sim.World, world) is { } party) SelectParty(party.Id);
                 else if (_sim.World.FindSettlerAt(world) is { } settler) SelectSettler(settler.Id);
                 else if (_sim.World.FindBuildingAt(world) is null && _sim.World.FindOutpostAt(world) is { } faction)
                 {
@@ -226,6 +230,15 @@ public partial class ToolController : Node2D
     private void IssueOrder(int squad, Vec2 world)
     {
         var w = _sim.World;
+        if (PendingOrder == OrderKind.Attack && w.FindEnemyAt(world, 3) is null && PartyRules.FindAt(w, world) is { } party)
+        {
+            // A faction's party: at peace, attacking it is a declaration of war the player confirms first.
+            SetMode(ToolMode.Select);
+            if (w.Diplomacy.Get(party.Faction)?.Stance == Settlement.Simulation.Diplomacy.Stance.War)
+                _sim.Enqueue(new AttackPartyCommand(squad, party.Id, Confirmed: true));
+            else PartyAttackRequested?.Invoke(squad, party.Id);
+            return;
+        }
         IGameCommand? command = PendingOrder switch
         {
             OrderKind.Attack => w.FindEnemyAt(world, 3) is { } e ? new SquadOrderCommand(squad, OrderKind.Attack, Enemy: e.Id) : null,
@@ -272,11 +285,21 @@ public partial class ToolController : Node2D
         StateChanged?.Invoke();
     }
 
+    private void SelectParty(int id)
+    {
+        ClearSelection();
+        SelectedParty = id;
+        _worldView?.SetSelectedParty(id);
+        StateChanged?.Invoke();
+    }
+
     private void ClearSelection()
     {
         Selected = null;
         SelectedSettler = null;
         SelectedEnemy = null;
+        SelectedParty = null;
+        _worldView?.SetSelectedParty(null);
         _worldView?.SetSelected(null);
         _worldView?.SetSelectedSettler(null);
         _worldView?.SetSelectedEnemy(null);

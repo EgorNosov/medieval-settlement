@@ -41,6 +41,9 @@ public partial class WorldView : Node2D
     private BuildingId? _selected;
     private SettlerId? _selectedSettler;
     private int? _selectedEnemy;
+    private readonly Dictionary<int, PartyView> _parties = new();
+    private readonly List<int> _goneParties = [];
+    private int? _selectedParty;
 
     public int BuildingViewCount => _buildings.Count;
     public int RoadViewCount => _roads.Count;
@@ -59,6 +62,8 @@ public partial class WorldView : Node2D
     public BuildingView? GetBuildingView(BuildingId id) => _buildings.GetValueOrDefault(id);
     public SettlerView? GetSettlerView(SettlerId id) => _settlers.GetValueOrDefault(id);
     public EnemyView? GetEnemyView(int id) => _enemies.GetValueOrDefault(id);
+    public PartyView? GetPartyView(int id) => _parties.GetValueOrDefault(id);
+    public int PartyViewCount => _parties.Count;
 
     public override void _Ready()
     {
@@ -90,6 +95,9 @@ public partial class WorldView : Node2D
         foreach (var v in _enemies.Values) v.QueueFree();
         _enemies.Clear();
         _selectedEnemy = null;
+        foreach (var v in _parties.Values) v.QueueFree();
+        _parties.Clear();
+        _selectedParty = null;
         _tintSource = "";
         _buildings.Clear();
         _roads.Clear();
@@ -156,6 +164,7 @@ public partial class WorldView : Node2D
         VisibleSettlerCount = visible;
 
         SyncEnemies(world, alpha);
+        SyncParties(world, alpha);
         foreach (var f in world.Diplomacy.Factions)
             if (_factionMarkers.TryGetValue(f.Id, out var marker)) marker.SetWar(f.Stance == Settlement.Simulation.Diplomacy.Stance.War);
 
@@ -210,6 +219,44 @@ public partial class WorldView : Node2D
     }
 
     /// <summary>Enemies come and go without an event in some paths (tests); mirror the list each frame.</summary>
+    public void SetSelectedParty(int? id)
+    {
+        if (_selectedParty is { } old && _parties.TryGetValue(old, out var oldView)) oldView.Selected = false;
+        _selectedParty = id;
+        if (id is { } now && _parties.TryGetValue(now, out var view)) view.Selected = true;
+    }
+
+    /// <summary>Faction parties are few: their views follow the list every frame.</summary>
+    private void SyncParties(GameWorld world, double alpha)
+    {
+        var parties = world.Diplomacy.Parties;
+        foreach (var p in parties)
+        {
+            if (!_parties.TryGetValue(p.Id, out var view))
+            {
+                var def = world.Defs.Factions.First(x => x.Id == p.Faction);
+                view = PartyView.Create(Units.ParseColour(def.Color));
+                view.Name = "Party" + p.Id;
+                view.Selected = _selectedParty == p.Id;
+                _enemyLayer.AddChild(view);
+                _parties[p.Id] = view;
+            }
+            view.Position = Units.ToPixels(p.PreviousPosition + (p.Position - p.PreviousPosition) * alpha);
+            var max = Settlement.Simulation.World.PartyRules.MaxHp(world, p.Faction) * Math.Max(1, p.Members.Count);
+            view.Show(Units.PartyCaption(world, p), p.Members.Count, (float)(p.Members.Sum(m => m.Hp) / max), p.Fighting is not null);
+        }
+        if (_parties.Count == parties.Count) return;
+        _goneParties.Clear();
+        foreach (var id in _parties.Keys)
+            if (parties.All(p => p.Id != id)) _goneParties.Add(id);
+        foreach (var id in _goneParties)
+        {
+            _parties.Remove(id, out var view);
+            view!.QueueFree();
+            if (_selectedParty == id) _selectedParty = null;
+        }
+    }
+
     private void SyncEnemies(GameWorld world, double alpha)
     {
         foreach (var e in world.Enemies)
