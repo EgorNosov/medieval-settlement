@@ -211,3 +211,31 @@ public sealed record AnswerOfferCommand(int Offer, bool Accept) : IGameCommand
         DiplomacyGuard.Changed(c);
     }
 }
+
+/// <summary>
+/// Sends a squad against a faction's party on the map (stage 8). A party of a faction at peace can be
+/// attacked only with <paramref name="Confirmed"/>: that is a declaration of war. The party turns into
+/// enemies on the next tick and the squad goes for them.
+/// </summary>
+public sealed record AttackPartyCommand(int Squad, int Party, bool Confirmed = false) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        var w = c.World;
+        if (w.Squads.GetValueOrDefault(Squad) is null || w.Diplomacy.Parties.FirstOrDefault(p => p.Id == Party) is not { } party
+            || w.Diplomacy.Get(party.Faction) is not { } f)
+        {
+            c.Reject(this, PlacementError.NotFound);
+            return;
+        }
+        if (f.Stance == Stance.Peace)
+        {
+            if (!Confirmed) { c.Reject(this, PlacementError.NotAvailable); return; }
+            DiplomacyRules.DeclareWar(w, f, byPlayer: true);
+            c.Events.Publish(new WarDeclared(f.Id, ByPlayer: true));
+            DiplomacyGuard.Changed(c);
+        }
+        party.Hostile = true;
+        party.AttackedBySquad = Squad;
+    }
+}

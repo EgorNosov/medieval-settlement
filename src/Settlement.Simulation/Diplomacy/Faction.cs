@@ -32,6 +32,9 @@ public sealed class Faction
     public long WarUntil { get; set; }
     public long LastWarRaidDay { get; set; } = -1;
     public long LastAidDay { get; set; } = -1000;
+    /// <summary>Days its last army (against another faction) and its last reinforcement set out.</summary>
+    public long LastArmyDay { get; set; } = -1000;
+    public long LastReinforcementDay { get; set; } = -1000;
 }
 
 public enum RequestKind
@@ -74,6 +77,9 @@ public sealed class DiplomacyState
     public List<DiplomaticRequest> Requests { get; set; } = [];
     public List<DiplomaticOffer> Offers { get; set; } = [];
     public int NextId { get; set; } = 1;
+    /// <summary>Factions' parties on the map (stage 8).</summary>
+    public List<Party> Parties { get; set; } = [];
+    public int NextPartyId { get; set; } = 1;
     /// <summary>Last day the daily diplomacy step ran.</summary>
     public long LastDay { get; set; } = -1;
 

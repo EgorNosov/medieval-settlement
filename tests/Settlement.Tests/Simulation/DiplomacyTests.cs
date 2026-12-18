@@ -29,11 +29,15 @@ public class DiplomacyTests
         bus.Subscribe<OfferReceived>(seen.Add);
         bus.Subscribe<WarDeclared>(seen.Add);
         var system = new DiplomacySystem();
+        var parties = new PartySystem();
         w.ThreatsEnabled = threats;
         for (var i = 0; i < days; i++)
         {
             w.Day++;
             system.Tick(new SimContext(w, bus, w.Day * 3000L, 0.1));
+            // Envoys are quick here: they reach the settlement the day they set out.
+            foreach (var p in w.Diplomacy.Parties.Where(p => p.Kind == PartyKind.Envoy && p.Phase == PartyPhase.Going)) p.Position = w.SettlementHeart();
+            parties.Tick(new SimContext(w, bus, w.Day * 3000L, 0.1));
             bus.Flush();
         }
         return seen;

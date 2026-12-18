@@ -46,7 +46,7 @@ public sealed class EnemySystem : ISimulationSystem
             }
             if (raid.Phase == RaidPhase.Leaving) continue;
             var def = w.Defs.Enemy(raid.Enemy);
-            var strength = alive.Sum(e => e.Hp) / (raid.InitialCount * def.Hp);
+            var strength = alive.Sum(e => e.Hp) / (raid.InitialCount * w.EnemyMaxHp(alive[0]));
             var looted = def.Loot > 0 && alive.All(e => e.LootAmount > 0);
             var maxStay = def.MaxStaySeconds > 0 ? def.MaxStaySeconds : w.Defs.Threats.MaxStaySeconds;
             if (strength < def.FleeBelow || now - raid.StartSeconds > maxStay || looted)
@@ -155,7 +155,7 @@ public sealed class EnemySystem : ISimulationSystem
         var w = c.World;
         e.Cooldown = def.Cooldown;
         var defense = w.StatsOf(victim)?.Defense ?? 0;
-        w.HurtSettler(victim, Combat.Damage(def.Attack, defense, w.CoverAt(victim.Position), w.Defs.Military.MinDamage), def.Id);
+        w.HurtSettler(victim, Combat.Damage(w.EnemyAttack(e), defense, w.CoverAt(victim.Position), w.Defs.Military.MinDamage), def.Id);
         if (victim.Health <= 0)
         {
             // Dead (the needs system removes it); a predator takes its prey and goes.
@@ -175,7 +175,7 @@ public sealed class EnemySystem : ISimulationSystem
         if (e.Cooldown > 0) return;
         var w = c.World;
         e.Cooldown = def.Cooldown;
-        var damage = Combat.Damage(def.Attack * def.BuildingDamage, 0, 1, w.Defs.Military.MinDamage);
+        var damage = Combat.Damage(w.EnemyAttack(e) * def.BuildingDamage, 0, 1, w.Defs.Military.MinDamage);
         if (!w.DamageBuilding(b.Id, damage)) return;
         w.WreckBuilding(b.Id);
         c.Events.Publish(new BuildingDestroyed(b.Id, b.DefId, def.Id));
@@ -213,7 +213,7 @@ public sealed class EnemySystem : ISimulationSystem
             e.RepathTimer = RepathSeconds;
             if (e.Path is null) return;
         }
-        var budget = w.Defs.Population.WalkSpeed * def.Speed * w.WalkSpeedFactor * c.Dt;
+        var budget = w.Defs.Population.WalkSpeed * w.EnemySpeed(e) * w.WalkSpeedFactor * c.Dt;
         (e.Position, e.PathIndex) = Walker.Walk(w.EnemyNav, e.Position, e.Path, e.PathIndex, budget);
     }
 }

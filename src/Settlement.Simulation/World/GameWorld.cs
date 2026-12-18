@@ -822,12 +822,21 @@ public sealed class GameWorld
 
     internal Enemy AddEnemy(string defId, int raid, Vec2 position)
     {
-        var e = new Enemy(NextEnemyId++, defId, raid, position, Defs.Enemy(defId).Hp);
+        var e = new Enemy(NextEnemyId++, defId, raid, position, Defs.Enemy(defId).Hp * (RaceOfRaid(raid)?.HpMultiplier ?? 1));
         _enemies.Add(e.Id, e);
         return e;
     }
 
     internal bool RemoveEnemy(int id) => _enemies.Remove(id);
+
+    /// <summary>Race of a faction's war band (null for bandits, beasts and monsters).</summary>
+    private RaceDef? RaceOfRaid(int raid) =>
+        Raids.FirstOrDefault(r => r.Id == raid)?.Faction is { } faction ? PartyRules.RaceOf(this, faction) : null;
+
+    /// <summary>Hit points, attack and walking speed factor of an enemy: its definition's, times its faction's race.</summary>
+    public double EnemyMaxHp(Enemy e) => Defs.Enemy(e.DefId).Hp * (RaceOfRaid(e.Raid)?.HpMultiplier ?? 1);
+    public double EnemyAttack(Enemy e) => Defs.Enemy(e.DefId).Attack * (RaceOfRaid(e.Raid)?.AttackMultiplier ?? 1);
+    public double EnemySpeed(Enemy e) => Defs.Enemy(e.DefId).Speed * (RaceOfRaid(e.Raid)?.SpeedMultiplier ?? 1);
 
     /// <summary>Where raiders head and migrants arrive: the storehouse nearest to the start.</summary>
     public Vec2 SettlementHeart() =>

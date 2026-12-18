@@ -224,7 +224,7 @@ public partial class WorldView : Node2D
                 view.Selected = _selectedEnemy == e.Id;
             }
             view.Position = Units.ToPixels(e.PreviousPosition + (e.Position - e.PreviousPosition) * alpha);
-            view.HpShare = (float)(e.Hp / def.Hp);
+            view.HpShare = (float)(e.Hp / _sim.World.EnemyMaxHp(e));
             view.Loot = e.LootResource is { } loot && e.LootAmount > 0 ? _resourceColours.GetValueOrDefault(loot, Colors.White) : null;
         }
         if (_enemies.Count == world.EnemyCount) return;

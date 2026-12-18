@@ -1121,8 +1121,8 @@ public partial class Hud : CanvasLayer
             var def = defs.Enemy(enemy.DefId);
             _infoTitle.Text = def.Name;
             var text = new StringBuilder();
-            text.AppendLine($"Сили: {enemy.Hp:0}/{def.Hp:0}");
-            text.AppendLine($"Атака {def.Attack:0}, захист {def.Defense:0}");
+            text.AppendLine($"Сили: {enemy.Hp:0}/{w.EnemyMaxHp(enemy):0}");
+            text.AppendLine($"Атака {w.EnemyAttack(enemy):0}, захист {def.Defense:0}");
             text.AppendLine(enemy.Leaving ? "Тікає з карти" : enemy.TargetSettler is not null ? "Нападає на мешканця"
                 : enemy.TargetBuilding is { } tb ? $"Ціль: {BuildingName(tb)}" : "Шукає здобич");
             if (enemy.LootResource is { } loot && enemy.LootAmount > 0) text.AppendLine($"Несе: {defs.Resource(loot).Name} × {enemy.LootAmount}");

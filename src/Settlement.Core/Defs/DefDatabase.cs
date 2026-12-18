@@ -530,6 +530,10 @@ public sealed partial class DefDatabase
             || d.PeaceOfferBelowStrength is < 0 or > 1)
             errors.Add("diplomacy: shares and chances must be within 0..1 (tradeAgreementDiscount below 1)");
         if (d.ForeignMigrantChance is < 0 or > 1) errors.Add("diplomacy: foreignMigrantChance must be within 0..1");
+        if (d.EnvoyArrivalRadius <= 0 || d.EngageRadius <= 0 || d.ArmyEveryDays < 1 || d.ArmyShare is <= 0 or > 1 || d.MaxArmy < 1
+            || d.CampAttackPerWarrior < 0 || d.WarExhaustedBelow is < 0 or >= 1 || d.ReinforcementShare is < 0 or > 1 || d.MaxReinforcement < 0
+            || d.ReinforcementCooldownDays < 0 || d.PartyMaxDays < 1)
+            errors.Add("diplomacy: party settings out of range (radii, armyEveryDays, maxArmy, partyMaxDays positive; shares within 0..1)");
         if (d.OutpostSize <= 0 || d.OutpostInset < d.OutpostSize / 2)
             errors.Add("diplomacy: outpostSize must be positive and outpostInset at least half of it");
         if (d.GiftValuePerPoint <= 0 || d.MaxGiftAttitude <= 0 || d.StrengthPerWarrior <= 0 || d.MaxWarBand <= 0 || d.StrengthPerKill < 0

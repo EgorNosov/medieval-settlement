@@ -76,6 +76,23 @@ public static class DiplomacyRules
         w.Log("diplomacy", $"Укладено мир: {Def(w, f).Name}.");
     }
 
+    /// <summary>Journal line for a request handed over by an envoy.</summary>
+    public static string RequestText(GameWorld w, DiplomaticRequest r) => r.Kind == RequestKind.Support
+        ? $"{Name(w, r.Faction)} просить підтримати її у війні проти: {Name(w, r.Against ?? "")}."
+        : $"{Name(w, r.Faction)} просить {r.Amount} од. «{w.Defs.Resource(r.Resource!).Name}» (до дня {r.Until + 1}).";
+
+    /// <summary>Journal line for an offer handed over by an envoy.</summary>
+    public static string OfferText(GameWorld w, DiplomaticOffer o) => o.Kind switch
+    {
+        OfferKind.Peace => $"{Name(w, o.Faction)} пропонує мир.",
+        OfferKind.TradeAgreement => $"{Name(w, o.Faction)} пропонує торговий договір.",
+        _ => $"{Name(w, o.Faction)} пропонує союз.",
+    };
+
+    /// <summary>Whether an envoy of the faction is on its way with a message.</summary>
+    public static bool EnvoyUnderway(GameWorld w, string faction) =>
+        w.Diplomacy.Parties.Any(p => p.Faction == faction && p.Kind == PartyKind.Envoy && (p.Request is not null || p.Offer is not null));
+
     /// <summary>
     /// Race of the next newcomer: usually the player's own; with <c>foreignMigrantChance</c> one of the
     /// friendly factions at peace (attitude ≥ <c>migrantAttitudeFrom</c>) sends one of its people.

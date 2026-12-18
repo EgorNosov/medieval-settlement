@@ -23,6 +23,18 @@
 
   "outpostSize": 14,            // square faction camp on its map edge, metres; blocks building
   "outpostInset": 12,           // camp centre's distance from the edge, metres (>= half the size)
+  // Parties of factions walk the map (stage 8); their warriors are "warEnemy" with their race's traits.
+  "envoyArrivalRadius": 8,      // an envoy delivers its request or offer this close to the settlement
+  "engageRadius": 8,            // parties of factions at war with each other fight this close
+  "armyEveryDays": 2,           // a faction at war with another sends an army this often
+  "armyShare": 0.6,             // share of its strength that marches out
+  "maxArmy": 8,
+  "campAttackPerWarrior": 3,    // strength the enemy loses per warrior reaching its camp
+  "warExhaustedBelow": 0.35,    // a war between factions ends once a side falls below this share of its peacetime strength
+  "reinforcementShare": 0.3,    // an ally sends this share of its strength when the settlement is attacked
+  "maxReinforcement": 5,
+  "reinforcementCooldownDays": 2,
+  "partyMaxDays": 4,            // a party stuck on the map longer goes home
   "migrantAttitudeFrom": 30,     // friendly factions at peace send some newcomers of their own race
   "foreignMigrantChance": 0.4,
 
@@ -55,7 +67,7 @@
   "factionWarChancePerDay": 0.2,
   "factionWarMinDays": 6,
   "factionWarMaxDays": 14,
-  "factionWarLossPerDay": 0.04,
+  "factionWarLossPerDay": 0.01,   // besides the battles on the map
   "relationNoisePerDay": 6,
 
   "factions": [

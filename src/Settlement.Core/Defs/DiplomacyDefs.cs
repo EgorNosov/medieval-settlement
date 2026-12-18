@@ -45,6 +45,27 @@ public sealed record DiplomacySettings
     /// <summary>Distance of the camp's centre from the map edge, metres (at least half its size).</summary>
     public double OutpostInset { get; init; } = 12;
 
+    // ----- Parties on the map (stage 8): envoys, armies, reinforcements -----
+    /// <summary>An envoy hands over its message within this distance of the settlement's heart, metres.</summary>
+    public double EnvoyArrivalRadius { get; init; } = 8;
+    /// <summary>Parties of factions at war with each other fight when this close, metres.</summary>
+    public double EngageRadius { get; init; } = 8;
+    /// <summary>A faction at war with another sends an army this often (one at a time).</summary>
+    public int ArmyEveryDays { get; init; } = 2;
+    /// <summary>Share of the faction's strength that marches out; at most maxArmy warriors.</summary>
+    public double ArmyShare { get; init; } = 0.6;
+    public int MaxArmy { get; init; } = 8;
+    /// <summary>Strength the enemy faction loses per warrior that reaches its camp.</summary>
+    public double CampAttackPerWarrior { get; init; } = 3;
+    /// <summary>A war between factions ends when one side's strength falls below this share of its peacetime strength.</summary>
+    public double WarExhaustedBelow { get; init; } = 0.35;
+    /// <summary>An ally at peace sends this share of its strength (at most maxReinforcement warriors) when the settlement is attacked.</summary>
+    public double ReinforcementShare { get; init; } = 0.3;
+    public int MaxReinforcement { get; init; } = 5;
+    public int ReinforcementCooldownDays { get; init; } = 2;
+    /// <summary>A party still on the map after this many days goes home (it got stuck).</summary>
+    public int PartyMaxDays { get; init; } = 4;
+
     // ----- Migrants -----
     /// <summary>Factions at peace with at least this attitude send some of the newcomers, of their own race.</summary>
     public double MigrantAttitudeFrom { get; init; } = 30;
@@ -97,7 +118,7 @@ public sealed record DiplomacySettings
     public int FactionWarMinDays { get; init; } = 6;
     public int FactionWarMaxDays { get; init; } = 14;
     /// <summary>Strength each side of a war between factions loses a day (share).</summary>
-    public double FactionWarLossPerDay { get; init; } = 0.04;
+    public double FactionWarLossPerDay { get; init; } = 0.01;
     /// <summary>Daily random change of relations between factions (± this much).</summary>
     public double RelationNoisePerDay { get; init; } = 6;
 

@@ -13,8 +13,11 @@ namespace Settlement.Simulation.Systems;
 /// attitude drifts back to their temper and their relations with each other shift;</item>
 /// <item>wars between factions start when relations are bad and wear both sides down; one side may
 /// ask the player for support;</item>
-/// <item>a faction may ask for goods, offer a treaty or (at war) offer peace;</item>
-/// <item>an aggressive faction that hates the player declares war; factions at war send war bands.</item>
+/// <item>a faction may ask for goods, offer a treaty or (at war) offer peace: it sends an envoy, and the
+/// player sees the message only when the envoy arrives (<see cref="PartySystem"/>);</item>
+/// <item>factions at war with each other send armies against each other's camps; a war ends when a side
+/// is worn out, or on its day;</item>
+/// <item>an aggressive faction that hates the player declares war; factions at war send war bands from their camps.</item>
 /// </list>
 /// Every draw comes from the seed and the day, so a loaded game goes on exactly the same way.
 /// </summary>
@@ -101,17 +104,29 @@ public sealed class DiplomacySystem : ISimulationSystem
         var factions = w.Diplomacy.Factions;
         var changed = false;
 
-        // Ongoing wars wear both sides down and end on their day.
+        // Ongoing wars wear both sides down; they end once a side is exhausted, or on their day.
         foreach (var f in factions.Where(f => f.AtWarWith is not null && string.CompareOrdinal(f.Id, f.AtWarWith) < 0).ToList())
         {
             var enemy = w.Diplomacy.Get(f.AtWarWith!)!;
             f.Strength *= 1 - d.FactionWarLossPerDay;
             enemy.Strength *= 1 - d.FactionWarLossPerDay;
-            if (w.Day < f.WarUntil) continue;
+            bool Exhausted(Faction x) => x.Strength < DiplomacyRules.PeacetimeStrength(w, x) * d.WarExhaustedBelow;
+            if (w.Day < f.WarUntil && !Exhausted(f) && !Exhausted(enemy))
+            {
+                SendArmy(c, f, enemy);
+                SendArmy(c, enemy, f);
+                continue;
+            }
             f.AtWarWith = enemy.AtWarWith = null;
             SetRelation(w, f.Id, enemy.Id, d.WarBelow / 2);
             w.Diplomacy.Requests.RemoveAll(r => r.Kind == RequestKind.Support && (r.Faction == f.Id || r.Faction == enemy.Id));
-            w.Log("diplomacy", $"{DiplomacyRules.Name(w, f.Id)} і {DiplomacyRules.Name(w, enemy.Id)} уклали мир.");
+            // Armies still marching turn back.
+            foreach (var p in w.Diplomacy.Parties.Where(p => p.Kind == PartyKind.Army && (p.Faction == f.Id || p.Faction == enemy.Id)))
+                p.Phase = PartyPhase.Returning;
+            var loser = Exhausted(f) && (!Exhausted(enemy) || f.Strength <= enemy.Strength) ? f : Exhausted(enemy) ? enemy : null;
+            w.Log("diplomacy", loser is null
+                ? $"{DiplomacyRules.Name(w, f.Id)} і {DiplomacyRules.Name(w, enemy.Id)} уклали мир."
+                : $"{DiplomacyRules.Name(w, loser.Id)} виснажена війною і просить миру в {DiplomacyRules.Name(w, (loser == f ? enemy : f).Id)}.");
             changed = true;
         }
 
@@ -136,18 +151,33 @@ public sealed class DiplomacySystem : ISimulationSystem
         var asker = pair.A.Attitude >= pair.B.Attitude ? pair.A : pair.B;
         var other = asker == pair.A ? pair.B : pair.A;
         if (asker.Stance == Stance.Peace)
-            AddRequest(c, new DiplomaticRequest { Faction = asker.Id, Kind = RequestKind.Support, Against = other.Id, Until = w.Day + d.RequestDays },
-                $"{DiplomacyRules.Name(w, asker.Id)} просить підтримати її у війні проти: {DiplomacyRules.Name(w, other.Id)}.");
+            AddRequest(c, asker, new DiplomaticRequest { Faction = asker.Id, Kind = RequestKind.Support, Against = other.Id });
+        SendArmy(c, pair.A, pair.B);
+        SendArmy(c, pair.B, pair.A);
         return true;
     }
 
-    private static void AddRequest(SimContext c, DiplomaticRequest request, string text)
+    /// <summary>A faction at war with another sends an army at its camp, one at a time, every armyEveryDays.</summary>
+    private static void SendArmy(SimContext c, Faction f, Faction enemy)
     {
         var w = c.World;
-        request.Id = w.Diplomacy.NextId++;
-        w.Diplomacy.Requests.Add(request);
-        w.Log("diplomacy", text);
-        c.Events.Publish(new RequestReceived(request.Id));
+        var d = w.Defs.Diplomacy;
+        if (w.Day - f.LastArmyDay < d.ArmyEveryDays) return;
+        if (w.Diplomacy.Parties.Any(p => p.Faction == f.Id && p.Kind == PartyKind.Army)) return;
+        var count = Math.Min(d.MaxArmy, (int)Math.Round(f.Strength * d.ArmyShare / d.StrengthPerWarrior));
+        if (count < 1) return;
+        f.LastArmyDay = w.Day;
+        var army = PartyRules.Spawn(w, f, PartyKind.Army, count, enemy.Id);
+        c.Events.Publish(new PartySpawned(army.Id));
+        w.Log("battle", $"{DiplomacyRules.Name(w, f.Id)} шле {count} воїнів на {DiplomacyRules.Name(w, enemy.Id)}.");
+    }
+
+    /// <summary>The request goes out with an envoy: the player sees it when the envoy arrives.</summary>
+    private static void AddRequest(SimContext c, Faction f, DiplomaticRequest request)
+    {
+        var envoy = PartyRules.Spawn(c.World, f, PartyKind.Envoy, 1);
+        envoy.Request = request;
+        c.Events.Publish(new PartySpawned(envoy.Id));
     }
 
     private static bool Requests(SimContext c, DeterministicRng rng)
@@ -156,15 +186,15 @@ public sealed class DiplomacySystem : ISimulationSystem
         var d = w.Defs.Diplomacy;
         if (rng.NextDouble() >= d.RequestChancePerDay) return false;
         var askers = w.Diplomacy.Factions
-            .Where(f => f.Stance == Stance.Peace && DiplomacyRules.Def(w, f).Wants.Count > 0 && w.Diplomacy.Requests.All(r => r.Faction != f.Id))
+            .Where(f => f.Stance == Stance.Peace && DiplomacyRules.Def(w, f).Wants.Count > 0 && w.Diplomacy.Requests.All(r => r.Faction != f.Id)
+                        && !DiplomacyRules.EnvoyUnderway(w, f.Id))
             .ToList();
         if (askers.Count == 0) return false;
         var f = askers[rng.NextInt(0, askers.Count)];
         var wants = DiplomacyRules.Def(w, f).Wants;
         var resource = wants[rng.NextInt(0, wants.Count)];
         var amount = Math.Max(1, (int)Math.Round(f.Population / 10 * d.RequestAmountPer10));
-        AddRequest(c, new DiplomaticRequest { Faction = f.Id, Kind = RequestKind.Goods, Resource = resource, Amount = amount, Until = w.Day + d.RequestDays },
-            $"{DiplomacyRules.Name(w, f.Id)} просить {amount} од. «{w.Defs.Resource(resource).Name}» (до дня {w.Day + d.RequestDays + 1}).");
+        AddRequest(c, f, new DiplomaticRequest { Faction = f.Id, Kind = RequestKind.Goods, Resource = resource, Amount = amount });
         return true;
     }
 
@@ -174,7 +204,7 @@ public sealed class DiplomacySystem : ISimulationSystem
         var d = w.Defs.Diplomacy;
         if (rng.NextDouble() >= d.OfferChancePerDay) return false;
         var candidates = new List<DiplomaticOffer>();
-        foreach (var f in w.Diplomacy.Factions.Where(f => w.Diplomacy.Offers.All(o => o.Faction != f.Id)))
+        foreach (var f in w.Diplomacy.Factions.Where(f => w.Diplomacy.Offers.All(o => o.Faction != f.Id) && !DiplomacyRules.EnvoyUnderway(w, f.Id)))
         {
             if (f.Stance == Stance.War)
             {
@@ -189,17 +219,9 @@ public sealed class DiplomacySystem : ISimulationSystem
         }
         if (candidates.Count == 0) return false;
         var offer = candidates[rng.NextInt(0, candidates.Count)];
-        offer.Id = w.Diplomacy.NextId++;
-        offer.Until = w.Day + d.OfferDays;
-        w.Diplomacy.Offers.Add(offer);
-        var name = DiplomacyRules.Name(w, offer.Faction);
-        w.Log("diplomacy", offer.Kind switch
-        {
-            OfferKind.Peace => $"{name} пропонує мир.",
-            OfferKind.TradeAgreement => $"{name} пропонує торговий договір.",
-            _ => $"{name} пропонує союз.",
-        });
-        c.Events.Publish(new OfferReceived(offer.Id));
+        var envoy = PartyRules.Spawn(w, w.Diplomacy.Get(offer.Faction)!, PartyKind.Envoy, 1);
+        envoy.Offer = offer;
+        c.Events.Publish(new PartySpawned(envoy.Id));
         return true;
     }
 
@@ -226,9 +248,11 @@ public sealed class DiplomacySystem : ISimulationSystem
             if (w.Raids.Any(r => r.Faction == f.Id)) continue;
             var count = Math.Min(d.MaxWarBand, (int)(f.Strength / d.StrengthPerWarrior));
             if (count < 1 || !w.Buildings.Any()) continue;
+            // The war band sets out from the faction's camp.
             var heart = w.SettlementHeart();
             var region = w.Nav.RegionOf(heart);
-            var entry = w.EnemyNav.IsWalkable(f.Home) && (region < 0 || w.Nav.RegionOf(f.Home) == region) ? f.Home : w.EdgeEntry(heart);
+            var camp = PartyRules.Camp(w, f);
+            var entry = w.EnemyNav.IsWalkable(camp) && (region < 0 || w.Nav.RegionOf(camp) == region) ? camp : w.EdgeEntry(heart);
             if (entry is not { } at) continue;
             f.LastWarRaidDay = w.Day;
             var raid = w.StartRaid("war_" + f.Id, d.WarEnemy, at, count, c.Tick * c.Dt, f.Id);
