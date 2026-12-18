@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Settlement.Core.Defs;
 using Settlement.Simulation.Persistence;
 
 namespace Settlement.Game.UI;
@@ -28,8 +29,12 @@ public partial class GameMenus : CanvasLayer
     private Func<IReadOnlyList<SlotInfo>> _listSlots = () => [];
     private GameSettings _prefs = new();
     private Func<long, string> _dayText = day => $"день {day + 1}";
+    private IReadOnlyList<RaceDef> _races = [];
+    private int _race;
+    private Label _raceInfo = null!;
 
-    public event Action<ulong?, bool>? NewGameRequested;
+    /// <summary>Seed (null = random), creative mode, and the founders' race.</summary>
+    public event Action<ulong?, bool, string?>? NewGameRequested;
     public event Action<string>? LoadRequested;
     public event Action<string>? SaveRequested;
     public event Action? ResumeRequested;
@@ -43,6 +48,9 @@ public partial class GameMenus : CanvasLayer
     public LineEdit SeedField => _seed;
     public Label Note => _note;
     public Label SettingsBody => _settingsBody;
+    /// <summary>The race the next new game's founders are of (null before <see cref="Bind"/>).</summary>
+    public string? ChosenRace => _races.Count > 0 ? _races[_race].Id : null;
+    public Label RaceInfo => _raceInfo;
 
     public override void _Ready()
     {
@@ -66,8 +74,12 @@ public partial class GameMenus : CanvasLayer
         seedRow.AddChild(new Label { Text = "Seed карти:" });
         _seed = new LineEdit { Name = "Seed", PlaceholderText = "випадковий", CustomMinimumSize = new Vector2(200, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         seedRow.AddChild(_seed);
-        AddButton(main, "menu:new", "Нова гра", () => NewGameRequested?.Invoke(ParseSeed(), false));
-        AddButton(main, "menu:creative", "Творчість (вільне будівництво)", () => NewGameRequested?.Invoke(ParseSeed(), true));
+        AddButton(main, "menu:race", "Раса", () => ChooseRace(_race + 1));
+        _raceInfo = new Label { Name = "RaceInfo", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(560, 0) };
+        _raceInfo.AddThemeFontSizeOverride("font_size", 13);
+        main.AddChild(_raceInfo);
+        AddButton(main, "menu:new", "Нова гра", () => NewGameRequested?.Invoke(ParseSeed(), false, ChosenRace));
+        AddButton(main, "menu:creative", "Творчість (вільне будівництво)", () => NewGameRequested?.Invoke(ParseSeed(), true, ChosenRace));
         AddButton(main, "menu:load", "Завантажити", () => Show(Screen.Load));
         AddButton(main, "menu:settings", "Налаштування", () => Show(Screen.Settings));
         AddButton(main, "menu:quit", "Вихід", () => GetTree().Quit());
@@ -110,11 +122,26 @@ public partial class GameMenus : CanvasLayer
     }
 
     /// <summary>Where slot lists come from, and the current preferences.</summary>
-    public void Bind(Func<IReadOnlyList<SlotInfo>> listSlots, GameSettings prefs, Func<long, string> dayText)
+    public void Bind(Func<IReadOnlyList<SlotInfo>> listSlots, GameSettings prefs, Func<long, string> dayText, IReadOnlyList<RaceDef> races, string startRace)
     {
         _listSlots = listSlots;
         _prefs = prefs;
         _dayText = dayText;
+        _races = races;
+        var start = 0;
+        for (var i = 0; i < races.Count; i++)
+            if (races[i].Id == startRace) start = i;
+        ChooseRace(start);
+    }
+
+    /// <summary>Selects the founders' race by index (wrapping), and shows what it is good at.</summary>
+    public void ChooseRace(int index)
+    {
+        if (_races.Count == 0) return;
+        _race = ((index % _races.Count) + _races.Count) % _races.Count;
+        var race = _races[_race];
+        Buttons["menu:race"].Text = $"Раса засновників: {race.Name}";
+        _raceInfo.Text = race.Description;
     }
 
     /// <summary>

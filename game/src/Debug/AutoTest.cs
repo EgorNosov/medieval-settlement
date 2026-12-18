@@ -62,10 +62,22 @@ public partial class AutoTest : Node
         Check("main menu shown at start", _main.Menus.Current == GameMenus.Screen.Main && !_main.Hud.Visible && !_main.HasGame);
         var seedArg = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--seed="));
         if (seedArg is not null) Check("seed field filled from --seed", _main.Menus.SeedField.Text == seedArg["--seed=".Length..], _main.Menus.SeedField.Text);
+        Check("founders' race defaults to start.json", _main.Menus.ChosenRace == _main.Defs.Start.Race
+            && _main.Menus.Buttons["menu:race"].Text.Contains(_main.Defs.Race(_main.Defs.Start.Race).Name), _main.Menus.Buttons["menu:race"].Text);
+        var raceTexts = new HashSet<string>();
+        for (var i = 0; i < _main.Defs.Races.Count; i++)
+        {
+            await ClickButton("menu:race");
+            raceTexts.Add(_main.Menus.RaceInfo.Text);
+        }
+        Check("race button cycles through every race and back", _main.Menus.ChosenRace == _main.Defs.Start.Race
+            && raceTexts.Count == _main.Defs.Races.Count, $"{_main.Menus.ChosenRace}, {raceTexts.Count} descriptions");
         await Shot("00_main_menu");
         await ClickButton("menu:new");
         await Frames(5);
         Check("new game starts from the menu", _main.HasGame && !_main.Menus.IsOpen && _main.Hud.Visible && !_main.Sim.World.Creative.Enabled);
+        Check("founders are of the chosen race", _main.Sim.World.PlayerRace == _main.Defs.Start.Race
+            && _main.Sim.World.Settlers.All(x => x.RaceId == _main.Defs.Start.Race));
 
         var sim = _main.Sim;
         var world = sim.World;
@@ -1024,11 +1036,28 @@ public partial class AutoTest : Node
         // ---------- Main menu → creative game ----------
         await ClickButton("game:mainmenu");
         Check("main menu from the game", menus.Current == GameMenus.Screen.Main);
+        while (menus.ChosenRace != "dwarf") await ClickButton("menu:race");
+        await Shot("00b_race_dwarf");
         await ClickButton("menu:creative");
         await Frames(5);
         var creative = _main.Sim;
         world = creative.World;
         _s = world.Map.StartPosition;
+        Check("creative game founded by dwarves", world.PlayerRace == "dwarf" && world.Settlers.Any()
+            && world.Settlers.All(x => x.RaceId == "dwarf"), string.Join(",", world.Settlers.Select(x => x.RaceId).Distinct()));
+        if (world.Settlers.FirstOrDefault() is { } founder)
+        {
+            var wasPaused = creative.Clock.IsPaused;
+            creative.Clock.Pause();
+            _main.Camera.CenterOn(Bridge.Units.ToPixels(founder.Position));
+            await Frames(2);
+            await ClickScreen(_main.WorldView.GetSettlerView(founder.Id)!.GetGlobalTransformWithCanvas().Origin);
+            await Frames(15);
+            Check("settler panel shows the race", _main.Tools.SelectedSettler == founder.Id
+                && hud.InfoBody.Text.Contains("Раса: " + world.Defs.Race("dwarf").Name), hud.InfoBody.Text);
+            await TapKey(Key.Escape);
+            if (!wasPaused) creative.Clock.Resume();
+        }
         Check("creative game started", creative != loaded && world.Creative.Enabled && !world.ThreatsEnabled
             && hud.Buttons["creative"].IsVisibleInTree(), $"creative {world.Creative.Enabled}, threats {world.ThreatsEnabled}");
         await TapKey(Key.Space);
