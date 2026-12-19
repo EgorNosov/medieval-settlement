@@ -1,4 +1,6 @@
+using System.Linq;
 using Godot;
+using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
 
 namespace Settlement.Game.View;
@@ -33,28 +35,36 @@ public partial class FactionMarkerView : Node2D
 
     public override void _Draw()
     {
-        var s = Units.PixelsPerMetre;
-        var half = _size / 2 * s;
-        var area = new Rect2(-half, -half, 2 * half, 2 * half);
-        DrawRect(area, new Color(0.55f, 0.45f, 0.3f, 0.45f));
-        DrawRect(area, _war ? new Color(0.9f, 0.2f, 0.1f) : new Color(0.4f, 0.28f, 0.15f), filled: false, width: 3f);
+        // The camp square lies on the ground: draw its projected diamond, then tents and banner standing up.
+        var half = _size / 2.0;
+        Vector2 At(double x, double y, double z = 0) => Units.ScreenOffset(new Vec2(x, y), z);
+        var area = new[] { At(-half, -half), At(half, -half), At(half, half), At(-half, half) };
+        DrawColoredPolygon(area, new Color(0.55f, 0.45f, 0.3f, 0.45f));
+        DrawPolyline([.. area, area[0]], _war ? new Color(0.9f, 0.2f, 0.1f) : new Color(0.4f, 0.28f, 0.15f), 3f, true);
 
-        // Tents in the faction's colour around the banner.
-        foreach (var (x, y) in new[] { (-0.28f, -0.25f), (0.28f, -0.2f), (-0.22f, 0.27f), (0.3f, 0.3f) })
+        // Tents in the faction's colour around the banner, back ones first.
+        var tents = new[] { (-0.28, -0.25), (0.28, -0.2), (-0.22, 0.27), (0.3, 0.3) }
+            .Select(t => (X: t.Item1 * _size, Y: t.Item2 * _size)).OrderBy(t => t.X + t.Y);
+        foreach (var (x, y) in tents)
         {
-            var c = new Vector2(x * 2 * half, y * 2 * half);
-            var t = 1.4f * s;
-            var tent = new[] { c + new Vector2(0, -t), c + new Vector2(t, t * 0.8f), c + new Vector2(-t, t * 0.8f) };
-            DrawColoredPolygon(tent, _colour.Darkened(0.15f));
-            DrawPolyline([.. tent, tent[0]], Colors.Black, 1f);
+            const double r = 1.4;
+            var left = At(x - r, y + r);
+            var right = At(x + r, y - r);
+            var front = At(x + r, y + r);
+            var apex = At(x, y, 2.2);
+            DrawColoredPolygon([left, front, apex], _colour.Darkened(0.05f));
+            DrawColoredPolygon([front, right, apex], _colour.Darkened(0.35f));
+            DrawPolyline([left, front, right, apex, left], Colors.Black, 1f, true);
         }
 
-        DrawLine(new Vector2(0, 1.5f * s), new Vector2(0, -3f * s), new Color(0.3f, 0.2f, 0.1f), 2f);
-        DrawRect(new Rect2(0, -3f * s, 2.4f * s, 1.5f * s), _colour);
-        DrawRect(new Rect2(0, -3f * s, 2.4f * s, 1.5f * s), Colors.Black, filled: false, width: 1f);
+        var pole = At(0, 0, 4.5);
+        DrawLine(Vector2.Zero, pole, new Color(0.3f, 0.2f, 0.1f), 2f);
+        var s = Units.PixelsPerMetre;
+        DrawRect(new Rect2(pole, new Vector2(2.4f * s, 1.5f * s)), _colour);
+        DrawRect(new Rect2(pole, new Vector2(2.4f * s, 1.5f * s)), Colors.Black, filled: false, width: 1f);
         var font = ThemeDB.FallbackFont;
         var text = _war ? _label + " (війна)" : _label;
         var width = font.GetStringSize(text, HorizontalAlignment.Left, -1, 13).X;
-        DrawString(font, new Vector2(-width / 2, half + 14), text, HorizontalAlignment.Left, -1, 13, _war ? new Color(1f, 0.5f, 0.4f) : Colors.White);
+        DrawString(font, new Vector2(-width / 2, At(half, half).Y + 14), text, HorizontalAlignment.Left, -1, 13, _war ? new Color(1f, 0.5f, 0.4f) : Colors.White);
     }
 }

@@ -31,6 +31,7 @@ public partial class ToolController : Node2D
     private BuildingView? _ghost;
     private RoadView? _roadGhost;
     private WallGhostView? _wallGhost;
+    private BuildGridView? _grid;
     private Vector2 _mouseScreen;
     private bool _hasMouse;
     private Vec2? _roadStart;
@@ -53,6 +54,9 @@ public partial class ToolController : Node2D
     public string GhostNote => _ghost?.Note ?? "";
     public Vec2? RoadStart => _roadStart;
 
+    /// <summary>Whether the cell grid is shown (only while building).</summary>
+    public bool GridVisible => _grid?.Visible ?? false;
+
     /// <summary>Raised when the selection, mode or a status message changes.</summary>
     public event Action? StateChanged;
     public event Action<string>? Message;
@@ -69,6 +73,10 @@ public partial class ToolController : Node2D
         _subscriptions.Clear();
         _sim = sim;
         _worldView = worldView;
+        _grid?.QueueFree();
+        _grid = new BuildGridView { Name = "BuildGrid", Visible = false };
+        _grid.SetCellSize(sim.World.Map.CellSize);
+        worldView.GroundOverlay.AddChild(_grid);
         SetMode(ToolMode.Select);
         Select(null);
 
@@ -154,7 +162,7 @@ public partial class ToolController : Node2D
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click:
                 _mouseScreen = click.Position;
                 _hasMouse = true;
-                OnLeftClick(ScreenToWorld(click.Position));
+                OnLeftClick(click.Position);
                 GetViewport().SetInputAsHandled();
                 break;
 
@@ -188,27 +196,37 @@ public partial class ToolController : Node2D
         if (_hasMouse && (_ghost is not null || _roadGhost is not null || _wallGhost is not null)) UpdateGhosts();
     }
 
-    private void OnLeftClick(Vec2 world)
+    /// <summary>Building drawn under a screen point (walls and roof count, not only the footprint), with its depth.</summary>
+    public (BuildingId Id, double Depth)? BuildingAtScreen(Vector2 screen) =>
+        _worldView.BuildingAtCanvas(GetViewport().GetCanvasTransform().AffineInverse() * screen);
+
+    private void OnLeftClick(Vector2 screen)
     {
+        var world = ScreenToWorld(screen);
         switch (Mode)
         {
             case ToolMode.Select:
+            {
+                // People first, by the ground point under the cursor, even when a building stands in
+                // front of them (they stay clickable); buildings by their whole drawn silhouette.
                 if (_sim.World.FindEnemyAt(world) is { } enemy) SelectEnemy(enemy.Id);
                 else if (PartyRules.FindAt(_sim.World, world) is { } party) SelectParty(party.Id);
                 else if (_sim.World.FindSettlerAt(world) is { } settler) SelectSettler(settler.Id);
-                else if (_sim.World.FindBuildingAt(world) is null && _sim.World.FindOutpostAt(world) is { } faction)
+                else if (BuildingAtScreen(screen) is { } hit) Select(hit.Id);
+                else if (_sim.World.FindOutpostAt(world) is { } faction)
                 {
                     Select(null);
                     OutpostClicked?.Invoke(faction);
                 }
-                else Select(_sim.World.FindBuildingAt(world)?.Id);
+                else Select(null);
                 break;
+            }
             case ToolMode.Wall when BuildingDefId is not null:
                 if (_roadStart is not { } from) { _roadStart = world; UpdateGhosts(); }
                 else { _sim.Enqueue(new PlaceWallCommand(BuildingDefId, from, world)); _roadStart = null; UpdateGhosts(); }
                 break;
             case ToolMode.SquadOrder when OrderSquad is { } squad:
-                IssueOrder(squad, world);
+                IssueOrder(squad, world, BuildingAtScreen(screen)?.Id);
                 break;
             case ToolMode.PlaceBuilding when BuildingDefId is not null:
                 _sim.Enqueue(new PlaceBuildingCommand(BuildingDefId, world, GhostRotation));
@@ -221,13 +239,13 @@ public partial class ToolController : Node2D
                 else _sim.Enqueue(new PlaceRoadCommand(RoadDefId, start, world));
                 break;
             case ToolMode.Demolish:
-                if (_sim.World.FindBuildingAt(world) is { } b) _sim.Enqueue(new DemolishBuildingCommand(b.Id));
+                if (BuildingAtScreen(screen) is { } b) _sim.Enqueue(new DemolishBuildingCommand(b.Id));
                 else if (_sim.World.FindRoadAt(world) is { } r) _sim.Enqueue(new DemolishRoadCommand(r.Id));
                 break;
         }
     }
 
-    private void IssueOrder(int squad, Vec2 world)
+    private void IssueOrder(int squad, Vec2 world, BuildingId? building)
     {
         var w = _sim.World;
         if (PendingOrder == OrderKind.Attack && w.FindEnemyAt(world, 3) is null && PartyRules.FindAt(w, world) is { } party)
@@ -242,7 +260,7 @@ public partial class ToolController : Node2D
         IGameCommand? command = PendingOrder switch
         {
             OrderKind.Attack => w.FindEnemyAt(world, 3) is { } e ? new SquadOrderCommand(squad, OrderKind.Attack, Enemy: e.Id) : null,
-            OrderKind.Garrison => w.FindBuildingAt(world) is { } b && w.Defs.Building(b.DefId).Defense is not null
+            OrderKind.Garrison => building is { } id && w.GetBuilding(id) is { } b && w.Defs.Building(b.DefId).Defense is not null
                 ? new SquadOrderCommand(squad, OrderKind.Garrison, Building: b.Id) : null,
             _ => new SquadOrderCommand(squad, PendingOrder, world),
         };
@@ -326,24 +344,26 @@ public partial class ToolController : Node2D
         _wallGhost?.QueueFree();
         _wallGhost = null;
         WallGhostCells = 0;
+        if (_grid is not null) _grid.Visible = Mode is ToolMode.PlaceBuilding or ToolMode.MoveBuilding or ToolMode.Road or ToolMode.Wall;
 
         if (Mode is ToolMode.PlaceBuilding or ToolMode.MoveBuilding && BuildingDefId is not null)
         {
-            _ghost = BuildingView.Create(_sim.World.Defs.Building(BuildingDefId));
+            _ghost = BuildingView.Create(_sim.World.Defs.Building(BuildingDefId), _worldView.Visuals, _worldView.GroundOverlay);
             _ghost.Name = "Ghost";
+            _ghost.Ghost = GhostState.Valid;
             AddChild(_ghost);
         }
         else if (Mode == ToolMode.Road)
         {
             _roadGhost = RoadView.Create(_sim.World.Defs.Road(RoadDefId));
             _roadGhost.Name = "RoadGhost";
-            AddChild(_roadGhost);
+            _worldView.GroundOverlay.AddChild(_roadGhost);
         }
         else if (Mode == ToolMode.Wall)
         {
             _wallGhost = WallGhostView.Create(_sim.World.Map.CellSize);
             _wallGhost.Name = "WallGhost";
-            AddChild(_wallGhost);
+            _worldView.GroundOverlay.AddChild(_wallGhost);
         }
         UpdateGhosts();
     }
@@ -352,6 +372,7 @@ public partial class ToolController : Node2D
     {
         if (!_hasMouse || _sim is null) return;
         var world = ScreenToWorld(_mouseScreen);
+        if (_grid is { Visible: true }) _grid.Focus(world);
 
         if (_ghost is not null && BuildingDefId is not null)
         {
@@ -391,5 +412,5 @@ public partial class ToolController : Node2D
     }
 
     public Vec2 ScreenToWorld(Vector2 screen) => Units.ToWorld(GetViewport().GetCanvasTransform().AffineInverse() * screen);
-    public Vector2 WorldToScreen(Vec2 world) => GetViewport().GetCanvasTransform() * Units.ToPixels(world);
+    public Vector2 WorldToScreen(Vec2 world) => GetViewport().GetCanvasTransform() * Units.ToScreen(world);
 }

@@ -1,9 +1,11 @@
 using Godot;
+using Settlement.Core.Geometry;
+using Settlement.Game.Bridge;
 
 namespace Settlement.Game.Controls;
 
 /// <summary>
-/// Top-down camera: WASD/arrows to pan, middle mouse drag, wheel zoom towards the cursor.
+/// Isometric map camera: WASD/arrows to pan, middle mouse drag, wheel zoom towards the cursor.
 /// Camera motion is presentation only, so it uses real frame time (unaffected by game pause).
 /// </summary>
 public partial class CameraController : Camera2D
@@ -13,9 +15,15 @@ public partial class CameraController : Camera2D
     [Export] public float MaxZoom = 4f;
     [Export] public float ZoomStep = 1.15f;
 
-    private Vector2 _mapSize;
+    private double _mapWidth;
+    private double _mapHeight;
 
-    public void SetMapBounds(Vector2 sizePixels) => _mapSize = sizePixels;
+    /// <summary>Map size in world metres: the ground under the screen centre stays on the map (a diamond on screen).</summary>
+    public void SetMapBounds(double worldWidth, double worldHeight)
+    {
+        _mapWidth = worldWidth;
+        _mapHeight = worldHeight;
+    }
 
     public void CenterOn(Vector2 pixels)
     {
@@ -64,7 +72,8 @@ public partial class CameraController : Camera2D
 
     private void ClampPosition()
     {
-        if (_mapSize == Vector2.Zero) return;
-        Position = new Vector2(Mathf.Clamp(Position.X, 0, _mapSize.X), Mathf.Clamp(Position.Y, 0, _mapSize.Y));
+        if (_mapWidth <= 0) return;
+        var p = Units.Iso.ClampToMap(new Vec2(Position.X, Position.Y), _mapWidth, _mapHeight);
+        Position = Units.ToGodot(p);
     }
 }

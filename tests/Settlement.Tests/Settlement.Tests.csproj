@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Settlement.Core\Settlement.Core.csproj" />
     <ProjectReference Include="..\..\src\Settlement.Simulation\Settlement.Simulation.csproj" />
+    <ProjectReference Include="..\..\src\Settlement.Presentation\Settlement.Presentation.csproj" />
   </ItemGroup>
 
 </Project>

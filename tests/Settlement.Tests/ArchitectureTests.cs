@@ -82,10 +82,17 @@ public partial class ArchitectureTests
     [Theory]
     [InlineData("Settlement.Core")]
     [InlineData("Settlement.Simulation")]
+    [InlineData("Settlement.Presentation")]
     public void PureProjectsDoNotUseGodot(string project) =>
         Assert.DoesNotContain(Usings(project), u => u.Namespace.StartsWith("Godot"));
 
     [Fact]
     public void CoreDoesNotUseSimulation() =>
         Assert.DoesNotContain(Usings("Settlement.Core"), u => u.Namespace.StartsWith("Settlement.Simulation"));
+
+    [Theory]
+    [InlineData("Settlement.Core")]
+    [InlineData("Settlement.Simulation")]
+    public void GameRulesDoNotKnowHowTheyAreDrawn(string project) =>
+        Assert.DoesNotContain(Usings(project), u => u.Namespace.StartsWith("Settlement.Presentation"));
 }

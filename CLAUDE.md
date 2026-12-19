@@ -9,9 +9,11 @@
 ```
 src/Settlement.Core/        чистий C#: математика, ID, RNG, час, події, дефініції
 src/Settlement.Simulation/  чистий C#: стан світу та ігрові системи
+src/Settlement.Presentation/ чистий C#: вигляд без Godot (ізо-проєкція, тіла будівель, дані вигляду)
 tests/Settlement.Tests/     xUnit-тести Core і Simulation
 game/                       Godot-проєкт (тільки презентація: рендер, ввід, UI)
 data/defs/                  JSON-дефініції ресурсів, будівель, рецептів, технологій, рас
+data/visuals/               JSON вигляду (висоти, дахи, кольори) — симуляція їх не читає
 docs/                       ТЗ, архітектура, план, статус
 ```
 
@@ -34,6 +36,7 @@ dotnet test  MedievalSettlement.sln          # unit-тести Core і Simulatio
 godot --path game                            # запустити гру
 godot --path game -- --seed=777              # гра з фіксованою картою
 godot --path game -- --autotest --seed=777 --shots=<папка>   # наскрізний UI-тест, код виходу 0 = успіх
+godot --path game -- --bench [--shots=<папка>]              # замір FPS (рядки BENCH у виводі)
 ```
 
 * `godot` = консольний exe Godot (шлях вище). Перед запуском гри виконати `dotnet build`.
@@ -44,8 +47,9 @@ godot --path game -- --autotest --seed=777 --shots=<папка>   # наскрі
 ## Обов'язкові правила
 
 1. **Ніякої ігрової логіки в `game/`.** Godot-шар читає стан/події симуляції й
-   надсилає команди. `Settlement.Core` і `Settlement.Simulation` не посилаються
-   на Godot. Залежності тільки `game → Simulation → Core`.
+   надсилає команди. `Settlement.Core`, `Settlement.Simulation` і `Settlement.Presentation`
+   не посилаються на Godot. Залежності тільки `game → Presentation → Simulation → Core`
+   (`game` читає й Simulation напряму); Simulation і Core не знають про Presentation.
 2. **Детермінованість.** У симуляції заборонені `DateTime.Now`, `System.Random`
    без seed, `Guid.NewGuid()`, ітерація по `HashSet`/`Dictionary`, від порядку
    якої залежить результат, і `float`-розрахунки, що залежать від кадру.

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Settlement.Game.Bridge;
+using Settlement.Presentation.Buildings;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Farming;
@@ -29,6 +30,11 @@ public partial class WorldView : Node2D
     private readonly Dictionary<string, Color> _resourceColours = new();
     private readonly List<IDisposable> _subscriptions = [];
     private TerrainView _terrain = null!;
+    private Node2D _ground = null!;
+    private Node2D _footprintLayer = null!;
+    private Node2D _groundOverlay = null!;
+    private Node2D _objects = null!;
+    private VisualCatalog _visuals = null!;
     private Node2D _roadLayer = null!;
     private Node2D _buildingLayer = null!;
     private Node2D _settlerLayer = null!;
@@ -55,6 +61,13 @@ public partial class WorldView : Node2D
     /// <summary>Settler discs currently drawn (hidden and garrisoned settlers are not).</summary>
     public int VisibleSettlerCount { get; private set; }
     public TerrainView Terrain => _terrain;
+    /// <summary>Ground layer: children draw in flat pixels and are projected by <see cref="Units.GroundTransform"/>.</summary>
+    public Node2D Ground => _ground;
+    /// <summary>Ground drawings above footprints (placement ghosts, the build grid).</summary>
+    public Node2D GroundOverlay => _groundOverlay;
+    /// <summary>Y-sorted layer of everything that stands on the ground.</summary>
+    public Node2D Objects => _objects;
+    public VisualCatalog Visuals => _visuals;
 
     /// <summary>Number of terrain cells redrawn after harvesting (for the automated test).</summary>
     public int CellUpdates { get; private set; }
@@ -67,24 +80,33 @@ public partial class WorldView : Node2D
 
     public override void _Ready()
     {
+        // Ground layer: one isometric transform projects terrain, roads, footprints and ghosts exactly.
+        _ground = new Node2D { Name = "Ground", Transform = Units.GroundTransform };
         _terrain = new TerrainView { Name = "Terrain" };
-        _roadLayer = new Node2D { Name = "Roads", ZIndex = 1 };
-        _buildingLayer = new Node2D { Name = "Buildings", ZIndex = 2 };
-        _settlerLayer = new Node2D { Name = "Settlers", ZIndex = 4 };
-        _caravanLayer = new Node2D { Name = "Caravans", ZIndex = 4 };
-        _enemyLayer = new Node2D { Name = "Enemies", ZIndex = 5 };
-        _factionLayer = new Node2D { Name = "Factions", ZIndex = 3 };
-        AddChild(_terrain);
-        AddChild(_factionLayer);
-        AddChild(_roadLayer);
-        AddChild(_buildingLayer);
-        AddChild(_settlerLayer);
-        AddChild(_caravanLayer);
-        AddChild(_enemyLayer);
+        _roadLayer = new Node2D { Name = "Roads" };
+        _footprintLayer = new Node2D { Name = "Footprints" };
+        _groundOverlay = new Node2D { Name = "Overlay" };
+        _ground.AddChild(_terrain);
+        _ground.AddChild(_roadLayer);
+        _ground.AddChild(_footprintLayer);
+        _ground.AddChild(_groundOverlay);
+        AddChild(_ground);
+
+        // Object layer: everything standing on the ground, drawn back to front by the screen Y of its
+        // ground point (nested y-sorted layers are sorted together).
+        _objects = new Node2D { Name = "Objects", YSortEnabled = true };
+        _buildingLayer = new Node2D { Name = "Buildings", YSortEnabled = true };
+        _settlerLayer = new Node2D { Name = "Settlers", YSortEnabled = true };
+        _caravanLayer = new Node2D { Name = "Caravans", YSortEnabled = true };
+        _enemyLayer = new Node2D { Name = "Enemies", YSortEnabled = true };
+        _factionLayer = new Node2D { Name = "Factions", YSortEnabled = true };
+        foreach (var layer in new[] { _factionLayer, _buildingLayer, _settlerLayer, _caravanLayer, _enemyLayer }) _objects.AddChild(layer);
+        AddChild(_objects);
     }
 
-    public void Bind(GameSimulation sim)
+    public void Bind(GameSimulation sim, VisualCatalog visuals)
     {
+        _visuals = visuals;
         foreach (var s in _subscriptions) s.Dispose();
         _subscriptions.Clear();
         foreach (var v in _buildings.Values) v.QueueFree();
@@ -122,7 +144,7 @@ public partial class WorldView : Node2D
             var camp = sim.World.Outposts[f.Id];
             var marker = FactionMarkerView.Create(Units.ParseColour(def.Color), def.Settlement, (float)camp.Width);
             marker.Name = "Faction_" + f.Id;
-            marker.Position = Units.ToPixels(camp.Center);
+            marker.Position = Units.ToScreen(camp.Center);
             _factionLayer.AddChild(marker);
             _factionMarkers[f.Id] = marker;
         }
@@ -152,7 +174,7 @@ public partial class WorldView : Node2D
         {
             if (!_settlers.TryGetValue(s.Id, out var view)) continue;
             var p = s.PreviousPosition + (s.Position - s.PreviousPosition) * alpha;
-            view.Position = Units.ToPixels(p);
+            view.Position = Units.ToScreen(p);
             view.Cargo = s.HasCargo ? _resourceColours.GetValueOrDefault(s.CargoResource!, Colors.White) : null;
             // Settlers hiding in buildings and soldiers in towers are not on the map.
             view.Visible = !s.Sheltered;
@@ -193,7 +215,7 @@ public partial class WorldView : Node2D
         foreach (var c in world.Caravans)
         {
             if (!_caravans.TryGetValue(c.Id, out var view)) continue;
-            view.Position = Units.ToPixels(c.PreviousPosition + (c.Position - c.PreviousPosition) * alpha);
+            view.Position = Units.ToScreen(c.PreviousPosition + (c.Position - c.PreviousPosition) * alpha);
         }
 
         // Season colours the land (snowy winter, golden autumn).
@@ -241,7 +263,7 @@ public partial class WorldView : Node2D
                 _enemyLayer.AddChild(view);
                 _parties[p.Id] = view;
             }
-            view.Position = Units.ToPixels(p.PreviousPosition + (p.Position - p.PreviousPosition) * alpha);
+            view.Position = Units.ToScreen(p.PreviousPosition + (p.Position - p.PreviousPosition) * alpha);
             var max = Settlement.Simulation.World.PartyRules.MaxHp(world, p.Faction) * Math.Max(1, p.Members.Count);
             view.Show(Units.PartyCaption(world, p), p.Members.Count, (float)(p.Members.Sum(m => m.Hp) / max), p.Fighting is not null);
         }
@@ -270,7 +292,7 @@ public partial class WorldView : Node2D
                 _enemies[e.Id] = view;
                 view.Selected = _selectedEnemy == e.Id;
             }
-            view.Position = Units.ToPixels(e.PreviousPosition + (e.Position - e.PreviousPosition) * alpha);
+            view.Position = Units.ToScreen(e.PreviousPosition + (e.Position - e.PreviousPosition) * alpha);
             view.HpShare = (float)(e.Hp / _sim.World.EnemyMaxHp(e));
             view.Loot = e.LootResource is { } loot && e.LootAmount > 0 ? _resourceColours.GetValueOrDefault(loot, Colors.White) : null;
         }
@@ -295,17 +317,34 @@ public partial class WorldView : Node2D
 
     public void SetDimmed(BuildingId id, bool dimmed)
     {
-        if (_buildings.TryGetValue(id, out var view)) view.Modulate = dimmed ? new Color(1, 1, 1, 0.35f) : Colors.White;
+        if (_buildings.TryGetValue(id, out var view)) view.Dimmed = dimmed;
     }
 
     private void AddBuilding(Building b)
     {
-        var view = BuildingView.Create(_sim.World.Defs.Building(b.DefId));
+        var view = BuildingView.Create(_sim.World.Defs.Building(b.DefId), _visuals, _footprintLayer);
         view.Name = b.Id.ToString();
         view.Place(b.Position, b.Rotation);
         if (_sim.World.GetState(b.Id)?.Site is { } site) view.SiteProgress = (float)site.Progress;
         _buildingLayer.AddChild(view);
         _buildings[b.Id] = view;
+    }
+
+    /// <summary>
+    /// Building drawn at a canvas point: the nearest to the viewer among those whose silhouette
+    /// (walls and roof, or the footprint of a ground-only building) covers it, with its depth.
+    /// </summary>
+    public (BuildingId Id, double Depth)? BuildingAtCanvas(Vector2 canvas)
+    {
+        var p = new Settlement.Core.Geometry.Vec2(canvas.X, canvas.Y);
+        (BuildingId Id, double Depth)? best = null;
+        foreach (var (id, view) in _buildings)
+        {
+            if (!Settlement.Presentation.Iso.ScreenGeometry.ConvexContains(view.Silhouette, p)) continue;
+            if (best is null || view.Depth > best.Value.Depth || (view.Depth == best.Value.Depth && id.Value > best.Value.Id.Value))
+                best = (id, view.Depth);
+        }
+        return best;
     }
 
     private void RemoveBuilding(BuildingId id)
@@ -338,7 +377,7 @@ public partial class WorldView : Node2D
     private void AddCaravan(Caravan c)
     {
         var owner = c.Faction is { } f ? _sim!.World.Defs.Factions.FirstOrDefault(x => x.Id == f)?.Settlement ?? "" : "";
-        var view = new CaravanView { Name = "Caravan" + c.Id, Position = Units.ToPixels(c.Position), Merchant = owner };
+        var view = new CaravanView { Name = "Caravan" + c.Id, Position = Units.ToScreen(c.Position), Merchant = owner };
         _caravanLayer.AddChild(view);
         _caravans[c.Id] = view;
     }
@@ -347,7 +386,7 @@ public partial class WorldView : Node2D
     {
         var view = SettlerView.Create(Units.ParseColour(_sim.World.Defs.Race(s.RaceId).Color), s.Name);
         view.Name = s.Id.ToString();
-        view.Position = Units.ToPixels(s.Position);
+        view.Position = Units.ToScreen(s.Position);
         _settlerLayer.AddChild(view);
         _settlers[s.Id] = view;
     }

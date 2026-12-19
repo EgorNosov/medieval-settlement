@@ -1,19 +1,44 @@
 using Godot;
 using Settlement.Core.Geometry;
+using Settlement.Presentation.Iso;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.World;
 
 namespace Settlement.Game.Bridge;
 
-/// <summary>Conversions between simulation world units (metres) and Godot canvas pixels.</summary>
+/// <summary>
+/// Conversions between simulation world units (metres on the plane) and the Godot canvas.
+/// The world is shown in an isometric projection (<see cref="IsoProjection"/>):
+/// <list type="bullet">
+/// <item><see cref="ToScreen"/> — canvas position of a world point (objects standing on the ground);</item>
+/// <item><see cref="ToFlat"/> — "flat pixels" for drawings that lie on the ground: they are drawn in
+/// the ground layer, whose <see cref="GroundTransform"/> projects them exactly;</item>
+/// <item><see cref="ToWorld"/> — the ground point under a canvas position (picking).</item>
+/// </list>
+/// </summary>
 public static class Units
 {
-    /// <summary>Canvas pixels per world metre at camera zoom 1.</summary>
+    /// <summary>Canvas pixels per world metre along a ground axis at camera zoom 1.</summary>
     public const float PixelsPerMetre = 4f;
 
-    public static Vector2 ToPixels(Vec2 v) => new((float)(v.X * PixelsPerMetre), (float)(v.Y * PixelsPerMetre));
-    public static Vec2 ToWorld(Vector2 px) => new(px.X / PixelsPerMetre, px.Y / PixelsPerMetre);
+    /// <summary>The one projection used for drawing and for picking.</summary>
+    public static readonly IsoProjection Iso = new(PixelsPerMetre);
+
+    /// <summary>Flat pixels → canvas: the affine map of the ground layer.</summary>
+    public static readonly Transform2D GroundTransform = new(
+        new Vector2((float)(Iso.GroundAxisX.X / PixelsPerMetre), (float)(Iso.GroundAxisX.Y / PixelsPerMetre)),
+        new Vector2((float)(Iso.GroundAxisY.X / PixelsPerMetre), (float)(Iso.GroundAxisY.Y / PixelsPerMetre)),
+        Vector2.Zero);
+
+    public static Vector2 ToScreen(Vec2 world, double z = 0) => ToGodot(Iso.Project(world, z));
+    public static Vec2 ToWorld(Vector2 canvas) => Iso.Unproject(new Vec2(canvas.X, canvas.Y));
+    public static Vector2 ToFlat(Vec2 world) => new((float)(world.X * PixelsPerMetre), (float)(world.Y * PixelsPerMetre));
     public static float ToPixels(double metres) => (float)(metres * PixelsPerMetre);
+
+    /// <summary>Canvas offset of a point <paramref name="offset"/> metres away and <paramref name="z"/> metres up (the projection is linear).</summary>
+    public static Vector2 ScreenOffset(Vec2 offset, double z = 0) => ToGodot(Iso.Project(offset, z));
+
+    public static Vector2 ToGodot(Vec2 v) => new((float)v.X, (float)v.Y);
 
     public static Color ParseColour(string hex) => new(hex);
 

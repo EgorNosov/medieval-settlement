@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using Settlement.Core.Defs;
+using Settlement.Presentation.Buildings;
 using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
 using Settlement.Game.Debug;
@@ -26,6 +27,8 @@ public partial class Main : Node2D
 {
     private DefDatabase _defs = null!;
     public DefDatabase Defs => _defs;
+    /// <summary>How things look (data/visuals), read by the view only.</summary>
+    public VisualCatalog Visuals { get; private set; } = null!;
     private long _lastAutosaveDay;
     private bool _wasPaused;
 
@@ -49,8 +52,9 @@ public partial class Main : Node2D
         try
         {
             _defs = DefDatabase.LoadFromDirectory(DataPaths.DefsDirectory());
+            Visuals = VisualCatalog.LoadFromDirectory(DataPaths.VisualsDirectory(), _defs);
         }
-        catch (DefValidationException ex)
+        catch (Exception ex) when (ex is DefValidationException or System.IO.InvalidDataException or System.Text.Json.JsonException)
         {
             GD.PushError(ex.Message);
             AddChild(new Label { Text = "Помилка в даних гри:\n" + ex.Message, Position = new Vector2(20, 20) });
@@ -97,6 +101,12 @@ public partial class Main : Node2D
         Menus.Show(GameMenus.Screen.Main);
 
         if (autotest) AddChild(new AutoTest { Name = "AutoTest" });
+        if (Array.IndexOf(args, "--bench") >= 0)
+        {
+            DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+            Engine.MaxFps = 0;
+            AddChild(new Debug.Bench { Name = "Bench" });
+        }
     }
 
     public void StartNewGame(ulong seed, bool creative = false, string? race = null)
@@ -109,16 +119,16 @@ public partial class Main : Node2D
     private void Bind(GameSimulation sim)
     {
         Sim = sim;
-        WorldView.Bind(Sim);
+        WorldView.Bind(Sim, Visuals);
         Tools.Bind(Sim, WorldView);
         Hud.Bind(Sim, Tools);
         Hud.Visible = true;
         _lastAutosaveDay = Sim.World.Day;
 
         var map = Sim.World.Map;
-        Camera.SetMapBounds(new Vector2(Units.ToPixels(map.WorldWidth), Units.ToPixels(map.WorldHeight)));
+        Camera.SetMapBounds(map.WorldWidth, map.WorldHeight);
         Camera.Zoom = Vector2.One;
-        Camera.CenterOn(Units.ToPixels(map.StartPosition));
+        Camera.CenterOn(Units.ToScreen(map.StartPosition));
         Menus.Show(GameMenus.Screen.None);
     }
 

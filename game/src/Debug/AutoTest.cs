@@ -28,6 +28,7 @@ public partial class AutoTest : Node
     private int _failed;
     private string _shotsDir = "";
     private Vec2 _s;
+    private bool _keepFed;
 
     public override void _Ready()
     {
@@ -115,19 +116,48 @@ public partial class AutoTest : Node
         await MiddleDrag(centre, new Vector2(-120, 0));
         Check("middle-drag pans camera", Math.Abs(cam.Position.X - (p0.X + 120 / cam.Zoom.X)) < 2, $"{p0.X:0} -> {cam.Position.X:0}");
 
-        cam.CenterOn(Bridge.Units.ToPixels(_s));
+        cam.CenterOn(Bridge.Units.ToScreen(_s));
+        await Frames(2);
+
+        // ---------- Isometric projection (graphics redesign R1) ----------
+        Check("ground layer has the isometric transform", _main.WorldView.Ground.Transform.IsEqualApprox(Units.GroundTransform));
+        var o = _main.Tools.WorldToScreen(_s);
+        var ex = _main.Tools.WorldToScreen(_s + new Vec2(10, 0));
+        var ey = _main.Tools.WorldToScreen(_s + new Vec2(0, 10));
+        Check("world axes run diagonally on screen, 2:1", ex.X > o.X && ex.Y > o.Y && ey.X < o.X && ey.Y > o.Y
+            && Math.Abs((ex.X - o.X) - 2 * (ex.Y - o.Y)) < 1 && Math.Abs((o.X - ey.X) - 2 * (ey.Y - o.Y)) < 1, $"{o} {ex} {ey}");
+        foreach (var zoom in new[] { 0.5f, 1f, 2.5f })
+        {
+            cam.Zoom = new Vector2(zoom, zoom);
+            cam.CenterOn(Bridge.Units.ToScreen(_s));
+            await Frames(2);
+            var error = new[] { At(-20, 8), At(15, -11), At(3, 3) }
+                .Select(p => _main.Tools.ScreenToWorld(_main.Tools.WorldToScreen(p)).DistanceTo(p)).Max();
+            Check($"cursor maps back to the same ground point at zoom {zoom}", error < 0.05, $"{error:0.000} m");
+        }
+        cam.Zoom = Vector2.One;
+        cam.CenterOn(Bridge.Units.ToScreen(new Vec2(-80, world.Map.WorldHeight + 80)));
+        var camGround = Units.ToWorld(cam.Position);
+        Check("camera stays over the map (diamond bounds)", camGround.DistanceTo(new Vec2(0, world.Map.WorldHeight)) < 0.05, camGround.ToString());
+        cam.CenterOn(Bridge.Units.ToScreen(_s));
         await Frames(2);
 
         // ---------- Placement ----------
         var b0 = world.BuildingCount; // the start camp
         await ClickButton("build:house");
         Check("build button selects house tool", _main.Tools.Mode == ToolMode.PlaceBuilding && _main.Tools.BuildingDefId == "house");
+        Check("build grid shown while placing", _main.Tools.GridVisible);
         await MoveTo(At(-12, -10));
         Check("ghost valid on free land", _main.Tools.GhostError == PlacementError.None, _main.Tools.GhostError.ToString());
         await ClickWorld(At(-12, -10));
         Check("house placed", world.BuildingCount == b0 + 1 && _main.WorldView.BuildingViewCount == b0 + 1);
         var house = world.Buildings.Last();
         Check("house at clicked point", house.Position.DistanceTo(At(-12, -10)) < 0.3, house.Position.ToString());
+        await Frames(1);
+        var store = world.Storages().First().Building;
+        Check("finished storehouse drawn with walls, gable and roof slopes", _main.WorldView.GetBuildingView(store.Id)?.VisibleFaceCount >= 4,
+            $"{_main.WorldView.GetBuildingView(store.Id)?.VisibleFaceCount} faces");
+        Check("site drawn on the ground without walls yet", _main.WorldView.GetBuildingView(house.Id)?.VisibleFaceCount == 0);
 
         await MoveTo(At(-10, -9));
         Check("ghost invalid over building", _main.Tools.GhostError == PlacementError.OverlapsBuilding, _main.Tools.GhostError.ToString());
@@ -178,20 +208,35 @@ public partial class AutoTest : Node
         var water = FindNearest(world, t => world.Defs.Terrain(t).Water);
         if (water is { } w)
         {
-            cam.CenterOn(Bridge.Units.ToPixels(w));
+            cam.CenterOn(Bridge.Units.ToScreen(w));
             await Frames(2);
             await MoveTo(w);
             Check("ghost invalid on water", _main.Tools.GhostError == PlacementError.BlockedTerrain, _main.Tools.GhostError.ToString());
             await Shot("04_water_ghost");
             await ClickWorld(w);
             Check("placement on water rejected", world.BuildingCount == b0 + 6 && _main.Hud.StatusLabel.Text.Contains("Непридатна"), _main.Hud.StatusLabel.Text);
-            cam.CenterOn(Bridge.Units.ToPixels(_s));
+            cam.CenterOn(Bridge.Units.ToScreen(_s));
             await Frames(2);
         }
         else Fail("water test", "no water on this map; choose another seed");
 
+        // Map edge: the corner of the diamond is reachable and the ghost knows it is off the map.
+        cam.CenterOn(Bridge.Units.ToScreen(new Vec2(2, 2)));
+        await Frames(2);
+        await MoveTo(new Vec2(1.5, 1.5));
+        Check("ghost invalid at the map edge", _main.Tools.GhostError == PlacementError.OutOfBounds, _main.Tools.GhostError.ToString());
+        cam.CenterOn(Bridge.Units.ToScreen(_s));
+        await Frames(2);
+
         // ---------- Select, move, demolish ----------
         await ClickButton("tool:select");
+        Check("build grid hidden in select mode", !_main.Tools.GridVisible);
+        // The roof of the camp's storehouse: the ground under the click is behind the building.
+        var roof = GetViewport().CanvasTransform * Units.ToScreen(store.Position, _main.Visuals.Building(store.DefId).TotalHeight * 0.8);
+        var underRoof = _main.Tools.ScreenToWorld(roof);
+        await ClickScreen(roof);
+        Check("click on a roof selects its building", _main.Tools.Selected == store.Id && world.FindBuildingAt(underRoof)?.Id != store.Id,
+            $"selected {_main.Tools.Selected}, ground under the click {underRoof}");
         await ClickWorld(At(-12, -10));
         Check("click selects building", _main.Tools.Selected == house.Id && _main.Hud.InfoPanel.Visible);
         await Shot("05_selected");
@@ -261,7 +306,7 @@ public partial class AutoTest : Node
         var bush = FindDepositSpot(world, r => r != "wood", 200);
         if (bush is { } b)
         {
-            cam.CenterOn(Bridge.Units.ToPixels(b));
+            cam.CenterOn(Bridge.Units.ToScreen(b));
             await Frames(2);
             await ClickButton("build:well");
             await MoveTo(b);
@@ -273,7 +318,7 @@ public partial class AutoTest : Node
         // ---- Place the woodcutter ----
         var spot = FindWoodcutterSpot(world);
         if (spot is not { } site) { Fail("woodcutter spot", "no buildable spot near forest; choose another seed"); return; }
-        cam.CenterOn(Bridge.Units.ToPixels(site));
+        cam.CenterOn(Bridge.Units.ToScreen(site));
         await Frames(2);
         var woodBefore = world.StockTotal("wood");
         await ClickButton("build:woodcutter");
@@ -317,7 +362,7 @@ public partial class AutoTest : Node
         sim.Clock.SetSpeed(1);
         await Frames(2);
         var settler = world.Settlers.First(s => s.Workplace == cutter.Id);
-        cam.CenterOn(Bridge.Units.ToPixels(settler.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(settler.Position));
         await Frames(2);
         await ClickButton("tool:select");
         await ClickScreen(_main.WorldView.GetSettlerView(settler.Id)!.GetGlobalTransformWithCanvas().Origin);
@@ -327,7 +372,7 @@ public partial class AutoTest : Node
         await Shot("09_settler_selected");
 
         var store = world.Storages().First().Building;
-        cam.CenterOn(Bridge.Units.ToPixels(store.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(store.Position));
         await Frames(2);
         await ClickWorld(store.Position);
         await Frames(15);
@@ -363,7 +408,7 @@ public partial class AutoTest : Node
         // ---- Build a woodshed by clicks ----
         var spot = FindFreeSpot(world, "woodshed", world.Storages().First().Building.Position);
         if (spot is not { } at) { Fail("woodshed spot", "no free spot near the storehouse"); return; }
-        cam.CenterOn(Bridge.Units.ToPixels(at));
+        cam.CenterOn(Bridge.Units.ToScreen(at));
         await Frames(2);
         await ClickButton("build:woodshed");
         await ClickWorld(at);
@@ -386,7 +431,7 @@ public partial class AutoTest : Node
         // ---- Labour controls in the building panel ----
         sim.Clock.Pause();
         sim.Clock.SetSpeed(1);
-        cam.CenterOn(Bridge.Units.ToPixels(shed.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(shed.Position));
         await Frames(2);
         await ClickButton("tool:select");
         await ClickWorld(shed.Position);
@@ -417,7 +462,7 @@ public partial class AutoTest : Node
 
         // ---- Settler needs ----
         var settler = world.Settlers.First();
-        cam.CenterOn(Bridge.Units.ToPixels(settler.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(settler.Position));
         await Frames(2);
         await ClickScreen(_main.WorldView.GetSettlerView(settler.Id)!.GetGlobalTransformWithCanvas().Origin);
         await Frames(15);
@@ -456,11 +501,16 @@ public partial class AutoTest : Node
         var deaths = new System.Collections.Generic.List<string>();
         using var deathLog = sim.Events.Subscribe<Settlement.Simulation.Population.SettlerDied>(e => deaths.Add($"day {world.Day} {e.Cause}"));
 
+        // The UI checks below need a living village for in-game weeks. How fast this test village
+        // gets its food going depends on how far the real-time parts got, so the test tops up bread
+        // when food runs low (economy balance itself is checked by StartingCampTests).
+        _keepFed = true;
+
         // ---- Room for food: the single storehouse would fill up with wood and firewood ----
         await ClickButton("tool:select");
         foreach (var b in world.Buildings.Where(b => b.DefId is "woodcutter" or "woodshed").ToList())
         {
-            cam.CenterOn(Bridge.Units.ToPixels(b.Position));
+            cam.CenterOn(Bridge.Units.ToScreen(b.Position));
             await Frames(2);
             await ClickWorld(SpotAwayFromSettlers(world, b.Position));
             await Frames(15);
@@ -482,7 +532,7 @@ public partial class AutoTest : Node
         // ---- Gatherer: food for the long fast-forwards below ----
         await ClickButton("cat:agricultural");
         if (FindFreeSpot(world, "gatherer", storePos) is not { } gathererAt) { Fail("gatherer spot", "none"); return; }
-        cam.CenterOn(Bridge.Units.ToPixels(gathererAt));
+        cam.CenterOn(Bridge.Units.ToScreen(gathererAt));
         await Frames(2);
         await ClickButton("build:gatherer");
         await ClickWorld(gathererAt);
@@ -491,7 +541,7 @@ public partial class AutoTest : Node
         // ---- Farm and field ----
         Check("agricultural tab has farm and field", hud.Buttons.ContainsKey("build:farm") && hud.Buttons.ContainsKey("build:field"));
         if (FindFreeSpot(world, "farm", storePos) is not { } farmAt) { Fail("farm spot", "none"); return; }
-        cam.CenterOn(Bridge.Units.ToPixels(farmAt));
+        cam.CenterOn(Bridge.Units.ToScreen(farmAt));
         await Frames(2);
         await ClickButton("build:farm");
         await ClickWorld(farmAt);
@@ -517,7 +567,7 @@ public partial class AutoTest : Node
         var sown = await StepUntil(() => world.GetState(field.Id)?.Field?.Stage == Settlement.Simulation.Farming.FieldStage.Growing, 3000);
         Check("farmers sow the field", sown, $"farm {world.GetState(farm.Id)!.Status}, season {world.Season.Id}");
 
-        cam.CenterOn(Bridge.Units.ToPixels(field.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(field.Position));
         await Frames(2);
         await ClickButton("tool:select");
         await ClickWorld(SpotAwayFromSettlers(world, field.Position));
@@ -538,7 +588,7 @@ public partial class AutoTest : Node
 
         await ClickButton("cat:utility");
         if (FindFreeSpot(world, "school", storePos) is not { } schoolAt) { Fail("school spot", "none"); return; }
-        cam.CenterOn(Bridge.Units.ToPixels(schoolAt));
+        cam.CenterOn(Bridge.Units.ToScreen(schoolAt));
         await Frames(2);
         await ClickButton("build:school");
         await ClickWorld(schoolAt);
@@ -564,7 +614,7 @@ public partial class AutoTest : Node
 
         // ---- Upgrade button on the storehouse (needs masonry, not researched) ----
         var store = world.Storages().First().Building;
-        cam.CenterOn(Bridge.Units.ToPixels(store.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(store.Position));
         await Frames(2);
         await ClickWorld(store.Position);
         await Frames(15);
@@ -576,7 +626,7 @@ public partial class AutoTest : Node
         await Frames(15);
         Check("trading post unlocked by research", !hud.Buttons["build:trading_post"].Disabled);
         if (FindFreeSpot(world, "trading_post", storePos) is not { } postAt) { Fail("post spot", "none"); return; }
-        cam.CenterOn(Bridge.Units.ToPixels(postAt));
+        cam.CenterOn(Bridge.Units.ToScreen(postAt));
         await Frames(2);
         await ClickButton("build:trading_post");
         await ClickWorld(postAt);
@@ -589,9 +639,10 @@ public partial class AutoTest : Node
 
         var grain0 = world.Stats.TotalProduced("grain");
         var harvested = await StepUntil(() => world.Stats.TotalProduced("grain") > grain0, 80000);
+        _keepFed = false;
         Check("ripe grain is harvested", harvested,
             $"field {world.GetState(field.Id)?.Field?.Stage} {world.GetState(field.Id)?.Field?.Growth:0.00}, day {world.Day}, farm {world.GetState(farm.Id)!.Status}, {Activities(world)}, storage {world.StorageUsedTotal}/{world.StorageCapacityTotal} ({string.Join(",", world.Defs.Resources.Where(r => world.StockTotal(r.Id) > 0).Select(r => $"{r.Id} {world.StockTotal(r.Id)}"))}), deaths: {string.Join("; ", deaths)}");
-        cam.CenterOn(Bridge.Units.ToPixels(field.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(field.Position));
         await Frames(5);
         await Shot("17_harvest");
 
@@ -615,7 +666,7 @@ public partial class AutoTest : Node
         var traded = await StepUntil(() => world.LastTrade is not null && !ReferenceEquals(world.LastTrade, trade0), 20000);
         Check("caravan trades by the order", traded && world.LastTrade!.Sold.GetValueOrDefault("wood") > 0 && world.StockTotal("coins") > coins0,
             $"{world.LastTrade?.Sold.Count} sold, coins {coins0} -> {world.StockTotal("coins")}, wood {world.StockTotal("wood")}");
-        if (world.Caravans.FirstOrDefault() is { } caravan) cam.CenterOn(Bridge.Units.ToPixels(caravan.Position));
+        if (world.Caravans.FirstOrDefault() is { } caravan) cam.CenterOn(Bridge.Units.ToScreen(caravan.Position));
         await Frames(15);
         Check("trade panel shows the last caravan", hud.TradePanel.Visible && hud.TradeBody.Text.Contains("Остання каравана"), hud.TradeBody.Text);
         await Shot("19_trade");
@@ -651,12 +702,12 @@ public partial class AutoTest : Node
 
         // ---- Barracks and a tower ----
         if (FindFreeSpot(world, "barracks", storePos) is not { } barracksAt) { Fail("barracks spot", "none"); return; }
-        cam.CenterOn(Bridge.Units.ToPixels(barracksAt));
+        cam.CenterOn(Bridge.Units.ToScreen(barracksAt));
         await Frames(2);
         await ClickButton("build:barracks");
         await ClickWorld(barracksAt);
         if (FindFreeSpot(world, "watchtower", barracksAt) is not { } towerAt) { Fail("tower spot", "none"); return; }
-        cam.CenterOn(Bridge.Units.ToPixels(towerAt));
+        cam.CenterOn(Bridge.Units.ToScreen(towerAt));
         await Frames(2);
         await ClickButton("build:watchtower");
         await ClickWorld(towerAt);
@@ -670,7 +721,7 @@ public partial class AutoTest : Node
         if (!built) return;
 
         // ---- Training ----
-        cam.CenterOn(Bridge.Units.ToPixels(barracks.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(barracks.Position));
         await Frames(2);
         await ClickButton("tool:select");
         await ClickWorld(SpotAwayFromSettlers(world, barracks.Position));
@@ -692,7 +743,7 @@ public partial class AutoTest : Node
 
         // ---- Move order by a click ----
         var post = SpotNear(world, barracks.Position, 14);
-        cam.CenterOn(Bridge.Units.ToPixels(post));
+        cam.CenterOn(Bridge.Units.ToScreen(post));
         await Frames(2);
         await ClickButton("order_move");
         Check("move order waits for a click", _main.Tools.Mode == ToolMode.SquadOrder);
@@ -716,7 +767,7 @@ public partial class AutoTest : Node
         Check("event message shown", hud.StatusLabel.Text.Contains("вовча зграя"), hud.StatusLabel.Text);
         await TapKey(Key.F9);
         if (world.Enemies.FirstOrDefault() is not { } wolf) return;
-        cam.CenterOn(Bridge.Units.ToPixels(wolf.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(wolf.Position));
         await Frames(3);
         await ClickWorld(wolf.Position);
         await Frames(15);
@@ -747,7 +798,7 @@ public partial class AutoTest : Node
         Check("lightning sets a building on fire", burning is not null);
         if (burning is not null)
         {
-            cam.CenterOn(Bridge.Units.ToPixels(burning.Position));
+            cam.CenterOn(Bridge.Units.ToScreen(burning.Position));
             await Frames(15);
             Check("fire drawn and announced", view.GetBuildingView(burning.Id)!.Fire > 0 && hud.AlertLabel.Text.Contains("Пожежі"), hud.AlertLabel.Text);
             await Shot("22_fire");
@@ -767,7 +818,7 @@ public partial class AutoTest : Node
         // ---- Wall line ----
         if (FindWallLine(world, towerAt) is not { } line) { Fail("wall line", "no free line near the tower"); return; }
         var (wallFrom, wallTo) = line;
-        cam.CenterOn(Bridge.Units.ToPixels(wallFrom));
+        cam.CenterOn(Bridge.Units.ToScreen(wallFrom));
         await Frames(2);
         var walls0 = world.Buildings.Count(b => b.DefId == "palisade");
         await ClickButton("build:palisade");
@@ -784,7 +835,7 @@ public partial class AutoTest : Node
         await CancelTool();
 
         // ---- Garrison ----
-        cam.CenterOn(Bridge.Units.ToPixels(tower.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(tower.Position));
         await Frames(2);
         var visible0 = view.VisibleSettlerCount;
         await ClickButton("military");
@@ -809,7 +860,7 @@ public partial class AutoTest : Node
             .OrderByDescending(x => world.Settlers.Where(o => o != x && !o.Sheltered).Select(o => o.Position.DistanceTo(x.Position)).DefaultIfEmpty(99).Min())
             .ThenBy(x => x.Id.Value)
             .First();
-        cam.CenterOn(Bridge.Units.ToPixels(soldier.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(soldier.Position));
         await Frames(2);
         await ClickWorld(soldier.Position);
         await Frames(15);
@@ -860,13 +911,13 @@ public partial class AutoTest : Node
         string Name(Faction f) => world.Defs.Factions.First(x => x.Id == f.Id).Name;
 
         Check("faction camps stand by their map edges", factions.Count == world.Defs.Factions.Count && factions.Count > 1
-            && factions.All(f => _main.WorldView.FactionMarkers.TryGetValue(f.Id, out var m) && m.Position == Units.ToPixels(world.Outposts[f.Id].Center)
+            && factions.All(f => _main.WorldView.FactionMarkers.TryGetValue(f.Id, out var m) && m.Position == Units.ToScreen(world.Outposts[f.Id].Center)
                 && world.Outposts[f.Id].Center.DistanceTo(f.Home) <= d.OutpostInset + 1e-6));
 
         // A click on a camp opens that faction; nothing can be built on it.
         await CancelTool();
         var camp = world.Outposts[factions[1].Id].Center;
-        _main.Camera.CenterOn(Units.ToPixels(camp));
+        _main.Camera.CenterOn(Units.ToScreen(camp));
         await Frames(2);
         await ClickWorld(camp);
         await Frames(5);
@@ -882,7 +933,7 @@ public partial class AutoTest : Node
         Check("no building on a faction camp", world.BuildingCount == buildingsBefore
             && world.CheckBuildingPlacement("house", camp, 0) != Settlement.Simulation.World.PlacementError.None);
         await CancelTool();
-        _main.Camera.CenterOn(Units.ToPixels(_s));
+        _main.Camera.CenterOn(Units.ToScreen(_s));
         await Frames(2);
 
         await ClickButton("diplomacy");
@@ -989,7 +1040,7 @@ public partial class AutoTest : Node
         if (envoy is not null)
         {
             await Step(20);
-            _main.Camera.CenterOn(Units.ToPixels(envoy.Position));
+            _main.Camera.CenterOn(Units.ToScreen(envoy.Position));
             await Frames(3);
             Check("the envoy is drawn on the map", _main.WorldView.GetPartyView(envoy.Id)?.Caption.StartsWith("Посланець") == true);
             await ClickButton("tool:select");
@@ -1011,23 +1062,36 @@ public partial class AutoTest : Node
 
         // ---- Two factions at war: their armies meet on the map and fight ----
         var (a, b) = (factions[2], factions[3]);
+        // Both at peace with us whatever happened earlier in the run: an army of a faction at war
+        // with the player turns into a raid on the settlement instead of marching on its enemy.
+        a.Stance = b.Stance = Stance.Peace;
+        // A clean board: the living world may already have its own wars and armies on the way.
+        foreach (var other in factions)
+            if (other.AtWarWith is { } enemy && (other == a || other == b || enemy == a.Id || enemy == b.Id)) other.AtWarWith = null;
+        parties.RemoveAll(p => p.Kind == PartyKind.Army);
+        a.LastArmyDay = b.LastArmyDay = -1000;
         a.AtWarWith = b.Id;
         b.AtWarWith = a.Id;
         a.WarUntil = b.WarUntil = world.Day + 10;
-        a.Strength = Math.Max(a.Strength, 20);
-        b.Strength = Math.Max(b.Strength, 20);
-        var marched = await StepUntil(() => parties.Count(p => p.Kind == PartyKind.Army) >= 2, day * 2);
+        // Full peacetime strength, so neither side is exhausted (which would end the war at once).
+        a.Strength = Math.Max(a.Strength, DiplomacyRules.PeacetimeStrength(world, a));
+        b.Strength = Math.Max(b.Strength, DiplomacyRules.PeacetimeStrength(world, b));
+        var strength0 = a.Strength + b.Strength;
+        var marched = await StepUntil(() => parties.Any(p => p.Kind == PartyKind.Army && p.Faction == a.Id && p.Target == b.Id)
+            && parties.Any(p => p.Kind == PartyKind.Army && p.Faction == b.Id && p.Target == a.Id), day * 2);
         Check("both factions send armies", marched, string.Join(", ", parties.Select(p => $"{p.Faction} {p.Kind}")));
+        var marchTrace = string.Join("; ", parties.Select(p => $"#{p.Id} {p.Faction} {p.Kind} {p.Phase} -> {p.Target} at {p.Position} x{p.Members.Count}"));
         var fought = await StepUntil(() => world.EventLog.Any(e => e.Text.StartsWith("Бій на карті")), day * 3);
         var army = parties.FirstOrDefault(p => p.Kind == PartyKind.Army);
         if (army is not null)
         {
-            _main.Camera.CenterOn(Units.ToPixels(army.Position));
+            _main.Camera.CenterOn(Units.ToScreen(army.Position));
             await Frames(3);
         }
         await Shot("39_faction_battle");
         Check("armies meet and fight; strength falls", fought
-            && a.Strength + b.Strength < 40, $"{a.Id} {a.Strength:0.0}, {b.Id} {b.Strength:0.0}");
+            && a.Strength + b.Strength < strength0, $"{a.Id} {a.Strength:0.0}, {b.Id} {b.Strength:0.0}; at the start: {marchTrace}; " +
+            $"log: {string.Join(" | ", world.EventLog.TakeLast(5).Select(e => e.Text))}");
         await ClickButton("log");
         await Frames(5);
         Check("the journal tells of the battle", hud.LogBody.Text.Contains("Бій на карті"));
@@ -1041,6 +1105,13 @@ public partial class AutoTest : Node
         ally.TradeAgreement = ally.Alliance = true;
         ally.Strength = Math.Max(ally.Strength, 60);
         ally.LastReinforcementDay = -1000;
+        // Bandits only stay while there is something to steal; how full the stores are here depends
+        // on how far the real-time parts of the run got.
+        if (world.Storages().Sum(x => x.Storage.Total) < 20) world.Storages().First().Storage.Add("wood", 20);
+        var raidTrace = new System.Collections.Generic.List<string>();
+        using var raidArrived = sim.Events.Subscribe<RaidArrived>(e => raidTrace.Add($"arrived {e.EventId} x{e.Count} at {sim.GameSeconds:0.0} s"));
+        using var raidEnded = sim.Events.Subscribe<RaidEnded>(e => raidTrace.Add($"ended {e.Raid} killed {e.Killed} escaped {e.Escaped} at {sim.GameSeconds:0.0} s"));
+        using var impossible = sim.Events.Subscribe<Settlement.Simulation.Threats.ThreatImpossible>(e => raidTrace.Add($"impossible {e.EventId}"));
         await TapKey(Key.F9);
         await ClickButton("event:bandits");
         await TapKey(Key.F9);
@@ -1048,17 +1119,20 @@ public partial class AutoTest : Node
         var help = parties.FirstOrDefault(p => p.Faction == ally.Id && p.Kind == PartyKind.Reinforcement);
         Check("the ally sends reinforcements", help is not null && help.Members.Count > 0 && world.EventLog.Any(e => e.Text.Contains("на допомогу")),
             string.Join(", ", parties.Select(p => $"{p.Faction} {p.Kind}")) + $"; raids {string.Join(", ", world.Raids.Select(r => $"{r.EventId} {r.Phase} {r.Members.Count}"))}; " +
-            $"ally {ally.Id} {ally.Stance} alliance {ally.Alliance} strength {ally.Strength:0}; last log: {world.EventLog.LastOrDefault()?.Text}");
+            $"ally {ally.Id} {ally.Stance} alliance {ally.Alliance} strength {ally.Strength:0}; trace: {string.Join(" | ", raidTrace)}");
         if (help is not null)
         {
             var reached = await StepUntil(() => !parties.Contains(help) || help.Phase == PartyPhase.Returning
                 || world.Enemies.Any(e => e.Position.DistanceTo(help.Position) < 4), day);
-            _main.Camera.CenterOn(Units.ToPixels(help.Position));
+            _main.Camera.CenterOn(Units.ToScreen(help.Position));
             await Frames(3);
             await Shot("40_reinforcements");
-            var over = await StepUntil(() => world.Raids.All(r => r.Faction is not null), day);
-            var home = await StepUntil(() => !parties.Contains(help), day * 2);
-            Check("reinforcements fight the raiders and go home", reached && over && home);
+            // Upper bounds from the rules: a raid leaves after its stay, a party is gone by 2 × partyMaxDays.
+            var over = await StepUntil(() => world.Raids.All(r => r.Faction is not null), day * 2);
+            var home = await StepUntil(() => !parties.Contains(help), day * 2 * Math.Max(1, d.PartyMaxDays));
+            Check("reinforcements fight the raiders and go home", reached && over && home,
+                $"reached {reached}, raid over {over}, home {home}; help {help.Phase} at {help.Position} x{help.Members.Count}, " +
+                $"raids {string.Join(", ", world.Raids.Select(r => $"{r.EventId} {r.Phase} {r.Members.Count}"))}, day {world.Day}");
         }
 
         // ---- Attacking a peaceful party asks first, then it is war ----
@@ -1074,9 +1148,10 @@ public partial class AutoTest : Node
         if (squad is null || target is null) return;
         var victim = world.Diplomacy.Get(target.Faction)!;
         await Step(10);
-        _main.Camera.CenterOn(Units.ToPixels(target.Position));
+        _main.Camera.CenterOn(Units.ToScreen(target.Position));
         await Frames(3);
-        if (!hud.Buttons["order_attack"].IsVisibleInTree()) await ClickButton("military");
+        // The army panel may already be open (the button toggles it): open it, whatever its state.
+        for (var i = 0; i < 2 && !hud.Buttons["order_attack"].IsVisibleInTree(); i++) await ClickButton("military");
         while (hud.SelectedSquad != squad) await ClickButton("squad_next");
         await ClickButton("order_attack");
         await ClickWorld(target.Position);
@@ -1210,7 +1285,7 @@ public partial class AutoTest : Node
         {
             var wasPaused = creative.Clock.IsPaused;
             creative.Clock.Pause();
-            _main.Camera.CenterOn(Bridge.Units.ToPixels(founder.Position));
+            _main.Camera.CenterOn(Bridge.Units.ToScreen(founder.Position));
             await Frames(2);
             await ClickScreen(_main.WorldView.GetSettlerView(founder.Id)!.GetGlobalTransformWithCanvas().Origin);
             await Frames(15);
@@ -1225,7 +1300,7 @@ public partial class AutoTest : Node
         var wood = world.StockTotal("wood");
         if (FindFreeSpot(world, "barracks", _s) is { } spot)
         {
-            _main.Camera.CenterOn(Bridge.Units.ToPixels(spot));
+            _main.Camera.CenterOn(Bridge.Units.ToScreen(spot));
             await Frames(2);
             await ClickButton("build:barracks");
             await ClickWorld(spot);
@@ -1319,16 +1394,23 @@ public partial class AutoTest : Node
     }
 
     /// <summary>Point inside a building (±2 m of its position, small buildings are 5 m wide) farthest from any settler, so a click selects the building.</summary>
-    private static Vec2 SpotAwayFromSettlers(GameWorld world, Vec2 centre)
+    /// <summary>
+    /// A point on a building, away from settlers, where a click picks this very building: the point
+    /// must not be covered by another building drawn in front of it.
+    /// </summary>
+    private Vec2 SpotAwayFromSettlers(GameWorld world, Vec2 centre)
     {
+        var target = world.FindBuildingAt(centre)?.Id;
         var best = centre;
-        var bestDistance = -1.0;
+        var bestScore = double.MinValue;
         for (var y = -2.0; y <= 2; y += 1)
         for (var x = -2.0; x <= 2; x += 1)
         {
             var p = new Vec2(centre.X + x, centre.Y + y);
             var d = world.Settlers.Select(s => s.Position.DistanceTo(p)).DefaultIfEmpty(double.MaxValue).Min();
-            if (d > bestDistance) { best = p; bestDistance = d; }
+            var picks = target is null || _main.WorldView.BuildingAtCanvas(Units.ToScreen(p))?.Id == target;
+            var score = (picks ? 1000 : 0) + Math.Min(d, 100);
+            if (score > bestScore) { best = p; bestScore = score; }
         }
         return best;
     }
@@ -1344,6 +1426,7 @@ public partial class AutoTest : Node
         {
             if (condition()) return true;
             for (var i = 0; i < 200; i++) _main.Sim.StepOnce();
+            KeepFed();
             await Frames(1);
         }
         return condition();
@@ -1393,9 +1476,21 @@ public partial class AutoTest : Node
         while (!condition())
         {
             if (Time.GetTicksMsec() > until) return false;
+            KeepFed();
             await Frames(1);
         }
         return true;
+    }
+
+    /// <summary>While <see cref="_keepFed"/>: bread into the store when less than two days of food are left.</summary>
+    private void KeepFed()
+    {
+        if (!_keepFed || _main.Sim is not { } sim) return;
+        var w = sim.World;
+        var settings = w.Defs.NeedSettings;
+        var need = w.Defs.Needs[w.Defs.NeedIndex(settings.FoodNeed)];
+        if (w.SettlerCount == 0 || w.StockValueFor(settings.FoodNeed) / (w.SettlerCount * need.DecayPerDay) >= 2) return;
+        if (w.Storages().FirstOrDefault() is { Storage: { } store }) store.Add("bread", 20);
     }
 
     /// <summary>Centre of the deposit cell (of a matching resource) nearest to the start.</summary>

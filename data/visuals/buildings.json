@@ -1,0 +1,30 @@
+// How buildings look (graphics redesign, docs/REDESIGN.md §4). Visual data only: the simulation
+// never reads this file. Heights are metres; roof: gable | hip | tent | flat | none.
+// roofColor absent = the building type's own colour from data/defs/buildings.json.
+{
+  "defaults": { "wallHeight": 2.8, "roofHeight": 2.2, "roof": "gable", "wallColor": "#d9c9a3" },
+  "buildings": {
+    "house":        { "wallHeight": 2.6, "roofHeight": 2.4 },
+    "storehouse":   { "wallHeight": 3.2, "roofHeight": 2.6, "wallColor": "#b08b5a" },
+    "woodcutter":   { "wallHeight": 2.5, "roofHeight": 2.0, "wallColor": "#b5916a" },
+    "quarry":       { "wallHeight": 2.2, "roofHeight": 1.2, "roof": "hip", "wallColor": "#a8a29a" },
+    "mine":         { "wallHeight": 2.4, "roofHeight": 1.8, "wallColor": "#8f8a82" },
+    "woodshed":     { "wallHeight": 2.2, "roofHeight": 1.6, "wallColor": "#b5916a" },
+    "mill":         { "wallHeight": 4.5, "roofHeight": 3.0, "roof": "tent" },
+    "smelter":      { "wallHeight": 3.2, "roofHeight": 2.0, "roof": "hip", "wallColor": "#9c9184" },
+    "smithy":       { "wallHeight": 2.8, "roofHeight": 2.0, "wallColor": "#a39a8c" },
+    "farm":         { "wallHeight": 2.8, "roofHeight": 2.8, "roof": "hip" },
+    "field":        { "wallHeight": 0, "roofHeight": 0, "roof": "none" },
+    "gatherer":     { "wallHeight": 2.2, "roofHeight": 2.0, "wallColor": "#b5916a" },
+    "school":       { "wallHeight": 3.2, "roofHeight": 2.6 },
+    "trading_post": { "wallHeight": 3.0, "roofHeight": 2.4, "roof": "hip" },
+    "well":         { "wallHeight": 1.0, "roofHeight": 1.6, "roof": "tent", "wallColor": "#9a958c" },
+    "tavern":       { "wallHeight": 3.6, "roofHeight": 2.8 },
+    "watchtower":   { "wallHeight": 7.0, "roofHeight": 2.4, "roof": "tent", "wallColor": "#8b6a45" },
+    "palisade":     { "wallHeight": 2.5, "roof": "flat", "wallColor": "#7a5a35" },
+    "stone_wall":   { "wallHeight": 3.0, "roof": "flat", "wallColor": "#9a958c" },
+    "gate":         { "wallHeight": 4.0, "roof": "flat", "wallColor": "#7a5a35" },
+    "barracks":     { "wallHeight": 3.2, "roofHeight": 2.4, "roof": "hip" },
+    "stable":       { "wallHeight": 2.8, "roofHeight": 2.4, "wallColor": "#b08b5a" }
+  }
+}

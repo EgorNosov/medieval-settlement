@@ -139,6 +139,7 @@ data/defs/
 | Diplomacy System   | Simulation/Diplomacy + Systems/DiplomacySystem, Commands/DiplomacyCommands, World/DiplomacyRules | 7 |
 | Save System        | Simulation/Persistence                    | 6    |
 | Creative Mode      | Simulation/Creative + Systems/CreativeSystem, Commands/CreativeCommands | 6 |
+| Presentation (вигляд без Godot) | Presentation/Iso, Presentation/Buildings | Р1+ |
 | UI System          | game/ (Godot)                             | 1+   |
 
 ### Шари всередині Simulation (перевіряє `tests/Settlement.Tests/ArchitectureTests.cs`)
@@ -330,3 +331,27 @@ Persistence: Snapshot, SaveFile, SaveStore
   «Дипломатію»); `PartyView` — загін у кольорі фракції з підписом і смужкою сил; панель вибраного загону
   (мета, склад, сили); діалог підтвердження нападу; у «Дипломатії» — де зараз загони фракції; бої — у
   журналі.
+
+## 16. Графічний редизайн: шар Presentation (етап Р1)
+
+Повний план — `docs/REDESIGN.md`. Залежності: `game → Presentation → Simulation → Core`.
+`Settlement.Presentation` — чистий C# без Godot (перевіряє `ArchitectureTests`), а Core і Simulation
+нічого не знають про Presentation: правила гри не залежать від того, як їх показано.
+
+* `Presentation/Iso`:
+  * `IsoProjection` — діметрія 2:1, `screen = ((x − y)·s, ((x + y)/2 − z·h)·s)`, s = 4 px/м,
+    h = √(3/2). На площині землі це афінне перетворення; `Unproject` — його точне обернення.
+  * `IHeightField` (зараз `FlatHeightField`) — місце для справжньої висоти без змін у колізіях і
+    навігації. `Vec3`, `SunLight`, `ScreenGeometry` (опукла оболонка, попадання в неї).
+* `Presentation/Buildings`:
+  * `BuildingMassing` — тіло будівлі (стіни з footprint, дах) як грані у світових метрах під будь-яким
+    кутом. Тіло опукле, тому досить малювати грані, повернуті до глядача.
+  * `BuildingLook` і `VisualCatalog` — дані з `data/visuals/buildings.json`, перевірені при запуску
+    проти `defs`.
+
+**Godot (`game/src/View`):**
+* `WorldView.Ground` — вузол з `Units.GroundTransform` (та сама ізо-матриця). Його діти малюють у
+  «пласких пікселях» (`Units.ToFlat`): земля, дороги, footprint, привиди, сітка.
+* `WorldView.Objects` — Y-сортований шар: усе, що стоїть на землі, у позиції `Units.ToScreen(world)`.
+* Вибір мишкою: `Units.ToWorld` = `IsoProjection.Unproject`. Люди вибираються за точкою на землі,
+  будівлі — за силуетом (`WorldView.BuildingAtCanvas`); з кількох перемагає ближча до глядача.

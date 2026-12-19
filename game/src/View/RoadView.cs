@@ -5,7 +5,7 @@ using Settlement.Game.Bridge;
 
 namespace Settlement.Game.View;
 
-/// <summary>Placeholder road segment, also used as the road ghost.</summary>
+/// <summary>Placeholder road segment in the ground layer (flat pixels), also used as the road ghost.</summary>
 public partial class RoadView : Node2D
 {
     private RoadDef _def = null!;
@@ -17,8 +17,8 @@ public partial class RoadView : Node2D
 
     public void SetSegment(Vec2 start, Vec2 end, GhostState ghost = GhostState.None)
     {
-        _a = Units.ToPixels(start);
-        _b = Units.ToPixels(end);
+        _a = Units.ToFlat(start);
+        _b = Units.ToFlat(end);
         _ghost = ghost;
         QueueRedraw();
     }
