@@ -199,10 +199,20 @@ public sealed class PartySystem : ISimulationSystem
 
     private static Vec2 Goal(GameWorld w, Party p) => p.Kind switch
     {
+        // An army marches on the enemy's army while one is on the map (the two roads may run far
+        // apart and the armies would pass each other unseen), otherwise on the enemy's camp.
+        PartyKind.Army when p.Target is { } t && EnemyArmy(w, p, t) is { } foe => foe.Position,
         PartyKind.Army when p.Target is { } t && w.Diplomacy.Get(t) is { } target => PartyRules.Camp(w, target),
         PartyKind.Army => p.Home,
         _ => w.SettlementHeart(),
     };
+
+    /// <summary>The nearest army of the target faction still marching (deterministic tie-break by id).</summary>
+    private static Party? EnemyArmy(GameWorld w, Party p, string target) =>
+        w.Diplomacy.Parties
+            .Where(o => o.Faction == target && o.Kind == PartyKind.Army && o.Phase == PartyPhase.Going)
+            .OrderBy(o => o.Position.DistanceTo(p.Position)).ThenBy(o => o.Id)
+            .FirstOrDefault();
 
     private static void Arrive(SimContext c, Party p)
     {

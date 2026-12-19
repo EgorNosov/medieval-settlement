@@ -107,6 +107,29 @@ public class PartyTests
     }
 
     [Fact]
+    public void ArmiesMarchingOnEachOtherOnDifferentRoadsStillMeet()
+    {
+        // Bug (found by the end-to-end test): the way from A to B and the way from B to A can run
+        // farther apart than the engage radius, and the two armies passed each other unseen.
+        var f = Quiet();
+        var w = f.World;
+        var d = w.Defs.Diplomacy;
+        MakeWar(w, "lypova", "chornogor");
+        var a = PartyRules.Spawn(w, F(w, "lypova"), PartyKind.Army, 4, "chornogor");
+        var b = PartyRules.Spawn(w, F(w, "chornogor"), PartyKind.Army, 4, "lypova");
+        // B sets out well to the side of A's way, so their roads never come within the engage radius.
+        var way = (b.Position - a.Position).Normalized();
+        var side = new Vec2(-way.Y, way.X) * (3 * d.EngageRadius);
+        var start = new[] { b.Position + side, b.Position - side }
+            .First(p => p.X > 4 && p.Y > 4 && p.X < w.Map.WorldWidth - 4 && p.Y < w.Map.WorldHeight - 4 && w.Nav.IsWalkable(p));
+        b.Position = b.PreviousPosition = start;
+        var battles = Collect<FactionBattle>(f);
+
+        f.RunUntil(() => battles.Count > 0 || (a.Phase == PartyPhase.Returning && b.Phase == PartyPhase.Returning), 3000);
+        Assert.Single(battles);
+    }
+
+    [Fact]
     public void AnArmyReachingTheEnemyCampWearsItDown()
     {
         var f = Quiet();
