@@ -130,6 +130,32 @@ public class PartyTests
     }
 
     [Fact]
+    public void AnArmyTurnsOnlyOnANearbyMarchingEnemyArmy()
+    {
+        // No chases across the map: far away or going home, the enemy's army is left alone.
+        var f = Quiet();
+        var w = f.World;
+        var d = w.Defs.Diplomacy;
+        MakeWar(w, "lypova", "chornogor");
+        var a = PartyRules.Spawn(w, F(w, "lypova"), PartyKind.Army, 4, "chornogor");
+        var b = PartyRules.Spawn(w, F(w, "chornogor"), PartyKind.Army, 4, "lypova");
+        var camp = PartyRules.Camp(w, F(w, "chornogor"));
+        Assert.True(a.Position.DistanceTo(b.Position) > d.ArmyInterceptRadius, "the camps are farther apart than the radius");
+        b.Position = b.PreviousPosition = a.Position + (b.Position - a.Position).Normalized() * (d.ArmyInterceptRadius + 10);
+        f.Run(1);
+        Assert.Equal(camp, a.PathGoal);
+
+        b.Phase = PartyPhase.Returning;
+        b.Position = b.PreviousPosition = a.Position + (camp - a.Position).Normalized() * (d.EngageRadius + 15);
+        f.Run(25);
+        Assert.Equal(camp, a.PathGoal);
+
+        b.Phase = PartyPhase.Going;
+        f.Run(25);
+        Assert.True(a.PathGoal.DistanceTo(b.Position) < 3, $"goal {a.PathGoal}, enemy army at {b.Position}");
+    }
+
+    [Fact]
     public void AnArmyReachingTheEnemyCampWearsItDown()
     {
         var f = Quiet();

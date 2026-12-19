@@ -26,6 +26,7 @@
   // Parties of factions walk the map (stage 8); their warriors are "warEnemy" with their race's traits.
   "envoyArrivalRadius": 8,      // an envoy delivers its request or offer this close to the settlement
   "engageRadius": 8,            // parties of factions at war with each other fight this close
+  "armyInterceptRadius": 60,    // an army turns towards the enemy's army this close (0 = never); no chases across the map
   "armyEveryDays": 2,           // a faction at war with another sends an army this often
   "armyShare": 0.6,             // share of its strength that marches out
   "maxArmy": 8,

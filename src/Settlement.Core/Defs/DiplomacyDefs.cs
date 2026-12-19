@@ -50,6 +50,12 @@ public sealed record DiplomacySettings
     public double EnvoyArrivalRadius { get; init; } = 8;
     /// <summary>Parties of factions at war with each other fight when this close, metres.</summary>
     public double EngageRadius { get; init; } = 8;
+    /// <summary>
+    /// An army marching on a faction turns towards that faction's army when it is this close, metres
+    /// (two armies on different roads would otherwise pass each other); 0 = never. Keeps armies from
+    /// chasing each other across the whole map.
+    /// </summary>
+    public double ArmyInterceptRadius { get; init; } = 60;
     /// <summary>A faction at war with another sends an army this often (one at a time).</summary>
     public int ArmyEveryDays { get; init; } = 2;
     /// <summary>Share of the faction's strength that marches out; at most maxArmy warriors.</summary>
