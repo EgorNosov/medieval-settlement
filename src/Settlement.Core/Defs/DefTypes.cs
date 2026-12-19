@@ -157,8 +157,19 @@ public sealed record RaceDef
 {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
+    public string Description { get; init; } = "";
     public string Color { get; init; } = "#e8c39e";
     public double SpeedMultiplier { get; init; } = 1;
+    /// <summary>
+    /// Work speed multipliers. Keys: a building id (most specific), a building category, or
+    /// <c>construction</c> for building sites. Missing = 1.
+    /// </summary>
+    public Dictionary<string, double> WorkSpeed { get; init; } = [];
+    /// <summary>How fast needs run down (need id → multiplier, missing = 1).</summary>
+    public Dictionary<string, double> NeedRates { get; init; } = [];
+    /// <summary>Hit points and attack of the race's people, civilians and soldiers alike.</summary>
+    public double HpMultiplier { get; init; } = 1;
+    public double AttackMultiplier { get; init; } = 1;
     public List<string> Names { get; init; } = [];
 }
 

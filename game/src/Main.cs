@@ -25,6 +25,7 @@ namespace Settlement.Game;
 public partial class Main : Node2D
 {
     private DefDatabase _defs = null!;
+    public DefDatabase Defs => _defs;
     private long _lastAutosaveDay;
     private bool _wasPaused;
 
@@ -81,15 +82,15 @@ public partial class Main : Node2D
         AddChild(Menus);
         Camera.MakeCurrent();
 
-        Hud.NewMapRequested += () => StartNewGame(NewRandomSeed(), Sim.World.Creative.Enabled);
+        Hud.NewMapRequested += () => StartNewGame(NewRandomSeed(), Sim.World.Creative.Enabled, Sim.World.PlayerRace);
         Hud.MenuRequested += OpenGameMenu;
-        Menus.NewGameRequested += (s, creative) => StartNewGame(s ?? NewRandomSeed(), creative);
+        Menus.NewGameRequested += (s, creative, race) => StartNewGame(s ?? NewRandomSeed(), creative, race);
         Menus.LoadRequested += LoadSlot;
         Menus.SaveRequested += SaveSlot;
         Menus.ResumeRequested += CloseGameMenu;
         Menus.MainMenuRequested += () => Menus.Show(GameMenus.Screen.Main);
         Menus.SettingsChanged += ApplySettings;
-        Menus.Bind(Saves.List, Settings, DayText);
+        Menus.Bind(Saves.List, Settings, DayText, _defs.Races, _defs.Start.Race);
         ApplySettings(Settings);
 
         if (seed is { } fixedSeed) Menus.SeedField.Text = fixedSeed.ToString();
@@ -98,11 +99,11 @@ public partial class Main : Node2D
         if (autotest) AddChild(new AutoTest { Name = "AutoTest" });
     }
 
-    public void StartNewGame(ulong seed, bool creative = false)
+    public void StartNewGame(ulong seed, bool creative = false, string? race = null)
     {
-        Bind(new GameSimulation(_defs, seed, creative: creative));
+        Bind(new GameSimulation(_defs, seed, creative: creative, race: race));
         Hud.ShowMessage(creative ? $"Творчість: нова карта, seed {seed}" : $"Нова карта, seed {seed}");
-        GD.Print($"New game: seed={seed}, creative={creative}, map {Sim.World.Map.Width}x{Sim.World.Map.Height} cells, start={Sim.World.Map.StartPosition}");
+        GD.Print($"New game: seed={seed}, creative={creative}, race={Sim.World.PlayerRace}, map {Sim.World.Map.Width}x{Sim.World.Map.Height} cells, start={Sim.World.Map.StartPosition}");
     }
 
     private void Bind(GameSimulation sim)

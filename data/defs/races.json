@@ -1,8 +1,28 @@
 {
-  // New races are added here; settlers pick names from their race's list.
+  // Races of settlers and factions. A new race is added here only; the code reads its traits.
+  // speedMultiplier: walking. workSpeed: multipliers by building id, building category or "construction"
+  // (the most specific key wins, missing = 1). needRates: how fast needs run down (need id → multiplier).
+  // hpMultiplier / attackMultiplier: civilians and soldiers of the race.
   "races": [
     { "id": "human", "name": "Люди", "color": "#e8c39e", "speedMultiplier": 1.0,
+      "description": "Без особливих переваг і вад: усього потроху.",
       "names": ["Остап", "Марта", "Іван", "Олена", "Богдан", "Ганна", "Тарас", "Соломія",
-                "Петро", "Оксана", "Микола", "Ярина", "Степан", "Зоряна", "Андрій", "Леся"] }
+                "Петро", "Оксана", "Микола", "Ярина", "Степан", "Зоряна", "Андрій", "Леся"] },
+    { "id": "dwarf", "name": "Гноми", "color": "#c98f6a", "speedMultiplier": 0.85,
+      "description": "Повільні, витривалі, вправні в копальнях і кузнях; погані хлібороби; мерзнуть рідше.",
+      "workSpeed": { "quarry": 1.3, "mine": 1.3, "smelter": 1.25, "smithy": 1.25, "weaponsmith": 1.25, "armorer": 1.25,
+                     "construction": 1.15, "agricultural": 0.8 },
+      "needRates": { "warmth": 0.6, "food": 1.1 },
+      "hpMultiplier": 1.25, "attackMultiplier": 1.1,
+      "names": ["Борин", "Дагна", "Грім", "Труда", "Кремінь", "Валта", "Торбін", "Ільда",
+                "Молот", "Брана", "Горан", "Сіґна", "Дубан", "Хельґа", "Рудан", "Ведра"] },
+    { "id": "forestfolk", "name": "Лісовики", "color": "#a8c98a", "speedMultiplier": 1.15,
+      "description": "Швидкі й легкі, найкращі збирачі, лісоруби й лучники; не люблять каменю й металу.",
+      "workSpeed": { "gatherer": 1.35, "woodcutter": 1.25, "bowyer": 1.3, "agricultural": 1.1,
+                     "quarry": 0.75, "mine": 0.75, "smelter": 0.8, "smithy": 0.8 },
+      "needRates": { "food": 0.85, "leisure": 1.2 },
+      "hpMultiplier": 0.9, "attackMultiplier": 1.05,
+      "names": ["Ясень", "Верба", "Явір", "Калина", "Ліщин", "Ожина", "Граб", "Мавка",
+                "Терен", "Барвінка", "Клен", "Шипшина", "Берест", "Вільха", "Глід", "Ружа"] }
   ]
 }

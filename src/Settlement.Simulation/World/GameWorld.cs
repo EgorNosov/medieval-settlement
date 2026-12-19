@@ -39,6 +39,8 @@ public enum PlacementError
     NotEnoughResources,
     /// <summary>No settler can be taken for it.</summary>
     NoOneAvailable,
+    /// <summary>A faction's camp stands there (stage 8).</summary>
+    FactionOutpost,
 }
 
 /// <summary>
@@ -65,6 +67,7 @@ public sealed class GameWorld
         Nav = new NavGrid(map.Width, map.Height, map.CellSize);
         EnemyNav = new NavGrid(map.Width, map.Height, map.CellSize);
         ThreatsEnabled = defs.Threats.Enabled;
+        PlayerRace = defs.Start.Race;
         var cheapestTerrain = defs.Terrains.Where(t => t.Walkable).Select(t => t.MoveCost).DefaultIfEmpty(1).Min();
         var fastestRoad = defs.Roads.Select(r => r.SpeedMultiplier).DefaultIfEmpty(1).Max();
         Nav.MinCost = (float)Math.Min(cheapestTerrain, cheapestTerrain / fastestRoad);
@@ -91,8 +94,35 @@ public sealed class GameWorld
             foreach (var other in Defs.Factions.Where(o => o.Id != def.Id))
                 f.Relations[other.Id] = def.Relations.GetValueOrDefault(other.Id, other.Relations.GetValueOrDefault(def.Id));
             Diplomacy.Factions.Add(f);
+            _outposts[def.Id] = OutpostAround(f.Home);
         }
     }
+
+    /// <summary>
+    /// A faction's camp: a square of <see cref="DiplomacySettings.OutpostSize"/> moved in from the map edge
+    /// nearest its home by <see cref="DiplomacySettings.OutpostInset"/>. Derived from the map and the data, not saved.
+    /// </summary>
+    private OrientedRect OutpostAround(Vec2 home)
+    {
+        var d = Defs.Diplomacy;
+        var half = d.OutpostSize / 2;
+        var (w, h) = (Map.WorldWidth, Map.WorldHeight);
+        var edges = new[] { (home.Y, new Vec2(0, 1)), (h - home.Y, new Vec2(0, -1)), (home.X, new Vec2(1, 0)), (w - home.X, new Vec2(-1, 0)) };
+        var inward = edges.OrderBy(e => e.Item1).First().Item2;
+        var c = new Vec2(home.X + inward.X * d.OutpostInset, home.Y + inward.Y * d.OutpostInset);
+        c = new Vec2(Math.Clamp(c.X, half, Math.Max(half, w - half)), Math.Clamp(c.Y, half, Math.Max(half, h - half)));
+        return new OrientedRect(c, d.OutpostSize, d.OutpostSize, 0);
+    }
+
+    private readonly SortedDictionary<string, OrientedRect> _outposts = new(StringComparer.Ordinal);
+
+    /// <summary>Faction camps on the map (faction id → square); nothing can be built on them.</summary>
+    public IReadOnlyDictionary<string, OrientedRect> Outposts => _outposts;
+
+    /// <summary>The faction whose camp contains the point, if any.</summary>
+    public string? FindOutpostAt(Vec2 point) => _outposts.FirstOrDefault(o => o.Value.Contains(point)).Key;
+
+    private bool OnOutpost(OrientedRect rect) => _outposts.Values.Any(o => o.Intersects(rect));
 
     /// <summary>
     /// The walkable cell on one map edge ("north" = top row) nearest to that edge's middle, from which the
@@ -137,6 +167,8 @@ public sealed class GameWorld
     public CreativeState Creative { get; } = new();
     public ResearchState Research { get; } = new();
     public Market Market { get; } = new();
+    /// <summary>The race the player's settlement was founded by (chosen in a new game).</summary>
+    public string PlayerRace { get; internal set; } = "";
     /// <summary>Factions, their requests and offers (stage 7).</summary>
     public DiplomacyState Diplomacy { get; internal set; } = new();
     /// <summary>Player trade orders by resource.</summary>
@@ -199,6 +231,7 @@ public sealed class GameWorld
 
         var terrain = CheckTerrain(rect);
         if (terrain != PlacementError.None) return terrain;
+        if (OnOutpost(rect)) return PlacementError.FactionOutpost;
 
         foreach (var b in _buildings.Values)
             if (b.Id != ignore && b.Footprint.Intersects(rect)) return PlacementError.OverlapsBuilding;
@@ -226,6 +259,7 @@ public sealed class GameWorld
         var rect = OrientedRect.FromSegment(start, end, def.Width);
         var terrain = CheckTerrain(rect);
         if (terrain != PlacementError.None) return terrain;
+        if (OnOutpost(rect)) return PlacementError.FactionOutpost;
 
         foreach (var b in _buildings.Values)
             if (b.Footprint.Intersects(rect)) return PlacementError.OverlapsBuilding;
@@ -702,7 +736,27 @@ public sealed class GameWorld
 
     /// <summary>Hit points of a settler: the unit's for soldiers, <see cref="MilitarySettings.CivilianHp"/> otherwise.</summary>
     public double MaxHpOf(Settler s) =>
-        s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Hp : Defs.Military.CivilianHp;
+        (s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Hp : Defs.Military.CivilianHp) * Defs.Race(s.RaceId).HpMultiplier;
+
+    /// <summary>Attack of a settler: the unit's for soldiers, the civilian one otherwise, times the race's.</summary>
+    public double AttackOf(Settler s) =>
+        (s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Attack : Defs.Military.CivilianAttack) * Defs.Race(s.RaceId).AttackMultiplier;
+
+    /// <summary>
+    /// The race's work speed at a building: by building id, else by its category; on a building site,
+    /// the "construction" multiplier. 1 when the race says nothing.
+    /// </summary>
+    public double RaceWorkFactor(string raceId, BuildingId? at)
+    {
+        var speeds = Defs.Race(raceId).WorkSpeed;
+        if (speeds.Count == 0 || at is not { } id || GetBuilding(id) is not { } b) return 1;
+        if (!IsComplete(id)) return speeds.GetValueOrDefault("construction", 1);
+        var def = Defs.Building(b.DefId);
+        return speeds.TryGetValue(def.Id, out var x) ? x : speeds.GetValueOrDefault(def.Category, 1);
+    }
+
+    /// <summary>How fast a need runs down for the race (1 = normal).</summary>
+    public double RaceNeedFactor(string raceId, string needId) => Defs.Race(raceId).NeedRates.GetValueOrDefault(needId, 1);
 
     public ICombatStats? StatsOf(Settler s) => s.Soldier is { } soldier ? Defs.Unit(soldier.Unit) : null;
 
@@ -768,12 +822,21 @@ public sealed class GameWorld
 
     internal Enemy AddEnemy(string defId, int raid, Vec2 position)
     {
-        var e = new Enemy(NextEnemyId++, defId, raid, position, Defs.Enemy(defId).Hp);
+        var e = new Enemy(NextEnemyId++, defId, raid, position, Defs.Enemy(defId).Hp * (RaceOfRaid(raid)?.HpMultiplier ?? 1));
         _enemies.Add(e.Id, e);
         return e;
     }
 
     internal bool RemoveEnemy(int id) => _enemies.Remove(id);
+
+    /// <summary>Race of a faction's war band (null for bandits, beasts and monsters).</summary>
+    private RaceDef? RaceOfRaid(int raid) =>
+        Raids.FirstOrDefault(r => r.Id == raid)?.Faction is { } faction ? PartyRules.RaceOf(this, faction) : null;
+
+    /// <summary>Hit points, attack and walking speed factor of an enemy: its definition's, times its faction's race.</summary>
+    public double EnemyMaxHp(Enemy e) => Defs.Enemy(e.DefId).Hp * (RaceOfRaid(e.Raid)?.HpMultiplier ?? 1);
+    public double EnemyAttack(Enemy e) => Defs.Enemy(e.DefId).Attack * (RaceOfRaid(e.Raid)?.AttackMultiplier ?? 1);
+    public double EnemySpeed(Enemy e) => Defs.Enemy(e.DefId).Speed * (RaceOfRaid(e.Raid)?.SpeedMultiplier ?? 1);
 
     /// <summary>Where raiders head and migrants arrive: the storehouse nearest to the start.</summary>
     public Vec2 SettlementHeart() =>

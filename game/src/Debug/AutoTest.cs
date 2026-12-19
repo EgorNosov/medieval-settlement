@@ -62,10 +62,22 @@ public partial class AutoTest : Node
         Check("main menu shown at start", _main.Menus.Current == GameMenus.Screen.Main && !_main.Hud.Visible && !_main.HasGame);
         var seedArg = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--seed="));
         if (seedArg is not null) Check("seed field filled from --seed", _main.Menus.SeedField.Text == seedArg["--seed=".Length..], _main.Menus.SeedField.Text);
+        Check("founders' race defaults to start.json", _main.Menus.ChosenRace == _main.Defs.Start.Race
+            && _main.Menus.Buttons["menu:race"].Text.Contains(_main.Defs.Race(_main.Defs.Start.Race).Name), _main.Menus.Buttons["menu:race"].Text);
+        var raceTexts = new HashSet<string>();
+        for (var i = 0; i < _main.Defs.Races.Count; i++)
+        {
+            await ClickButton("menu:race");
+            raceTexts.Add(_main.Menus.RaceInfo.Text);
+        }
+        Check("race button cycles through every race and back", _main.Menus.ChosenRace == _main.Defs.Start.Race
+            && raceTexts.Count == _main.Defs.Races.Count, $"{_main.Menus.ChosenRace}, {raceTexts.Count} descriptions");
         await Shot("00_main_menu");
         await ClickButton("menu:new");
         await Frames(5);
         Check("new game starts from the menu", _main.HasGame && !_main.Menus.IsOpen && _main.Hud.Visible && !_main.Sim.World.Creative.Enabled);
+        Check("founders are of the chosen race", _main.Sim.World.PlayerRace == _main.Defs.Start.Race
+            && _main.Sim.World.Settlers.All(x => x.RaceId == _main.Defs.Start.Race));
 
         var sim = _main.Sim;
         var world = sim.World;
@@ -792,7 +804,11 @@ public partial class AutoTest : Node
         await Step();
         var back = await StepUntil(() => squad.Order.Kind == OrderKind.None, 5000);
         Check("squad retreats to the barracks", back);
-        var soldier = squad.Members.Select(world.GetSettler).OfType<Settlement.Simulation.Population.Settler>().First();
+        // The soldier standing farthest from anyone else, so the click picks exactly it.
+        var soldier = squad.Members.Select(world.GetSettler).OfType<Settlement.Simulation.Population.Settler>()
+            .OrderByDescending(x => world.Settlers.Where(o => o != x && !o.Sheltered).Select(o => o.Position.DistanceTo(x.Position)).DefaultIfEmpty(99).Min())
+            .ThenBy(x => x.Id.Value)
+            .First();
         cam.CenterOn(Bridge.Units.ToPixels(soldier.Position));
         await Frames(2);
         await ClickWorld(soldier.Position);
@@ -828,6 +844,7 @@ public partial class AutoTest : Node
 
         await Release();
         await Diplomacy();
+        await Parties();
     }
 
     /// <summary>
@@ -842,8 +859,31 @@ public partial class AutoTest : Node
         var d = world.Defs.Diplomacy;
         string Name(Faction f) => world.Defs.Factions.First(x => x.Id == f.Id).Name;
 
-        Check("faction banners stand on the map edge", factions.Count == world.Defs.Factions.Count && factions.Count > 1
-            && factions.All(f => _main.WorldView.FactionMarkers.TryGetValue(f.Id, out var m) && m.Position == Units.ToPixels(f.Home)));
+        Check("faction camps stand by their map edges", factions.Count == world.Defs.Factions.Count && factions.Count > 1
+            && factions.All(f => _main.WorldView.FactionMarkers.TryGetValue(f.Id, out var m) && m.Position == Units.ToPixels(world.Outposts[f.Id].Center)
+                && world.Outposts[f.Id].Center.DistanceTo(f.Home) <= d.OutpostInset + 1e-6));
+
+        // A click on a camp opens that faction; nothing can be built on it.
+        await CancelTool();
+        var camp = world.Outposts[factions[1].Id].Center;
+        _main.Camera.CenterOn(Units.ToPixels(camp));
+        await Frames(2);
+        await ClickWorld(camp);
+        await Frames(5);
+        Check("click on a faction camp opens its diplomacy", hud.DiplomacyPanel.Visible && hud.SelectedFaction == factions[1]
+            && hud.DiplomacyBody.Text.Contains(Name(factions[1])), hud.SelectedFaction?.Id ?? "none");
+        await Shot("37_faction_camp");
+        await ClickButton("dip:prev");
+        await ClickButton("diplomacy");
+        var buildingsBefore = world.BuildingCount;
+        await ClickButton("build:house");
+        await ClickWorld(camp);
+        await Step();
+        Check("no building on a faction camp", world.BuildingCount == buildingsBefore
+            && world.CheckBuildingPlacement("house", camp, 0) != Settlement.Simulation.World.PlacementError.None);
+        await CancelTool();
+        _main.Camera.CenterOn(Units.ToPixels(_s));
+        await Frames(2);
 
         await ClickButton("diplomacy");
         await Frames(15);
@@ -924,6 +964,139 @@ public partial class AutoTest : Node
         }
         await ClickButton("diplomacy");
         Check("diplomacy panel closes", !hud.DiplomacyPanel.Visible);
+    }
+
+    /// <summary>
+    /// Stage 8: factions' parties on the map — an envoy bringing its message, armies of two factions
+    /// fighting, an ally's reinforcements against a raid, and an attack on a peaceful party (confirmed).
+    /// </summary>
+    private async Task Parties()
+    {
+        var hud = _main.Hud;
+        var sim = _main.Sim;
+        var world = sim.World;
+        var d = world.Defs.Diplomacy;
+        var factions = world.Diplomacy.Factions;
+        var parties = world.Diplomacy.Parties;
+        var day = (int)(world.Defs.Calendar.SecondsPerDay * 10);
+        if (!sim.Clock.IsPaused) await TapKey(Key.Space);
+
+        // ---- An envoy walks to the settlement; its message shows only when it arrives ----
+        var seen = world.Diplomacy.Requests.Count + world.Diplomacy.Offers.Count;
+        var sent = await StepUntil(() => parties.Any(p => p.Kind == PartyKind.Envoy && (p.Request is not null || p.Offer is not null)), day * 20);
+        var envoy = parties.FirstOrDefault(p => p.Kind == PartyKind.Envoy && (p.Request is not null || p.Offer is not null));
+        Check("an envoy sets out with a message", sent && envoy is not null && world.Diplomacy.Requests.Count + world.Diplomacy.Offers.Count == seen);
+        if (envoy is not null)
+        {
+            await Step(20);
+            _main.Camera.CenterOn(Units.ToPixels(envoy.Position));
+            await Frames(3);
+            Check("the envoy is drawn on the map", _main.WorldView.GetPartyView(envoy.Id)?.Caption.StartsWith("Посланець") == true);
+            await ClickButton("tool:select");
+            await ClickWorld(envoy.Position);
+            await Frames(15);
+            Check("click selects the envoy", _main.Tools.SelectedParty == envoy.Id && hud.InfoBody.Text.Contains("несе"), hud.InfoBody.Text);
+            await Shot("38_envoy");
+            await CancelTool();
+            var at = double.NaN;
+            using (sim.Events.Subscribe<RequestReceived>(_ => at = envoy.Position.DistanceTo(world.SettlementHeart())))
+            using (sim.Events.Subscribe<OfferReceived>(_ => at = envoy.Position.DistanceTo(world.SettlementHeart())))
+            {
+                var delivered = await StepUntil(() => envoy.Request is null && envoy.Offer is null || !parties.Contains(envoy), day * 3);
+                Check("the message appears when the envoy reaches the settlement", delivered
+                    && world.Diplomacy.Requests.Count + world.Diplomacy.Offers.Count > seen && at <= d.EnvoyArrivalRadius + 2,
+                    $"{world.Diplomacy.Requests.Count + world.Diplomacy.Offers.Count} vs {seen}, delivered {at:0.0} m from the settlement");
+            }
+        }
+
+        // ---- Two factions at war: their armies meet on the map and fight ----
+        var (a, b) = (factions[2], factions[3]);
+        a.AtWarWith = b.Id;
+        b.AtWarWith = a.Id;
+        a.WarUntil = b.WarUntil = world.Day + 10;
+        a.Strength = Math.Max(a.Strength, 20);
+        b.Strength = Math.Max(b.Strength, 20);
+        var marched = await StepUntil(() => parties.Count(p => p.Kind == PartyKind.Army) >= 2, day * 2);
+        Check("both factions send armies", marched, string.Join(", ", parties.Select(p => $"{p.Faction} {p.Kind}")));
+        var fought = await StepUntil(() => world.EventLog.Any(e => e.Text.StartsWith("Бій на карті")), day * 3);
+        var army = parties.FirstOrDefault(p => p.Kind == PartyKind.Army);
+        if (army is not null)
+        {
+            _main.Camera.CenterOn(Units.ToPixels(army.Position));
+            await Frames(3);
+        }
+        await Shot("39_faction_battle");
+        Check("armies meet and fight; strength falls", fought
+            && a.Strength + b.Strength < 40, $"{a.Id} {a.Strength:0.0}, {b.Id} {b.Strength:0.0}");
+        await ClickButton("log");
+        await Frames(5);
+        Check("the journal tells of the battle", hud.LogBody.Text.Contains("Бій на карті"));
+        await ClickButton("log");
+        a.AtWarWith = b.AtWarWith = null;
+        foreach (var p in parties.Where(p => p.Kind == PartyKind.Army)) p.Phase = PartyPhase.Returning;
+
+        // ---- The ally sends reinforcements against a raid ----
+        var ally = factions[0];
+        ally.Attitude = 80;
+        ally.TradeAgreement = ally.Alliance = true;
+        ally.Strength = Math.Max(ally.Strength, 60);
+        ally.LastReinforcementDay = -1000;
+        await TapKey(Key.F9);
+        await ClickButton("event:bandits");
+        await TapKey(Key.F9);
+        await Step(12);
+        var help = parties.FirstOrDefault(p => p.Faction == ally.Id && p.Kind == PartyKind.Reinforcement);
+        Check("the ally sends reinforcements", help is not null && help.Members.Count > 0 && world.EventLog.Any(e => e.Text.Contains("на допомогу")),
+            string.Join(", ", parties.Select(p => $"{p.Faction} {p.Kind}")) + $"; raids {string.Join(", ", world.Raids.Select(r => $"{r.EventId} {r.Phase} {r.Members.Count}"))}; " +
+            $"ally {ally.Id} {ally.Stance} alliance {ally.Alliance} strength {ally.Strength:0}; last log: {world.EventLog.LastOrDefault()?.Text}");
+        if (help is not null)
+        {
+            var reached = await StepUntil(() => !parties.Contains(help) || help.Phase == PartyPhase.Returning
+                || world.Enemies.Any(e => e.Position.DistanceTo(help.Position) < 4), day);
+            _main.Camera.CenterOn(Units.ToPixels(help.Position));
+            await Frames(3);
+            await Shot("40_reinforcements");
+            var over = await StepUntil(() => world.Raids.All(r => r.Faction is not null), day);
+            var home = await StepUntil(() => !parties.Contains(help), day * 2);
+            Check("reinforcements fight the raiders and go home", reached && over && home);
+        }
+
+        // ---- Attacking a peaceful party asks first, then it is war ----
+        var squad = world.Squads.Values.FirstOrDefault();
+        var target = parties.FirstOrDefault(p => world.Diplomacy.Get(p.Faction)?.Stance == Stance.Peace);
+        if (target is null)
+        {
+            // Nobody is on the way now: wait for the next envoy.
+            await StepUntil(() => parties.Any(p => world.Diplomacy.Get(p.Faction)?.Stance == Stance.Peace), day * 10);
+            target = parties.FirstOrDefault(p => world.Diplomacy.Get(p.Faction)?.Stance == Stance.Peace);
+        }
+        Check("a squad and a peaceful party to test the attack", squad is not null && target is not null);
+        if (squad is null || target is null) return;
+        var victim = world.Diplomacy.Get(target.Faction)!;
+        await Step(10);
+        _main.Camera.CenterOn(Units.ToPixels(target.Position));
+        await Frames(3);
+        if (!hud.Buttons["order_attack"].IsVisibleInTree()) await ClickButton("military");
+        while (hud.SelectedSquad != squad) await ClickButton("squad_next");
+        await ClickButton("order_attack");
+        await ClickWorld(target.Position);
+        await Frames(3);
+        Check("attack on a peaceful party asks for confirmation", hud.ConfirmPanel.Visible && hud.ConfirmText.Text.Contains("війни")
+            && victim.Stance == Stance.Peace, hud.ConfirmText.Text);
+        await Shot("41_confirm_attack");
+        await ClickButton("confirm:no");
+        await Step();
+        Check("cancelled: still peace", !hud.ConfirmPanel.Visible && victim.Stance == Stance.Peace && parties.Contains(target));
+        await ClickButton("order_attack");
+        await ClickWorld(target.Position);
+        await Frames(3);
+        await ClickButton("confirm:yes");
+        await Step(2);
+        var band = world.Raids.FirstOrDefault(r => r.Faction == victim.Id);
+        Check("confirmed: war, the party turns into enemies and the squad attacks", victim.Stance == Stance.War && !parties.Contains(target)
+            && band is not null && squad.Order.Kind == OrderKind.Attack && band.Members.Contains(squad.Order.Enemy ?? -1),
+            $"{victim.Stance}, order {squad.Order.Kind} {squad.Order.Enemy}");
+        if (hud.Buttons["order_attack"].IsVisibleInTree()) await ClickButton("military");
     }
 
     private static string StateJson(GameSimulation sim) => SaveFile.ToJson(Snapshot.Capture(sim));
@@ -1024,11 +1197,28 @@ public partial class AutoTest : Node
         // ---------- Main menu → creative game ----------
         await ClickButton("game:mainmenu");
         Check("main menu from the game", menus.Current == GameMenus.Screen.Main);
+        while (menus.ChosenRace != "dwarf") await ClickButton("menu:race");
+        await Shot("00b_race_dwarf");
         await ClickButton("menu:creative");
         await Frames(5);
         var creative = _main.Sim;
         world = creative.World;
         _s = world.Map.StartPosition;
+        Check("creative game founded by dwarves", world.PlayerRace == "dwarf" && world.Settlers.Any()
+            && world.Settlers.All(x => x.RaceId == "dwarf"), string.Join(",", world.Settlers.Select(x => x.RaceId).Distinct()));
+        if (world.Settlers.FirstOrDefault() is { } founder)
+        {
+            var wasPaused = creative.Clock.IsPaused;
+            creative.Clock.Pause();
+            _main.Camera.CenterOn(Bridge.Units.ToPixels(founder.Position));
+            await Frames(2);
+            await ClickScreen(_main.WorldView.GetSettlerView(founder.Id)!.GetGlobalTransformWithCanvas().Origin);
+            await Frames(15);
+            Check("settler panel shows the race", _main.Tools.SelectedSettler == founder.Id
+                && hud.InfoBody.Text.Contains("Раса: " + world.Defs.Race("dwarf").Name), hud.InfoBody.Text);
+            await TapKey(Key.Escape);
+            if (!wasPaused) creative.Clock.Resume();
+        }
         Check("creative game started", creative != loaded && world.Creative.Enabled && !world.ThreatsEnabled
             && hud.Buttons["creative"].IsVisibleInTree(), $"creative {world.Creative.Enabled}, threats {world.ThreatsEnabled}");
         await TapKey(Key.Space);
@@ -1330,7 +1520,7 @@ public partial class AutoTest : Node
     private async Task CancelTool()
     {
         var t = _main.Tools;
-        if (t.Mode == ToolMode.Select && t.Selected is null && t.SelectedSettler is null && t.SelectedEnemy is null) return;
+        if (t.Mode == ToolMode.Select && t.Selected is null && t.SelectedSettler is null && t.SelectedEnemy is null && t.SelectedParty is null) return;
         await TapKey(Key.Escape);
     }
 

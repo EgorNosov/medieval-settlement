@@ -29,11 +29,15 @@ public class DiplomacyTests
         bus.Subscribe<OfferReceived>(seen.Add);
         bus.Subscribe<WarDeclared>(seen.Add);
         var system = new DiplomacySystem();
+        var parties = new PartySystem();
         w.ThreatsEnabled = threats;
         for (var i = 0; i < days; i++)
         {
             w.Day++;
             system.Tick(new SimContext(w, bus, w.Day * 3000L, 0.1));
+            // Envoys are quick here: they reach the settlement the day they set out.
+            foreach (var p in w.Diplomacy.Parties.Where(p => p.Kind == PartyKind.Envoy && p.Phase == PartyPhase.Going)) p.Position = w.SettlementHeart();
+            parties.Tick(new SimContext(w, bus, w.Day * 3000L, 0.1));
             bus.Flush();
         }
         return seen;
@@ -380,6 +384,37 @@ public class DiplomacyTests
         Assert.Equal(TestData.Defs.Factions.First(x => x.Id == "lypova").BaseAttitude, F(migrated.World, "lypova").Attitude);
         Assert.False(F(migrated.World, "lypova").TradeAgreement);
         Assert.Empty(migrated.World.Diplomacy.Offers);
+    }
+
+    [Fact]
+    public void FactionOutpostsStandOnTheirEdgesAndBlockBuilding()
+    {
+        var sim = new GameSimulation(TestData.Defs, 777);
+        var w = sim.World;
+        var d = TestData.Defs.Diplomacy;
+        Assert.Equal(w.Diplomacy.Factions.Select(f => f.Id).Order(StringComparer.Ordinal), w.Outposts.Keys);
+        foreach (var f in w.Diplomacy.Factions)
+        {
+            var camp = w.Outposts[f.Id];
+            Assert.Equal(d.OutpostSize, camp.Width);
+            Assert.All(camp.Corners(), c => Assert.True(w.Map.InWorldBounds(c)));
+            Assert.True(camp.Center.DistanceTo(f.Home) <= d.OutpostInset + 1e-9, $"{f.Id}: camp {camp.Center}, home {f.Home}");
+            Assert.Equal(f.Id, w.FindOutpostAt(camp.Center));
+            Assert.Equal(PlacementError.FactionOutpost, w.CheckBuildingPlacement("storehouse", camp.Center, 0) switch
+            {
+                PlacementError.BlockedTerrain or PlacementError.BlockedByResource => PlacementError.FactionOutpost, // terrain is checked first
+                var e => e,
+            });
+        }
+        Assert.Null(w.FindOutpostAt(w.Map.StartPosition));
+        // The starting camp is clear of every outpost.
+        Assert.All(w.Buildings, b => Assert.DoesNotContain(w.Outposts.Values, o => o.Intersects(b.Footprint)));
+
+        // On flat ground the camp is what stops a building or a road.
+        var flat = TestData.FlatWorld(TestData.Defs, 60);
+        var at = flat.Outposts.Values.First().Center;
+        Assert.Equal(PlacementError.FactionOutpost, flat.CheckBuildingPlacement("storehouse", at, 0));
+        Assert.Equal(PlacementError.FactionOutpost, flat.CheckRoadPlacement("dirt_road", at, at + new Settlement.Core.Geometry.Vec2(6, 0)));
     }
 
     /// <summary>Rewrites a save as format 1 would have it: no diplomacy, no faction fields.</summary>

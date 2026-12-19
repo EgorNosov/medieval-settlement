@@ -264,7 +264,20 @@ public sealed partial class DefDatabase
             if (r.Names.Count == 0) errors.Add($"race '{r.Id}': names list is empty");
             if (r.SpeedMultiplier <= 0) errors.Add($"race '{r.Id}': speedMultiplier must be positive");
             if (!colour.IsMatch(r.Color)) errors.Add($"race '{r.Id}': colour '{r.Color}' is not #RRGGBB");
+            if (r.HpMultiplier <= 0 || r.AttackMultiplier <= 0) errors.Add($"race '{r.Id}': hpMultiplier and attackMultiplier must be positive");
+            foreach (var (key, x) in r.WorkSpeed)
+            {
+                if (key != "construction" && s.Buildings.All(b => b.Id != key) && s.Categories.All(c => c.Id != key))
+                    errors.Add($"race '{r.Id}': workSpeed key '{key}' is not a building, a category or 'construction'");
+                if (x <= 0) errors.Add($"race '{r.Id}': workSpeed '{key}' must be positive");
+            }
+            foreach (var (key, x) in r.NeedRates)
+            {
+                if (s.Needs.Needs.All(n => n.Id != key)) errors.Add($"race '{r.Id}': needRates key '{key}' is not a need");
+                if (x < 0) errors.Add($"race '{r.Id}': needRates '{key}' must not be negative");
+            }
         }
+        if (s.Races.All(r => r.Id != s.Start.Race)) errors.Add($"start: unknown race '{s.Start.Race}'");
 
         // ----- World generation -----
         var w = s.WorldGen;
@@ -516,13 +529,20 @@ public sealed partial class DefDatabase
             || d.RequestChancePerDay is < 0 or > 1 || d.OfferChancePerDay is < 0 or > 1 || d.FactionWarChancePerDay is < 0 or > 1
             || d.PeaceOfferBelowStrength is < 0 or > 1)
             errors.Add("diplomacy: shares and chances must be within 0..1 (tradeAgreementDiscount below 1)");
+        if (d.ForeignMigrantChance is < 0 or > 1) errors.Add("diplomacy: foreignMigrantChance must be within 0..1");
+        if (d.EnvoyArrivalRadius <= 0 || d.EngageRadius <= 0 || d.ArmyEveryDays < 1 || d.ArmyShare is <= 0 or > 1 || d.MaxArmy < 1
+            || d.CampAttackPerWarrior < 0 || d.WarExhaustedBelow is < 0 or >= 1 || d.ReinforcementShare is < 0 or > 1 || d.MaxReinforcement < 0
+            || d.ReinforcementCooldownDays < 0 || d.PartyMaxDays < 1)
+            errors.Add("diplomacy: party settings out of range (radii, armyEveryDays, maxArmy, partyMaxDays positive; shares within 0..1)");
+        if (d.OutpostSize <= 0 || d.OutpostInset < d.OutpostSize / 2)
+            errors.Add("diplomacy: outpostSize must be positive and outpostInset at least half of it");
         if (d.GiftValuePerPoint <= 0 || d.MaxGiftAttitude <= 0 || d.StrengthPerWarrior <= 0 || d.MaxWarBand <= 0 || d.StrengthPerKill < 0
             || d.PeaceTributePerStrength < 0 || d.GrowthPerDay < 0 || d.WealthPerPersonPerDay < 0 || d.RelationNoisePerDay < 0)
             errors.Add("diplomacy: giftValuePerPoint, maxGiftAttitude, strengthPerWarrior and maxWarBand must be positive, the rest not negative");
         if (d.RequestDays <= 0 || d.OfferDays <= 0 || d.TradeAgreementIntervalDays <= 0 || d.WarRaidEveryDays <= 0 || d.WarFirstRaidDays < 0 || d.AidCooldownDays < 0
             || d.PeaceOfferAfterDays <= 0 || d.FactionWarMinDays <= 0 || d.FactionWarMaxDays < d.FactionWarMinDays || d.RequestAmountPer10 <= 0)
             errors.Add("diplomacy: day counts out of range");
-        foreach (var x in new[] { d.TradeAgreementFrom, d.AllianceFrom, d.WarBelow, d.WarAttitude, d.PeaceAttitude, d.AidMinAttitude })
+        foreach (var x in new[] { d.MigrantAttitudeFrom, d.TradeAgreementFrom, d.AllianceFrom, d.WarBelow, d.WarAttitude, d.PeaceAttitude, d.AidMinAttitude })
             if (!Attitude(x)) errors.Add($"diplomacy: attitude threshold {x} is outside -100..100");
         if (d.TradeAgreementFrom > d.AllianceFrom) errors.Add("diplomacy: tradeAgreementFrom must not exceed allianceFrom");
         if (s.Threats.Enemies.All(e => e.Id != d.WarEnemy)) errors.Add($"diplomacy: unknown warEnemy '{d.WarEnemy}'");

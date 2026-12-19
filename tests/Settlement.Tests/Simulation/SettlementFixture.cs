@@ -37,10 +37,11 @@ internal sealed class SettlementFixture
         world.RefreshNavigation();
         Sim = new GameSimulation(world);
 
-        // A grid of 14 m plots between x = 14…98 and y = 14…140, filled row by row.
+        // A grid of 14 m plots between x = 14…98 and y = 14…140, filled row by row; plots on a faction's camp are skipped.
         for (var y = 14.0; y <= 140; y += 14)
         for (var x = 14.0; x <= 98; x += 14)
-            _slots.Add(new Vec2(x, y));
+            if (!world.Outposts.Values.Any(o => o.Intersects(new OrientedRect(new Vec2(x, y), 14, 14, 0))))
+                _slots.Add(new Vec2(x, y));
 
         var store = Place("storehouse");
         Place("storehouse");

@@ -76,6 +76,39 @@ public static class DiplomacyRules
         w.Log("diplomacy", $"Укладено мир: {Def(w, f).Name}.");
     }
 
+    /// <summary>Journal line for a request handed over by an envoy.</summary>
+    public static string RequestText(GameWorld w, DiplomaticRequest r) => r.Kind == RequestKind.Support
+        ? $"{Name(w, r.Faction)} просить підтримати її у війні проти: {Name(w, r.Against ?? "")}."
+        : $"{Name(w, r.Faction)} просить {r.Amount} од. «{w.Defs.Resource(r.Resource!).Name}» (до дня {r.Until + 1}).";
+
+    /// <summary>Journal line for an offer handed over by an envoy.</summary>
+    public static string OfferText(GameWorld w, DiplomaticOffer o) => o.Kind switch
+    {
+        OfferKind.Peace => $"{Name(w, o.Faction)} пропонує мир.",
+        OfferKind.TradeAgreement => $"{Name(w, o.Faction)} пропонує торговий договір.",
+        _ => $"{Name(w, o.Faction)} пропонує союз.",
+    };
+
+    /// <summary>Whether an envoy of the faction is on its way with a message.</summary>
+    public static bool EnvoyUnderway(GameWorld w, string faction) =>
+        w.Diplomacy.Parties.Any(p => p.Faction == faction && p.Kind == PartyKind.Envoy && (p.Request is not null || p.Offer is not null));
+
+    /// <summary>
+    /// Race of the next newcomer: usually the player's own; with <c>foreignMigrantChance</c> one of the
+    /// friendly factions at peace (attitude ≥ <c>migrantAttitudeFrom</c>) sends one of its people.
+    /// The draw depends on the seed, the day and the settler id, nothing else.
+    /// </summary>
+    public static string MigrantRace(GameWorld w)
+    {
+        var d = w.Defs.Diplomacy;
+        if (!d.Enabled) return w.PlayerRace;
+        var friends = w.Diplomacy.Factions.Where(f => f.Stance == Stance.Peace && f.Attitude >= d.MigrantAttitudeFrom).ToList();
+        if (friends.Count == 0) return w.PlayerRace;
+        var rng = new Core.Randomness.DeterministicRng(w.Seed ^ (0x9E3779B97F4A7C15UL * (ulong)(w.Day + 1)) ^ ((ulong)w.NextIds.Settler * 0xBF58476D1CE4E5B9UL));
+        if (rng.NextDouble() >= d.ForeignMigrantChance) return w.PlayerRace;
+        return Def(w, friends[rng.NextInt(0, friends.Count)]).Race;
+    }
+
     /// <summary>Whether the goods are in storage (not reserved for work).</summary>
     public static bool HasGoods(GameWorld w, string resource, int amount) =>
         w.Storages().Sum(x => x.Storage.Available(resource)) >= amount;

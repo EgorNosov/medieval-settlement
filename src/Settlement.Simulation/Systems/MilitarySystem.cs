@@ -201,7 +201,7 @@ public sealed class MilitarySystem : ISimulationSystem
         soldier.Cooldown = unit.Cooldown;
         var w = c.World;
         var def = w.Defs.Enemy(target.DefId);
-        target.Hp -= Combat.Damage(unit.Attack, def.Defense, w.CoverAt(target.Position), w.Defs.Military.MinDamage);
+        target.Hp -= Combat.Damage(w.AttackOf(s), def.Defense, w.CoverAt(target.Position), w.Defs.Military.MinDamage);
         if (target.Hp <= 0) EnemyDeaths.Kill(c, target);
     }
 

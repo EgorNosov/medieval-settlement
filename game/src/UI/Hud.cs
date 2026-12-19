@@ -40,6 +40,9 @@ public partial class Hud : CanvasLayer
     private Label _mode = null!;
     private Label _status = null!;
     private PanelContainer _infoPanel = null!;
+    private PanelContainer _confirmPanel = null!;
+    private Label _confirmText = null!;
+    private (int Squad, int Party)? _pendingAttack;
     private Label _infoTitle = null!;
     private Label _infoBody = null!;
     private HBoxContainer _labourButtons = null!;
@@ -109,6 +112,9 @@ public partial class Hud : CanvasLayer
     public Label LogBody => _logBody;
     public PanelContainer DebugPanel => _debugPanel;
     public PanelContainer CreativePanel => _creativePanel;
+    /// <summary>"Attack a peaceful party?" — a declaration of war waits for the player's yes.</summary>
+    public PanelContainer ConfirmPanel => _confirmPanel;
+    public Label ConfirmText => _confirmText;
     public Label CreativeBody => _creativeBody;
     public PanelContainer DiplomacyPanel => _diplomacyPanel;
     public Label DiplomacyBody => _diplomacyBody;
@@ -205,6 +211,27 @@ public partial class Hud : CanvasLayer
         _status.AddThemeConstantOverride("outline_size", 4);
         _status.AddThemeFontSizeOverride("font_size", 18);
         AddChild(_status);
+
+        // ----- Confirmation of an attack on a peaceful party -----
+        _confirmPanel = new PanelContainer { Name = "ConfirmPanel", Visible = false };
+        _confirmPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
+        _confirmPanel.OffsetLeft = -230;
+        _confirmPanel.OffsetRight = 230;
+        _confirmPanel.OffsetTop = -60;
+        AddChild(_confirmPanel);
+        var confirmCol = new VBoxContainer();
+        _confirmPanel.AddChild(confirmCol);
+        _confirmText = AddLabel(confirmCol, "", 0);
+        _confirmText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _confirmText.CustomMinimumSize = new Vector2(440, 0);
+        var confirmRow = new HBoxContainer();
+        confirmCol.AddChild(confirmRow);
+        AddButton(confirmRow, "confirm:yes", "Напасти й оголосити війну", () =>
+        {
+            if (_pendingAttack is { } a) _sim.Enqueue(new AttackPartyCommand(a.Squad, a.Party, Confirmed: true));
+            CloseConfirm();
+        });
+        AddButton(confirmRow, "confirm:no", "Скасувати", CloseConfirm);
 
         // ----- Selected object panel -----
         _infoPanel = new PanelContainer { Name = "InfoPanel", Visible = false };
@@ -434,11 +461,15 @@ public partial class Hud : CanvasLayer
         {
             _tools.StateChanged -= RefreshTools;
             _tools.Message -= ShowMessage;
+            _tools.OutpostClicked -= ShowFaction;
+            _tools.PartyAttackRequested -= AskAttack;
         }
         _sim = sim;
         _tools = tools;
         _tools.StateChanged += RefreshTools;
         _tools.Message += ShowMessage;
+        _tools.OutpostClicked += ShowFaction;
+        _tools.PartyAttackRequested += AskAttack;
         foreach (var sub in _subscriptions) sub.Dispose();
         _subscriptions.Clear();
         _subscriptions.Add(sim.Events.Subscribe<ThreatStarted>(e => ShowMessage(e.Text, 6)));
@@ -698,6 +729,33 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>Opens one of the left-side panels (statistics, research, trade) and closes the others.</summary>
+    /// <summary>Asks before a squad attacks a party of a faction at peace: that means war.</summary>
+    private void AskAttack(int squad, int party)
+    {
+        var w = _sim.World;
+        if (w.Diplomacy.Parties.FirstOrDefault(p => p.Id == party) is not { } p) return;
+        _pendingAttack = (squad, party);
+        _confirmText.Text = $"{Units.PartyCaption(w, p)}: ця фракція з вами в мирі. Напад на загін — це оголошення війни " +
+                            $"«{FactionName(p.Faction)}». Напасти?";
+        _confirmPanel.Visible = true;
+    }
+
+    private void CloseConfirm()
+    {
+        _pendingAttack = null;
+        _confirmPanel.Visible = false;
+    }
+
+    /// <summary>Opens the diplomacy panel on a faction (a click on its camp).</summary>
+    public void ShowFaction(string factionId)
+    {
+        var i = _sim.World.Diplomacy.Factions.FindIndex(f => f.Id == factionId);
+        if (i < 0) return;
+        _factionIndex = i;
+        if (!_diplomacyPanel.Visible) TogglePanel(_diplomacyPanel);
+        else RefreshPanels();
+    }
+
     private void TogglePanel(PanelContainer panel)
     {
         var open = !panel.Visible;
@@ -788,6 +846,10 @@ public partial class Hud : CanvasLayer
         text.AppendLine("Договори: " + (treaties.Count > 0 ? string.Join(", ", treaties) : "немає"));
         text.AppendLine($"Населення {f.Population:0} · військо {f.Strength:0} · скарбниця {f.Wealth:0}");
         text.AppendLine("Хоче: " + string.Join(", ", def.Wants.Select(r => w.Defs.Resource(r).Name)));
+        var parties = w.Diplomacy.Parties.Where(p => p.Faction == f.Id).ToList();
+        text.AppendLine(parties.Count == 0 ? "На карті: нікого"
+            : "На карті: " + string.Join("; ", parties.Select(p => $"{Units.PartyCaption(w, p).Split(" · ")[0].ToLowerInvariant()} ({p.Members.Count}) — {Units.PartyGoal(w, p)}")));
+        if (f.AtWarWith is { } foeId) text.AppendLine($"Воює з: {FactionName(foeId)}");
         text.AppendLine("Стосунки: " + string.Join(", ", f.Relations.Select(kv => $"{FactionName(kv.Key)} {kv.Value:0}")) +
                         (f.AtWarWith is { } enemy ? $" — воює з «{FactionName(enemy)}»" : ""));
         if (GiftResource is { } gift)
@@ -1104,13 +1166,34 @@ public partial class Hud : CanvasLayer
             return;
         }
 
+        if (_tools.SelectedParty is { } pid && w.Diplomacy.Parties.FirstOrDefault(p => p.Id == pid) is { } party)
+        {
+            var fdef = defs.Factions.First(x => x.Id == party.Faction);
+            _infoTitle.Text = Units.PartyCaption(w, party);
+            var text = new StringBuilder();
+            text.AppendLine($"Фракція: {fdef.Name} ({(w.Diplomacy.Get(party.Faction)?.Stance == Settlement.Simulation.Diplomacy.Stance.War ? "війна" : "мир")})");
+            text.AppendLine($"Раса: {defs.Race(fdef.Race).Name}");
+            text.AppendLine($"Мета: {Units.PartyGoal(w, party)}");
+            var unit = defs.Enemy(defs.Diplomacy.WarEnemy);
+            text.AppendLine($"Склад: {party.Members.Count} × {unit.Name.ToLowerInvariant()} (втрачено {party.Lost})");
+            text.AppendLine($"Сили: {party.Members.Sum(m => m.Hp):0}/{PartyRules.MaxHp(w, party.Faction) * party.Members.Count:0}");
+            _infoBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
+            ShowButtons(move: false, demolish: false, labour: false);
+            Buttons["upgrade"].Visible = false;
+            Buttons["crop_next"].Visible = false;
+            _trainButtons.Visible = false;
+            _soldierButtons.Visible = false;
+            _infoPanel.Visible = true;
+            return;
+        }
+
         if (_tools.SelectedEnemy is { } eid && w.GetEnemy(eid) is { } enemy)
         {
             var def = defs.Enemy(enemy.DefId);
             _infoTitle.Text = def.Name;
             var text = new StringBuilder();
-            text.AppendLine($"Сили: {enemy.Hp:0}/{def.Hp:0}");
-            text.AppendLine($"Атака {def.Attack:0}, захист {def.Defense:0}");
+            text.AppendLine($"Сили: {enemy.Hp:0}/{w.EnemyMaxHp(enemy):0}");
+            text.AppendLine($"Атака {w.EnemyAttack(enemy):0}, захист {def.Defense:0}");
             text.AppendLine(enemy.Leaving ? "Тікає з карти" : enemy.TargetSettler is not null ? "Нападає на мешканця"
                 : enemy.TargetBuilding is { } tb ? $"Ціль: {BuildingName(tb)}" : "Шукає здобич");
             if (enemy.LootResource is { } loot && enemy.LootAmount > 0) text.AppendLine($"Несе: {defs.Resource(loot).Name} × {enemy.LootAmount}");

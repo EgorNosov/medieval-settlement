@@ -833,7 +833,7 @@ public sealed class SettlerSystem : ISimulationSystem
     private static double WorkProgress(SimContext c, Settler s, BuildingId? workplace)
     {
         var w = c.World;
-        var speed = s.Efficiency * (workplace is { } wp ? w.WorkSpeedOf(wp) : 1);
+        var speed = s.Efficiency * (workplace is { } wp ? w.WorkSpeedOf(wp) : 1) * w.RaceWorkFactor(s.RaceId, workplace);
         if (s.HasTools)
         {
             var required = workplace is { } id && w.GetBuilding(id) is { } b && w.Defs.Building(b.DefId).ToolsRequired;
