@@ -142,6 +142,17 @@ public partial class AutoTest : Node
         cam.CenterOn(Bridge.Units.ToScreen(_s));
         await Frames(2);
 
+        // ---------- Ground, biomes and the map edge (graphics redesign R2) ----------
+        var terrainView = _main.WorldView.Terrain;
+        var tpc = _main.Visuals.Terrain.TexelsPerCell;
+        Check("ground texture baked finer than the cell grid", terrainView.TextureSize == new Vector2I(world.Map.Width * tpc, world.Map.Height * tpc) && tpc > 1,
+            $"{terrainView.TextureSize}, {tpc} texels a cell, {terrainView.BakeMilliseconds:0} ms");
+        var fresh = new Settlement.Presentation.Terrain.TerrainPainter(world.Map, world.Defs, _main.Visuals.Terrain, world.Seed);
+        var probe = At(7.3, -4.9);
+        Check("ground colours follow from the seed alone", fresh.Sample(probe) == terrainView.Painter.Sample(probe));
+        Check("ground detail shader on", terrainView.Material is ShaderMaterial);
+        Check("map ends in a cut-away diorama edge", _main.WorldView.Edge.FaceCount > 100, $"{_main.WorldView.Edge.FaceCount} faces");
+
         // ---------- Placement ----------
         var b0 = world.BuildingCount; // the start camp
         await ClickButton("build:house");
@@ -194,8 +205,36 @@ public partial class AutoTest : Node
         Check("road placed", world.RoadCount == 1 && _main.WorldView.RoadViewCount == 1);
         await ClickWorld(At(16, -4));
         Check("road continues from previous end", world.RoadCount == 2 && world.Roads.Last().Start.DistanceTo(At(16, 6)) < 0.3);
+        await Frames(1);
+        var network = _main.WorldView.Roads;
+        Check("road chain drawn as one path with a rounded turn", network.Shape is { Paths.Count: 1, Junctions.Count: 0 } shape
+            && shape.Paths[0].Points.Count > 4 && !shape.Paths[0].Points.Any(p => p.DistanceTo(At(16, 6)) < 0.5),
+            $"{network.Shape?.Paths.Count} paths, {network.Shape?.Junctions.Count} junctions");
+        Check("roads in the village are cobbled", network.PavedNear(At(0, 6)) > 0.8, $"{network.PavedNear(At(0, 6)):0.00}");
+        Check("roads far from buildings are dirt tracks", network.PavingAt(_s + new Vec2(world.Map.WorldWidth, 0)) == 0);
         await ClickWorld(At(0, 0), MouseButton.Right);
         Check("right click ends road chain", _main.Tools.Mode == ToolMode.Road && _main.Tools.RoadStart is null);
+
+        // A road started beside another one snaps onto it and makes a T-junction.
+        var tEnd = new[] { At(-4, 20), At(-4, -8), At(4, 20), At(4, -8) }.FirstOrDefault(e =>
+            world.CheckRoadPlacement(world.Defs.Roads[0].Id, _main.Tools.SnapRoadPoint(At(e.X - _s.X, 7.6)), e) == PlacementError.None);
+        if (tEnd != default)
+        {
+            await ClickWorld(new Vec2(tEnd.X, _s.Y + 7.6));
+            Check("road start snaps onto the side of a road", _main.Tools.RoadStart is { } snapped && Math.Abs(snapped.Y - At(0, 6).Y) < 1e-6,
+                $"{_main.Tools.RoadStart}");
+            await ClickWorld(tEnd);
+            await Frames(1);
+            Check("road ending on another one drawn as a T-junction", world.RoadCount == 3 && network.Shape!.Junctions.Count == 1
+                && network.Shape.Junctions[0].Degree == 3, $"{world.RoadCount} roads, {network.Shape!.Junctions.Count} junctions");
+            await Shot("03a_road_junction");
+            await ClickWorld(At(0, 0), MouseButton.Right);
+            await ClickButton("tool:demolish");
+            await ClickWorld(new Vec2(tEnd.X, At(0, 6).Y + (tEnd.Y - At(0, 6).Y) * 0.6));
+            await Frames(1);
+            Check("junction gone with its road", world.RoadCount == 2 && network.Shape!.Junctions.Count == 0, $"{world.RoadCount} roads");
+        }
+        else Fail("T-junction test", "no free spot for a side road");
 
         await ClickButton("build:house");
         await MoveTo(At(10, 6));
@@ -356,6 +395,8 @@ public partial class AutoTest : Node
         Check("HUD shows stock and population", _main.Hud.ResourcesLabel.Text.Contains("Дерево:") && _main.Hud.ResourcesLabel.Text.Contains($"Мешканці: {world.SettlerCount}"), _main.Hud.ResourcesLabel.Text);
         var depleted = await WaitFor(() => _main.WorldView.CellUpdates > 0, 60);
         Check("exhausted forest cell redrawn", depleted);
+        for (var i = 0; i < 90 && _main.WorldView.Terrain.Rebakes == 0; i++) await Frames(1);
+        Check("changed cells re-baked into the ground texture", _main.WorldView.Terrain.Rebakes > 0);
 
         // ---- Inspect by clicking ----
         sim.Clock.Pause();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
@@ -235,8 +236,9 @@ public partial class ToolController : Node2D
                 _sim.Enqueue(new MoveBuildingCommand(id, world, GhostRotation));
                 break;
             case ToolMode.Road:
-                if (_roadStart is not { } start) { _roadStart = world; UpdateGhosts(); }
-                else _sim.Enqueue(new PlaceRoadCommand(RoadDefId, start, world));
+                var point = SnapRoadPoint(world);
+                if (_roadStart is not { } start) { _roadStart = point; UpdateGhosts(); }
+                else _sim.Enqueue(new PlaceRoadCommand(RoadDefId, start, point));
                 break;
             case ToolMode.Demolish:
                 if (BuildingAtScreen(screen) is { } b) _sim.Enqueue(new DemolishBuildingCommand(b.Id));
@@ -403,13 +405,20 @@ public partial class ToolController : Node2D
         {
             if (_roadStart is { } start)
             {
-                GhostError = _sim.World.CheckRoadPlacement(RoadDefId, start, world);
+                var end = SnapRoadPoint(world);
+                GhostError = _sim.World.CheckRoadPlacement(RoadDefId, start, end);
                 _roadGhost.Visible = true;
-                _roadGhost.SetSegment(start, world, GhostError == PlacementError.None ? GhostState.Valid : GhostState.Invalid);
+                _roadGhost.SetSegment(start, end, GhostError == PlacementError.None ? GhostState.Valid : GhostState.Invalid);
             }
             else _roadGhost.Visible = false;
         }
     }
+
+    /// <summary>A road point near an existing road end or side moves onto it, so roads join cleanly.</summary>
+    public Vec2 SnapRoadPoint(Vec2 world) =>
+        Settlement.Presentation.Roads.RoadSnapping.Snap(world,
+            _sim.World.Roads.Select(r => new Settlement.Presentation.Roads.RoadSegment(r.Id.Value, r.Start, r.End, 0)),
+            _worldView.Visuals.Roads.SnapRadius);
 
     public Vec2 ScreenToWorld(Vector2 screen) => Units.ToWorld(GetViewport().GetCanvasTransform().AffineInverse() * screen);
     public Vector2 WorldToScreen(Vec2 world) => GetViewport().GetCanvasTransform() * Units.ToScreen(world);

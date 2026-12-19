@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Settlement.Core.Defs;
+using Settlement.Presentation.Roads;
 using Settlement.Presentation.Terrain;
 
 namespace Settlement.Presentation.Buildings;
@@ -24,11 +25,15 @@ public sealed class VisualCatalog
 
     private readonly Dictionary<string, BuildingLook> _buildings;
 
-    private VisualCatalog(Dictionary<string, BuildingLook> buildings, TerrainLook terrain)
+    private VisualCatalog(Dictionary<string, BuildingLook> buildings, TerrainLook terrain, RoadLook roads)
     {
         _buildings = buildings;
         Terrain = terrain;
+        Roads = roads;
     }
+
+    /// <summary>How roads join, round and switch between cobbles and dirt.</summary>
+    public RoadLook Roads { get; }
 
     /// <summary>How the ground is painted.</summary>
     public TerrainLook Terrain { get; }
@@ -39,13 +44,12 @@ public sealed class VisualCatalog
 
     public static VisualCatalog LoadFromDirectory(string directory, DefDatabase defs)
     {
-        var terrain = Path.Combine(directory, TerrainLook.FileName);
-        return Parse(File.ReadAllText(Path.Combine(directory, BuildingsFile)), defs,
-            File.Exists(terrain) ? File.ReadAllText(terrain) : null);
+        string? Optional(string name) => File.Exists(Path.Combine(directory, name)) ? File.ReadAllText(Path.Combine(directory, name)) : null;
+        return Parse(File.ReadAllText(Path.Combine(directory, BuildingsFile)), defs, Optional(TerrainLook.FileName), Optional(RoadLook.FileName));
     }
 
-    /// <summary>Parses the visual files; a missing terrain file means terrain colours from the defs.</summary>
-    public static VisualCatalog Parse(string buildingsJson, DefDatabase defs, string? terrainJson = null)
+    /// <summary>Parses the visual files; a missing terrain or roads file means built-in defaults.</summary>
+    public static VisualCatalog Parse(string buildingsJson, DefDatabase defs, string? terrainJson = null, string? roadsJson = null)
     {
         var file = JsonSerializer.Deserialize<BuildingsFileData>(buildingsJson, JsonOptions)
                    ?? throw new InvalidDataException($"{BuildingsFile} is empty");
@@ -72,7 +76,8 @@ public sealed class VisualCatalog
         }
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
         var terrain = terrainJson is null ? TerrainLook.FromDefs(defs) : TerrainLook.Parse(terrainJson, defs);
-        return new VisualCatalog(looks, terrain);
+        var roads = roadsJson is null ? RoadLook.Default : RoadLook.Parse(roadsJson);
+        return new VisualCatalog(looks, terrain, roads);
     }
 
     private static bool IsColour(string s) =>

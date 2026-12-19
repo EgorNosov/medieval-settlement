@@ -1,6 +1,7 @@
 using Settlement.Core.Geometry;
 using Settlement.Presentation.Buildings;
 using Settlement.Presentation.Colour;
+using Settlement.Presentation.Iso;
 using Settlement.Presentation.Terrain;
 using Settlement.Simulation.World;
 
@@ -195,5 +196,60 @@ public class TerrainPainterTests
         Assert.True(painter.CellChanged(6, 5));
         var (x, y, w, h) = painter.TexelRectAround(12, 5);
         Assert.True(x <= 12 * 4 && y <= 5 * 4 && x + w >= 13 * 4 && y + h >= 6 * 4);
+    }
+}
+
+public class DioramaEdgeTests
+{
+    private static TerrainMap Map(Func<int, int, string> terrain)
+    {
+        var map = new TerrainMap(20, 20, 2);
+        for (var y = 0; y < 20; y++)
+        for (var x = 0; x < 20; x++)
+            map.SetTerrain(x, y, TestData.Defs.TerrainIndexOf(terrain(x, y)));
+        return map;
+    }
+
+    private static List<EdgeFace> Build(TerrainMap map, ulong seed = 1) =>
+        DioramaEdge.Build(map, DioramaLook.Default, _ => new Rgb(0.4, 0.6, 0.3),
+            (x, y) => TestData.Defs.Terrain(map.TerrainAt(x, y)).Water, seed);
+
+    [Fact]
+    public void OnlyTheTwoEdgesFacingTheViewerAreCutAway()
+    {
+        var faces = Build(Map((_, _) => "grass"));
+        Assert.NotEmpty(faces);
+        Assert.All(faces, f => Assert.True(f.Normal == new Vec3(1, 0, 0) || f.Normal == new Vec3(0, 1, 0)));
+        Assert.All(faces, f => Assert.True(new Settlement.Presentation.Iso.IsoProjection(4).FacesViewer(f.Normal)));
+        // Every face hangs below the ground, down to the full depth.
+        Assert.All(faces, f => Assert.All(f.Points, p => Assert.InRange(p.Z, -DioramaLook.Default.Depth - 1e-9, 1e-9)));
+        Assert.Contains(faces, f => f.Points.Any(p => Math.Abs(p.Z + DioramaLook.Default.Depth) < 1e-9));
+        Assert.All(faces, f => Assert.All(f.Points, p => Assert.True(Math.Abs(p.X - 40) < 1e-9 || Math.Abs(p.Y - 40) < 1e-9)));
+    }
+
+    [Fact]
+    public void LayerBordersWaveWithTheSeed()
+    {
+        static List<double> Borders(List<EdgeFace> faces) =>
+            faces.Where(f => f.Normal == new Vec3(0, 1, 0)).Select(f => f.Points[0].Z).ToList();
+        var a = Borders(Build(Map((_, _) => "grass"), 1));
+        var b = Borders(Build(Map((_, _) => "grass"), 2));
+        Assert.Equal(a, Borders(Build(Map((_, _) => "grass"), 1)));
+        Assert.NotEqual(a, b);
+        Assert.True(a.Distinct().Count() > 5, "layer borders are flat");
+    }
+
+    [Fact]
+    public void TheSunlitSideIsBrighterAndWaterShowsAsADeeperBand()
+    {
+        var faces = Build(Map((x, _) => x < 6 ? "shallow_water" : "grass"));
+        // The +y side faces the default sun more than the +x side.
+        var yTurf = faces.First(f => f.Normal == new Vec3(0, 1, 0) && f.Points[0].X > 20);
+        var xTurf = faces.First(f => f.Normal == new Vec3(1, 0, 0));
+        Assert.True(yTurf.Color.Luma > xTurf.Color.Luma);
+        // Along +y the first faces sit under water: their cap is the deeper water band.
+        var waterCap = faces.First(f => f.Normal == new Vec3(0, 1, 0));
+        Assert.Equal(-DioramaLook.Default.WaterDepth, waterCap.Points[3].Z, 9);
+        Assert.Equal(-DioramaLook.Default.Turf, yTurf.Points[3].Z, 9);
     }
 }

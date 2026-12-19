@@ -349,7 +349,26 @@ Persistence: Snapshot, SaveFile, SaveStore
   * `BuildingLook` і `VisualCatalog` — дані з `data/visuals/buildings.json`, перевірені при запуску
     проти `defs`.
 
+* `Presentation/Terrain` (Р2):
+  * `TerrainPainter` — колір землі в будь-якій точці як чиста функція (точка, карта, seed, вигляд):
+    деформація координат, частки біомів з B-сплайна по клітинках 4×4, шум країв, матеріали біомів,
+    берег за `ShoreField` (знакова відстань до води), відтінювання схилів сонцем. `Bake` запікає
+    прямокутник текселів паралельно (результат не залежить від порядку).
+  * `TerrainLook` — дані `data/visuals/terrain.json`; `DioramaEdge` — грані зрізу землі на ближніх
+    краях карти.
+* `Presentation/Roads` (Р2): `RoadNetworkShape` (вузли, T-перехрестя, перехрестя, плавні траси),
+  `RoadPaving` (частка бруківки від відстані до будівель), `RoadSnapping` (прилипання інструмента),
+  `RoadLook` — `data/visuals/roads.json`.
+* `Presentation/Colour` (`Rgb`), `Presentation/Noise` (`LatticeHash` — хеш точок решітки для
+  розкиду дрібних деталей).
+
 **Godot (`game/src/View`):**
+* `TerrainView` — текстура від `TerrainPainter` з мипмапами й шейдером дрібного зерна
+  (`game/shaders/terrain_detail.gdshader`, лише на великому наближенні); змінені клітинки
+  перепікаються прямокутниками не частіше ніж 4 рази на секунду.
+* `RoadNetworkView` — усі дороги одним мешем (`game/shaders/road.gdshader`: бруківка поштучно,
+  ґрунт із коліями, м'які краї); перебудовується після змін доріг і будівель.
+* `DioramaEdgeView` — зріз землі одним мешем і тінь діорами.
 * `WorldView.Ground` — вузол з `Units.GroundTransform` (та сама ізо-матриця). Його діти малюють у
   «пласких пікселях» (`Units.ToFlat`): земля, дороги, footprint, привиди, сітка.
 * `WorldView.Objects` — Y-сортований шар: усе, що стоїть на землі, у позиції `Units.ToScreen(world)`.

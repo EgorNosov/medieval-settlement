@@ -5,7 +5,7 @@ using Settlement.Game.Bridge;
 
 namespace Settlement.Game.View;
 
-/// <summary>Placeholder road segment in the ground layer (flat pixels), also used as the road ghost.</summary>
+/// <summary>Road ghost while placing: one straight segment in the ground layer (built roads are drawn by <see cref="RoadNetworkView"/>).</summary>
 public partial class RoadView : Node2D
 {
     private RoadDef _def = null!;

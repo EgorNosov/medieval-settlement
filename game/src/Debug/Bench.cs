@@ -50,9 +50,25 @@ public partial class Bench : Node
             sim.StepOnce();
             placed++;
         }
+        // Roads: rings and spokes between the buildings, where they fit.
+        var road = world.Defs.Roads[0].Id;
+        for (var r = 10.0; r < 120; r += 14)
+        for (var a = 0.0; a < Math.Tau; a += 12.0 / r)
+        {
+            var p0 = start + new Vec2(Math.Cos(a), Math.Sin(a)) * r;
+            var p1 = start + new Vec2(Math.Cos(a + 12.0 / r), Math.Sin(a + 12.0 / r)) * r;
+            var p2 = start + new Vec2(Math.Cos(a), Math.Sin(a)) * (r + 14);
+            foreach (var end in new[] { p1, p2 })
+                if (world.CheckRoadPlacement(road, p0, end) == PlacementError.None)
+                {
+                    sim.Enqueue(new PlaceRoadCommand(road, p0, end));
+                    sim.StepOnce();
+                }
+        }
         sim.Enqueue(new FinishAllConstructionCommand());
         sim.StepOnce();
-        GD.Print($"BENCH scene: {world.BuildingCount} buildings, {world.SettlerCount} settlers");
+        GD.Print($"BENCH scene: {world.BuildingCount} buildings, {world.SettlerCount} settlers, {world.RoadCount} roads");
+        GD.Print($"BENCH terrain bake: {_main.WorldView.Terrain.BakeMilliseconds:0} ms for {_main.WorldView.Terrain.TextureSize} texels");
 
         sim.Clock.SetSpeed(1);
         sim.Clock.Resume();

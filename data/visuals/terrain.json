@@ -1,7 +1,7 @@
 {
   // How the ground is painted from the internal cells (the simulation never reads this file).
-  // Texture resolution: texels along one side of a cell (cells are 2 m, so 4 → 0.5 m a texel).
-  "texelsPerCell": 4,
+  // Texture resolution: texels along one side of a cell (cells are 2 m, so 6 → 0.33 m a texel).
+  "texelsPerCell": 6,
   // Domain warp bends every border between cells: scale is frequency per metre, amount is metres.
   "warp": { "scale": 0.06, "amount": 1.5 },
   // Extra fraying of each border (amount is in cell shares).
@@ -15,6 +15,20 @@
     "softness": 0.3, "wetWidth": 2.2, "wetDarken": 0.22,
     "foamColor": "#e4eee9", "foamWidth": 0.6, "foamStrength": 0.55,
     "depthForDarkest": 10
+  },
+  // The cut-away earth along the two near map edges (the map is a diorama on a table).
+  // depth/step/turf/waterDepth in metres; layers top to bottom, the last fills to the depth;
+  // wobble is how far layer borders wave (m), wobbleScale their frequency per metre.
+  "diorama": {
+    "depth": 12, "step": 2, "wobble": 0.7, "wobbleScale": 0.1, "turf": 0.45, "waterDepth": 1.4,
+    "layers": [
+      { "color": "#4e3826", "thickness": 1.1 },
+      { "color": "#79593a", "thickness": 2.6 },
+      { "color": "#94866f", "thickness": 3.5 },
+      { "color": "#6c675f", "thickness": 1.0 }
+    ],
+    "background": "#1b1c21",
+    "shadow": "#0c0c0f"
   },
   // Per terrain: colours dark/base/light, large patches and fine grain walking that ramp
   // (scale per metre, amount), optional contour bands (strata), speckles and a snow cap.
@@ -36,9 +50,9 @@
       "colors": ["#58823a", "#719c4f", "#8fb365"],
       "patch": { "scale": 0.035, "amount": 0.45 }, "grain": { "scale": 1.1, "amount": 0.12 },
       "speckles": [
-        { "color": "#e9d86a", "density": 0.008, "size": 0.5, "strength": 0.75 },
-        { "color": "#f3f0e4", "density": 0.006, "size": 0.5, "strength": 0.7 },
-        { "color": "#b98ac4", "density": 0.003, "size": 0.5, "strength": 0.7 }
+        { "color": "#e9d86a", "density": 0.006, "size": 0.33, "strength": 0.7 },
+        { "color": "#f3f0e4", "density": 0.004, "size": 0.33, "strength": 0.6 },
+        { "color": "#b98ac4", "density": 0.002, "size": 0.33, "strength": 0.6 }
       ]
     },
     "forest": {

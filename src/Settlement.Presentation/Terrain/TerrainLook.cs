@@ -65,8 +65,9 @@ public sealed class TerrainLook
     };
 
     private TerrainLook(int texelsPerCell, NoiseLayer warp, NoiseLayer edgeNoise, double blendSharpness,
-        double reliefHeight, double reliefStrength, ShoreLook shore, TerrainMaterial[] materials)
+        double reliefHeight, double reliefStrength, ShoreLook shore, TerrainMaterial[] materials, DioramaLook diorama)
     {
+        Diorama = diorama;
         TexelsPerCell = texelsPerCell;
         Warp = warp;
         EdgeNoise = edgeNoise;
@@ -90,6 +91,8 @@ public sealed class TerrainLook
     /// <summary>0 = no slope shading, 1 = full sun shading of slopes.</summary>
     public double ReliefStrength { get; }
     public ShoreLook Shore { get; }
+    /// <summary>The cut-away earth along the near map edges.</summary>
+    public DioramaLook Diorama { get; }
     /// <summary>Material per terrain index (same order as the terrain defs).</summary>
     public IReadOnlyList<TerrainMaterial> Materials { get; }
 
@@ -141,8 +144,27 @@ public sealed class TerrainLook
             materials[i] = file.Materials?.GetValueOrDefault(def.Id) is { } m ? Material(def.Id, m, fallback, errors) : fallback;
         }
 
+        var diorama = ParseDiorama(file.Diorama, errors);
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
-        return new TerrainLook(tpc, warp, edge, sharpness, reliefHeight, reliefStrength, shore, materials);
+        return new TerrainLook(tpc, warp, edge, sharpness, reliefHeight, reliefStrength, shore, materials, diorama);
+    }
+
+    private static DioramaLook ParseDiorama(DioramaData? d, List<string> errors)
+    {
+        var def = DioramaLook.Default;
+        if (d is null) return def;
+        var layers = d.Layers is null
+            ? def.Layers
+            : d.Layers.Select(l => new SoilLayer(Colour(l.Color ?? "", "diorama layer", errors), l.Thickness ?? 1)).ToList();
+        var look = new DioramaLook(
+            d.Depth ?? def.Depth, d.Step ?? def.Step, d.Wobble ?? def.Wobble, d.WobbleScale ?? def.WobbleScale,
+            d.Turf ?? def.Turf, d.WaterDepth ?? def.WaterDepth, layers,
+            d.Background is null ? def.Background : Colour(d.Background, "diorama.background", errors),
+            d.Shadow is null ? def.Shadow : Colour(d.Shadow, "diorama.shadow", errors));
+        if (look.Depth <= 0 || look.Step <= 0 || look.Wobble < 0 || look.WobbleScale <= 0 || look.Turf < 0 || look.WaterDepth < 0
+            || layers.Count == 0 || layers.Any(l => l.Thickness <= 0))
+            errors.Add($"{FileName}: diorama values out of range");
+        return look;
     }
 
     private static TerrainMaterial Material(string id, MaterialData m, TerrainMaterial fallback, List<string> errors)
@@ -202,6 +224,26 @@ public sealed class TerrainLook
         public ReliefData? Relief { get; set; }
         public ShoreData? Shore { get; set; }
         public Dictionary<string, MaterialData>? Materials { get; set; }
+        public DioramaData? Diorama { get; set; }
+    }
+
+    private sealed class DioramaData
+    {
+        public double? Depth { get; set; }
+        public double? Step { get; set; }
+        public double? Wobble { get; set; }
+        public double? WobbleScale { get; set; }
+        public double? Turf { get; set; }
+        public double? WaterDepth { get; set; }
+        public LayerColourData[]? Layers { get; set; }
+        public string? Background { get; set; }
+        public string? Shadow { get; set; }
+    }
+
+    private sealed class LayerColourData
+    {
+        public string? Color { get; set; }
+        public double? Thickness { get; set; }
     }
 
     private sealed class LayerData

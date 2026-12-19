@@ -20,6 +20,18 @@ public class VisualCatalogTests
     }
 
     [Fact]
+    public void TerrainAndRoadLooksLoadFromTheirFiles()
+    {
+        var catalog = VisualCatalog.LoadFromDirectory(VisualsDirectory, TestData.Defs);
+        Assert.Equal(6, catalog.Terrain.TexelsPerCell);
+        Assert.Equal(2.5, catalog.Roads.SnapRadius);
+        // Without the optional files the built-in looks are used.
+        var bare = VisualCatalog.Parse("{}", TestData.Defs);
+        Assert.Equal(Settlement.Presentation.Roads.RoadLook.Default, bare.Roads);
+        Assert.Equal(TestData.Defs.Terrains.Count, bare.Terrain.Materials.Count);
+    }
+
+    [Fact]
     public void DefaultsFillMissingValues()
     {
         var catalog = VisualCatalog.Parse("""{ "defaults": { "wallHeight": 4, "roof": "hip" }, "buildings": { "house": { "roofHeight": 1 } } }""", TestData.Defs);

@@ -22,7 +22,7 @@ namespace Settlement.Game.View;
 public partial class WorldView : Node2D
 {
     private readonly Dictionary<BuildingId, BuildingView> _buildings = new();
-    private readonly Dictionary<RoadId, RoadView> _roads = new();
+    private readonly SortedSet<int> _roadIds = new();
     private readonly Dictionary<SettlerId, SettlerView> _settlers = new();
     private readonly Dictionary<int, CaravanView> _caravans = new();
     private readonly Dictionary<int, EnemyView> _enemies = new();
@@ -30,12 +30,15 @@ public partial class WorldView : Node2D
     private readonly Dictionary<string, Color> _resourceColours = new();
     private readonly List<IDisposable> _subscriptions = [];
     private TerrainView _terrain = null!;
+    private DioramaEdgeView _edge = null!;
     private Node2D _ground = null!;
     private Node2D _footprintLayer = null!;
     private Node2D _groundOverlay = null!;
     private Node2D _objects = null!;
     private VisualCatalog _visuals = null!;
     private Node2D _roadLayer = null!;
+    private RoadNetworkView _roadNetwork = null!;
+    private bool _roadsDirty;
     private Node2D _buildingLayer = null!;
     private Node2D _settlerLayer = null!;
     private Node2D _caravanLayer = null!;
@@ -52,7 +55,9 @@ public partial class WorldView : Node2D
     private int? _selectedParty;
 
     public int BuildingViewCount => _buildings.Count;
-    public int RoadViewCount => _roads.Count;
+    public int RoadViewCount => _roadIds.Count;
+    /// <summary>All roads drawn as one network.</summary>
+    public RoadNetworkView Roads => _roadNetwork;
     public int SettlerViewCount => _settlers.Count;
     public int CaravanViewCount => _caravans.Count;
     public int EnemyViewCount => _enemies.Count;
@@ -61,6 +66,8 @@ public partial class WorldView : Node2D
     /// <summary>Settler discs currently drawn (hidden and garrisoned settlers are not).</summary>
     public int VisibleSettlerCount { get; private set; }
     public TerrainView Terrain => _terrain;
+    /// <summary>Cut-away sides of the map.</summary>
+    public DioramaEdgeView Edge => _edge;
     /// <summary>Ground layer: children draw in flat pixels and are projected by <see cref="Units.GroundTransform"/>.</summary>
     public Node2D Ground => _ground;
     /// <summary>Ground drawings above footprints (placement ghosts, the build grid).</summary>
@@ -81,11 +88,15 @@ public partial class WorldView : Node2D
     public override void _Ready()
     {
         // Ground layer: one isometric transform projects terrain, roads, footprints and ghosts exactly.
+        _edge = new DioramaEdgeView { Name = "DioramaEdge" };
+        AddChild(_edge);
         _ground = new Node2D { Name = "Ground", Transform = Units.GroundTransform };
         _terrain = new TerrainView { Name = "Terrain" };
         _roadLayer = new Node2D { Name = "Roads" };
         _footprintLayer = new Node2D { Name = "Footprints" };
         _groundOverlay = new Node2D { Name = "Overlay" };
+        _roadNetwork = new RoadNetworkView { Name = "Network" };
+        _roadLayer.AddChild(_roadNetwork);
         _ground.AddChild(_terrain);
         _ground.AddChild(_roadLayer);
         _ground.AddChild(_footprintLayer);
@@ -110,7 +121,6 @@ public partial class WorldView : Node2D
         foreach (var s in _subscriptions) s.Dispose();
         _subscriptions.Clear();
         foreach (var v in _buildings.Values) v.QueueFree();
-        foreach (var v in _roads.Values) v.QueueFree();
         foreach (var v in _settlers.Values) v.QueueFree();
         foreach (var v in _caravans.Values) v.QueueFree();
         _caravans.Clear();
@@ -122,7 +132,7 @@ public partial class WorldView : Node2D
         _selectedParty = null;
         _tintSource = "";
         _buildings.Clear();
-        _roads.Clear();
+        _roadIds.Clear();
         _settlers.Clear();
         _selected = null;
         _selectedSettler = null;
@@ -131,9 +141,12 @@ public partial class WorldView : Node2D
         _sim = sim;
         _resourceColours.Clear();
         foreach (var r in sim.World.Defs.Resources) _resourceColours[r.Id] = Units.ParseColour(r.Color);
-        _terrain.Build(sim.World.Map, sim.World.Defs);
+        _terrain.Build(sim.World.Map, sim.World.Defs, visuals.Terrain, sim.World.Seed);
+        _edge.Build(sim.World.Map, sim.World.Defs, visuals.Terrain, _terrain.Painter, sim.World.Seed);
         foreach (var b in sim.World.Buildings) AddBuilding(b);
-        foreach (var r in sim.World.Roads) AddRoad(r);
+        foreach (var r in sim.World.Roads) _roadIds.Add(r.Id.Value);
+        _roadNetwork.Rebuild(sim.World, visuals);
+        _roadsDirty = false;
         foreach (var s in sim.World.Settlers) AddSettler(s);
         foreach (var c in sim.World.Caravans) AddCaravan(c);
         foreach (var v in _factionMarkers.Values) v.QueueFree();
@@ -149,11 +162,12 @@ public partial class WorldView : Node2D
             _factionMarkers[f.Id] = marker;
         }
 
-        _subscriptions.Add(sim.Events.Subscribe<BuildingPlaced>(e => AddBuilding(e.Building)));
-        _subscriptions.Add(sim.Events.Subscribe<BuildingMoved>(e => _buildings[e.Building.Id].Place(e.Building.Position, e.Building.Rotation)));
-        _subscriptions.Add(sim.Events.Subscribe<BuildingRemoved>(e => RemoveBuilding(e.Id)));
-        _subscriptions.Add(sim.Events.Subscribe<RoadPlaced>(e => AddRoad(e.Road)));
-        _subscriptions.Add(sim.Events.Subscribe<RoadRemoved>(e => RemoveRoad(e.Id)));
+        // Roads are cobbled near buildings: building changes re-pave them too.
+        _subscriptions.Add(sim.Events.Subscribe<BuildingPlaced>(e => { AddBuilding(e.Building); _roadsDirty = true; }));
+        _subscriptions.Add(sim.Events.Subscribe<BuildingMoved>(e => { _buildings[e.Building.Id].Place(e.Building.Position, e.Building.Rotation); _roadsDirty = true; }));
+        _subscriptions.Add(sim.Events.Subscribe<BuildingRemoved>(e => { RemoveBuilding(e.Id); _roadsDirty = true; }));
+        _subscriptions.Add(sim.Events.Subscribe<RoadPlaced>(e => { _roadIds.Add(e.Road.Id.Value); _roadsDirty = true; }));
+        _subscriptions.Add(sim.Events.Subscribe<RoadRemoved>(e => { _roadIds.Remove(e.Id.Value); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<SettlerSpawned>(e => AddSettler(e.Settler)));
         _subscriptions.Add(sim.Events.Subscribe<SettlerDied>(e => RemoveSettler(e.Id)));
         _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Commands.SettlerRemoved>(e => RemoveSettler(e.Id)));
@@ -166,6 +180,11 @@ public partial class WorldView : Node2D
     {
         if (_sim is null) return;
         var world = _sim.World;
+        if (_roadsDirty)
+        {
+            _roadNetwork.Rebuild(world, _visuals);
+            _roadsDirty = false;
+        }
 
         // Settlers move once per tick; draw them between the last two ticks for smooth motion.
         var alpha = _sim.Clock.Alpha;
@@ -354,24 +373,10 @@ public partial class WorldView : Node2D
         if (_selected == id) _selected = null;
     }
 
-    private void AddRoad(Road r)
-    {
-        var view = RoadView.Create(_sim.World.Defs.Road(r.DefId));
-        view.Name = r.Id.ToString();
-        view.SetSegment(r.Start, r.End);
-        _roadLayer.AddChild(view);
-        _roads[r.Id] = view;
-    }
-
     private void RemoveSettler(SettlerId id)
     {
         if (_selectedSettler == id) SetSelectedSettler(null);
         if (_settlers.Remove(id, out var view)) view.QueueFree();
-    }
-
-    private void RemoveRoad(RoadId id)
-    {
-        if (_roads.Remove(id, out var view)) view.QueueFree();
     }
 
     private void AddCaravan(Caravan c)

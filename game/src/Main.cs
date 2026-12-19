@@ -107,6 +107,7 @@ public partial class Main : Node2D
             Engine.MaxFps = 0;
             AddChild(new Debug.Bench { Name = "Bench" });
         }
+        if (Array.IndexOf(args, "--showcase") >= 0) AddChild(new Debug.Showcase { Name = "Showcase" });
     }
 
     public void StartNewGame(ulong seed, bool creative = false, string? race = null)

@@ -1,0 +1,21 @@
+{
+  // How roads are drawn (the simulation never reads this file).
+  // Ends of roads closer than joinTolerance (m) join; corners round with up to turnRadius (m);
+  // junctions are squares junctionScale times the road's half width; softEdge (m) blends dirt into the ground.
+  "joinTolerance": 1.0,
+  "turnRadius": 4.0,
+  "junctionScale": 1.35,
+  "softEdge": 0.8,
+  // Cobbles within pavedRadius (m) of a building, fading to dirt over pavedFade (m).
+  "pavedRadius": 12,
+  "pavedFade": 12,
+  // The road tool moves a clicked point onto a road end or side closer than this (m).
+  "snapRadius": 2.5,
+  "dirt": "#957b5c",
+  "dirtDark": "#7d6649",
+  "rut": "#6c5840",
+  "cobbleLight": "#b8b0a0",
+  "cobbleDark": "#857c6c",
+  "mortar": "#5f574b",
+  "cobbleSize": 0.45
+}
