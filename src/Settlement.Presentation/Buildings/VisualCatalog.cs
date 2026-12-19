@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Settlement.Core.Defs;
+using Settlement.Presentation.Terrain;
 
 namespace Settlement.Presentation.Buildings;
 
@@ -23,16 +24,28 @@ public sealed class VisualCatalog
 
     private readonly Dictionary<string, BuildingLook> _buildings;
 
-    private VisualCatalog(Dictionary<string, BuildingLook> buildings) => _buildings = buildings;
+    private VisualCatalog(Dictionary<string, BuildingLook> buildings, TerrainLook terrain)
+    {
+        _buildings = buildings;
+        Terrain = terrain;
+    }
+
+    /// <summary>How the ground is painted.</summary>
+    public TerrainLook Terrain { get; }
 
     /// <summary>Look of a building type (every building type has one: defaults fill the gaps).</summary>
     public BuildingLook Building(string defId) =>
         _buildings.TryGetValue(defId, out var look) ? look : throw new KeyNotFoundException($"No look for building '{defId}'");
 
-    public static VisualCatalog LoadFromDirectory(string directory, DefDatabase defs) =>
-        Parse(File.ReadAllText(Path.Combine(directory, BuildingsFile)), defs);
+    public static VisualCatalog LoadFromDirectory(string directory, DefDatabase defs)
+    {
+        var terrain = Path.Combine(directory, TerrainLook.FileName);
+        return Parse(File.ReadAllText(Path.Combine(directory, BuildingsFile)), defs,
+            File.Exists(terrain) ? File.ReadAllText(terrain) : null);
+    }
 
-    public static VisualCatalog Parse(string buildingsJson, DefDatabase defs)
+    /// <summary>Parses the visual files; a missing terrain file means terrain colours from the defs.</summary>
+    public static VisualCatalog Parse(string buildingsJson, DefDatabase defs, string? terrainJson = null)
     {
         var file = JsonSerializer.Deserialize<BuildingsFileData>(buildingsJson, JsonOptions)
                    ?? throw new InvalidDataException($"{BuildingsFile} is empty");
@@ -58,7 +71,8 @@ public sealed class VisualCatalog
             looks[def.Id] = look;
         }
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
-        return new VisualCatalog(looks);
+        var terrain = terrainJson is null ? TerrainLook.FromDefs(defs) : TerrainLook.Parse(terrainJson, defs);
+        return new VisualCatalog(looks, terrain);
     }
 
     private static bool IsColour(string s) =>

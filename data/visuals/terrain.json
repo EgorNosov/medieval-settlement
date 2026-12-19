@@ -1,0 +1,65 @@
+{
+  // How the ground is painted from the internal cells (the simulation never reads this file).
+  // Texture resolution: texels along one side of a cell (cells are 2 m, so 4 → 0.5 m a texel).
+  "texelsPerCell": 4,
+  // Domain warp bends every border between cells: scale is frequency per metre, amount is metres.
+  "warp": { "scale": 0.06, "amount": 1.5 },
+  // Extra fraying of each border (amount is in cell shares).
+  "edgeNoise": { "scale": 0.6, "amount": 0.3 },
+  // Higher = narrower transitions between biomes (1 = widest).
+  "blendSharpness": 3,
+  // Slope shading: metres of height for elevation 1, and how strongly the sun shades slopes.
+  "relief": { "heightRange": 40, "strength": 0.75 },
+  // Coasts: soft edge (m), wet sand band (m) and darkening, foam line, depth for the darkest water (m).
+  "shore": {
+    "softness": 0.3, "wetWidth": 2.2, "wetDarken": 0.22,
+    "foamColor": "#e4eee9", "foamWidth": 0.6, "foamStrength": 0.55,
+    "depthForDarkest": 10
+  },
+  // Per terrain: colours dark/base/light, large patches and fine grain walking that ramp
+  // (scale per metre, amount), optional contour bands (strata), speckles and a snow cap.
+  "materials": {
+    "deep_water": {
+      "colors": ["#153a5b", "#1d4c74", "#2c668e"],
+      "patch": { "scale": 0.02, "amount": 0.25 }, "grain": { "scale": 0.5, "amount": 0.04 }
+    },
+    "shallow_water": {
+      "colors": ["#256089", "#3a7fa6", "#5fa4bf"],
+      "patch": { "scale": 0.03, "amount": 0.22 }, "grain": { "scale": 0.7, "amount": 0.05 }
+    },
+    "sand": {
+      "colors": ["#bba672", "#d6c38d", "#e8daab"],
+      "patch": { "scale": 0.05, "amount": 0.22 }, "grain": { "scale": 2.0, "amount": 0.12 },
+      "speckles": [ { "color": "#a3967a", "density": 0.025, "size": 0.5, "strength": 0.6 } ]
+    },
+    "grass": {
+      "colors": ["#58823a", "#719c4f", "#8fb365"],
+      "patch": { "scale": 0.035, "amount": 0.45 }, "grain": { "scale": 1.1, "amount": 0.12 },
+      "speckles": [
+        { "color": "#e9d86a", "density": 0.008, "size": 0.5, "strength": 0.75 },
+        { "color": "#f3f0e4", "density": 0.006, "size": 0.5, "strength": 0.7 },
+        { "color": "#b98ac4", "density": 0.003, "size": 0.5, "strength": 0.7 }
+      ]
+    },
+    "forest": {
+      "colors": ["#2b4c23", "#3b6230", "#52763c"],
+      "patch": { "scale": 0.08, "amount": 0.42 }, "grain": { "scale": 0.9, "amount": 0.15 },
+      "speckles": [ { "color": "#6b5a33", "density": 0.03, "size": 0.5, "strength": 0.45 } ]
+    },
+    "rock": {
+      "colors": ["#80765f", "#998e76", "#b4a98f"],
+      "patch": { "scale": 0.06, "amount": 0.35 }, "grain": { "scale": 1.5, "amount": 0.16 },
+      "speckles": [
+        { "color": "#c9c1ae", "density": 0.04, "size": 0.5, "strength": 0.6 },
+        { "color": "#665e50", "density": 0.03, "size": 0.5, "strength": 0.5 },
+        { "color": "#7e9353", "density": 0.05, "size": 0.75, "strength": 0.45 }
+      ]
+    },
+    "mountain": {
+      "colors": ["#57514c", "#6d6760", "#8d867c"],
+      "patch": { "scale": 0.05, "amount": 0.3 }, "grain": { "scale": 1.3, "amount": 0.2 },
+      "strata": { "scale": 0.16, "amount": 0.16 },
+      "snow": { "above": 0.86, "softness": 0.025, "color": "#eef1f3" }
+    }
+  }
+}
