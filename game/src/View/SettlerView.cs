@@ -106,12 +106,12 @@ public partial class SettlerView : Node2D
     }
 
     /// <summary>Screen height of the figure (pixels at zoom 1), for marks above the head.</summary>
-    public float FigureHeight => Units.ToPixels(_person.Race.Build(_person.Appearance).Height * _person.HeightScale * Units.Iso.HeightScale);
+    public float FigureHeight => Units.ToPixels(PeopleSprites.Look.HeightOf(_person) * Units.Iso.HeightScale);
 
     public override void _Draw()
     {
         Redraws++;
-        var radius = _person.Race.Build(_person.Appearance).Radius;
+        var radius = PeopleSprites.Look.RadiusOf(_person);
         if (_alpha > 0.01f)
         {
             PeopleSprites.Shadow(this, Vector2.Zero, radius, _alpha);

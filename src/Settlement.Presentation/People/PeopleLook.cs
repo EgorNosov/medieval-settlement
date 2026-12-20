@@ -141,6 +141,18 @@ public sealed class PeopleLook
     /// <summary>Colour of the player's own soldiers' tabards and shields.</summary>
     public Rgb SettlementColour { get; private init; }
 
+    /// <summary>
+    /// How much bigger people are drawn than their real size next to buildings (1 = true scale).
+    /// It scales every race alike, so their proportions stay; the atlas keeps its resolution.
+    /// </summary>
+    public double FigureScale { get; private init; } = 1;
+
+    /// <summary>Drawn height of a person in metres (build, own jitter, figure scale).</summary>
+    public double HeightOf(PersonLook p) => p.Race.Build(p.Appearance).Height * p.HeightScale * FigureScale;
+
+    /// <summary>Drawn footprint radius of a person in metres (for spacing, shadows and clicks).</summary>
+    public double RadiusOf(PersonLook p) => p.Race.Build(p.Appearance).Radius * p.WidthScale * FigureScale;
+
     public RaceLook Race(string id) => _races.TryGetValue(id, out var r) ? r : Races[0];
     public bool HasRace(string id) => _races.ContainsKey(id);
     public PropLook? Prop(string? id) => id is not null && _props.TryGetValue(id, out var p) ? p : null;
@@ -349,11 +361,14 @@ public sealed class PeopleLook
         var ss = file.Supersample ?? 3;
         if (scale is < 1 or > 8) errors.Add($"{FileName}: spriteScale must be 1..8");
         if (ss is < 1 or > 4) errors.Add($"{FileName}: supersample must be 1..4");
+        var figureScale = file.FigureScale ?? 1;
+        if (figureScale is < 0.5 or > 3) errors.Add($"{FileName}: figureScale must be 0.5..3");
         var settlementColour = Colour(file.SettlementColor, $"{FileName}: settlementColor", "#3a5a9a");
         if (errors.Count > 0) throw new InvalidDataException(string.Join(Environment.NewLine, errors));
         return new PeopleLook(scale, ss, all, props, names, animations, work, cargo, defaultCargo, soldiers, file.Envoy, file.Banner)
         {
             SettlementColour = settlementColour,
+            FigureScale = figureScale,
         };
     }
 
@@ -395,6 +410,7 @@ public sealed class PeopleLook
     {
         public int? SpriteScale { get; set; }
         public int? Supersample { get; set; }
+        public double? FigureScale { get; set; }
         public Dictionary<string, RaceData>? Races { get; set; }
         public Dictionary<string, SetData>? AnimationSets { get; set; }
         public Dictionary<string, PropData>? Props { get; set; }

@@ -491,6 +491,21 @@ public partial class Showcase : Node
                 gallery.Add(new(worker, rule.Anim, frames / 2, Facing.SouthEast, At(i % 7 * 2 - 1, i / 7, 0.85), look.Prop(rule.Tool), cargo));
             }
             await Shot("people_" + race.Id + "_work", At(6, 1), 4f, magnify: 2);
+
+            // Sowing close up: every frame of the cycle, from the two sides the camera sees.
+            gallery.Clear();
+            var sowRule = look.Work.First(w => w.Anim == "sow");
+            var sowFrames = look.Animation(race, "sow").FrameCount;
+            for (var t = 0; t < 2; t++)
+            {
+                var sower = PeopleSprites.Person(race.Id, appearances[t], seed, 300 + t);
+                for (var fr = 0; fr < sowFrames; fr++)
+                {
+                    gallery.Add(new(sower, "sow", fr, Facing.SouthEast, At(fr, t * 2, 2.6, 3.4), look.Prop(sowRule.Tool)));
+                    gallery.Add(new(sower, "sow", fr, Facing.SouthWest, At(fr, t * 2 + 1, 2.6, 3.4), look.Prop(sowRule.Tool)));
+                }
+            }
+            await Shot("people_" + race.Id + "_sow", At(2, 2, 2.6, 3.4), 4f, magnify: 2);
         }
 
         // Soldiers and envoys: the race is the base, the faction gives the colours.
@@ -570,6 +585,14 @@ public partial class Showcase : Node
         await Shot("people_settlement_close", middle, 3.2f);
         await Shot("people_settlement", middle, 1.6f);
         await Shot("people_settlement_far", middle, 0.45f);
+        await Shot("people_settlement_max", middle, 4f);
+        // Silhouettes: someone behind a building, someone among trees.
+        var xray = _main.WorldView.XRay;
+        var byBuilding = Enumerable.Range(0, xray.Count).FirstOrDefault(i => !xray.CoveredByPlants(i), -1);
+        var byPlants = Enumerable.Range(0, xray.Count).FirstOrDefault(xray.CoveredByPlants, -1);
+        if (byBuilding >= 0 && xray.People[byBuilding].LastGround is { } hb) await Shot("people_silhouette_building", hb, 4f, magnify: 2);
+        if (byPlants >= 0 && xray.People[byPlants].LastGround is { } hp) await Shot("people_silhouette_trees", hp, 4f, magnify: 2);
+        GD.Print($"SHOWCASE silhouettes {xray.Count}, by plants {xray.ByPlants}");
         // Close-ups of people at work (different tasks, different races where there are).
         var shown = new HashSet<SettlerActivity>();
         // A building just in front of a spot (nearer the camera, overlapping on screen) hides it.

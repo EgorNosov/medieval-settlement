@@ -1,50 +1,141 @@
 using System.Collections.Generic;
 using Godot;
+using Settlement.Core.Geometry;
+using Settlement.Game.Bridge;
+using Settlement.Presentation.Flora;
 
 namespace Settlement.Game.View;
 
 /// <summary>
-/// Silhouettes of people a building hides (one standing nearer the camera, drawn over them): a
-/// pale shape over the roofs, so nobody gets lost behind a house and a hidden settler can still be
-/// found and clicked. Drawn above every object; which people are hidden <see cref="WorldView"/>
-/// works out once per tick.
+/// Silhouettes of people hidden by a building or a tree drawn over them: a pale shape, so nobody
+/// gets lost behind a house or in a wood and a hidden settler can still be found and clicked.
+/// The silhouettes are clipped to the shapes that cover the hidden people (the buildings'
+/// outlines, the opaque pixels of the tree sprites), so the visible part of a half-hidden figure
+/// keeps its own colours and only the hidden part turns pale. One mask holds every covering
+/// shape (one extra render pass, not one per person). Drawn above every object; which people are
+/// hidden, and by what, <see cref="WorldView"/> works out once per tick.
 /// </summary>
 public partial class PeopleXRay : Node2D
 {
     private const string ShaderCode = @"
 shader_type canvas_item;
-uniform vec4 silhouette : source_color = vec4(0.93, 0.95, 1.0, 0.4);
+uniform vec4 silhouette : source_color = vec4(0.93, 0.95, 1.0, 0.45);
 void fragment() {
     float a = texture(TEXTURE, UV).a;
     COLOR = vec4(silhouette.rgb, step(0.5, a) * silhouette.a * COLOR.a);
 }";
 
-    private readonly List<SettlerView> _hidden = new();
-
-    /// <summary>How many silhouettes are drawn (the autotest checks it).</summary>
-    public int Count => _hidden.Count;
-    public IReadOnlyList<SettlerView> People => _hidden;
-
-    public override void _Ready() =>
-        Material = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
-
-    /// <summary>Replaces the hidden people (call <see cref="CanvasItem.QueueRedraw"/> each frame they move).</summary>
-    public void Set(IReadOnlyCollection<SettlerView> hidden)
+    /// <summary>Draws what covers the hidden people; clips the ghost figures to it.</summary>
+    private sealed partial class Mask : Node2D
     {
-        if (hidden.Count == 0 && _hidden.Count == 0) return;
-        _hidden.Clear();
-        _hidden.AddRange(hidden);
-        QueueRedraw();
-    }
+        public readonly List<IReadOnlyList<Vec2>> Buildings = new();
+        public readonly HashSet<IReadOnlyList<Vec2>> BuildingSet = new(ReferenceEqualityComparer.Instance);
+        public readonly List<FloraInstance> Plants = new();
+        public readonly HashSet<FloraInstance> PlantSet = new();
+        public FloraView? Flora;
 
-    public override void _Draw()
-    {
-        foreach (var v in _hidden)
+        public Mask() => ClipChildren = ClipChildrenMode.Only;
+
+        public override void _Draw()
         {
-            // A view may have been freed since the last tick (the settler died or a game was loaded).
-            if (!IsInstanceValid(v) || !v.Visible || v.LayerCount == 0) continue;
-            // The bare figure only (layer 0): clothes over it would add up to a patchy shape.
-            PeopleSprites.Draw(this, v.Position, v.Person, v.Layers[..1], v.Alpha);
+            foreach (var hull in Buildings)
+            {
+                var points = new Vector2[hull.Count];
+                for (var i = 0; i < hull.Count; i++) points[i] = new Vector2((float)hull[i].X, (float)hull[i].Y);
+                DrawColoredPolygon(points, Colors.White);
+            }
+            if (Flora?.AtlasTexture is not { } texture) return;
+            foreach (var p in Plants)
+            {
+                var rect = Flora.Atlas.Sprite(p.Species, p.Variant).Body;
+                var s = (float)(p.Scale / rect.PixelsPerScreenPixel);
+                DrawSetTransform(Units.ToScreen(p.Position), 0, new Vector2(p.Flip ? -1 : 1, 1));
+                DrawTextureRectRegion(texture, new Rect2(-(float)rect.AnchorX * s, -(float)rect.AnchorY * s, rect.Width * s, rect.Height * s),
+                    new Rect2(rect.X, rect.Y, rect.Width, rect.Height));
+            }
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         }
     }
+
+    /// <summary>The hidden people's bare figures, pale.</summary>
+    private sealed partial class Ghosts : Node2D
+    {
+        public readonly List<SettlerView> People = new();
+
+        public override void _Draw()
+        {
+            foreach (var v in People)
+            {
+                // A view may have been freed since the last tick (the settler died or a game was loaded).
+                if (!IsInstanceValid(v) || !v.Visible || v.LayerCount == 0) continue;
+                // The bare figure only (layer 0): clothes over it would add up to a patchy shape.
+                PeopleSprites.Draw(this, v.Position, v.Person, v.Layers[..1], v.Alpha);
+            }
+        }
+    }
+
+    private readonly Mask _mask = new();
+    private readonly Ghosts _ghosts = new();
+    private readonly List<bool> _byPlants = new();
+
+    /// <summary>How many silhouettes are drawn (the autotest checks it).</summary>
+    public int Count => _ghosts.People.Count;
+    public IReadOnlyList<SettlerView> People => _ghosts.People;
+
+    /// <summary>How many of the hidden people trees or bushes cover (with or without a building).</summary>
+    public int ByPlants { get; private set; }
+
+    /// <summary>Whether hidden person <paramref name="i"/> is covered by plants.</summary>
+    public bool CoveredByPlants(int i) => _byPlants[i];
+
+    public override void _Ready()
+    {
+        AddChild(_mask);
+        _mask.AddChild(_ghosts);
+        _ghosts.Material = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
+    }
+
+    public void Bind(FloraView flora) => _mask.Flora = flora;
+
+    /// <summary>Starts a new list of hidden people (once per tick).</summary>
+    public void Begin()
+    {
+        _ghosts.People.Clear();
+        _byPlants.Clear();
+        _mask.Buildings.Clear();
+        _mask.BuildingSet.Clear();
+        _mask.Plants.Clear();
+        _mask.PlantSet.Clear();
+        ByPlants = 0;
+    }
+
+    /// <summary>Adds a hidden person and what covers them.</summary>
+    public void Add(SettlerView view, IReadOnlyList<IReadOnlyList<Vec2>> buildings, IReadOnlyList<FloraInstance> plants)
+    {
+        _ghosts.People.Add(view);
+        _byPlants.Add(plants.Count > 0);
+        if (plants.Count > 0) ByPlants++;
+        foreach (var b in buildings)
+            if (_mask.BuildingSet.Add(b)) _mask.Buildings.Add(b);
+        foreach (var p in plants)
+            if (_mask.PlantSet.Add(p)) _mask.Plants.Add(p);
+    }
+
+    /// <summary>Ends the list: the mask and the figures are drawn again.</summary>
+    public void End()
+    {
+        _mask.Visible = _ghosts.People.Count > 0;
+        _mask.QueueRedraw();
+        _ghosts.QueueRedraw();
+    }
+
+    /// <summary>Forgets everybody (a new map).</summary>
+    public void Clear()
+    {
+        Begin();
+        End();
+    }
+
+    /// <summary>Redraws the figures (they move every frame; the mask changes once per tick).</summary>
+    public void RedrawFigures() => _ghosts.QueueRedraw();
 }

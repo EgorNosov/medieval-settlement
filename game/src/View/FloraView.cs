@@ -49,6 +49,8 @@ public partial class FloraView : Node2D
     private int _tilesX;
     private int _tilesY;
     private List<FloraInstance>[] _tiles = [];
+    // Trees and bushes of each tile (what can hide a person), for the silhouette check.
+    private List<FloraInstance>[] _standing = [];
     // Yard decorations (DecorPlanner), bucketed by tile like the plants; drawn in the same bands.
     private List<FloraInstance>[] _decor = [];
     private readonly SortedSet<int> _dirtyDecor = [];
@@ -68,6 +70,8 @@ public partial class FloraView : Node2D
     private int[] _firstSprite = [];
 
     public FloraAtlas Atlas => _atlas;
+    /// <summary>The plants' atlas on the GPU (people's silhouettes clip to tree sprites with it).</summary>
+    public Texture2D? AtlasTexture { get; private set; }
     public FloraScatter Scatter => _scatter;
     public int TileCount => _tiles.Length;
     public int BandCount => _bands.Length;
@@ -124,6 +128,8 @@ public partial class FloraView : Node2D
         _tilesX = (int)Math.Ceiling(map.WorldWidth / TileSize);
         _tilesY = (int)Math.Ceiling(map.WorldHeight / TileSize);
         _tiles = new List<FloraInstance>[_tilesX * _tilesY];
+        _standing = new List<FloraInstance>[_tiles.Length];
+        for (var i = 0; i < _standing.Length; i++) _standing[i] = [];
         _decor = new List<FloraInstance>[_tiles.Length];
         for (var i = 0; i < _decor.Length; i++) _decor[i] = [];
         _tileObstacleSignature = new long[_tiles.Length];
@@ -397,6 +403,61 @@ public partial class FloraView : Node2D
         ShadowBakeMilliseconds = clock.Elapsed.TotalMilliseconds;
     }
 
+    // Trees and bushes by the canvas cells their sprites cover (what may hide a person there).
+    private const float CoverCell = 16f;
+    private readonly Dictionary<(int, int), List<FloraInstance>> _coverGrid = new();
+    private bool _coverDirty = true;
+
+    /// <summary>
+    /// Trees and bushes whose drawn sprite may cover a canvas rectangle, as drawn (density applied).
+    /// A canvas grid of their boxes, rebuilt when plants change.
+    /// </summary>
+    public void StandingCovering(Rect2 canvas, List<FloraInstance> into)
+    {
+        if (!_standingEnabled) return;
+        if (_coverDirty) RebuildCoverGrid();
+        var x0 = (int)Math.Floor(canvas.Position.X / CoverCell);
+        var y0 = (int)Math.Floor(canvas.Position.Y / CoverCell);
+        var x1 = (int)Math.Floor(canvas.End.X / CoverCell);
+        var y1 = (int)Math.Floor(canvas.End.Y / CoverCell);
+        for (var y = y0; y <= y1; y++)
+        for (var x = x0; x <= x1; x++)
+        {
+            if (!_coverGrid.TryGetValue((x, y), out var list)) continue;
+            foreach (var p in list)
+            {
+                if (_density < 1f && (p.Bits >> 16 & 0xFFFF) >= _density * 65536f) continue;
+                // A plant spanning several cells is listed in each: report it once (its home cell
+                // is the first one the rectangle reaches).
+                var box = Settlement.Presentation.People.FigureCover.PlantBox(_atlas, p, Units.Iso);
+                var hx = Math.Max(x0, (int)Math.Floor(box.MinX / CoverCell));
+                var hy = Math.Max(y0, (int)Math.Floor(box.MinY / CoverCell));
+                if (hx == x && hy == y) into.Add(p);
+            }
+        }
+    }
+
+    private void RebuildCoverGrid()
+    {
+        foreach (var list in _coverGrid.Values) list.Clear();
+        foreach (var tile in _standing)
+            foreach (var p in tile)
+            {
+                var box = Settlement.Presentation.People.FigureCover.PlantBox(_atlas, p, Units.Iso);
+                for (var y = (int)Math.Floor(box.MinY / CoverCell); y <= (int)Math.Floor(box.MaxY / CoverCell); y++)
+                for (var x = (int)Math.Floor(box.MinX / CoverCell); x <= (int)Math.Floor(box.MaxX / CoverCell); x++)
+                {
+                    if (!_coverGrid.TryGetValue((x, y), out var list)) _coverGrid[(x, y)] = list = [];
+                    list.Add(p);
+                }
+            }
+        _coverDirty = false;
+    }
+
+    /// <summary>Canvas Y the band holding a plant is sorted by (it is drawn over nodes above it).</summary>
+    public static float SortY(FloraInstance p) =>
+        (float)((Math.Floor((p.X + p.Y) / BandWidth) + 0.5) * BandWidth / 2 * Units.PixelsPerMetre);
+
     /// <summary>Plants cached for a world rectangle (tests and the showcase).</summary>
     public IEnumerable<FloraInstance> InstancesIn(Aabb area)
     {
@@ -417,6 +478,8 @@ public partial class FloraView : Node2D
         foreach (var p in _tiles[i])
             (_look.Species[p.Species].Layer == FloraLayer.Ground ? ground : standing).Add(p);
         ground.Sort((a, b) => (a.X + a.Y).CompareTo(b.X + b.Y));
+        _standing[i] = standing;
+        _coverDirty = true;
         Fill(_groundTiles[i], ground, Vector2.Zero, shadow: false);
     }
 
@@ -555,7 +618,8 @@ public partial class FloraView : Node2D
 
         var shader = GD.Load<Shader>("res://shaders/flora.gdshader");
         _material = new ShaderMaterial { Shader = shader };
-        _material.SetShaderParameter("atlas", ImageTexture.CreateFromImage(image));
+        AtlasTexture = ImageTexture.CreateFromImage(image);
+        _material.SetShaderParameter("atlas", AtlasTexture);
         _material.SetShaderParameter("mask", ImageTexture.CreateFromImage(mask));
         _material.SetShaderParameter("rects", rects.ToArray());
         _material.SetShaderParameter("atlas_size", new Vector2(_atlas.Width, _atlas.Height));

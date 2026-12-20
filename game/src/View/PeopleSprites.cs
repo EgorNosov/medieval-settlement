@@ -44,7 +44,7 @@ public static class PeopleSprites
     /// </summary>
     public static void Draw(CanvasItem item, Vector2 foot, PersonLook person, ReadOnlySpan<PersonLayer> layers, float alpha)
     {
-        var s = 1f / Look.SpriteScale;
+        var s = (float)Look.FigureScale / Look.SpriteScale;
         var sx = s * (float)person.WidthScale;
         var sy = s * (float)person.HeightScale;
         foreach (var l in layers)

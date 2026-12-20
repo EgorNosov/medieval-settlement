@@ -244,6 +244,57 @@ public class FloraTests
 
     private static readonly Lazy<FloraAtlas> Atlas = new(() => FloraSprites.Paint(Look, new IsoProjection(), 777));
 
+    // ----- What a tree hides (people's silhouettes, R6) -----
+
+    [Fact]
+    public void ATreeIsOpaqueWhereItsSpriteIsDrawnAndMirroredWhenFlipped()
+    {
+        var atlas = Atlas.Value;
+        var iso = new IsoProjection();
+        var oak = Look.Species.Select((sp, i) => (sp, i)).First(x => x.sp.Id == "oak").i;
+        var tree = new FloraInstance(50, 50, (ushort)oak, 0, false, 1f, 0, 0);
+        var box = Settlement.Presentation.People.FigureCover.PlantBox(atlas, tree, iso);
+        var foot = iso.Project(tree.Position);
+        // The crown (a third of the way down the sprite, over the foot) is opaque; beside the sprite nothing is.
+        var crown = new Vec2(foot.X, box.MinY + (box.MaxY - box.MinY) * 0.33);
+        Assert.True(Settlement.Presentation.People.FigureCover.PlantAlphaAt(atlas, tree, iso, crown) > 0.5);
+        Assert.Equal(0, Settlement.Presentation.People.FigureCover.PlantAlphaAt(atlas, tree, iso, new Vec2(box.MaxX + 2, crown.Y)));
+        Assert.Equal(0, Settlement.Presentation.People.FigureCover.PlantAlphaAt(atlas, tree, iso, new Vec2(foot.X, box.MinY - 2)));
+        // Flipped: the same pixels, mirrored about the foot.
+        var flipped = tree with { Flip = true };
+        for (var dx = -12.0; dx <= 12; dx += 1.5)
+        for (var y = box.MinY + 1; y < box.MaxY; y += 3)
+            Assert.Equal(Settlement.Presentation.People.FigureCover.PlantAlphaAt(atlas, tree, iso, new Vec2(foot.X + dx + 0.25, y)),
+                Settlement.Presentation.People.FigureCover.PlantAlphaAt(atlas, flipped, iso, new Vec2(foot.X - dx - 0.25, y)), 3);
+    }
+
+    [Fact]
+    public void ACrownHidesAPersonButATrunkInFrontDoesNot()
+    {
+        var atlas = Atlas.Value;
+        var iso = new IsoProjection();
+        var oak = Look.Species.Select((sp, i) => (sp, i)).First(x => x.sp.Id == "oak").i;
+        var person = new Vec2(40, 40);
+        var foot = iso.Project(person);
+        var height = 1.74 * 1.3 * iso.HeightScale * iso.PixelsPerMetre; // a man at figureScale 1.3
+        var half = 0.4 * 1.3 * iso.PixelsPerMetre * 0.8;
+        int Covered(FloraInstance t) => Settlement.Presentation.People.FigureCover.Count(foot, half, height,
+            at => Settlement.Presentation.People.FigureCover.PlantAlphaAt(atlas, t, iso, at) > 0.5);
+
+        // Just in front and a little aside: the trunk hides one side of the figure, no silhouette.
+        var trunk = new FloraInstance(40.6f, 40f, (ushort)oak, 0, false, 1f, 0, 0);
+        var t0 = Covered(trunk);
+        Assert.True(t0 >= 1 && t0 < Settlement.Presentation.People.FigureCover.Needed, $"trunk {t0}");
+        // Further in front the crown comes down over the person: a silhouette.
+        var best = Enumerable.Range(1, 40).Select(k => Covered(new FloraInstance(40 + k * 0.25f, 40 + k * 0.25f, (ushort)oak, 0, false, 1f, 0, 0))).Max();
+        Assert.True(best >= Settlement.Presentation.People.FigureCover.Needed, $"best {best}");
+        // A narrow strip (a trunk) never covers enough on its own; a wide upper band (a crown) does.
+        Assert.True(Settlement.Presentation.People.FigureCover.Count(foot, half, height, at => Math.Abs(at.X - foot.X) < half * 0.3)
+            < Settlement.Presentation.People.FigureCover.Needed);
+        Assert.True(Settlement.Presentation.People.FigureCover.Count(foot, half, height, at => at.Y < foot.Y - height * 0.45)
+            >= Settlement.Presentation.People.FigureCover.Needed - 1);
+    }
+
     [Fact]
     public void EveryVariantIsPaintedInsideTheAtlas()
     {

@@ -146,8 +146,9 @@ public partial class WorldView : Node2D
         AddChild(floraGround);
         MoveChild(floraGround, _ground.GetIndex() + 1);
         _flora.Attach(floraGround, _objects);
-        _xray = new PeopleXRay { Name = "PeopleXRay" };
+        _xray = new PeopleXRay { Name = "PeopleXRay", TextureFilter = TextureFilterEnum.LinearWithMipmaps };
         AddChild(_xray);
+        _xray.Bind(_flora);
         _flora.ShadowsToggled += () => _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
     }
 
@@ -182,7 +183,7 @@ public partial class WorldView : Node2D
         _crowdTick = -1;
         _crowdLayout = new CrowdLayout();
         _hiddenPeople.Clear();
-        _xray.Set(_hiddenPeople);
+        _xray.Clear();
         _resourceColours.Clear();
         foreach (var r in sim.World.Defs.Resources) _resourceColours[r.Id] = Units.ParseColour(r.Color);
         _terrain.Build(sim.World.Map, sim.World.Defs, visuals.Terrain, sim.World.Seed);
@@ -559,6 +560,37 @@ public partial class WorldView : Node2D
         return best;
     }
 
+    /// <summary>
+    /// The settler whose drawn figure covers a canvas point (a box from the feet to the top of the
+    /// head, as wide as the body). Where figures overlap (a squad, a queue), the one whose upright
+    /// axis passes nearest the point wins, then the one nearer the viewer, then the lower id: a
+    /// click on someone's feet or body picks them even with a neighbour drawn over them. Bigger
+    /// figures (figureScale) are hit on the head and body, not only at the feet.
+    /// </summary>
+    public SettlerId? SettlerAtCanvas(Vector2 canvas)
+    {
+        SettlerId? best = null;
+        var bestY = float.MinValue;
+        var bestAxis = float.MaxValue;
+        foreach (var (id, v) in _settlers)
+        {
+            if (!v.Visible || v.Alpha < 0.5f) continue;
+            var foot = v.Position;
+            var half = Math.Max(Units.ToPixels(PeopleSprites.Look.RadiusOf(v.Person)) * 0.9f, 2f);
+            if (Math.Abs(canvas.X - foot.X) > half || canvas.Y > foot.Y + half * 0.6f || canvas.Y < foot.Y - v.FigureHeight - half * 0.3f) continue;
+            // Distance to the axis (feet to head), in whole pixels so near ties go to the front figure.
+            var below = Math.Max(0, canvas.Y - foot.Y);
+            var axis = MathF.Round(MathF.Sqrt((canvas.X - foot.X) * (canvas.X - foot.X) + below * below) * 2) / 2;
+            if (axis < bestAxis || (axis == bestAxis && (foot.Y > bestY || (foot.Y == bestY && best is { } b && id.Value < b.Value))))
+            {
+                best = id;
+                bestY = foot.Y;
+                bestAxis = axis;
+            }
+        }
+        return best;
+    }
+
     public (BuildingId Id, double Depth)? BuildingAtCanvas(Vector2 canvas)
     {
         var p = new Settlement.Core.Geometry.Vec2(canvas.X, canvas.Y);
@@ -639,6 +671,8 @@ public partial class WorldView : Node2D
         _lastGameTime = gameTime;
         var zoom = GetViewport()?.GetCamera2D()?.Zoom.X ?? 1f;
         var simplified = zoom < SimplifiedZoom;
+        // Far out figures are a few pixels: silhouettes would cost a render pass for nothing.
+        if (_xray.Visible == simplified) _xray.Visible = !simplified;
         var look = PeopleSprites.Look;
         var findHidden = false;
         if (clock.CurrentTick != _crowdTick)
@@ -699,34 +733,76 @@ public partial class WorldView : Node2D
             FindHiddenPeople();
             HiddenPeopleMs += System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
         }
-        if (_xray.Count > 0) _xray.QueueRedraw();
+        if (_xray.Count > 0) _xray.RedrawFigures();
         PeopleSyncMs += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 
     /// <summary>
-    /// People a building hides: one drawn after them (nearer the camera) whose silhouette covers
-    /// their upper body. Their pale shapes are drawn over the roofs.
+    /// People hidden by what is drawn after them (nearer the camera): buildings by their drawn
+    /// silhouette, trees and bushes by the opaque pixels of their sprites. A person counts as
+    /// hidden when most of the figure is covered (<see cref="FigureCover"/>); their pale shapes are
+    /// drawn over everything. Everybody is checked (the camera may move while the game is paused).
     /// </summary>
     private void FindHiddenPeople()
     {
         _hiddenPeople.Clear();
+        _xray.Begin();
+        // Screen boxes of the buildings' outlines, once per tick (most are nowhere near a given person).
+        _buildingBoxes.Clear();
+        foreach (var b in _buildings.Values)
+        {
+            if (b.Ghost != GhostState.None || b.Silhouette.Count == 0) continue;
+            double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+            foreach (var q in b.Silhouette)
+            {
+                minX = Math.Min(minX, q.X); maxX = Math.Max(maxX, q.X);
+                minY = Math.Min(minY, q.Y); maxY = Math.Max(maxY, q.Y);
+            }
+            _buildingBoxes.Add((b, minX, minY, maxX, maxY));
+        }
         foreach (var v in _settlers.Values)
         {
-            if (!v.Visible) continue;
+            if (!v.Visible || v.Alpha < 0.5f) continue;
             var foot = v.Position;
-            var probe = new Vec2(foot.X, foot.Y - v.FigureHeight * 0.55);
-            foreach (var b in _buildings.Values)
-            {
-                if (b.Position.Y <= foot.Y || b.Ghost != GhostState.None) continue;
-                if (Settlement.Presentation.Iso.ScreenGeometry.ConvexContains(b.Silhouette, probe))
-                {
-                    _hiddenPeople.Add(v);
-                    break;
-                }
-            }
+            var height = v.FigureHeight;
+            var half = Units.ToPixels(PeopleSprites.Look.RadiusOf(v.Person)) * 0.8f;
+            var footV = new Vec2(foot.X, foot.Y);
+
+            // What may cover the figure: buildings sorted after it, and plants whose band is.
+            _coverBuildings.Clear();
+            foreach (var (b, minX, minY, maxX, maxY) in _buildingBoxes)
+                if (b.Position.Y > foot.Y && maxX >= foot.X - half && minX <= foot.X + half && maxY >= foot.Y - height && minY <= foot.Y)
+                    _coverBuildings.Add(b);
+            _coverPlants.Clear();
+            _plantScratch.Clear();
+            _flora.StandingCovering(new Rect2(foot.X - half, foot.Y - height, 2 * half, height), _plantScratch);
+            foreach (var p in _plantScratch)
+                if (FloraView.SortY(p) > foot.Y) _coverPlants.Add(p);
+            if (_coverBuildings.Count == 0 && _coverPlants.Count == 0) continue;
+            var covered = FigureCover.Count(footV, half, height, Covered);
+            if (covered < FigureCover.Needed) continue;
+            _hiddenPeople.Add(v);
+            _coverHulls.Clear();
+            foreach (var b in _coverBuildings) _coverHulls.Add(b.Silhouette);
+            _xray.Add(v, _coverHulls, _coverPlants);
         }
-        _xray.Set(_hiddenPeople);
+        _xray.End();
+
+        bool Covered(Vec2 at)
+        {
+            foreach (var b in _coverBuildings)
+                if (Settlement.Presentation.Iso.ScreenGeometry.ConvexContains(b.Silhouette, at)) return true;
+            foreach (var p in _coverPlants)
+                if (FigureCover.PlantAlphaAt(_flora.Atlas, p, Units.Iso, at) > 0.5) return true;
+            return false;
+        }
     }
+
+    private readonly List<BuildingView> _coverBuildings = new();
+    private readonly List<(BuildingView View, double MinX, double MinY, double MaxX, double MaxY)> _buildingBoxes = new();
+    private readonly List<IReadOnlyList<Vec2>> _coverHulls = new();
+    private readonly List<Settlement.Presentation.Flora.FloraInstance> _coverPlants = new();
+    private readonly List<Settlement.Presentation.Flora.FloraInstance> _plantScratch = new();
 
     /// <summary>Spreads people standing on one spot (workers at a door, a queue at a well) into free places nearby. Once per tick.</summary>
     private void SpreadCrowds(GameWorld world)
@@ -737,10 +813,10 @@ public partial class WorldView : Node2D
         {
             if (!_settlers.TryGetValue(s.Id, out var view) || s.Sheltered) continue;
             var still = s.Position.DistanceTo(s.PreviousPosition) <= 1e-6 && view.Presence > 0.5;
-            _crowd.Add(new CrowdLayout.Person(s.Id.Value, s.Position, view.Person.Race.Build(view.Person.Appearance).Radius * view.Person.WidthScale, still));
+            _crowd.Add(new CrowdLayout.Person(s.Id.Value, s.Position, PeopleSprites.Look.RadiusOf(view.Person), still));
             _crowdViews.Add(view);
         }
-        var offsets = _crowdLayout.Spread(_crowd, world.Nav.IsWalkable);
+        var offsets = _crowdLayout.Spread(_crowd, world.Nav.IsWalkable, world.Nav.Version);
         var spread = 0;
         for (var i = 0; i < offsets.Length; i++)
         {

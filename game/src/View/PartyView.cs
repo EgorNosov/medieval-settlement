@@ -86,7 +86,7 @@ public partial class PartyView : Node2D
                 var anim = look.Animation(person.Race, look.AnimationNames[_anim]);
                 var frame = _frame % anim.FrameCount;
                 var n = PersonDrawList.Build(PeopleSprites.Atlas, look, person, action, frame, _facing, _layers);
-                PeopleSprites.Shadow(this, Slot(i), person.Race.Build(person.Appearance).Radius, 1);
+                PeopleSprites.Shadow(this, Slot(i), PeopleSprites.Look.RadiusOf(person), 1);
                 PeopleSprites.Draw(this, Slot(i), person, _layers.AsSpan(0, n), 1);
             }
         }

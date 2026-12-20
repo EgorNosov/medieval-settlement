@@ -66,13 +66,16 @@ public static class PersonAnimator
 
 /// <summary>
 /// Spreads people who stand still (workers at a door, a village idle at the store) so they do not
-/// stand inside each other: each keeps its place if it is free, else takes the nearest free place
-/// round its spot. Visual only: offsets of at most <c>maxOffset</c> metres, never onto ground
-/// <c>passable</c> rejects. Walkers are not moved.
+/// stand inside each other. Visual only: offsets of at most <c>maxOffset</c> metres, never onto
+/// ground <c>passable</c> rejects. Walkers are not moved.
 /// <para>
-/// It remembers last tick's places: someone still standing on the same spot keeps the same place
-/// (one check instead of a search, and the crowd does not reshuffle when somebody leaves); only
-/// newcomers search, by key. The result depends only on the inputs since the layout was created.
+/// Deterministic and without memory: the result is a function of the people standing (their
+/// stable keys, spots and sizes) and the ground, not of the order they arrived in, the order of
+/// the list or any earlier call, so a loaded game puts everybody back in the same places.
+/// People are placed by key; each tries its own spot, then the rings round it nearest first,
+/// starting each ring at a place hashed from its key. Because the starting places differ, people
+/// rarely compete for the same place, and someone leaving or joining moves only the few whose
+/// places collided with theirs, not the whole crowd.
 /// </para>
 /// </summary>
 public sealed class CrowdLayout
@@ -83,57 +86,98 @@ public sealed class CrowdLayout
     private const double Cell = 1.0;
 
     private readonly double _maxOffset;
-    /// <summary>Last places by key: the spot the person stood on, where it was put, and whether no free place was found.</summary>
-    private Dictionary<long, (Vec2 Spot, Vec2 Place, bool Stuck)> _last = new();
-    private Dictionary<long, (Vec2 Spot, Vec2 Place, bool Stuck)> _next = new();
     private readonly Dictionary<(int, int), List<(Vec2 At, double Radius)>> _grid = new();
     private readonly List<List<(Vec2 At, double Radius)>> _spareLists = new();
-    private readonly Dictionary<double, Vec2[]> _rings = new();
+    private readonly Dictionary<double, Vec2[][]> _rings = new();
     private readonly List<int> _still = new();
+    private readonly HashSet<Vec2> _taken = new();
+    private readonly Dictionary<(long Key, int Ring), int[]> _orders = new();
+    private readonly List<Person> _lastStill = new();
+    private readonly List<Vec2> _lastOffsets = new();
+    private long _lastGround = long.MinValue;
 
     public CrowdLayout(double maxOffset = 4) => _maxOffset = maxOffset;
 
-    public Vec2[] Spread(IReadOnlyList<Person> people, Func<Vec2, bool> passable)
+    /// <summary>
+    /// Offsets (metres) for <paramref name="people"/>, in their order. <paramref name="groundVersion"/>
+    /// must change whenever <paramref name="passable"/> may answer differently (the nav grid's
+    /// version): while it and the people standing are the same as last call, the last places are
+    /// reused instead of worked out again (they would come out the same).
+    /// </summary>
+    public Vec2[] Spread(IReadOnlyList<Person> people, Func<Vec2, bool> passable, long groundVersion = 0)
     {
         var offsets = new Vec2[people.Count];
-        foreach (var list in _grid.Values) { list.Clear(); _spareLists.Add(list); }
-        _grid.Clear();
-        _next.Clear();
         _still.Clear();
         for (var i = 0; i < people.Count; i++)
             if (people[i].Still) _still.Add(i);
-        _still.Sort((a, b) => people[a].Key.CompareTo(people[b].Key));
+        // By key (then spot, for equal keys), so the input order does not matter.
+        _still.Sort((a, b) =>
+        {
+            var c = people[a].Key.CompareTo(people[b].Key);
+            if (c == 0) c = people[a].Position.X.CompareTo(people[b].Position.X);
+            if (c == 0) c = people[a].Position.Y.CompareTo(people[b].Position.Y);
+            return c;
+        });
 
-        // 1. People on the same spot as last tick keep their place if it is still free.
-        foreach (var i in _still)
+        // The same people standing on the same spots, on the same ground: the same places.
+        if (groundVersion == _lastGround && _still.Count == _lastStill.Count)
         {
-            var p = people[i];
-            if (!_last.TryGetValue(p.Key, out var was) || was.Spot != p.Position) continue;
-            if (was.Stuck || Free(was.Place, p.Radius)) Put(i, p, was.Place, was.Stuck, offsets);
+            var same = true;
+            for (var n = 0; n < _still.Count && same; n++)
+            {
+                var p = people[_still[n]];
+                var q = _lastStill[n];
+                same = p.Key == q.Key && p.Position == q.Position && p.Radius == q.Radius;
+            }
+            if (same)
+            {
+                for (var n = 0; n < _still.Count; n++) offsets[_still[n]] = _lastOffsets[n];
+                return offsets;
+            }
         }
-        // 2. Newcomers (and those whose place was taken): their own spot if free, else the nearest free place.
+        foreach (var list in _grid.Values) { list.Clear(); _spareLists.Add(list); }
+        _grid.Clear();
+        _taken.Clear();
+
         foreach (var i in _still)
         {
             var p = people[i];
-            if (_next.ContainsKey(p.Key)) continue;
             var at = p.Position;
-            var stuck = false;
             if (!Free(at, p.Radius))
             {
-                stuck = true;
-                foreach (var o in Ring(Math.Max(MinSpacing, p.Radius * 2) * 0.5))
+                var found = false;
+                var rings = Rings(Math.Max(MinSpacing, p.Radius * 2));
+                for (var k = 0; k < rings.Length && !found; k++)
                 {
-                    var c = p.Position + o;
-                    if (Free(c, p.Radius) && passable(c)) { at = c; stuck = false; break; }
+                    // This person's own order of the ring's places (a hash per place), so two
+                    // people rarely queue for the same places one after the other.
+                    var ring = rings[k];
+                    foreach (var j in Order(p.Key, k, ring.Length))
+                    {
+                        var c = p.Position + ring[j];
+                        // Somebody already on this very place: no need to measure.
+                        if (_taken.Contains(c)) continue;
+                        if (Free(c, p.Radius) && passable(c)) { at = c; found = true; break; }
+                    }
                 }
+                // No free place within reach: stays on its spot.
             }
-            Put(i, p, at, stuck, offsets);
+            Put(at, p.Radius);
+            _taken.Add(at);
+            offsets[i] = at - p.Position;
         }
-        (_last, _next) = (_next, _last);
+        _lastGround = groundVersion;
+        _lastStill.Clear();
+        _lastOffsets.Clear();
+        foreach (var i in _still)
+        {
+            _lastStill.Add(people[i]);
+            _lastOffsets.Add(offsets[i]);
+        }
         return offsets;
     }
 
-    private void Put(int i, Person p, Vec2 at, bool stuck, Vec2[] offsets)
+    private void Put(Vec2 at, double radius)
     {
         var key = CellOf(at);
         if (!_grid.TryGetValue(key, out var bucket))
@@ -142,9 +186,7 @@ public sealed class CrowdLayout
             if (_spareLists.Count > 0) _spareLists.RemoveAt(_spareLists.Count - 1);
             _grid[key] = bucket;
         }
-        bucket.Add((at, p.Radius));
-        _next[p.Key] = (p.Position, at, stuck);
-        offsets[i] = at - p.Position;
+        bucket.Add((at, radius));
     }
 
     private bool Free(Vec2 p, double r)
@@ -160,23 +202,54 @@ public sealed class CrowdLayout
 
     private static (int, int) CellOf(Vec2 p) => ((int)Math.Floor(p.X / Cell), (int)Math.Floor(p.Y / Cell));
 
-    /// <summary>Places round a spot, nearest first (cached per step); the inner ring sits beside and behind.</summary>
-    private Vec2[] Ring(double step)
+    /// <summary>
+    /// A person's own order of the places of ring <paramref name="k"/> (a hash per place), so two
+    /// people rarely queue for the same places one after the other. Cached per key and ring.
+    /// </summary>
+    private int[] Order(long key, int k, int count)
     {
-        if (_rings.TryGetValue(step, out var ring)) return ring;
-        var list = new List<Vec2>();
-        for (var k = 1; k * step <= _maxOffset + 1e-9; k++)
+        if (_orders.TryGetValue((key, k), out var order) && order.Length == count) return order;
+        var scored = new (ulong Score, int Place)[count];
+        for (var j = 0; j < count; j++) scored[j] = (Mix((ulong)key, ((ulong)(uint)k << 16) | (uint)j), j);
+        Array.Sort(scored);
+        order = new int[count];
+        for (var j = 0; j < count; j++) order[j] = scored[j].Place;
+        if (_orders.Count > 50_000) _orders.Clear();
+        return _orders[(key, k)] = order;
+    }
+
+    /// <summary>SplitMix64 of a key and a ring number: where in the ring that person starts looking.</summary>
+    private static ulong Mix(ulong key, ulong ring)
+    {
+        var z = key * 0x9E3779B97F4A7C15UL + ring * 0xBF58476D1CE4E5B9UL + 0x94D049BB133111EBUL;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        return z ^ (z >> 31);
+    }
+
+    /// <summary>
+    /// Rings of a hexagonal lattice round a spot, nearest ring first (cached per spacing). Places
+    /// of a lattice are one spacing apart, so taking one never blocks another: people compete
+    /// only for the very same place, which keeps changes local.
+    /// </summary>
+    private Vec2[][] Rings(double spacing)
+    {
+        if (_rings.TryGetValue(spacing, out var rings)) return rings;
+        (int Q, int R)[] dirs = [(1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1)];
+        var list = new List<Vec2[]>();
+        for (var k = 1; k * spacing * 0.87 <= _maxOffset + 1e-9; k++)
         {
-            var r = k * step;
-            var count = 6 * k;
-            for (var j = 0; j < count; j++)
+            var ring = new List<Vec2>(6 * k);
+            var (q, r) = (-k, k); // dirs[4] * k
+            for (var side = 0; side < 6; side++)
+            for (var step = 0; step < k; step++)
             {
-                // Alternate sides so two people stand left and right, not both on one side.
-                var turn = (j + 1) / 2 * (j % 2 == 0 ? -1 : 1);
-                var a = Math.PI / 4 + turn * Math.PI * 2 / count;
-                list.Add(new Vec2(Math.Cos(a) * r, Math.Sin(a) * r));
+                var at = new Vec2(spacing * (q + r * 0.5), spacing * (r * Math.Sqrt(3) / 2));
+                if (at.Length <= _maxOffset + 1e-9) ring.Add(at);
+                (q, r) = (q + dirs[side].Q, r + dirs[side].R);
             }
+            if (ring.Count > 0) list.Add(ring.ToArray());
         }
-        return _rings[step] = list.ToArray();
+        return _rings[spacing] = list.ToArray();
     }
 }

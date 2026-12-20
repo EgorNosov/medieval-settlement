@@ -1816,6 +1816,16 @@ public partial class AutoTest : Node
             await Step();
             await CancelTool();
         }
+        // A woodcutter by the forest, so people work among the trees (for the silhouettes behind trees).
+        if (FindWoodcutterSpot(world) is { } wood)
+        {
+            cam.CenterOn(Units.ToScreen(wood));
+            await Frames(2);
+            await ClickButton("build:woodcutter");
+            await ClickWorld(wood);
+            await Step();
+            await CancelTool();
+        }
         sim.Clock.SetSpeed(20);
         sim.Clock.Resume();
         var facings = new HashSet<Facing>();
@@ -1864,6 +1874,20 @@ public partial class AutoTest : Node
             await Frames(2);
             await Shot("32a_silhouette_behind_building");
         }
+        // A woodcutter at work in the wood stands behind trees now and then: a silhouette clipped to the crowns.
+        var behindTrees = await WaitFor(() => view.XRay.ByPlants > 0, 60);
+        Check("people behind trees show as silhouettes", behindTrees, $"{view.XRay.Count} silhouettes, none by trees");
+        if (behindTrees)
+        {
+            var i = Enumerable.Range(0, view.XRay.Count).First(view.XRay.CoveredByPlants);
+            var before = cam.Zoom;
+            cam.Zoom = new Vector2(3.5f, 3.5f);
+            cam.CenterOn(view.XRay.People[i].Position);
+            await Frames(2);
+            await Shot("32b_silhouette_behind_tree");
+            cam.Zoom = before;
+            await Frames(2);
+        }
 
         // Paused: nothing changes, nothing is redrawn.
         sim.Clock.Pause();
@@ -1872,6 +1896,34 @@ public partial class AutoTest : Node
         await Frames(20);
         var redrawsAfter = world.Settlers.Sum(x => view.GetSettlerView(x.Id)!.Redraws);
         Check("paused figures are not redrawn", redrawsAfter == redraws, $"{redrawsAfter - redraws} redraws");
+
+        // Figures are drawn bigger than true scale (figureScale): a click on the head picks the person.
+        // The person whose head stands clearest of everybody else's figure (and of buildings).
+        var figures = world.Settlers.Select(x => view.GetSettlerView(x.Id)).OfType<SettlerView>().Where(v => v.Visible && v.Alpha > 0.99f).ToList();
+        Vector2 Head(SettlerView v) => v.Position - new Vector2(0, v.FigureHeight * 0.85f);
+        float Clearance(SettlerView v) => figures.Where(o => o != v).Select(o =>
+        {
+            var h = Head(v);
+            var y = Math.Clamp(h.Y, o.Position.Y - o.FigureHeight * 1.1f, o.Position.Y + 2);
+            return new Vector2(h.X, y).DistanceTo(new Vector2(o.Position.X, y)) + Math.Abs(h.Y - y);
+        }).DefaultIfEmpty(float.MaxValue).Min();
+        var lone = figures.Where(v => !view.XRay.People.Contains(v) && view.BuildingAtCanvas(Head(v)) is null)
+            .OrderByDescending(Clearance).FirstOrDefault(v => Clearance(v) > 3);
+        if (lone is not null)
+        {
+            await ClickButton("tool:select");
+            cam.CenterOn(lone.Position);
+            await Frames(3);
+            var head = GetViewport().GetCanvasTransform() * Head(lone);
+            var feetGround = Units.ToWorld(lone.Position);
+            var headGround = Units.ToWorld(lone.Position - new Vector2(0, lone.FigureHeight * 0.85f));
+            await ClickScreen(head);
+            var id = world.Settlers.First(x => view.GetSettlerView(x.Id) == lone).Id;
+            Check("a click on a figure's head selects that person", _main.Tools.SelectedSettler == id,
+                $"selected {_main.Tools.SelectedSettler?.Value}, wanted {id.Value}; head is {headGround.DistanceTo(feetGround):0.0} m from the feet on the ground");
+            await CancelTool();
+        }
+        else Fail("a click on a figure's head selects that person", "nobody standing clear of the others in the open");
 
         var zoom = cam.Zoom;
         cam.Zoom = new Vector2(cam.MinZoom, cam.MinZoom);

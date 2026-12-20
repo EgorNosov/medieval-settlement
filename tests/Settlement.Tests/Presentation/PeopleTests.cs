@@ -203,7 +203,7 @@ public class PeopleTests
         bool Passable(Vec2 p) => p.X <= 10.3; // a wall east of the spot
         var offsets = new CrowdLayout().Spread(people, Passable);
         var places = people.Select((p, i) => p.Position + offsets[i]).ToList();
-        Assert.Equal(Vec2.Zero, offsets[0]);                 // the first keeps the spot
+        Assert.Equal(Vec2.Zero, offsets[0]);                 // the lowest key keeps the spot
         Assert.Equal(Vec2.Zero, offsets[7]);                 // a walker is not moved
         Assert.All(offsets, o => Assert.True(o.Length <= 1.5 + 1e-9));
         Assert.All(places.Take(7), p => Assert.True(Passable(p)));
@@ -226,26 +226,87 @@ public class PeopleTests
         Assert.All(spread, o => Assert.True(o.Length <= 4 + 1e-9));
     }
 
+    /// <summary>Places (spot + offset) by key.</summary>
+    private static Dictionary<long, Vec2> PlacesOf(IReadOnlyList<CrowdLayout.Person> people, Vec2[] offsets) =>
+        people.Select((p, i) => (p.Key, At: p.Position + offsets[i])).ToDictionary(x => x.Key, x => x.At);
+
+    private static List<CrowdLayout.Person> Queue(int count, Vec2 spot, int firstKey = 0) =>
+        Enumerable.Range(firstKey, count).Select(i => new CrowdLayout.Person(i, spot, 0.3, true)).ToList();
+
     [Fact]
-    public void ACrowdKeepsItsPlacesWhenPeopleComeAndGo()
+    public void ACrowdDoesNotDependOnArrivalOrderOrHistory()
     {
         var spot = new Vec2(10, 10);
+        var people = Queue(14, spot).Concat(Queue(9, spot + new Vec2(1.2, -0.4), 100)).ToList();
+        var reference = PlacesOf(people, new CrowdLayout().Spread(people, _ => true));
+
+        // Another order of the list (the order events or a dictionary would give).
+        var rng = new Settlement.Core.Randomness.DeterministicRng(5);
+        for (var round = 0; round < 5; round++)
+        {
+            var shuffled = people.OrderBy(_ => rng.NextDouble()).ToList();
+            Assert.Equal(reference, PlacesOf(shuffled, new CrowdLayout().Spread(shuffled, _ => true)));
+        }
+        // People arriving one by one into a long-lived layout end where a fresh layout puts them.
         var layout = new CrowdLayout();
-        var people = Enumerable.Range(0, 8).Select(i => new CrowdLayout.Person(i, spot, 0.3, true)).ToList();
-        var first = layout.Spread(people, _ => true);
-        // Person 2 walks off: nobody else moves.
-        var left = people.Select(p => p.Key == 2 ? p with { Still = false } : p).ToList();
-        var second = layout.Spread(left, _ => true);
-        for (var i = 0; i < people.Count; i++)
-            if (i != 2) Assert.Equal(first[i], second[i]);
-        Assert.Equal(Vec2.Zero, second[2]);
-        // A newcomer with a lower key does not push anybody out of their place.
-        var joined = left.Append(new CrowdLayout.Person(-1, spot, 0.3, true)).ToList();
-        var third = layout.Spread(joined, _ => true);
-        for (var i = 0; i < people.Count; i++)
-            if (i != 2) Assert.Equal(first[i], third[i]);
-        var places = joined.Where(p => p.Still).Select(p => p.Position + third[joined.IndexOf(p)]).ToList();
-        Assert.Equal(places.Count, places.Distinct().Count());
+        for (var n = 1; n <= people.Count; n++)
+        {
+            var arrived = people.OrderByDescending(p => p.Key).Take(n).ToList();
+            layout.Spread(arrived, _ => true);
+        }
+        Assert.Equal(reference, PlacesOf(people, layout.Spread(people, _ => true)));
+        // Reused places (same people, same ground) are the ones a fresh layout gives; new ground
+        // (another version) is laid out again.
+        Assert.Equal(reference, PlacesOf(people, layout.Spread(people, _ => true)));
+        bool Wall(Vec2 p) => p.X <= 10.3;
+        Assert.Equal(PlacesOf(people, new CrowdLayout().Spread(people, Wall, 1)), PlacesOf(people, layout.Spread(people, Wall, 1)));
+        Assert.All(PlacesOf(people, layout.Spread(people, Wall, 1)).Values.Where(p => p.DistanceTo(spot) > 1e-9 && p.DistanceTo(spot + new Vec2(1.2, -0.4)) > 1e-9),
+            p => Assert.True(Wall(p)));
+    }
+
+    [Fact]
+    public void OnePersonComingOrGoingMovesOnlyAFewOthers()
+    {
+        var spot = new Vec2(10, 10);
+        var people = Queue(24, spot);
+        var before = PlacesOf(people, new CrowdLayout().Spread(people, _ => true));
+        var moves = new List<int>();
+        foreach (var gone in people)
+        {
+            var left = people.Where(p => p.Key != gone.Key).ToList();
+            var after = PlacesOf(left, new CrowdLayout().Spread(left, _ => true));
+            moves.Add(left.Count(p => after[p.Key] != before[p.Key]));
+        }
+        // A newcomer, with a key lower than everybody's (it is placed first).
+        var joined = people.Append(new CrowdLayout.Person(-1, spot, 0.3, true)).ToList();
+        var withNew = PlacesOf(joined, new CrowdLayout().Spread(joined, _ => true));
+        moves.Add(people.Count(p => withNew[p.Key] != before[p.Key]));
+
+        // Someone who walks off with the highest key frees a place and nobody else moves.
+        Assert.Equal(0, moves[^2]);
+        // Without memory somebody must take a freed place, and whoever's place that was, and so on:
+        // the chain stays short (a quarter of the crowd at worst, about two people on average).
+        Assert.True(moves.Max() <= 6, $"moves: {string.Join(",", moves)}");
+        Assert.True(moves.Average() <= 2.5, $"moves: {string.Join(",", moves)}");
+    }
+
+    [Fact]
+    public void AVillageCrowdIsTheSameAfterSaveAndLoad()
+    {
+        var sim = new Settlement.Simulation.Engine.GameSimulation(TestData.Defs, 777, creative: true);
+        sim.Enqueue(new Settlement.Simulation.Commands.ChangePopulationCommand(30, null));
+        for (var t = 0; t < 600; t++) sim.StepOnce();
+        var loaded = Settlement.Simulation.Persistence.SaveFile.Load(TestData.Defs, Settlement.Simulation.Persistence.SaveFile.Write(sim));
+
+        Dictionary<long, Vec2> Layout(Settlement.Simulation.Engine.GameSimulation s)
+        {
+            var people = s.World.Settlers.Where(x => !x.Sheltered)
+                .Select(x => new CrowdLayout.Person(x.Id.Value, x.Position, 0.3, x.Position.DistanceTo(x.PreviousPosition) <= 1e-6)).ToList();
+            return PlacesOf(people, new CrowdLayout().Spread(people, s.World.Nav.IsWalkable));
+        }
+        Assert.Equal(Layout(sim), Layout(loaded));
+        for (var t = 0; t < 120; t++) { sim.StepOnce(); loaded.StepOnce(); }
+        Assert.Equal(Layout(sim), Layout(loaded));
     }
 
     [Fact]
