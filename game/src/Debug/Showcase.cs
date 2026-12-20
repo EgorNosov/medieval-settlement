@@ -65,6 +65,14 @@ public partial class Showcase : Node
             return;
         }
 
+        if (only == "nature")
+        {
+            await Nature(world, map);
+            GD.Print("SHOWCASE done");
+            GetTree().Quit(0);
+            return;
+        }
+
         if (only == "buildings")
         {
             await Buildings(world);

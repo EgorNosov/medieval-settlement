@@ -91,6 +91,7 @@ public sealed class CreativeData
     public bool InfiniteResources { get; set; }
     public int? Season { get; set; }
     public int? Weather { get; set; }
+    public double? Snow { get; set; }
 }
 
 public sealed class SiteData
@@ -209,6 +210,12 @@ public sealed class ClimateData
     public int Season { get; set; }
     public int Weather { get; set; }
     public long WeatherDay { get; set; }
+    // Format 5 (redesign R7): snow and ice. Null in older saves: the loader replays the climate.
+    public long? CoverDay { get; set; }
+    public double? SnowBefore { get; set; }
+    public double? Snow { get; set; }
+    public double? IceBefore { get; set; }
+    public double? Ice { get; set; }
 }
 
 public sealed class ResearchData

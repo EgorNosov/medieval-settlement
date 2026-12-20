@@ -1,5 +1,5 @@
 // Natural objects drawn from one procedural atlas (premultiplied alpha), one quad per instance.
-// INSTANCE_CUSTOM: x = sprite index into `rects`, y = sway 0..1, z = wind phase 0..1, w = season class.
+// INSTANCE_CUSTOM: x = sprite index (column of `sprite_table`), y = sway 0..1, z = wind phase 0..1, w = season class.
 // COLOR: per-instance tint (multiplied by the node's modulate).
 shader_type canvas_item;
 render_mode blend_premul_alpha;
@@ -7,7 +7,8 @@ render_mode blend_premul_alpha;
 uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
 // R = foliage (what the seasons recolour), G = up-facing (where snow settles).
 uniform sampler2D mask : filter_linear_mipmap, repeat_disable;
-uniform vec4 rects[256];
+// One column per sprite (no limit of a uniform array): row 0 = its rectangle in the atlas (x, y, w, h, 0..1).
+uniform sampler2D sprite_table : filter_nearest, repeat_disable;
 uniform vec2 atlas_size = vec2(2048.0, 512.0);
 // Wind: global strength (weather later drives it) and how gusty it is.
 uniform float wind_strength = 1.0;
@@ -27,7 +28,7 @@ varying vec2 v_uv;
 varying float v_season;
 
 void vertex() {
-	vec4 r = rects[int(INSTANCE_CUSTOM.x + 0.5)];
+	vec4 r = texelFetch(sprite_table, ivec2(int(INSTANCE_CUSTOM.x + 0.5), 0), 0);
 	v_uv = r.xy + UV * r.zw;
 	v_season = INSTANCE_CUSTOM.w;
 	// Screen height of the quad: tiny objects collapse to a point and cost no pixels.

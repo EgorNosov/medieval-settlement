@@ -186,6 +186,31 @@ public sealed partial class DefDatabase
     public EnemyDef Enemy(string id) => _enemies[id];
     public DiseaseDef Disease(string id) => _diseases[id];
 
+    /// <summary>First day of a season within the year (0-based).</summary>
+    public int SeasonStartDay(int season) => Seasons.Take(season).Sum(s => s.Days);
+
+    /// <summary>
+    /// Position in the year, 0..1 from the first day of the first season: the day and the share of
+    /// it gone. A season fixed in creative mode stands at its middle.
+    /// </summary>
+    public double YearPosition(long day, double dayFraction, int? fixedSeason = null)
+    {
+        double d = fixedSeason is { } s
+            ? SeasonStartDay(s) + Seasons[s].Days / 2.0
+            : day % Calendar.DaysPerYear + Math.Clamp(dayFraction, 0, 1);
+        return d / Calendar.DaysPerYear % 1.0;
+    }
+
+    /// <summary>Whether a weather can happen in a season (its chance there is above zero).</summary>
+    public bool WeatherPossible(int weather, int season) => Weather[weather].Chance.GetValueOrDefault(Seasons[season].Id) > 0;
+
+    /// <summary>
+    /// Whether snow can lie in a season: some weather there brings snow, or the season melts it
+    /// slower than in a day (spring keeps the winter's snow for a while; summer does not).
+    /// </summary>
+    public bool SnowCanLie(int season) =>
+        Seasons[season].Snow > -1 || Enumerable.Range(0, Weather.Count).Any(w => WeatherPossible(w, season) && Seasons[season].Snow + Weather[w].Snow > 0);
+
     /// <summary>Season of a 0-based game day.</summary>
     public int SeasonIndexOfDay(long day)
     {
@@ -450,6 +475,7 @@ public sealed partial class DefDatabase
             if (season.Growth < 0 || season.CropDamage < 0) errors.Add($"season '{season.Id}': growth and cropDamage must not be negative");
             if (!colour.IsMatch(season.Tint)) errors.Add($"season '{season.Id}': tint '{season.Tint}' is not #RRGGBB");
             CheckNeedFactors($"season '{season.Id}'", season.NeedDecay, needIds, errors);
+            if (Math.Abs(season.Snow) > 1 || Math.Abs(season.Ice) > 1) errors.Add($"season '{season.Id}': snow and ice change per day must be within -1..1");
             foreach (var r in season.BlockedHarvest)
                 if (!resourceIds.Contains(r)) errors.Add($"season '{season.Id}': blockedHarvest uses unknown resource '{r}'");
         }
@@ -463,7 +489,9 @@ public sealed partial class DefDatabase
             }
             if (w.Growth < 0 || w.CropDamage < 0 || w.WalkSpeed <= 0) errors.Add($"weather '{w.Id}': growth, cropDamage must be >= 0 and walkSpeed > 0");
             CheckNeedFactors($"weather '{w.Id}'", w.NeedDecay, needIds, errors);
+            if (Math.Abs(w.Snow) > 1 || Math.Abs(w.Ice) > 1) errors.Add($"weather '{w.Id}': snow and ice change per day must be within -1..1");
         }
+        if (s.Creative.SnowSteps.Any(x => x < 0 || x > 1)) errors.Add("creative: snowSteps must be within 0..1");
         foreach (var season in c.Seasons)
             if (c.Weather.Sum(w => w.Chance.GetValueOrDefault(season.Id)) <= 0)
                 errors.Add($"climate: season '{season.Id}' has no weather");

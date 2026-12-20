@@ -66,6 +66,22 @@ public sealed record SetWeatherCommand(int? Weather) : IGameCommand
     }
 }
 
+/// <summary>
+/// Fixes the snow cover (0..1) or returns it to the climate (null). It shows only in seasons where
+/// snow can lie (DefDatabase.SnowCanLie): no snow on a summer meadow.
+/// </summary>
+public sealed record SetSnowCommand(double? Cover) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        if (Cover is { } s && (double.IsNaN(s) || s < 0 || s > 1)) { c.Reject(this, PlacementError.UnknownDefinition); return; }
+        c.World.Creative.Snow = Cover;
+        c.World.Climate.WeatherDay = -1;
+        CreativeGuard.Changed(c);
+    }
+}
+
 /// <summary>Random events and raids on or off.</summary>
 public sealed record SetThreatsCommand(bool On) : IGameCommand
 {

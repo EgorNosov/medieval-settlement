@@ -647,6 +647,8 @@ public sealed class GameWorld
     // ----- Climate -----
 
     public SeasonDef Season => Defs.Seasons[Climate.Season];
+    /// <summary>Position in the year, 0..1 (a creative season stands at its middle); see DefDatabase.YearPosition.</summary>
+    public double YearPosition(double dayFraction) => Defs.YearPosition(Day, dayFraction, Creative.Season);
     public WeatherDef Weather => Defs.Weather[Climate.Weather];
     /// <summary>How much faster than normal a need decays today (season × weather).</summary>
     public double NeedDecayFactor(string needId) =>

@@ -40,6 +40,7 @@ public static class Snapshot
                 InfiniteResources = w.Creative.InfiniteResources,
                 Season = w.Creative.Season,
                 Weather = w.Creative.Weather,
+                Snow = w.Creative.Snow,
             },
             NextBuildingId = ids.Building,
             NextRoadId = ids.Road,
@@ -55,7 +56,12 @@ public static class Snapshot
             Buildings = w.Buildings.Select(b => CaptureBuilding(b, w.GetState(b.Id)!)).ToList(),
             Roads = w.Roads.Select(r => new RoadData { Id = r.Id.Value, Def = r.DefId, Start = r.Start, End = r.End }).ToList(),
             Settlers = w.Settlers.Select(CaptureSettler).ToList(),
-            Climate = new ClimateData { Season = w.Climate.Season, Weather = w.Climate.Weather, WeatherDay = w.Climate.WeatherDay },
+            Climate = new ClimateData
+            {
+                Season = w.Climate.Season, Weather = w.Climate.Weather, WeatherDay = w.Climate.WeatherDay,
+                CoverDay = w.Climate.CoverDay, SnowBefore = w.Climate.SnowBefore, Snow = w.Climate.Snow,
+                IceBefore = w.Climate.IceBefore, Ice = w.Climate.Ice,
+            },
             Research = new ResearchData
             {
                 Current = w.Research.Current,
@@ -249,6 +255,8 @@ public static class Snapshot
         w.Creative.InfiniteResources = d.Creative.InfiniteResources;
         w.Creative.Season = d.Creative.Season;
         w.Creative.Weather = d.Creative.Weather;
+        if (d.Creative.Snow is { } snow && (snow < 0 || snow > 1)) throw new InvalidDataException("Creative snow cover out of range.");
+        w.Creative.Snow = d.Creative.Snow;
         w.NextIds = (d.NextBuildingId, d.NextRoadId, d.NextSettlerId);
         w.NextCaravanId = d.NextCaravanId;
         w.NextEnemyId = d.NextEnemyId;
@@ -332,6 +340,21 @@ public static class Snapshot
         w.Climate.WeatherDay = d.Climate.WeatherDay;
         if (d.Climate.Season >= w.Defs.Seasons.Count || d.Climate.Weather >= w.Defs.Weather.Count)
             throw new InvalidDataException("Seasons or weather changed.");
+        if (d.Climate is { CoverDay: { } coverDay, SnowBefore: { } snowBefore, Snow: { } snowNow, IceBefore: { } iceBefore, Ice: { } iceNow })
+        {
+            if (new[] { snowBefore, snowNow, iceBefore, iceNow }.Any(v => v < 0 || v > 1))
+                throw new InvalidDataException("Snow or ice out of range.");
+            w.Climate.CoverDay = coverDay;
+            w.Climate.SnowBefore = snowBefore;
+            w.Climate.Snow = snowNow;
+            w.Climate.IceBefore = iceBefore;
+            w.Climate.Ice = iceNow;
+        }
+        else
+        {
+            // A save from before snow and ice were kept (format 4 and older).
+            Systems.ClimateSystem.Replay(w.Defs, w.Seed, w.Climate, w.Day, w.Creative);
+        }
 
         w.SetResearch(d.Research.Current);
         foreach (var (k, v) in d.Research.Progress) w.Research.Progress[k] = v;

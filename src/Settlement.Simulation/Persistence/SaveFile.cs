@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 4;
+    public const int FormatVersion = 5;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -117,6 +117,10 @@ public static class SaveFile
                 // v4 (redesign R6) stores each settler's visual appearance type. A v3 settler has
                 // none; the loader derives it from the world seed and the settler id, which is the
                 // value the settler would have got when born, so the body needs no change here.
+                break;
+            case 4:
+                // v5 (redesign R7) keeps the snow cover and the ice. A v4 body has neither; the
+                // loader replays the last year's climate (Snapshot.Restore), so nothing changes here.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

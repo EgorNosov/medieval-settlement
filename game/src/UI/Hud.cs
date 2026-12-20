@@ -389,6 +389,7 @@ public partial class Hud : CanvasLayer
         creativeCol.AddChild(crRow2);
         AddButton(crRow2, "cr:season", "Пора року", () => Creative(new SetSeasonCommand(NextIndex(_sim.World.Creative.Season, _sim.World.Defs.Seasons.Count))));
         AddButton(crRow2, "cr:weather", "Погода", () => Creative(new SetWeatherCommand(NextIndex(_sim.World.Creative.Weather, _sim.World.Defs.Weather.Count))));
+        AddButton(crRow2, "cr:snow", "Сніг", () => Creative(new SetSnowCommand(NextStep(_sim.World.Creative.Snow, _sim.World.Defs.Creative.SnowSteps))));
         var crRow3 = new HBoxContainer();
         creativeCol.AddChild(crRow3);
         AddButton(crRow3, "cr:res_prev", "<", () => { StepCreativeResource(-1); RefreshCreative(); });
@@ -728,6 +729,15 @@ public partial class Hud : CanvasLayer
     /// <summary>Cycles null (automatic) → 0 → 1 → … → last → null.</summary>
     private static int? NextIndex(int? current, int count) => current is { } i ? (i + 1 < count ? i + 1 : null) : 0;
 
+    /// <summary>Next value of a list of steps, then none (back to the climate's own), then the first again.</summary>
+    private static double? NextStep(double? current, IReadOnlyList<double> steps)
+    {
+        if (current is not { } v) return steps.Count > 0 ? steps[0] : null;
+        for (var i = 0; i < steps.Count; i++)
+            if (Math.Abs(steps[i] - v) < 1e-9) return i + 1 < steps.Count ? steps[i + 1] : null;
+        return null;
+    }
+
     private void StepCreativeResource(int step)
     {
         var n = _sim.World.Defs.Resources.Count;
@@ -742,7 +752,8 @@ public partial class Hud : CanvasLayer
             "Будівництво безкоштовне й миттєве.\n" +
             $"Нескінченні ресурси: {(c.InfiniteResources ? "так" : "ні")}   Напади й події: {(w.ThreatsEnabled ? "увімкнено" : "вимкнено")}\n" +
             $"Пора року: {(c.Season is { } s ? w.Defs.Seasons[s].Name : "за календарем")} ({w.Season.Name})\n" +
-            $"Погода: {(c.Weather is { } x ? w.Defs.Weather[x].Name : "випадкова")} ({w.Weather.Name})\n" +
+            $"Погода: {(c.Weather is { } x ? w.Defs.Weather[x].Name + (w.Defs.WeatherPossible(x, w.Climate.Season) ? "" : " — не в цю пору") : "випадкова")} ({w.Weather.Name})\n" +
+            $"Сніг: {(c.Snow is { } sn ? $"{sn:P0}" + (w.Defs.SnowCanLie(w.Climate.Season) ? "" : " — не в цю пору") : "за погодою")} ({w.Climate.Snow:P0}), лід {w.Climate.Ice:P0}\n" +
             $"Ресурс: {w.Defs.Resources[_creativeResource].Name} — на складах {w.StockTotal(CreativeResource)}\n" +
             $"Мешканців: {w.SettlerCount}";
     }

@@ -382,6 +382,8 @@ public sealed record CreativeSettings
     public int MaxResourcePerCommand { get; init; } = 1000;
     /// <summary>Resources the infinite stock leaves alone (e.g. coins).</summary>
     public List<string> NotInfinite { get; init; } = [];
+    /// <summary>Snow covers the creative "snow" button steps through (then back to the climate's own).</summary>
+    public List<double> SnowSteps { get; init; } = [0, 0.35, 0.7, 1];
 }
 
 /// <summary>A production recipe: workers turn inputs (from the building's input buffer) into outputs.</summary>
@@ -485,6 +487,10 @@ public sealed record SeasonDef
     public List<string> BlockedHarvest { get; init; } = [];
     /// <summary>Tint of the land, #RRGGBB (white = none).</summary>
     public string Tint { get; init; } = "#ffffff";
+    /// <summary>Change of the snow cover per day in this season (share of full cover; negative melts).</summary>
+    public double Snow { get; init; }
+    /// <summary>Change of the ice on still water per day in this season (negative thaws).</summary>
+    public double Ice { get; init; }
 }
 
 public sealed record WeatherDef
@@ -500,6 +506,10 @@ public sealed record WeatherDef
     public double WalkSpeed { get; init; } = 1;
     /// <summary>Fire intensity put out per second by the weather (rain).</summary>
     public double FireDamp { get; init; }
+    /// <summary>Change of the snow cover on a day of this weather, added to the season's (snowfall +, rain and heat −).</summary>
+    public double Snow { get; init; }
+    /// <summary>Change of the ice on a day of this weather, added to the season's (frost +).</summary>
+    public double Ice { get; init; }
 }
 
 public sealed record ClimateSettings

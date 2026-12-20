@@ -613,15 +613,15 @@ public partial class FloraView : Node2D
             _bodyRect[k] = rects.Count;
             rects.Add(Normalised(sp.Body));
         }
-        if (rects.Count > 256) throw new InvalidOperationException($"Flora atlas has {rects.Count} drawings; the shader holds 256.");
-        while (rects.Count < 256) rects.Add(Vector4.Zero);
+        var table = Image.CreateEmpty(rects.Count, 1, false, Image.Format.Rgbaf);
+        for (var k = 0; k < rects.Count; k++) table.SetPixel(k, 0, new Color(rects[k].X, rects[k].Y, rects[k].Z, rects[k].W));
 
         var shader = GD.Load<Shader>("res://shaders/flora.gdshader");
         _material = new ShaderMaterial { Shader = shader };
         AtlasTexture = ImageTexture.CreateFromImage(image);
         _material.SetShaderParameter("atlas", AtlasTexture);
         _material.SetShaderParameter("mask", ImageTexture.CreateFromImage(mask));
-        _material.SetShaderParameter("rects", rects.ToArray());
+        _material.SetShaderParameter("sprite_table", ImageTexture.CreateFromImage(table));
         _material.SetShaderParameter("atlas_size", new Vector2(_atlas.Width, _atlas.Height));
     }
 

@@ -7,5 +7,7 @@
   "storageCapacity": 10000,
   "maxSettlersPerCommand": 20,
   "maxResourcePerCommand": 1000,
-  "notInfinite": []
+  "notInfinite": [],
+  // Snow covers the creative "snow" button steps through (0..1), then back to the climate's own.
+  "snowSteps": [0, 0.35, 0.7, 1]
 }
