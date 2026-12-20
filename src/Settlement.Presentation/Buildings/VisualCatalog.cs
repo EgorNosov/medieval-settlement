@@ -27,13 +27,13 @@ public sealed class VisualCatalog
 
     private readonly Dictionary<string, BuildingLook> _buildings;
 
-    private VisualCatalog(Dictionary<string, BuildingLook> buildings, BuildingStyle style, IReadOnlyList<NeighbourRule> neighbours,
+    private VisualCatalog(Dictionary<string, BuildingLook> buildings, BuildingStyle style, IReadOnlyDictionary<string, int> comboProps,
         TerrainLook terrain, RoadLook roads, FloraLook flora)
     {
         Flora = flora;
         _buildings = buildings;
         Style = style;
-        Neighbours = neighbours;
+        ComboProps = comboProps;
         Terrain = terrain;
         Roads = roads;
     }
@@ -51,7 +51,11 @@ public sealed class VisualCatalog
     public BuildingStyle Style { get; }
 
     /// <summary>Pairs of building types that share a yard object when close.</summary>
-    public IReadOnlyList<NeighbourRule> Neighbours { get; }
+    /// <summary>Prop shown between the two buildings of an active combination, by combo id (data/defs/combos.json).</summary>
+    public IReadOnlyDictionary<string, int> ComboProps { get; }
+
+    /// <summary>The shared prop of a combination, or null when it has none.</summary>
+    public int? ComboProp(string comboId) => ComboProps.TryGetValue(comboId, out var p) ? p : null;
 
     /// <summary>Look of a building type (every building type has one: defaults fill the gaps).</summary>
     public BuildingLook Building(string defId) =>
@@ -191,18 +195,19 @@ public sealed class VisualCatalog
             looks[def.Id] = new BuildingLook(Variants(own.Variants, where, field), levels, decor, yard, field);
         }
 
-        var neighbours = (file.Neighbours ?? []).Select((n, i) =>
+        var comboIds = defs.Set.Combos.Combos.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var comboProps = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (id, prop) in file.Combos ?? [])
         {
-            var where = $"{BuildingsFile}: neighbours {i}";
-            if (n.A is null || !known.Contains(n.A) || n.B is null || !known.Contains(n.B)) errors.Add($"{where} names an unknown building");
-            if (n.Within is not > 0) errors.Add($"{where}: within must be positive");
-            return new NeighbourRule(n.A ?? "", n.B ?? "", n.Within ?? 1, Prop(n.Prop, where));
-        }).ToList();
+            var where = $"{BuildingsFile}: combos '{id}'";
+            if (!comboIds.Contains(id)) errors.Add($"{where}: unknown combination (data/defs/combos.json)");
+            comboProps[id] = Prop(prop, where);
+        }
 
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
         var terrain = terrainJson is null ? TerrainLook.FromDefs(defs) : TerrainLook.Parse(terrainJson, defs);
         var roads = roadsJson is null ? RoadLook.Default : RoadLook.Parse(roadsJson);
-        return new VisualCatalog(looks, style, neighbours, terrain, roads, flora);
+        return new VisualCatalog(looks, style, comboProps, terrain, roads, flora);
     }
 
     private sealed class BuildingsFileData
@@ -211,7 +216,7 @@ public sealed class VisualCatalog
         public StyleData? Style { get; set; }
         public PartData? Defaults { get; set; }
         public Dictionary<string, BuildingData>? Buildings { get; set; }
-        public NeighbourData[]? Neighbours { get; set; }
+        public Dictionary<string, string>? Combos { get; set; }
     }
 
     private sealed class MaterialData
@@ -264,13 +269,5 @@ public sealed class VisualCatalog
         public string? Prop { get; set; }
         public DecorPlace? At { get; set; }
         public int[]? Count { get; set; }
-    }
-
-    private sealed class NeighbourData
-    {
-        public string? A { get; set; }
-        public string? B { get; set; }
-        public double? Within { get; set; }
-        public string? Prop { get; set; }
     }
 }

@@ -8,6 +8,7 @@ using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
 using Settlement.Game.UI;
+using Settlement.Game.View;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Persistence;
@@ -566,7 +567,150 @@ public partial class AutoTest : Node
         await ClickButton("stats");
         Check("statistics panel closes", !hud.StatsPanel.Visible);
 
+        await Combos();
         await Seasons();
+    }
+
+    /// <summary>
+    /// Stage R5: building combinations. A woodshed placed by clicks next to the woodcutter: the
+    /// ghost names the combination and links it on the ground; once built the combination is active,
+    /// the shed works faster, a cart of logs stands between them and the building panel explains it.
+    /// The overview panel lists every rule. Demolishing the shed ends the combination; a shed site
+    /// placed away and then moved next to the woodcutter starts it again once built.
+    /// </summary>
+    private async Task Combos()
+    {
+        var sim = _main.Sim;
+        var world = sim.World;
+        var cam = _main.Camera;
+        var hud = _main.Hud;
+        var view = _main.WorldView;
+        sim.Clock.Pause();
+        sim.Clock.SetSpeed(1);
+        var cutter = world.Buildings.FirstOrDefault(b => b.DefId == "woodcutter" && world.IsComplete(b.Id));
+        if (cutter is null) { Fail("combos: woodcutter", "no finished woodcutter"); return; }
+        var rule = world.Defs.Combo("timber_yard");
+        if (FindComboSpot(world, "woodshed", cutter, rule.Within) is not { } near) { Fail("combos: spot", "no room for a woodshed by the woodcutter"); return; }
+        if (world.StockTotal("wood") < 40) world.Storages().First().Storage.Add("wood", 40); // two sheds to build
+
+        // ---- Ghost names the combination and links it ----
+        cam.CenterOn(Bridge.Units.ToScreen(near));
+        await Frames(2);
+        await ClickButton("cat:production");
+        await ClickButton("build:woodshed");
+        await MoveTo(near);
+        await Frames(3);
+        Check("ghost names the combination it would make", _main.Tools.GhostCombos.Contains(rule.Id) && _main.Tools.GhostNote.Contains(rule.Name), _main.Tools.GhostNote);
+        Check("ghost links to its partner on the ground", view.ComboLinks.Links.Any(l => l.Kind == ComboLinkKind.Preview), $"{view.ComboLinks.Links.Count} links");
+        await Shot("15a_combo_ghost");
+        await ClickWorld(near);
+        var shed = world.Buildings.LastOrDefault(b => b.DefId == "woodshed");
+        Check("combo woodshed placed", shed is not null && shed.Position.DistanceTo(near) < 0.3);
+        if (shed is null) return;
+        await CancelTool();
+        Check("links gone with the ghost", view.ComboLinks.Links.Count == 0, $"{view.ComboLinks.Links.Count}");
+        await Step(2);
+        Check("a site makes no combination yet", !world.Combos.Of(shed.Id).Any());
+
+        var built = await StepUntil(() => world.IsComplete(shed.Id), 6000);
+        await Step(2);
+        Check("combo woodshed built", built, $"wood {world.StockTotal("wood")}");
+        var active = world.Combos.Of(shed.Id).FirstOrDefault(c => c.Combo == rule.Id);
+        Check("combination active once both are built", active is not null && active.A == cutter.Id, string.Join(", ", world.Combos.Active.Select(c => c.Combo)));
+        Check("combination bonus applied", world.WorkSpeedOf(shed.Id) > 1 && world.CarryCapacityOf(cutter.Id) > world.Defs.Population.CarryCapacity,
+            $"shed speed {world.WorkSpeedOf(shed.Id):0.00}, cutter carry {world.CarryCapacityOf(cutter.Id)}");
+        await Frames(3);
+        var cartProp = view.Visuals.ComboProp(rule.Id);
+        Check("shared prop between the pair", cartProp is { } cp && CountProps(cp, cutter, shed) == 1, $"{(cartProp is { } c2 ? CountProps(c2, cutter, shed) : -1)} carts");
+
+        // ---- Building panel and links of the selected building ----
+        cam.CenterOn(Bridge.Units.ToScreen(shed.Position));
+        await Frames(2);
+        await ClickButton("tool:select");
+        await SelectBuilding(world, shed);
+        await Frames(15);
+        Check("building panel lists the active combination and its bonus", hud.InfoText.Contains(rule.Name) && hud.InfoText.Contains("Разом:"), hud.InfoText);
+        Check("active link drawn from the selected building", view.ComboLinks.Links.Any(l => l.Kind == ComboLinkKind.Active), $"{view.ComboLinks.Links.Count} links");
+        await Shot("15b_combo_selected");
+
+        // ---- Overview panel ----
+        await ClickButton("combos");
+        await Frames(10);
+        Check("combinations panel lists every rule", hud.CombosPanel.Visible && world.Defs.Combos.All(r => hud.CombosText.Contains(r.Name)), hud.CombosText);
+        Check("combinations panel counts the active one", hud.CombosText.Contains($"{rule.Name} (діє: 1)"), hud.CombosText);
+        await Shot("15c_combos_panel");
+        await ClickButton("combos");
+        Check("combinations panel closes", !hud.CombosPanel.Visible);
+
+        // ---- Demolition ends it ----
+        await SelectBuilding(world, shed);
+        await ClickButton("demolish_selected");
+        await Step(2);
+        await Frames(3);
+        Check("demolition ends the combination", world.GetBuilding(shed.Id) is null && !world.Combos.Active.Any(c => c.B == shed.Id)
+            && world.Combos.BonusOf(cutter.Id).IsNone, string.Join(", ", world.Combos.Active.Select(c => c.Combo)));
+        Check("shared prop removed with the combination", cartProp is { } cp2 && CountProps(cp2, cutter, null) == 0);
+
+        // ---- A site placed away, moved next to the woodcutter ----
+        if (FindFreeSpot(world, "woodshed", cutter.Position + new Vec2(0, 30)) is not { } away) { Fail("combos: away spot", "none"); return; }
+        cam.CenterOn(Bridge.Units.ToScreen(away));
+        await Frames(2);
+        await ClickButton("cat:production");
+        await ClickButton("build:woodshed");
+        await ClickWorld(away);
+        var moving = world.Buildings.LastOrDefault(b => b.DefId == "woodshed");
+        await CancelTool();
+        if (moving is null || moving.Position.DistanceTo(away) > 0.3) { Fail("combos: away site", "not placed"); return; }
+        Check("a far site offers no combination", !ComboRules.Preview(world, "woodshed", away, 0).Any());
+        await ClickButton("tool:select");
+        await SelectBuilding(world, moving);
+        await ClickButton("move");
+        cam.CenterOn(Bridge.Units.ToScreen(near));
+        await Frames(2);
+        await MoveTo(near);
+        await Frames(3);
+        Check("moving ghost shows the combination too", _main.Tools.GhostCombos.Contains(rule.Id), _main.Tools.GhostNote);
+        await ClickWorld(near);
+        Check("site moved next to the woodcutter", world.GetBuilding(moving.Id)!.Position.DistanceTo(near) < 0.3, world.GetBuilding(moving.Id)!.Position.ToString());
+        var rebuilt = await StepUntil(() => world.IsComplete(moving.Id), 6000);
+        await Step(2);
+        Check("moved building starts the combination once built", rebuilt && world.Combos.Of(moving.Id).Any(c => c.Combo == rule.Id),
+            string.Join(", ", world.Combos.Active.Select(c => c.Combo)));
+        await Frames(3);
+        await Shot("15d_combo_after_move");
+        await CancelTool();
+    }
+
+    /// <summary>A spot where a building would stand 1..maxGap metres from the partner's footprint.</summary>
+    private static Vec2? FindComboSpot(GameWorld world, string defId, Settlement.Simulation.Buildings.Building partner, double maxGap)
+    {
+        var def = world.Defs.Building(defId);
+        var region = world.Nav.RegionOf(world.Map.StartPosition + new Vec2(0, 6));
+        for (var r = 1.0; r <= 12; r += 0.5)
+        for (var k = 0; k < 24; k++)
+        {
+            var a = k * Math.PI / 12;
+            var p = partner.Position + new Vec2(Math.Cos(a), Math.Sin(a)) * (r + Math.Max(def.Width, def.Depth) / 2 + 2);
+            var gap = world.BuildingFootprint(def, p, 0).GapTo(partner.Footprint);
+            if (gap < 2 || gap > maxGap - 0.5) continue;
+            if (world.CheckBuildingPlacement(defId, p, 0) != PlacementError.None) continue;
+            if (world.Nav.RegionOf(p + new Vec2(0, def.Depth)) != region) continue;
+            return p;
+        }
+        return null;
+    }
+
+    /// <summary>Props of one kind near the gap between two buildings (or around the first).</summary>
+    private int CountProps(int prop, Settlement.Simulation.Buildings.Building a, Settlement.Simulation.Buildings.Building? b)
+    {
+        var box = a.Footprint.Bounds();
+        if (b is not null)
+        {
+            var other = b.Footprint.Bounds();
+            box = new Settlement.Core.Geometry.Aabb(Math.Min(box.MinX, other.MinX), Math.Min(box.MinY, other.MinY), Math.Max(box.MaxX, other.MaxX), Math.Max(box.MaxY, other.MaxY));
+        }
+        var area = new Settlement.Core.Geometry.Aabb(box.MinX - 6, box.MinY - 6, box.MaxX + 6, box.MaxY + 6);
+        return _main.WorldView.Flora.DecorIn(area).Count(f => f.Species == prop);
     }
 
     /// <summary>
@@ -1276,6 +1420,21 @@ public partial class AutoTest : Node
         await CancelTool();
         if (!sim.Clock.IsPaused) await TapKey(Key.Space);
 
+        // A combination in the saved game: a house built by clicks next to the camp's well.
+        if (sim.World.Combos.Active.Count == 0 && sim.World.Buildings.FirstOrDefault(b => b.DefId == "well") is { } well
+            && FindComboSpot(sim.World, "house", well, sim.World.Defs.Combo("well_street").Within) is { } houseAt)
+        {
+            if (sim.World.StockTotal("wood") < 20) sim.World.Storages().First().Storage.Add("wood", 20);
+            _main.Camera.CenterOn(Bridge.Units.ToScreen(houseAt));
+            await Frames(2);
+            await ClickButton("cat:residential");
+            await ClickButton("build:house");
+            await ClickWorld(houseAt);
+            await CancelTool();
+            await StepUntil(() => sim.World.Combos.Active.Count > 0, 6000);
+        }
+        Check("the saved game has a combination", sim.World.Combos.Active.Count > 0, string.Join(", ", sim.World.Combos.Active.Select(c => c.Combo)));
+
         // ---------- Save ----------
         await TapKey(Key.Escape);
         Check("Esc with nothing to cancel opens the game menu", menus.Current == GameMenus.Screen.Game && sim.Clock.IsPaused);
@@ -1285,6 +1444,7 @@ public partial class AutoTest : Node
             && !menus.Buttons.ContainsKey("slot:auto1"));
         var savedJson = StateJson(sim);
         var savedTick = sim.Clock.CurrentTick;
+        var savedCombos = sim.World.Combos.Active.ToList();
         await ClickButton("slot:slot1");
         await Frames(2);
         Check("game saved into slot 1", File.Exists(_main.Saves.PathOf("slot1")) && menus.Buttons["slot:slot1"].Text.Contains("мешканців"),
@@ -1307,6 +1467,8 @@ public partial class AutoTest : Node
         var loaded = _main.Sim;
         Check("loading replaces the running game", loaded != sim && !menus.IsOpen && loaded.Clock.IsPaused);
         Check("loaded game equals the saved one", loaded.Clock.CurrentTick == savedTick && StateJson(loaded) == savedJson);
+        Check("combinations restored after loading", savedCombos.Count > 0 && loaded.World.Combos.Active.SequenceEqual(savedCombos),
+            $"saved {savedCombos.Count}, loaded {loaded.World.Combos.Active.Count}");
         Check("views rebuilt for the loaded game", _main.WorldView.BuildingViewCount == loaded.World.BuildingCount
             && _main.WorldView.SettlerViewCount == loaded.World.SettlerCount,
             $"buildings {_main.WorldView.BuildingViewCount}/{loaded.World.BuildingCount}, settlers {_main.WorldView.SettlerViewCount}/{loaded.World.SettlerCount}");

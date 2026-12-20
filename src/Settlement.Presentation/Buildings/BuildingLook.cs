@@ -112,13 +112,6 @@ public enum DecorPlace
 public sealed record DecorRule(int Prop, DecorPlace Place, int MinCount, int MaxCount);
 
 /// <summary>
-/// A pair of building types that, standing close, share a decoration between them (a cart of logs
-/// between the woodcutter and the woodshed). Visual groundwork for building combinations: their
-/// game bonuses come with stage R5 (docs/REDESIGN.md §6).
-/// </summary>
-public sealed record NeighbourRule(string A, string B, double Within, int Prop);
-
-/// <summary>
 /// How a building type looks, from data/visuals/buildings.json. Pure visual data: the simulation
 /// never reads it. Variants are picked per building (stable for its id); levels replace the
 /// variant list from that level up.

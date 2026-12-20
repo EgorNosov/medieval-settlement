@@ -28,7 +28,18 @@ public partial class Showcase : Node
         _main = GetParent<Main>();
         var args = OS.GetCmdlineUserArgs();
         _dir = args.FirstOrDefault(a => a.StartsWith("--shots="))?["--shots=".Length..] ?? "showcase";
-        _ = Run(args);
+        _ = RunSafely(args);
+    }
+
+    /// <summary>A failure stops the showcase with a message instead of hanging until the timeout.</summary>
+    private async Task RunSafely(string[] args)
+    {
+        try { await Run(args); }
+        catch (Exception ex)
+        {
+            GD.PrintErr("SHOWCASE failed: " + ex);
+            GetTree().Quit(1);
+        }
     }
 
     private async Task Run(string[] args)
@@ -197,7 +208,8 @@ public partial class Showcase : Node
 
     /// <summary>
     /// Stage R4: close-ups of every building type in all its variants and levels, the four
-    /// conditions, turned buildings and pairs of neighbours sharing a yard object.
+    /// conditions, turned buildings, and every building combination (stage R5) with its link and
+    /// shared yard object, plus the partner demolished, rebuilt far away and back again.
     /// </summary>
     private async Task Buildings(GameWorld world)
     {
@@ -223,14 +235,37 @@ public partial class Showcase : Node
         var tavern = visuals.Building("tavern").Variants[0];
         rows.Add(("conditions_tavern", Enum.GetValues<BuildingCondition>().Select(c => ("tavern", (ArchitectureVariant?)tavern, (BuildingCondition?)c, 0.0)).ToList(), 5));
         rows.Add(("rotations_house", new[] { 0.0, 15, 30, 45, 60 }.Select(a => ("house", (ArchitectureVariant?)null, (BuildingCondition?)null, a * Math.PI / 180)).ToList(), 6));
-        foreach (var (a, b) in new[] { ("woodcutter", "woodshed"), ("farm", "field"), ("mine", "smelter"), ("mill", "bakery"), ("smithy", "weaponsmith"), ("tavern", "well"), ("stable", "farm") })
-            rows.Add(($"neighbours_{a}_{b}", [(a, null, null, 0), (b, null, null, 0)], 3.5));
+        // Stage R5: every building combination, its pair standing close (the gap between the rows'
+        // boxes is under every rule's reach).
+        foreach (var rule in world.Defs.Combos)
+            rows.Add(($"combo_{rule.Id}", [(rule.A, null, null, 0), (rule.B, null, null, 0)], 2.0));
 
         foreach (var (name, items, gap) in rows)
         {
             var defs = items.Select(i => world.Defs.Building(i.Def)).ToList();
             static double Size(Settlement.Core.Defs.BuildingDef d) => Math.Max(d.Width, d.Depth) * 1.1;
             var length = defs.Sum(Size) + gap * (defs.Count - 1);
+            // Centres along the row. In a combination row the second building stands exactly `gap`
+            // metres from the first one's walls (along the screen diagonal, boxes of big buildings
+            // would overlap or stand too far apart otherwise).
+            List<Vec2> Positions(Vec2 o)
+            {
+                var list = new List<Vec2>();
+                var x = -length / 2;
+                for (var i = 0; i < defs.Count; i++)
+                {
+                    var c = o + along * (x + Size(defs[i]) / 2);
+                    if (name.StartsWith("combo_") && i > 0)
+                    {
+                        var prev = world.BuildingFootprint(defs[i - 1], list[i - 1], items[i - 1].Rotation);
+                        c = list[i - 1];
+                        while (prev.GapTo(world.BuildingFootprint(defs[i], c, items[i].Rotation)) < gap) c += along * 0.25;
+                    }
+                    list.Add(c);
+                    x += Size(defs[i]) + gap;
+                }
+                return list;
+            }
             // Nearest free spot from the start where the whole row fits.
             Vec2? origin = null;
             // Away from the forest if possible; else anywhere free.
@@ -240,27 +275,21 @@ public partial class Showcase : Node
             {
                 var angle = k * Math.Tau / Math.Max(1, r * 6);
                 var o = world.Map.StartPosition + new Vec2(Math.Cos(angle), Math.Sin(angle)) * (r * 7.0);
-                var x = -length / 2;
+                var row = Positions(o);
                 var ok = true;
                 for (var i = 0; i < defs.Count && ok; i++)
-                {
-                    var c = o + along * (x + Size(defs[i]) / 2);
-                    ok = world.CheckBuildingPlacement(defs[i].Id, c, items[i].Rotation) == PlacementError.None
-                         && Clear(world, c, Size(defs[i]) + 14, pass == 0 ? forest : -1);
-                    x += Size(defs[i]) + gap;
-                }
+                    ok = world.CheckBuildingPlacement(defs[i].Id, row[i], items[i].Rotation) == PlacementError.None
+                         && Clear(world, row[i], Size(defs[i]) + 14, pass == 0 ? forest : -1);
                 if (ok) origin = o;
             }
             if (origin is not { } at) { GD.Print($"SHOWCASE skip {name}: no room"); continue; }
             var placed = new List<(int Index, Vec2 Position)>();
-            var cursor = -length / 2;
+            var positions = Positions(at);
             for (var i = 0; i < defs.Count; i++)
             {
-                var p = at + along * (cursor + Size(defs[i]) / 2);
-                sim.Enqueue(new PlaceBuildingCommand(defs[i].Id, p, items[i].Rotation));
+                sim.Enqueue(new PlaceBuildingCommand(defs[i].Id, positions[i], items[i].Rotation));
                 sim.StepOnce();
-                placed.Add((i, p));
-                cursor += Size(defs[i]) + gap;
+                placed.Add((i, positions[i]));
             }
             sim.Enqueue(new FinishAllConstructionCommand());
             sim.StepOnce();
@@ -276,7 +305,58 @@ public partial class Showcase : Node
             var depth = defs.Max(d => d.Depth);
             // Screen width of the row: |along| projects to about √2·PixelsPerMetre per metre.
             var zoom = (float)Math.Clamp(1450 / ((length + 8) * Units.PixelsPerMetre * 1.42), 1.6, 6);
-            await Shot(name, at - new Vec2(depth * 0.35, depth * 0.35), zoom);
+            var focus = at - new Vec2(depth * 0.35, depth * 0.35);
+            if (!name.StartsWith("combo_")) { await Shot(name, focus, zoom); continue; }
+
+            // Combinations: the pair selected, so its link shows; for the timber yard also what
+            // demolishing and moving do.
+            var pair = placed.Select(x => world.Buildings.Where(b => b.DefId == defs[x.Index].Id)
+                .OrderBy(b => b.Position.DistanceTo(x.Position)).FirstOrDefault(b => b.Position.DistanceTo(x.Position) < 1)).ToList();
+            if (pair.Any(b => b is null)) { GD.Print($"SHOWCASE skip {name}: placement rejected"); continue; }
+            sim.StepOnce();
+            _main.WorldView.SetSelected(pair[0]!.Id);
+            await Frames(3);
+            GD.Print($"SHOWCASE {name}: active {world.Combos.Of(pair[0]!.Id).Count()}, bonus A {world.Combos.BonusOf(pair[0]!.Id)}, B {world.Combos.BonusOf(pair[1]!.Id)}");
+            await Shot(name, focus, zoom);
+            if (name == "combo_timber_yard")
+            {
+                sim.Enqueue(new DemolishBuildingCommand(pair[1]!.Id));
+                sim.StepOnce();
+                sim.StepOnce();
+                await Frames(3);
+                GD.Print($"SHOWCASE {name}_demolished: active {world.Combos.Of(pair[0]!.Id).Count()}, bonus A {world.Combos.BonusOf(pair[0]!.Id)}");
+                await Shot(name + "_demolished", focus, zoom);
+                // The creative game builds at once and only sites can be moved, so "moving" here is
+                // rebuilding: the shed far away (no combination), then back next to the woodcutter.
+                // Moving a real site is covered by the automated test.
+                Vec2? awaySpot = null;
+                for (var d = 12.0; d <= 30 && awaySpot is null; d += 2)
+                foreach (var dir in new[] { along, -along })
+                {
+                    var p = placed[1].Position + dir * d;
+                    if (world.CheckBuildingPlacement(pair[1]!.DefId, p, 0) == PlacementError.None) { awaySpot = p; break; }
+                }
+                if (awaySpot is { } away)
+                {
+                    sim.Enqueue(new PlaceBuildingCommand(pair[1]!.DefId, away, 0));
+                    sim.StepOnce();
+                    sim.StepOnce();
+                    await Frames(3);
+                    GD.Print($"SHOWCASE {name}_far: active {world.Combos.Of(pair[0]!.Id).Count()}, bonus A {world.Combos.BonusOf(pair[0]!.Id)}");
+                    await Shot(name + "_far", focus + (away - placed[1].Position) * 0.5, zoom * 0.7f);
+                    var far = world.Buildings.Last(b => b.DefId == pair[1]!.DefId);
+                    sim.Enqueue(new DemolishBuildingCommand(far.Id));
+                    sim.StepOnce();
+                }
+                sim.Enqueue(new PlaceBuildingCommand(pair[1]!.DefId, placed[1].Position, 0));
+                sim.StepOnce();
+                sim.StepOnce();
+                await Frames(3);
+                var back = world.Buildings.Last(b => b.DefId == pair[1]!.DefId);
+                GD.Print($"SHOWCASE {name}_back: active {world.Combos.Of(pair[0]!.Id).Count()}, bonus A {world.Combos.BonusOf(pair[0]!.Id)}, B {world.Combos.BonusOf(back.Id)}");
+                await Shot(name + "_back", focus, zoom);
+            }
+            _main.WorldView.SetSelected(null);
         }
         await Shot("buildings_overview", world.Map.StartPosition, 1.2f);
     }

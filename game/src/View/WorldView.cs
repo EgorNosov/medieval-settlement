@@ -36,6 +36,7 @@ public partial class WorldView : Node2D
     private Node2D _ground = null!;
     private Node2D _footprintLayer = null!;
     private Node2D _groundOverlay = null!;
+    private ComboLinkView _comboLinks = null!;
     private Node2D _objects = null!;
     private VisualCatalog _visuals = null!;
     private Node2D _roadLayer = null!;
@@ -117,6 +118,8 @@ public partial class WorldView : Node2D
         _ground.AddChild(_roadLayer);
         _ground.AddChild(_footprintLayer);
         _ground.AddChild(_groundOverlay);
+        _comboLinks = new ComboLinkView { Name = "ComboLinks" };
+        _ground.AddChild(_comboLinks);
         AddChild(_ground);
 
         // Object layer: everything standing on the ground, drawn back to front by the screen Y of its
@@ -266,6 +269,7 @@ public partial class WorldView : Node2D
         }
 
         UpdateDecor();
+        UpdateComboLinks(world);
 
         foreach (var c in world.Caravans)
         {
@@ -302,7 +306,7 @@ public partial class WorldView : Node2D
 
     /// <summary>
     /// Plans the yard decorations when what they depend on changed: buildings (where, what level,
-    /// finished, condition) and roads. Deterministic for the map seed.
+    /// finished, condition), active combinations (their shared props) and roads. Deterministic for the map seed.
     /// </summary>
     private void UpdateDecor()
     {
@@ -319,6 +323,12 @@ public partial class WorldView : Node2D
             signature = signature * 31 + HashCode.Combine(b.Id.Value, b.DefId, b.Position.X, b.Position.Y, b.Rotation, level, finished, condition);
         }
         signature = signature * 31 + _roadNetworkVersion;
+        var pairs = new List<DecorPair>();
+        foreach (var c in world.Combos.Active)
+        {
+            pairs.Add(new DecorPair(c.Combo, (ulong)c.A.Value, (ulong)c.B.Value));
+            signature = signature * 31 + HashCode.Combine(c.Combo, c.A.Value, c.B.Value);
+        }
         if (signature == _decorSignature) return;
         _decorSignature = signature;
         var map = world.Map;
@@ -330,9 +340,49 @@ public partial class WorldView : Node2D
             return t.Walkable && !t.Water && t.Buildable;
         }
         var obstacles = new Settlement.Presentation.Flora.FloraObstacles(world.Buildings.Select(b => b.Footprint), _roadNetwork.Shape);
-        var decor = DecorPlanner.Plan(sites, _visuals, obstacles, Ground, world.Seed);
+        var decor = DecorPlanner.Plan(sites, _visuals, obstacles, Ground, world.Seed, pairs);
         _flora.SetDecor(decor);
         DecorUpdates++;
+    }
+
+    /// <summary>
+    /// Links of the combination preview while a building is being placed (set by the tool
+    /// controller); null when not placing. They replace the links of the selected building.
+    /// </summary>
+    public List<ComboLink>? ComboPreview { get; set; }
+
+    /// <summary>The combination links on the ground (for the automated test).</summary>
+    public ComboLinkView ComboLinks => _comboLinks;
+
+    /// <summary>Links of the selected building: its active combinations and the paused ones.</summary>
+    private void UpdateComboLinks(GameWorld world)
+    {
+        if (ComboPreview is { } preview) { _comboLinks.SetLinks(preview); return; }
+        var links = new List<ComboLink>();
+        if (_selected is { } id && world.GetBuilding(id) is { } me)
+        {
+            foreach (var c in world.Combos.Of(id))
+                if (world.GetBuilding(c.A == id ? c.B : c.A) is { } other)
+                    links.Add(Link(me.Footprint, other.Footprint, ComboLinkKind.Active));
+            foreach (var (_, partner, _) in ComboRules.Paused(world, id))
+                if (world.GetBuilding(partner) is { } other)
+                    links.Add(Link(me.Footprint, other.Footprint, ComboLinkKind.Paused));
+        }
+        _comboLinks.SetLinks(links);
+    }
+
+    /// <summary>A link between the facing edges of two footprints.</summary>
+    public static ComboLink Link(Settlement.Core.Geometry.OrientedRect a, Settlement.Core.Geometry.OrientedRect b, ComboLinkKind kind)
+    {
+        var from = Nearest(a, b.Center);
+        var to = Nearest(b, a.Center);
+        return new ComboLink(from, to, kind, b);
+
+        static Settlement.Core.Geometry.Vec2 Nearest(Settlement.Core.Geometry.OrientedRect r, Settlement.Core.Geometry.Vec2 p)
+        {
+            var local = r.ToLocal(p);
+            return r.ToWorld(new Settlement.Core.Geometry.Vec2(Math.Clamp(local.X, -r.Width / 2, r.Width / 2), Math.Clamp(local.Y, -r.Depth / 2, r.Depth / 2)));
+        }
     }
 
     /// <summary>How many times the yard decorations were planned (for the automated test).</summary>

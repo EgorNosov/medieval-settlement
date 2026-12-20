@@ -315,6 +315,7 @@ public sealed record DefSet
     public ThreatSettings Threats { get; init; } = new();
     public CreativeSettings Creative { get; init; } = new();
     public DiplomacySettings Diplomacy { get; init; } = new() { Enabled = false };
+    public CombosSettings Combos { get; init; } = new();
 }
 
 /// <summary>Creative mode (creative.json, GDD §13).</summary>

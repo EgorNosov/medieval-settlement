@@ -1,0 +1,53 @@
+{
+  // Building combinations (redesign stage R5). Two building types standing close give bonuses.
+  // A combination is active while both buildings are finished, not burning, have at least
+  // minHpShare of their hit points, and the gap between their footprints is at most `within`
+  // metres. Pairs are matched nearest first: one building of type A takes part in at most maxPerA
+  // pairs of this combination (B: maxPerB), and gets each combination's bonus only once however
+  // many partners it has. On top of that the caps below limit the sum over all combinations.
+  // Bonus kinds:
+  //   workSpeed — workers of the building work faster by this share (production, harvest, fields);
+  //   carry     — workers of the building carry this many more units per trip (whole units);
+  //   mood      — residents of the house gain this much mood (0..1): attractiveness, immigration,
+  //               and through mood their work efficiency.
+  // target: a | b | both — which building of the pair gets the bonus.
+  "enabled": true,
+  "maxWorkSpeed": 0.25,
+  "maxCarry": 2,
+  "maxMood": 0.06,
+  "combos": [
+    { "id": "timber_yard", "name": "Лісовий двір", "a": "woodcutter", "b": "woodshed", "within": 6,
+      "description": "Колоди від лісоруба одразу йдуть у дровітню.",
+      "bonuses": [ { "kind": "workSpeed", "target": "b", "amount": 0.1 }, { "kind": "carry", "target": "a", "amount": 1 } ] },
+    { "id": "farmstead", "name": "Хутір", "a": "farm", "b": "field", "within": 4, "maxPerA": 4,
+      "description": "Ферма впритул до своїх полів: менше ходити.",
+      "bonuses": [ { "kind": "workSpeed", "target": "a", "amount": 0.08 } ] },
+    { "id": "grain_road", "name": "Хлібний шлях", "a": "farm", "b": "mill", "within": 8,
+      "description": "Зерно з ферми одразу на млин.",
+      "bonuses": [ { "kind": "workSpeed", "target": "b", "amount": 0.1 } ] },
+    { "id": "bakers_row", "name": "Пекарський ряд", "a": "mill", "b": "bakery", "within": 6,
+      "description": "Борошно з млина просто в пекарню.",
+      "bonuses": [ { "kind": "workSpeed", "target": "b", "amount": 0.1 } ] },
+    { "id": "stone_yard", "name": "Кам'яний двір", "a": "quarry", "b": "storehouse", "within": 8,
+      "description": "Склад поруч із каменоломнею: каменярі несуть більше за раз.",
+      "bonuses": [ { "kind": "carry", "target": "a", "amount": 1 } ] },
+    { "id": "ore_road", "name": "Рудний шлях", "a": "mine", "b": "smelter", "within": 6,
+      "description": "Руда з шахти просто в піч.",
+      "bonuses": [ { "kind": "workSpeed", "target": "b", "amount": 0.1 } ] },
+    { "id": "smiths_row", "name": "Ковальський ряд", "a": "smelter", "b": "smithy", "within": 6,
+      "description": "Залізо ще гаряче, коли потрапляє до коваля.",
+      "bonuses": [ { "kind": "workSpeed", "target": "b", "amount": 0.1 } ] },
+    { "id": "armoury", "name": "Збройний двір", "a": "smithy", "b": "weaponsmith", "within": 6,
+      "description": "Коваль і зброяр ділять горно й інструмент.",
+      "bonuses": [ { "kind": "workSpeed", "target": "both", "amount": 0.05 } ] },
+    { "id": "horse_farm", "name": "Кінний двір", "a": "stable", "b": "farm", "within": 8,
+      "description": "Сіно з ферми одразу в стайню.",
+      "bonuses": [ { "kind": "workSpeed", "target": "a", "amount": 0.1 } ] },
+    { "id": "well_street", "name": "Вулиця біля криниці", "a": "house", "b": "well", "within": 8, "maxPerB": 4,
+      "description": "Вода поруч — у хаті затишніше.",
+      "bonuses": [ { "kind": "mood", "target": "a", "amount": 0.03 } ] },
+    { "id": "quiet_street", "name": "Тиха вулиця", "a": "house", "b": "healer", "within": 10, "maxPerB": 6,
+      "description": "Цілителька неподалік — спокійніше на душі.",
+      "bonuses": [ { "kind": "mood", "target": "a", "amount": 0.02 } ] }
+  ]
+}

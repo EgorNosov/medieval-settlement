@@ -33,6 +33,7 @@ public sealed partial class DefDatabase
     public const string ThreatsFile = "threats.json";
     public const string CreativeFile = "creative.json";
     public const string DiplomacyFile = "diplomacy.json";
+    public const string CombosFile = "combos.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -108,6 +109,10 @@ public sealed partial class DefDatabase
     public CreativeSettings Creative => Set.Creative;
     public DiplomacySettings Diplomacy => Set.Diplomacy;
     public IReadOnlyList<FactionDef> Factions => Set.Diplomacy.Factions;
+    public CombosSettings CombosSettings => Set.Combos;
+    /// <summary>Building combinations (empty when disabled).</summary>
+    public IReadOnlyList<ComboDef> Combos => Set.Combos.Enabled ? Set.Combos.Combos : [];
+    public ComboDef Combo(string id) => Set.Combos.Combos.First(c => c.Id == id);
 
     public static DefDatabase LoadFromDirectory(string directory)
     {
@@ -138,6 +143,7 @@ public sealed partial class DefDatabase
             Threats = Read<ThreatSettings>(directory, ThreatsFile),
             Creative = Read<CreativeSettings>(directory, CreativeFile),
             Diplomacy = Read<DiplomacySettings>(directory, DiplomacyFile),
+            Combos = Read<CombosSettings>(directory, CombosFile),
         });
     }
 
@@ -414,6 +420,7 @@ public sealed partial class DefDatabase
         ValidateStage4(s, errors, colour, terrainIds, resourceIds, needIds);
         ValidateStage5(s, errors, colour, resourceIds);
         ValidateDiplomacy(s, errors, colour, resourceIds);
+        ValidateCombos(s, errors);
 
         return errors;
     }
@@ -698,6 +705,55 @@ public sealed partial class DefDatabase
             if (!needIds.Contains(need)) errors.Add($"{owner}: unknown need '{need}'");
             if (factor < 0) errors.Add($"{owner}: factor for '{need}' must not be negative");
         }
+    }
+
+    private static void ValidateCombos(DefSet s, List<string> errors)
+    {
+        var c = s.Combos;
+        if (c.MaxWorkSpeed is < 0 or > 1 || c.MaxCarry < 0 || c.MaxMood is < 0 or > 1)
+            errors.Add("combos: maxWorkSpeed and maxMood must be within 0..1, maxCarry not negative");
+        CheckUniqueIds(c.Combos.Select(x => x.Id), "combo", errors);
+        // Duplicate building ids are reported elsewhere; the first one wins here.
+        var buildings = s.Buildings.DistinctBy(b => b.Id).ToDictionary(b => b.Id);
+        foreach (var x in c.Combos)
+        {
+            var where = $"combo '{x.Id}'";
+            if (string.IsNullOrWhiteSpace(x.Name)) errors.Add($"{where}: name is required");
+            if (!buildings.ContainsKey(x.A) || !buildings.ContainsKey(x.B)) errors.Add($"{where}: unknown building '{(buildings.ContainsKey(x.A) ? x.B : x.A)}'");
+            if (x.Within < 0 || x.Within > 50) errors.Add($"{where}: within must be 0..50 m");
+            if (x.MaxPerA < 1 || x.MaxPerB < 1) errors.Add($"{where}: maxPerA and maxPerB must be at least 1");
+            if (x.MinHpShare is < 0 or > 1) errors.Add($"{where}: minHpShare must be within 0..1");
+            if (x.Bonuses.Count == 0) errors.Add($"{where}: needs at least one bonus");
+            foreach (var bonus in x.Bonuses)
+            {
+                var ok = bonus.Kind switch
+                {
+                    ComboBonusKind.WorkSpeed => bonus.Amount is > 0 and <= 1,
+                    ComboBonusKind.Carry => bonus.Amount >= 1 && bonus.Amount == Math.Floor(bonus.Amount),
+                    ComboBonusKind.Mood => bonus.Amount is > 0 and <= 1,
+                    _ => false,
+                };
+                if (!ok) errors.Add($"{where}: bonus {bonus.Kind} amount {bonus.Amount} out of range (work speed and mood 0..1, carry whole units)");
+                // A bonus must reach a building that can use it.
+                foreach (var target in Targets(x, bonus.Target))
+                {
+                    if (!buildings.TryGetValue(target, out var b)) continue;
+                    var usable = bonus.Kind switch
+                    {
+                        ComboBonusKind.Mood => b.Beds > 0,
+                        _ => b.Workers > 0,
+                    };
+                    if (!usable) errors.Add($"{where}: {bonus.Kind} bonus goes to '{target}', which has no {(bonus.Kind == ComboBonusKind.Mood ? "residents" : "workers")}");
+                }
+            }
+        }
+
+        static IEnumerable<string> Targets(ComboDef x, ComboTarget t) => t switch
+        {
+            ComboTarget.A => [x.A],
+            ComboTarget.B => [x.B],
+            _ => [x.A, x.B],
+        };
     }
 
     private static void CheckUniqueIds(IEnumerable<string> ids, string kind, List<string> errors)

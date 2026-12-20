@@ -8,11 +8,15 @@ namespace Settlement.Presentation.Buildings;
 /// <summary>A building as the decor planner sees it.</summary>
 public sealed record DecorSite(ulong Id, string DefId, OrientedRect Footprint, int Level, BuildingCondition Condition, bool Finished);
 
+/// <summary>An active building combination as the decor planner sees it: the rule and its two buildings.</summary>
+public sealed record DecorPair(string Combo, ulong A, ulong B);
+
 /// <summary>
 /// Places the decorations of building yards: what a building's work leaves around it (firewood by a
 /// house, logs and stumps by the woodcutter, an anvil by the smithy), by the rules of
-/// data/visuals/buildings.json "decor", and shared objects between neighbours by the "neighbours"
-/// rules (a cart of logs between the woodcutter and the woodshed). Deterministic: the same
+/// data/visuals/buildings.json "decor", and the shared object of every active building combination
+/// (a cart of logs between the woodcutter and the woodshed, "combos"). Which pairs are active is the
+/// simulation's call (ComboRules); the planner only shows them. Deterministic: the same
 /// buildings, seed and free ground give the same yards. Props never stand in a footprint, on a
 /// road, on water or on each other.
 /// </summary>
@@ -27,8 +31,9 @@ public static class DecorPlanner
     /// <param name="catalog">Looks and rules.</param>
     /// <param name="obstacles">Every footprint and road (props keep clear of them).</param>
     /// <param name="ground">Whether a point is dry open ground a prop may stand on.</param>
+    /// <param name="pairs">Active combinations (null = none); each gets its shared prop.</param>
     public static List<FloraInstance> Plan(IEnumerable<DecorSite> sites, VisualCatalog catalog, FloraObstacles obstacles,
-        Func<Vec2, bool> ground, ulong seed)
+        Func<Vec2, bool> ground, ulong seed, IEnumerable<DecorPair>? pairs = null)
     {
         var flora = catalog.Flora;
         var placed = new List<FloraInstance>();
@@ -48,6 +53,30 @@ public static class DecorPlanner
             var sp = flora.Species[prop];
             placed.Add(new FloraInstance((float)p.X, (float)p.Y, (ushort)prop, (byte)sp.VariantFacing(yaw), false, 1f, 0f, (uint)bits));
             radii.Add(r);
+        }
+
+        // Shared objects of active combinations first (they stand for a game bonus, so they get the
+        // best spot): one per pair, on free ground near the middle of the gap.
+        var byId = ordered.ToDictionary(x => x.Id);
+        foreach (var pair in (pairs ?? []).OrderBy(p => p.Combo, StringComparer.Ordinal).ThenBy(p => p.A).ThenBy(p => p.B))
+        {
+            if (catalog.ComboProp(pair.Combo) is not { } prop) continue;
+            if (!byId.TryGetValue(pair.A, out var a) || !byId.TryGetValue(pair.B, out var b)) continue;
+            var r = flora.Species[prop].Width.Max / 2 * 0.85;
+            var mid = Between(a.Footprint, b.Footprint);
+            var dir = b.Footprint.Center - a.Footprint.Center;
+            var yaw = Math.Atan2(dir.Y, dir.X);
+            var rng = new DeterministicRng(LatticeHash.Hash((long)a.Id, (long)b.Id, seed ^ 0xB0D1E5UL));
+            // Spiral out from the middle of the gap until a free spot turns up.
+            for (var k = 0; k < 90; k++)
+            {
+                var ring = 0.6 * Math.Sqrt(k);
+                var angle = k * 2.399963;
+                var p = mid + new Vec2(Math.Cos(angle), Math.Sin(angle)) * ring;
+                if (!Free(p, r)) continue;
+                Put(prop, p, yaw, rng.NextULong(), r);
+                break;
+            }
         }
 
         foreach (var site in ordered)
@@ -99,36 +128,26 @@ public static class DecorPlanner
             }
         }
 
-        // Shared objects between neighbours: one per pair, on free ground near the middle.
-        foreach (var rule in catalog.Neighbours)
-        {
-            var sp = flora.Species[rule.Prop];
-            var r = sp.Width.Max / 2 * 0.85;
-            var used = new HashSet<ulong>();
-            foreach (var a in ordered.Where(s => s.Finished && s.DefId == rule.A))
-            {
-                var b = ordered.Where(s => s.Finished && s.DefId == rule.B && s.Id != a.Id && !used.Contains(s.Id)
-                                           && s.Footprint.Center.DistanceTo(a.Footprint.Center) <= rule.Within)
-                    .OrderBy(s => s.Footprint.Center.DistanceTo(a.Footprint.Center)).ThenBy(s => s.Id).FirstOrDefault();
-                if (b is null) continue;
-                var mid = (a.Footprint.Center + b.Footprint.Center) * 0.5;
-                var dir = b.Footprint.Center - a.Footprint.Center;
-                var yaw = Math.Atan2(dir.Y, dir.X);
-                var rng = new DeterministicRng(LatticeHash.Hash((long)a.Id, (long)b.Id, seed ^ 0xB0D1E5UL));
-                // Spiral out from the middle until a free spot turns up.
-                for (var k = 0; k < 40; k++)
-                {
-                    var ring = 0.6 * Math.Sqrt(k);
-                    var angle = k * 2.399963;
-                    var p = mid + new Vec2(Math.Cos(angle), Math.Sin(angle)) * ring;
-                    if (!Free(p, r)) continue;
-                    Put(rule.Prop, p, yaw, rng.NextULong(), r);
-                    used.Add(b.Id);
-                    break;
-                }
-            }
-        }
         return placed;
+    }
+
+    /// <summary>
+    /// The middle of the gap between two footprints: halfway between the point of each edge
+    /// nearest the other centre (for big buildings the centres' midpoint can lie inside one).
+    /// </summary>
+    public static Vec2 Between(OrientedRect a, OrientedRect b)
+    {
+        var pa = Nearest(a, b.Center);
+        var pb = Nearest(b, a.Center);
+        return (pa + pb) * 0.5;
+
+        static Vec2 Nearest(OrientedRect r, Vec2 p)
+        {
+            var local = r.ToLocal(p);
+            var x = Math.Clamp(local.X, -r.Width / 2, r.Width / 2);
+            var y = Math.Clamp(local.Y, -r.Depth / 2, r.Depth / 2);
+            return r.ToWorld(new Vec2(x, y));
+        }
     }
 
     /// <summary>Which variant a building shows: a stable hash of its id and the map seed.</summary>

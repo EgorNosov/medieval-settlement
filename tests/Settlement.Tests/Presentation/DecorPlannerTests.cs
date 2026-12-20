@@ -19,8 +19,11 @@ public class DecorPlannerTests
         new(6, "barracks", new OrientedRect(new Vec2(70, 40), 10, 8, 0.2), 1, BuildingCondition.New, false),
     ];
 
-    private static List<FloraInstance> Plan(List<DecorSite> sites, ulong seed = 777) =>
-        DecorPlanner.Plan(sites, Catalog.Value, new FloraObstacles(sites.Select(s => s.Footprint), null), _ => true, seed);
+    /// <summary>The woodcutter (2) and the woodshed (3) form an active timber yard.</summary>
+    private static readonly DecorPair[] TimberYard = [new("timber_yard", 2, 3)];
+
+    private static List<FloraInstance> Plan(List<DecorSite> sites, ulong seed = 777, IEnumerable<DecorPair>? pairs = null) =>
+        DecorPlanner.Plan(sites, Catalog.Value, new FloraObstacles(sites.Select(s => s.Footprint), null), _ => true, seed, pairs ?? TimberYard);
 
     private static string Name(FloraInstance f) => Catalog.Value.Flora.Species[f.Species].Id;
 
@@ -74,17 +77,40 @@ public class DecorPlannerTests
     }
 
     [Fact]
-    public void NeighboursShareAPropBetweenThem()
+    public void ActiveCombinationsShareAPropBetweenThem()
     {
         var sites = Village();
         var carts = Plan(sites).Where(p => Name(p) == "log_cart").ToList();
         Assert.Single(carts);
-        var mid = (sites[1].Footprint.Center + sites[2].Footprint.Center) * 0.5;
+        var mid = DecorPlanner.Between(sites[1].Footprint, sites[2].Footprint);
         Assert.True(mid.DistanceTo(new Vec2(carts[0].X, carts[0].Y)) < 4);
-        // Far apart, they share nothing.
-        var apart = Village();
-        apart[2] = apart[2] with { Footprint = new OrientedRect(new Vec2(90, 90), 5, 4, 0) };
-        Assert.DoesNotContain(Plan(apart), p => Name(p) == "log_cart");
+        // The same buildings without an active combination (e.g. the shed burnt down to half) share nothing.
+        Assert.DoesNotContain(Plan(sites, pairs: []), p => Name(p) == "log_cart");
+        // A pair naming a building that is gone is skipped.
+        Assert.DoesNotContain(Plan(sites, pairs: [new("timber_yard", 2, 99)]), p => Name(p) == "log_cart");
+        // The order of the pairs does not matter.
+        DecorPair[] two = [new("timber_yard", 2, 3), new("well_street", 1, 4)];
+        Assert.Equal(Plan(sites, pairs: two), Plan(sites, pairs: two.Reverse()));
+    }
+
+    [Fact]
+    public void CombinationPropFindsRoomEvenWhenThePairStandsClose()
+    {
+        // The woodshed 1 m from the woodcutter: the cart does not fit in the gap, but it still
+        // stands by the pair (it is placed before the yard decor, which would crowd it out).
+        var sites = Village();
+        sites[2] = sites[2] with { Footprint = new OrientedRect(new Vec2(46.5, 20), 5, 4, 0) };
+        var carts = Plan(sites).Where(p => Name(p) == "log_cart").ToList();
+        var cart = Assert.Single(carts);
+        Assert.True(DecorPlanner.Between(sites[1].Footprint, sites[2].Footprint).DistanceTo(new Vec2(cart.X, cart.Y)) < 6);
+    }
+
+    [Fact]
+    public void BetweenIsTheMiddleOfTheGap()
+    {
+        var a = new OrientedRect(new Vec2(0, 0), 10, 8, 0);
+        var b = new OrientedRect(new Vec2(9, 0), 4, 4, 0); // gap from x = 5 to x = 7
+        Assert.Equal(new Vec2(6, 0), DecorPlanner.Between(a, b));
     }
 
     [Fact]

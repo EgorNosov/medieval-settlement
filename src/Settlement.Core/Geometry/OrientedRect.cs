@@ -65,6 +65,30 @@ public readonly record struct OrientedRect(Vec2 Center, double Width, double Dep
         return Math.Abs(l.X) <= Width / 2 && Math.Abs(l.Y) <= Depth / 2;
     }
 
+    /// <summary>Shortest distance between the two rectangles (0 when they touch or overlap).</summary>
+    public double GapTo(OrientedRect other)
+    {
+        if (Intersects(other)) return 0;
+        var a = Corners();
+        var b = other.Corners();
+        var best = double.MaxValue;
+        for (var i = 0; i < 4; i++)
+        for (var j = 0; j < 4; j++)
+        {
+            best = Math.Min(best, PointToSegment(a[i], b[j], b[(j + 1) % 4]));
+            best = Math.Min(best, PointToSegment(b[i], a[j], a[(j + 1) % 4]));
+        }
+        return best;
+    }
+
+    private static double PointToSegment(Vec2 p, Vec2 a, Vec2 b)
+    {
+        var ab = b - a;
+        var len2 = Vec2.Dot(ab, ab);
+        var t = len2 <= 0 ? 0 : Math.Clamp(Vec2.Dot(p - a, ab) / len2, 0, 1);
+        return p.DistanceTo(a + ab * t);
+    }
+
     /// <summary>Separating-axis test. Touching edges do not count as intersection.</summary>
     public bool Intersects(OrientedRect other)
     {

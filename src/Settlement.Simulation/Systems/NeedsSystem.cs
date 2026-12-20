@@ -45,6 +45,8 @@ public sealed class NeedsSystem : ISimulationSystem
             var mood = 0.0;
             for (var i = 0; i < defs.Needs.Count; i++) mood += defs.Needs[i].Weight * s.Needs[i];
             s.Mood = totalWeight > 0 ? mood / totalWeight : 1;
+            // Combinations make some homes nicer to live in (stage R5).
+            if (s.Home is { } home) s.Mood = Math.Min(1, s.Mood + w.Combos.BonusOf(home).Mood);
             s.Efficiency = minEfficiency + (1 - minEfficiency) * s.Mood;
             if (s.Disease is { } disease) s.Efficiency *= defs.Disease(disease).WorkSpeed;
 

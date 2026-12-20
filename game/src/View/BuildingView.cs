@@ -349,8 +349,17 @@ public partial class BuildingView : Node2D
 
         if (_note.Length > 0)
         {
-            var ns = font.GetStringSize(_note, HorizontalAlignment.Left, -1, 14).X;
-            DrawString(font, new Vector2(-ns / 2, barY - 4), _note, HorizontalAlignment.Left, -1, 14, Colors.White);
+            // One line per hint, the last one just above the bars; combination names in green.
+            var lines = _note.Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                var ns = font.GetStringSize(line, HorizontalAlignment.Left, -1, 14).X;
+                var at = new Vector2(-ns / 2, barY - 4 - (lines.Length - 1 - i) * 16);
+                var colour = line.StartsWith("+ ") ? new Color(0.55f, 1f, 0.55f) : Colors.White;
+                DrawString(font, at + new Vector2(1, 1), line, HorizontalAlignment.Left, -1, 14, Colors.Black with { A = 0.7f });
+                DrawString(font, at, line, HorizontalAlignment.Left, -1, 14, colour);
+            }
         }
 
         if (_ghost == GhostState.None && _fire > 0)

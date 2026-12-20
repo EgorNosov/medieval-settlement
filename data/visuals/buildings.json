@@ -11,7 +11,8 @@
 //   footprint, centre −0.5..0.5, +Y = front (entrance); base, wallHeight, roofHeight metres;
 //   shape (gable | hip | tent | shed | flat | none); wall/roof materials; overhang metres;
 //   open (none | front | all); door (first body: true); windows [front, each side].
-// neighbours: two building types closer than "within" metres share a prop between them.
+// combos: the prop shared by the two buildings of an active combination (data/defs/combos.json),
+// e.g. a cart of logs between the woodcutter and the woodshed. Shown only while it is active.
 {
   "materials": {
     "logs":       { "pattern": "logs",     "color": "#9a7148" },
@@ -456,17 +457,17 @@
       ]
     }
   },
-  "neighbours": [
-    { "a": "woodcutter", "b": "woodshed", "within": 12, "prop": "log_cart" },
-    { "a": "farm", "b": "field", "within": 16, "prop": "hay_cart" },
-    { "a": "farm", "b": "mill", "within": 14, "prop": "sacks" },
-    { "a": "mill", "b": "bakery", "within": 14, "prop": "sacks" },
-    { "a": "quarry", "b": "storehouse", "within": 14, "prop": "stone_blocks" },
-    { "a": "mine", "b": "smelter", "within": 14, "prop": "ore_pile" },
-    { "a": "smelter", "b": "smithy", "within": 12, "prop": "crate" },
-    { "a": "smithy", "b": "weaponsmith", "within": 12, "prop": "anvil" },
-    { "a": "barracks", "b": "watchtower", "within": 14, "prop": "weapon_rack" },
-    { "a": "tavern", "b": "well", "within": 12, "prop": "barrel" },
-    { "a": "stable", "b": "farm", "within": 14, "prop": "hay_bale" }
-  ]
+  "combos": {
+    "timber_yard":  "log_cart",
+    "farmstead":    "hay_cart",
+    "grain_road":   "sacks",
+    "bakers_row":   "sacks",
+    "stone_yard":   "stone_blocks",
+    "ore_road":     "ore_pile",
+    "smiths_row":   "crate",
+    "armoury":      "anvil",
+    "horse_farm":   "hay_bale",
+    "well_street":  "bench",
+    "quiet_street": "flowerbed"
+  }
 }

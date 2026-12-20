@@ -166,6 +166,8 @@ public sealed class GameWorld
     /// <summary>Creative mode settings (stage 6).</summary>
     public CreativeState Creative { get; } = new();
     public ResearchState Research { get; } = new();
+    /// <summary>Building combinations in force (stage R5); derived from the buildings, not saved.</summary>
+    public ComboState Combos { get; } = new();
     public Market Market { get; } = new();
     /// <summary>The race the player's settlement was founded by (chosen in a new game).</summary>
     public string PlayerRace { get; internal set; } = "";
@@ -451,8 +453,13 @@ public sealed class GameWorld
         if (GetBuilding(id) is not { } b) return 1;
         var def = Defs.Building(b.DefId);
         var level = GetState(id)!.Level;
-        return level >= 2 && level - 2 < def.Levels.Count ? def.Levels[level - 2].WorkSpeed : 1;
+        var speed = level >= 2 && level - 2 < def.Levels.Count ? def.Levels[level - 2].WorkSpeed : 1;
+        return speed * (1 + Combos.BonusOf(id).WorkSpeed);
     }
+
+    /// <summary>Units a worker of this building carries per trip: the base plus its combinations' bonus.</summary>
+    public int CarryCapacityOf(BuildingId? workplace) =>
+        Defs.Population.CarryCapacity + (workplace is { } id ? Combos.BonusOf(id).Carry : 0);
 
     private void Finish(BuildingDef def, BuildingState state, Building building)
     {

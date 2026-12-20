@@ -61,6 +61,8 @@ public partial class Hud : CanvasLayer
     private PanelContainer _militaryPanel = null!;
     private Label _militaryBody = null!;
     private PanelContainer _logPanel = null!;
+    private PanelContainer _combosPanel = null!;
+    private Label _combosBody = null!;
     private Label _logBody = null!;
     private PanelContainer _debugPanel = null!;
     private VBoxContainer _debugButtons = null!;
@@ -109,6 +111,11 @@ public partial class Hud : CanvasLayer
     public PanelContainer MilitaryPanel => _militaryPanel;
     public Label MilitaryBody => _militaryBody;
     public PanelContainer LogPanel => _logPanel;
+    public PanelContainer CombosPanel => _combosPanel;
+    /// <summary>Text of the combinations overview (for the automated test).</summary>
+    public string CombosText => _combosBody.Text;
+    /// <summary>Text of the selected object panel (for the automated test).</summary>
+    public string InfoText => _infoBody.Text;
     public Label LogBody => _logBody;
     public PanelContainer DebugPanel => _debugPanel;
     public PanelContainer CreativePanel => _creativePanel;
@@ -180,6 +187,7 @@ public partial class Hud : CanvasLayer
         alertRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _seed = AddLabel(alertRow, "", 0);
         _seed.AddThemeFontSizeOverride("font_size", 13);
+        AddButton(alertRow, "combos", "Комбінації", () => TogglePanel(_combosPanel));
         AddButton(alertRow, "creative", "Творчість", () => TogglePanel(_creativePanel));
         AddButton(alertRow, "newmap", "Нова карта", () => NewMapRequested?.Invoke());
         AddButton(alertRow, "menu", "Меню", () => MenuRequested?.Invoke());
@@ -355,6 +363,17 @@ public partial class Hud : CanvasLayer
         _logBody.AddThemeFontSizeOverride("font_size", 13);
         _logBody.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 
+        // ----- Building combinations overview -----
+        _combosPanel = SidePanel("CombosPanel");
+        _combosPanel.OffsetRight = 620;
+        var combosCol = new VBoxContainer();
+        _combosPanel.AddChild(combosCol);
+        AddLabel(combosCol, "Комбінації будівель", 0).AddThemeFontSizeOverride("font_size", 18);
+        _combosBody = AddLabel(combosCol, "", 0);
+        _combosBody.AddThemeFontSizeOverride("font_size", 12);
+        _combosBody.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _combosBody.CustomMinimumSize = new Vector2(590, 0);
+
         // ----- Creative mode panel (only in creative games) -----
         _creativePanel = SidePanel("CreativePanel");
         var creativeCol = new VBoxContainer();
@@ -520,7 +539,7 @@ public partial class Hud : CanvasLayer
         ShowCategory(defs.Buildings[0].Category);
         _seed.Text = sim.World.Creative.Enabled ? $"Творчість · Seed: {sim.World.Seed}" : $"Seed: {sim.World.Seed}";
         Buttons["creative"].Visible = sim.World.Creative.Enabled;
-        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel, _militaryPanel, _logPanel, _creativePanel, _diplomacyPanel }) p.Visible = false;
+        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel, _militaryPanel, _logPanel, _creativePanel, _diplomacyPanel, _combosPanel }) p.Visible = false;
         _creativeResource = 0;
         _factionIndex = 0;
         _giftIndex = 0;
@@ -759,7 +778,7 @@ public partial class Hud : CanvasLayer
     private void TogglePanel(PanelContainer panel)
     {
         var open = !panel.Visible;
-        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel, _militaryPanel, _logPanel, _creativePanel, _diplomacyPanel }) p.Visible = false;
+        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel, _militaryPanel, _logPanel, _creativePanel, _diplomacyPanel, _combosPanel }) p.Visible = false;
         panel.Visible = open;
         if (open) RefreshPanels();
     }
@@ -773,6 +792,66 @@ public partial class Hud : CanvasLayer
         if (_tradePanel.Visible) RefreshTrade();
         if (_militaryPanel.Visible) RefreshMilitary();
         if (_logPanel.Visible) RefreshLog();
+        if (_combosPanel.Visible) RefreshCombos();
+    }
+
+    // ---------- Building combinations ----------
+
+    private void RefreshCombos()
+    {
+        var w = _sim.World;
+        var defs = w.Defs;
+        var settings = defs.CombosSettings;
+        var text = new StringBuilder();
+        if (!settings.Enabled || defs.Combos.Count == 0)
+        {
+            _combosBody.Text = "Комбінації вимкнено в налаштуваннях гри.";
+            return;
+        }
+        text.AppendLine("Дві будівлі певних типів поруч дають одна одній бонус. Обидві мають бути добудовані, не горіти й мати достатньо міцності.");
+        text.AppendLine($"Бонус одного правила будівля отримує лише раз, хоч скільки партнерів поруч. Сума всіх комбінацій обмежена: швидкість ≤ +{settings.MaxWorkSpeed * 100:0} %, ноша ≤ +{settings.MaxCarry} од., настрій ≤ +{settings.MaxMood * 100:0} %.");
+        text.AppendLine($"Діє зараз: {w.Combos.Active.Count}");
+        foreach (var rule in defs.Combos)
+        {
+            var count = w.Combos.Active.Count(c => c.Combo == rule.Id);
+            var limits = (rule.MaxPerA > 1 ? $", одна «{defs.Building(rule.A).Name}» — до {rule.MaxPerA}" : "") + (rule.MaxPerB > 1 ? $", одна «{defs.Building(rule.B).Name}» — до {rule.MaxPerB}" : "");
+            text.AppendLine($"{(count > 0 ? "●" : "○")} {rule.Name}{(count > 0 ? $" (діє: {count})" : "")}: {defs.Building(rule.A).Name} + {defs.Building(rule.B).Name} ≤ {rule.Within:0.#} м{limits}");
+            text.AppendLine("     " + string.Join("; ", ComboRules.DescribeBonuses(defs, rule)));
+        }
+        _combosBody.Text = text.ToString().TrimEnd();
+    }
+
+    /// <summary>The combinations block of the building panel: active, paused and possible ones.</summary>
+    private void DescribeCombos(StringBuilder text, Building b, BuildingId id)
+    {
+        var w = _sim.World;
+        var defs = w.Defs;
+        var rules = defs.Combos.Where(r => r.A == b.DefId || r.B == b.DefId).ToList();
+        if (rules.Count == 0) return;
+        text.AppendLine("Комбінації:");
+        var active = w.Combos.Of(id).ToList();
+        foreach (var c in active)
+        {
+            var partner = w.GetBuilding(c.A == id ? c.B : c.A);
+            text.AppendLine($"  ● {defs.Combo(c.Combo).Name}: з «{(partner is null ? "?" : defs.Building(partner.DefId).Name)}» ({c.Gap:0.#} м)");
+        }
+        var paused = ComboRules.Paused(w, id);
+        foreach (var (rule, _, reason) in paused)
+            text.AppendLine($"  ◐ {rule.Name} не діє: {reason}");
+        foreach (var rule in rules.Where(r => active.All(c => c.Combo != r.Id) && paused.All(p => p.Rule.Id != r.Id)))
+        {
+            var other = rule.A == b.DefId ? rule.B : rule.A;
+            text.AppendLine($"  ○ {rule.Name}: поставте «{defs.Building(other).Name}» не далі {rule.Within:0.#} м");
+        }
+        var bonus = w.Combos.BonusOf(id);
+        if (!bonus.IsNone)
+        {
+            var parts = new List<string>();
+            if (bonus.WorkSpeed > 0) parts.Add(ComboRules.DescribeBonus(ComboBonusKind.WorkSpeed, bonus.WorkSpeed));
+            if (bonus.Carry > 0) parts.Add(ComboRules.DescribeBonus(ComboBonusKind.Carry, bonus.Carry));
+            if (bonus.Mood > 0) parts.Add(ComboRules.DescribeBonus(ComboBonusKind.Mood, bonus.Mood));
+            text.AppendLine("  Разом: " + string.Join(", ", parts));
+        }
     }
 
     // ---------- Diplomacy ----------
@@ -1239,6 +1318,7 @@ public partial class Hud : CanvasLayer
                     text.AppendLine($"Дослідження: {(w.Research.Current is { } t ? defs.Tech(t).Name : "не вибрано")} · {research.PointsPerCycle:0.#} оч. за {research.WorkTime:0} с роботи");
                 if (def.TradePost) text.AppendLine("Сюди приходять каравани (панель «Торгівля»).");
                 DescribeThreats(text, def, id, state);
+                DescribeCombos(text, b, id);
                 if (w.BedsOf(id) > 0)
                 {
                     text.AppendLine($"Мешканці: {state.Residents.Count}/{w.BedsOf(id)}");

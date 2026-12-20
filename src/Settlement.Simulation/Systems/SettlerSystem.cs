@@ -269,7 +269,7 @@ public sealed class SettlerSystem : ISimulationSystem
         s.Plan.Add(new TaskStep(StepKind.Harvest)
         {
             Building = workplaceId, CellX = target.X, CellY = target.Y, Resource = harvest.Resource,
-            Amount = Math.Min(harvest.AmountPerTrip, w.Defs.Population.CarryCapacity),
+            Amount = Math.Min(harvest.AmountPerTrip + w.Combos.BonusOf(workplaceId).Carry, w.CarryCapacityOf(workplaceId)),
             Duration = harvest.WorkTime, Activity = SettlerActivity.Harvesting,
         });
     }
@@ -281,7 +281,7 @@ public sealed class SettlerSystem : ISimulationSystem
     private static void PlanFarming(SimContext c, Settler s, Building farm, BuildingState state, FarmingDef farming)
     {
         var w = c.World;
-        var carry = w.Defs.Population.CarryCapacity;
+        var carry = w.CarryCapacityOf(farm.Id);
         var fields = w.Buildings
             .Where(b => w.GetState(b.Id)?.Field is { Claimed: false } && b.Position.DistanceTo(farm.Position) <= farming.Radius)
             .OrderBy(b => b.Position.DistanceTo(farm.Position)).ThenBy(b => b.Id.Value)
@@ -365,7 +365,7 @@ public sealed class SettlerSystem : ISimulationSystem
     private static void PlanProduction(SimContext c, Settler s, Building building, BuildingState state, RecipeDef recipe)
     {
         var w = c.World;
-        var carry = w.Defs.Population.CarryCapacity;
+        var carry = w.CarryCapacityOf(building.Id);
         var input = state.Input!;
         var output = state.Output!;
         var outSum = recipe.Outputs.Values.Sum();
@@ -404,7 +404,7 @@ public sealed class SettlerSystem : ISimulationSystem
         var output = state.Output!;
         var resource = output.Contents.Select(kv => kv.Key).OrderByDescending(output.Available).ThenBy(r => r, StringComparer.Ordinal).FirstOrDefault();
         if (resource is null) return false;
-        var amount = Math.Min(output.Available(resource), w.Defs.Population.CarryCapacity);
+        var amount = Math.Min(output.Available(resource), w.CarryCapacityOf(building.Id));
         if (amount <= 0) return false;
 
         foreach (var (store, storage) in w.StoragesByDistance(building.Position))
@@ -441,7 +441,7 @@ public sealed class SettlerSystem : ISimulationSystem
 
         foreach (var (res, need, have) in candidates)
         {
-            var wanted = Math.Min(Math.Min(Target(res, need) - have, w.Defs.Population.CarryCapacity), input.FreeSpace);
+            var wanted = Math.Min(Math.Min(Target(res, need) - have, w.CarryCapacityOf(building.Id)), input.FreeSpace);
             if (wanted <= 0) continue;
             foreach (var (store, storage) in w.StoragesByDistance(building.Position))
             {

@@ -40,7 +40,7 @@ public class VisualCatalogTests
     }
 
     [Fact]
-    public void MaterialsDecorAndNeighboursResolve()
+    public void MaterialsDecorAndComboPropsResolve()
     {
         var catalog = Catalog.Value;
         Assert.Equal(MaterialPattern.Door, catalog.Style.Material(catalog.Style.DoorMaterial).Pattern);
@@ -48,8 +48,10 @@ public class VisualCatalogTests
         for (var i = 0; i < catalog.Style.Materials.Count; i++) Assert.Equal(i, catalog.Style.Materials[i].Index);
         Assert.All(TestData.Defs.Buildings.Where(d => !d.Field && !d.Wall && !d.Gate), d => Assert.NotEmpty(catalog.Building(d.Id).Decor));
         Assert.All(TestData.Defs.Buildings.SelectMany(d => catalog.Building(d.Id).Decor), r => Assert.True(catalog.Flora.Species[r.Prop].Prop));
-        Assert.Contains(catalog.Neighbours, n => n.A == "woodcutter" && n.B == "woodshed");
-        Assert.All(catalog.Neighbours, n => Assert.True(catalog.Flora.Species[n.Prop].Prop));
+        Assert.Equal("log_cart", catalog.Flora.Species[catalog.ComboProp("timber_yard")!.Value].Id);
+        Assert.All(catalog.ComboProps.Values, p => Assert.True(catalog.Flora.Species[p].Prop));
+        // Every combination of the game has a visible sign.
+        Assert.All(TestData.Defs.Combos, c => Assert.NotNull(catalog.ComboProp(c.Id)));
     }
 
     [Fact]
@@ -63,7 +65,7 @@ public class VisualCatalogTests
         Assert.Equal(Settlement.Presentation.Roads.RoadLook.Default, bare.Roads);
         Assert.Equal(TestData.Defs.Terrains.Count, bare.Terrain.Materials.Count);
         Assert.True(bare.Building("house").HasMass);
-        Assert.Empty(bare.Neighbours);
+        Assert.Empty(bare.ComboProps);
     }
 
     [Fact]
@@ -88,7 +90,8 @@ public class VisualCatalogTests
     [InlineData("""{ "buildings": { "house": { "variants": [ { "parts": [ { "box": [0.4, 0, 0.5, 1] } ] } ] } } }""", "inside the footprint")]
     [InlineData("""{ "buildings": { "house": { "decor": [ { "prop": "dragon" } ] } } }""", "unknown prop 'dragon'")]
     [InlineData("""{ "buildings": { "house": { "levels": { "1": [] } } } }""", "level '1'")]
-    [InlineData("""{ "neighbours": [ { "a": "house", "b": "castle", "within": 5, "prop": "barrel" } ] }""", "unknown building")]
+    [InlineData("""{ "combos": { "castle_road": "barrel" } }""", "unknown combination")]
+    [InlineData("""{ "combos": { "timber_yard": "dragon" } }""", "unknown prop 'dragon'")]
     public void BrokenDataIsRejected(string json, string message)
     {
         var flora = File.ReadAllText(Path.Combine(VisualsDirectory, "flora.json"));

@@ -53,6 +53,8 @@ public partial class ToolController : Node2D
 
     /// <summary>Hint text of the placement ghost (soil fertility, missing technology), empty without a ghost.</summary>
     public string GhostNote => _ghost?.Note ?? "";
+    /// <summary>Combinations the building being placed would make where the ghost stands.</summary>
+    public List<string> GhostCombos { get; private set; } = [];
     public Vec2? RoadStart => _roadStart;
 
     /// <summary>Whether the cell grid is shown (only while building).</summary>
@@ -339,6 +341,9 @@ public partial class ToolController : Node2D
 
     private void RebuildGhosts()
     {
+        var view = _worldView; // may be unset before the world is attached
+        if (view is not null) view.ComboPreview = null;
+        GhostCombos = [];
         _ghost?.QueueFree();
         _ghost = null;
         _roadGhost?.QueueFree();
@@ -385,9 +390,19 @@ public partial class ToolController : Node2D
             _ghost.Ghost = GhostError == PlacementError.None ? GhostState.Valid : GhostState.Invalid;
             // Fields show the soil they would get.
             var def = _sim.World.Defs.Building(BuildingDefId);
-            _ghost.Note = def.Field
-                ? $"Родючість {_sim.World.FertilityUnder(_sim.World.BuildingFootprint(def, world, GhostRotation)) * 100:0}%"
-                : GhostError == PlacementError.Locked ? "Потрібна технологія" : "";
+            var notes = new List<string>();
+            if (def.Field) notes.Add($"Родючість {_sim.World.FertilityUnder(_sim.World.BuildingFootprint(def, world, GhostRotation)) * 100:0}%");
+            if (GhostError == PlacementError.Locked) notes.Add("Потрібна технологія");
+            // Combinations the building would make here: named over the ghost, linked on the ground.
+            var footprint = _sim.World.BuildingFootprint(def, world, GhostRotation);
+            var preview = ComboRules.Preview(_sim.World, BuildingDefId, world, GhostRotation)
+                .Where(p => Mode != ToolMode.MoveBuilding || Selected != p.Partner).ToList();
+            GhostCombos = preview.Select(p => p.Rule.Id).Distinct().ToList();
+            foreach (var name in preview.Select(p => p.Rule.Name).Distinct()) notes.Add("+ " + name);
+            _worldView.ComboPreview = preview
+                .Where(p => _sim.World.GetBuilding(p.Partner) is not null)
+                .Select(p => WorldView.Link(footprint, _sim.World.GetBuilding(p.Partner)!.Footprint, ComboLinkKind.Preview)).ToList();
+            _ghost.Note = string.Join("\n", notes);
         }
 
         if (_wallGhost is not null && BuildingDefId is not null)
