@@ -49,7 +49,7 @@ public sealed class FloraAtlas
 /// ground, with a contour and a separate soft shadow. Pure function of the look, the projection
 /// and the seed, so it can be swapped for hand-drawn sprites species by species later.
 /// </summary>
-public static class FloraSprites
+public static partial class FloraSprites
 {
     private const int AtlasWidth = 2048;
     private const int Padding = 2;
@@ -71,7 +71,7 @@ public static class FloraSprites
             var (s, v) = jobs[k];
             var sp = look.Species[s];
             var rng = new DeterministicRng(LatticeHash.Hash(s * 31 + 7, v, seed ^ 0x5B17E5A1A5UL));
-            var shape = Plan(sp, rng);
+            var shape = Plan(sp, rng, v);
             bodies[k] = PaintBody(sp, shape, iso, look.SpriteScale, sun, rng.NextULong());
             shadows[k] = sp.Layer == FloraLayer.Standing && (shape.Casters.Count > 0 || shape.TrunkRadius > 0)
                 ? PaintShadow(shape, iso, look.SpriteScale / 2.0, sun)
@@ -158,12 +158,21 @@ public static class FloraSprites
         public double Width;
         public double TrunkTop;
         public double TrunkRadius;
+        /// <summary>Turn of a prop about the vertical, radians.</summary>
+        public double Yaw;
         public readonly List<Caster> Casters = [];
     }
 
-    private static ShapePlan Plan(FloraSpecies sp, DeterministicRng rng)
+    private static ShapePlan Plan(FloraSpecies sp, DeterministicRng rng, int variant)
     {
-        var plan = new ShapePlan { Height = sp.Height.At(rng.NextDouble()), Width = sp.Width.At(rng.NextDouble()) };
+        var plan = new ShapePlan { Height = sp.Height.At(rng.NextDouble()), Width = sp.Width.At(rng.NextDouble()), Yaw = sp.VariantYaw(variant) };
+        if (sp.Prop)
+        {
+            // Props: one squashed sphere for the shadow (flat ones cast none).
+            if (sp.Layer == FloraLayer.Standing)
+                plan.Casters.Add(new Caster(new Vec3(0, 0, plan.Height * 0.45), plan.Width * 0.45, Math.Clamp(plan.Height / plan.Width, 0.3, 2)));
+            return plan;
+        }
         var h = plan.Height;
         var w = plan.Width;
         switch (sp.Shape)
@@ -244,6 +253,7 @@ public static class FloraSprites
             case FloraShape.Lily: Lily(c, sp, plan, rng, Ramp); break;
             case FloraShape.Boulder: Boulder(c, sp, new Vec2(0, 0), plan.Width / 2, plan.Height, rng); break;
             case FloraShape.Stones: Stones(c, sp, plan, rng); break;
+            default: PaintProp(c, sp, plan, rng); break;
         }
         if (sp.Layer == FloraLayer.Standing) c.Outline(sp.Dark * 0.45, 0.7);
         return c;

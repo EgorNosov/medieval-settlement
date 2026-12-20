@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Settlement.Core.Defs;
+using Settlement.Presentation.Colour;
 using Settlement.Presentation.Flora;
 using Settlement.Presentation.Roads;
 using Settlement.Presentation.Terrain;
@@ -26,10 +27,13 @@ public sealed class VisualCatalog
 
     private readonly Dictionary<string, BuildingLook> _buildings;
 
-    private VisualCatalog(Dictionary<string, BuildingLook> buildings, TerrainLook terrain, RoadLook roads, FloraLook flora)
+    private VisualCatalog(Dictionary<string, BuildingLook> buildings, BuildingStyle style, IReadOnlyList<NeighbourRule> neighbours,
+        TerrainLook terrain, RoadLook roads, FloraLook flora)
     {
         Flora = flora;
         _buildings = buildings;
+        Style = style;
+        Neighbours = neighbours;
         Terrain = terrain;
         Roads = roads;
     }
@@ -37,11 +41,17 @@ public sealed class VisualCatalog
     /// <summary>How roads join, round and switch between cobbles and dirt.</summary>
     public RoadLook Roads { get; }
 
-    /// <summary>Trees, bushes, grass, rocks and what grows where.</summary>
+    /// <summary>Trees, bushes, grass, rocks, yard props and what grows where.</summary>
     public FloraLook Flora { get; }
 
     /// <summary>How the ground is painted.</summary>
     public TerrainLook Terrain { get; }
+
+    /// <summary>Building materials, doors and windows: one style for every building.</summary>
+    public BuildingStyle Style { get; }
+
+    /// <summary>Pairs of building types that share a yard object when close.</summary>
+    public IReadOnlyList<NeighbourRule> Neighbours { get; }
 
     /// <summary>Look of a building type (every building type has one: defaults fill the gaps).</summary>
     public BuildingLook Building(string defId) =>
@@ -54,14 +64,105 @@ public sealed class VisualCatalog
             Optional(FloraLook.FileName));
     }
 
-    /// <summary>Parses the visual files; a missing terrain or roads file means built-in defaults, no flora file means no flora.</summary>
+    /// <summary>Parses the visual files; a missing terrain or roads file means built-in defaults, no flora file means no flora (and no props).</summary>
     public static VisualCatalog Parse(string buildingsJson, DefDatabase defs, string? terrainJson = null, string? roadsJson = null,
         string? floraJson = null)
     {
-        var file = JsonSerializer.Deserialize<BuildingsFileData>(buildingsJson, JsonOptions)
-                   ?? throw new InvalidDataException($"{BuildingsFile} is empty");
+        var flora = floraJson is null ? FloraLook.Empty(defs) : FloraLook.Parse(floraJson, defs);
+        BuildingsFileData file;
+        try
+        {
+            file = JsonSerializer.Deserialize<BuildingsFileData>(buildingsJson, JsonOptions) ?? throw new InvalidDataException($"{BuildingsFile} is empty");
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidDataException($"{BuildingsFile}: {e.Message}", e);
+        }
         var errors = new List<string>();
-        var defaults = file.Defaults ?? new LookData();
+
+        // Materials, in file order (their index is what the faces carry).
+        var materials = new List<MaterialLook>();
+        var materialIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (id, m) in file.Materials ?? [])
+        {
+            var colour = Rgb.Black;
+            if (Rgb.IsHex(m.Color)) colour = Rgb.Parse(m.Color!);
+            else errors.Add($"{BuildingsFile}: material '{id}' needs a #rrggbb colour");
+            materialIndex[id] = materials.Count;
+            materials.Add(new MaterialLook(id, materials.Count, m.Pattern ?? MaterialPattern.Plain, colour));
+        }
+        if (materials.Count == 0)
+        {
+            // No materials in the file: a plain wall, roof, door and window keep every building drawable.
+            foreach (var (id, c) in new[] { ("wall", "#d9c9a3"), ("roof", "#8a5a3a"), ("door", "#5e4027"), ("window", "#2c3440") })
+            {
+                materialIndex[id] = materials.Count;
+                materials.Add(new MaterialLook(id, materials.Count, id switch { "door" => MaterialPattern.Door, "window" => MaterialPattern.Window, _ => MaterialPattern.Plain },
+                    Rgb.Parse(c)));
+            }
+        }
+        int Material(string? id, string fallback, string where)
+        {
+            var key = id ?? fallback;
+            if (materialIndex.TryGetValue(key, out var i)) return i;
+            errors.Add($"{BuildingsFile}: {where} names unknown material '{key}'");
+            return 0;
+        }
+        int Prop(string? id, string where)
+        {
+            var sp = id is null ? null : flora.Find(id);
+            if (sp is { Prop: true }) return sp.Index;
+            errors.Add($"{BuildingsFile}: {where} names unknown prop '{id}' (props live in {FloraLook.FileName})");
+            return 0;
+        }
+
+        var defaults = file.Defaults ?? new PartData();
+        var defaultWall = defaults.Wall ?? (materialIndex.ContainsKey("planks") ? "planks" : materials[0].Id);
+        var defaultRoof = defaults.Roof ?? (materialIndex.ContainsKey("thatch") ? "thatch" : materials[Math.Min(1, materials.Count - 1)].Id);
+        var style = new BuildingStyle(materials, Material(file.Style?.Door, "door", "style"), Material(file.Style?.Window, "window", "style"));
+
+        PartSpec ParsePart(PartData p, string where, bool first)
+        {
+            var kind = p.Kind ?? PartKind.Body;
+            var box = p.Box ?? [0, 0, 1, 1];
+            if (box.Length != 4 || box[2] <= 0 || box[3] <= 0 || box[2] > 1.0001 || box[3] > 1.0001
+                || Math.Abs(box[0]) + box[2] / 2 > 0.5001 || Math.Abs(box[1]) + box[3] / 2 > 0.5001)
+                errors.Add($"{where}: box must be [x, y, width, depth] inside the footprint (shares −0.5..0.5)");
+            if (box.Length != 4) box = [0, 0, 1, 1];
+            var roofKind = p.Shape ?? (kind == PartKind.Chimney ? RoofKind.Flat : defaults.Shape ?? RoofKind.Gable);
+            var spec = new PartSpec(kind, box[0], box[1], box[2], box[3],
+                p.Base ?? 0,
+                p.WallHeight ?? defaults.WallHeight ?? 2.6,
+                p.RoofHeight ?? (kind == PartKind.Chimney ? 0 : defaults.RoofHeight ?? 2.2),
+                roofKind,
+                Material(p.Wall, kind == PartKind.Chimney ? (materialIndex.ContainsKey("stone") ? "stone" : defaultWall) : defaultWall, where),
+                Material(p.Roof, defaultRoof, where),
+                p.Overhang ?? (kind == PartKind.Chimney ? 0 : defaults.Overhang ?? 0.3),
+                p.Open ?? OpenSides.None,
+                p.Door ?? (first && kind == PartKind.Body),
+                p.DoorWidth ?? 1.1,
+                p.Windows is { Length: > 0 } w ? w[0] : (first && kind == PartKind.Body ? 1 : 0),
+                p.Windows is { Length: > 1 } w2 ? w2[1] : (first && kind == PartKind.Body ? 1 : 0));
+            if (spec.WallHeight < 0 || spec.RoofHeight < 0 || spec.Base < 0 || spec.Overhang < 0)
+                errors.Add($"{where}: heights and overhang must not be negative");
+            if (spec.FrontWindows < 0 || spec.SideWindows < 0 || spec.DoorWidth <= 0) errors.Add($"{where}: bad door or windows");
+            return spec;
+        }
+
+        List<ArchitectureVariant> Variants(VariantData[]? list, string where, bool field)
+        {
+            if (field) return [new ArchitectureVariant("field", [])];
+            if (list is null || list.Length == 0)
+                return [new ArchitectureVariant("default", [ParsePart(new PartData(), where, first: true)])];
+            return list.Select((v, i) =>
+            {
+                var w = $"{where} variant {i}";
+                var parts = (v.Parts ?? []).Select((p, k) => ParsePart(p, $"{w} part {k}", k == 0)).ToList();
+                if (parts.Count == 0) errors.Add($"{w} has no parts");
+                return new ArchitectureVariant(v.Name ?? $"variant {i}", parts);
+            }).ToList();
+        }
+
         var known = defs.Buildings.Select(b => b.Id).ToHashSet();
         foreach (var id in (file.Buildings ?? []).Keys.Order(StringComparer.Ordinal))
             if (!known.Contains(id)) errors.Add($"{BuildingsFile}: unknown building '{id}'");
@@ -69,40 +170,107 @@ public sealed class VisualCatalog
         var looks = new Dictionary<string, BuildingLook>();
         foreach (var def in defs.Buildings)
         {
-            var own = file.Buildings?.GetValueOrDefault(def.Id) ?? new LookData();
-            var look = new BuildingLook(
-                own.WallHeight ?? defaults.WallHeight ?? 3,
-                own.RoofHeight ?? defaults.RoofHeight ?? 2,
-                own.Roof ?? defaults.Roof ?? RoofKind.Gable,
-                own.WallColor ?? defaults.WallColor ?? "#d9c9a3",
-                own.RoofColor ?? defaults.RoofColor);
-            if (look.WallHeight < 0 || look.RoofHeight < 0) errors.Add($"{BuildingsFile}: '{def.Id}' has a negative height");
-            if (!IsColour(look.WallColor) || (look.RoofColor is { } roof && !IsColour(roof)))
-                errors.Add($"{BuildingsFile}: '{def.Id}' has a colour that is not #rrggbb");
-            looks[def.Id] = look;
+            var own = file.Buildings?.GetValueOrDefault(def.Id) ?? new BuildingData();
+            var where = $"{BuildingsFile}: '{def.Id}'";
+            var field = own.Field ?? def.Field;
+            var levels = new Dictionary<int, IReadOnlyList<ArchitectureVariant>>();
+            foreach (var (key, list) in (own.Levels ?? []).OrderBy(l => l.Key, StringComparer.Ordinal))
+            {
+                if (!int.TryParse(key, out var level) || level < 2) { errors.Add($"{where}: level '{key}' must be a number from 2"); continue; }
+                levels[level] = Variants(list, $"{where} level {level}", field);
+            }
+            var decor = (own.Decor ?? []).Select((d, i) =>
+            {
+                var count = d.Count ?? [1, 1];
+                if (count.Length != 2 || count[0] < 0 || count[1] < count[0]) errors.Add($"{where} decor {i}: count must be [min, max]");
+                return new DecorRule(Prop(d.Prop, $"{where} decor {i}"), d.At ?? DecorPlace.Around, count.Length == 2 ? count[0] : 1,
+                    count.Length == 2 ? count[1] : 1);
+            }).ToList();
+            var yard = own.Yard ?? defaults.Yard ?? 1.0;
+            if (yard is < 0 or > 3) errors.Add($"{where}: yard must be 0..3 m");
+            looks[def.Id] = new BuildingLook(Variants(own.Variants, where, field), levels, decor, yard, field);
         }
+
+        var neighbours = (file.Neighbours ?? []).Select((n, i) =>
+        {
+            var where = $"{BuildingsFile}: neighbours {i}";
+            if (n.A is null || !known.Contains(n.A) || n.B is null || !known.Contains(n.B)) errors.Add($"{where} names an unknown building");
+            if (n.Within is not > 0) errors.Add($"{where}: within must be positive");
+            return new NeighbourRule(n.A ?? "", n.B ?? "", n.Within ?? 1, Prop(n.Prop, where));
+        }).ToList();
+
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
         var terrain = terrainJson is null ? TerrainLook.FromDefs(defs) : TerrainLook.Parse(terrainJson, defs);
         var roads = roadsJson is null ? RoadLook.Default : RoadLook.Parse(roadsJson);
-        var flora = floraJson is null ? FloraLook.Empty(defs) : FloraLook.Parse(floraJson, defs);
-        return new VisualCatalog(looks, terrain, roads, flora);
+        return new VisualCatalog(looks, style, neighbours, terrain, roads, flora);
     }
-
-    private static bool IsColour(string s) =>
-        s.Length == 7 && s[0] == '#' && s.Skip(1).All(Uri.IsHexDigit);
 
     private sealed class BuildingsFileData
     {
-        public LookData? Defaults { get; set; }
-        public Dictionary<string, LookData>? Buildings { get; set; }
+        public Dictionary<string, MaterialData>? Materials { get; set; }
+        public StyleData? Style { get; set; }
+        public PartData? Defaults { get; set; }
+        public Dictionary<string, BuildingData>? Buildings { get; set; }
+        public NeighbourData[]? Neighbours { get; set; }
     }
 
-    private sealed class LookData
+    private sealed class MaterialData
     {
+        public MaterialPattern? Pattern { get; set; }
+        public string? Color { get; set; }
+    }
+
+    private sealed class StyleData
+    {
+        public string? Door { get; set; }
+        public string? Window { get; set; }
+    }
+
+    private sealed class BuildingData
+    {
+        public VariantData[]? Variants { get; set; }
+        public Dictionary<string, VariantData[]>? Levels { get; set; }
+        public DecorData[]? Decor { get; set; }
+        public double? Yard { get; set; }
+        public bool? Field { get; set; }
+    }
+
+    private sealed class VariantData
+    {
+        public string? Name { get; set; }
+        public PartData[]? Parts { get; set; }
+    }
+
+    private sealed class PartData
+    {
+        public PartKind? Kind { get; set; }
+        public double[]? Box { get; set; }
+        public double? Base { get; set; }
         public double? WallHeight { get; set; }
         public double? RoofHeight { get; set; }
-        public RoofKind? Roof { get; set; }
-        public string? WallColor { get; set; }
-        public string? RoofColor { get; set; }
+        public RoofKind? Shape { get; set; }
+        public string? Wall { get; set; }
+        public string? Roof { get; set; }
+        public double? Overhang { get; set; }
+        public OpenSides? Open { get; set; }
+        public bool? Door { get; set; }
+        public double? DoorWidth { get; set; }
+        public int[]? Windows { get; set; }
+        public double? Yard { get; set; }
+    }
+
+    private sealed class DecorData
+    {
+        public string? Prop { get; set; }
+        public DecorPlace? At { get; set; }
+        public int[]? Count { get; set; }
+    }
+
+    private sealed class NeighbourData
+    {
+        public string? A { get; set; }
+        public string? B { get; set; }
+        public double? Within { get; set; }
+        public string? Prop { get; set; }
     }
 }

@@ -7,7 +7,7 @@ namespace Settlement.Tests.Presentation;
 public class BuildingMassingTests
 {
     private static readonly IsoProjection Iso = new();
-    private static readonly BuildingLook House = new(3, 2, RoofKind.Gable, "#ffffff", null);
+    private static readonly BoxShape House = new(0, 3, 2, RoofKind.Gable);
 
     public static TheoryData<RoofKind> Roofs => new() { RoofKind.Gable, RoofKind.Hip, RoofKind.Tent, RoofKind.Flat };
 
@@ -93,7 +93,7 @@ public class BuildingMassingTests
     public void GroundOnlyBuildingsHaveNoBodyButAFootprintSilhouette()
     {
         var rect = new OrientedRect(new Vec2(30, 30), 12, 12, 0.3);
-        var faces = BuildingMassing.Build(rect, new BuildingLook(0, 0, RoofKind.None, "#ffffff", null));
+        var faces = BuildingMassing.Build(rect, new BoxShape(0, 0, 0, RoofKind.None));
         Assert.Empty(faces);
         var hull = BuildingMassing.Silhouette(rect, faces, Iso);
         Assert.Equal(4, hull.Length);

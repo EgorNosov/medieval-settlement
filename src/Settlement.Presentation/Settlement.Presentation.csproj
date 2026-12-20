@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Settlement.Core\Settlement.Core.csproj" />
     <ProjectReference Include="..\Settlement.Simulation\Settlement.Simulation.csproj" />
+    <InternalsVisibleTo Include="Settlement.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

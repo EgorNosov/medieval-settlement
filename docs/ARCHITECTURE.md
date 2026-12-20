@@ -369,6 +369,19 @@ Persistence: Snapshot, SaveFile, SaveStore
     `AffectedRect` для перерозкиду після змін;
   * `FloraObstacles` — будівлі й дороги, біля яких нічого не росте (корзини 8 м);
   * `FloraSprites` + `SpriteCanvas` — процедурний атлас (тіло й тінь кожного варіанта, маска сезонів).
+* `Presentation/Buildings` (Р4):
+  * `BuildingLook` — дані вигляду типу будівлі: варіанти архітектури (`ArchitectureVariant` → частини
+    `PartSpec`), рівні, правила декору, двір; `MaterialLook` — палітра матеріалів;
+  * `VisualCatalog` — читає й перевіряє `data/visuals/buildings.json` (матеріали, частини в межах
+    footprint, відомі предмети й будівлі, рівні від 2);
+  * `BuildingMassing` — одна коробка частини: стіни, стовпи відкритих сторін, фронтони, схили даху зі
+    звисом; `BuildingAssembly` — уся будівля: частини в порядку глибини, труби й крила разом із
+    «господарем», двері й вікна як декалі одразу після своєї стіни, UV у метрах, руїна, крила;
+    повертає лише видимі полігони (`DrawFace`);
+  * `BuildingCondition` / `ConditionLook` — стан і параметри шейдера (знос, пошкодження, кіптява);
+  * `DecorPlanner` — детерміновані предмети подвір'їв і спільні предмети сусідів; `VariantPick`.
+* `Presentation/Flora` доповнено предметами (`props`): ті самі атлас, розкид у смугах і запечені тіні;
+  `SpriteCanvas` отримав примітиви `Facet`, `Box`, `Cylinder`, `Blob` для малювання предметів.
 * `Presentation/Colour` (`Rgb`), `Presentation/Noise` (`LatticeHash` — хеш точок решітки для
   розкиду дрібних деталей).
 
@@ -384,6 +397,10 @@ Persistence: Snapshot, SaveFile, SaveStore
 * `FloraView` (Р3) — рослини без вузла на рослину: плитки 32 м з кешем розкиду, стоячі об'єкти в
   смугах глибини 3 м (`MultiMeshInstance2D` у Y-сортованому шарі), трава й тіні — MultiMesh на
   плитку між землею й об'єктами; `game/shaders/flora.gdshader` (атлас, вітер, сезонні гачки, LOD).
+* `BuildingView` (Р4) — полігони `BuildingAssembly`, намальовані `game/shaders/building.gdshader`
+  (візерунок матеріалу закодовано в UV.x, світло — у UV.y, колір матеріалу — у кольорі вершин;
+  один `ShaderMaterial` на стан, спільний для всіх будівель). `WorldView` перепланує декор, коли
+  змінюються будівлі, їхні рівні й стан чи дороги (`FloraView.SetDecor` перемальовує лише змінені плитки).
 * `WorldView.Ground` — вузол з `Units.GroundTransform` (та сама ізо-матриця). Його діти малюють у
   «пласких пікселях» (`Units.ToFlat`): земля, дороги, footprint, привиди, сітка.
 * `WorldView.Objects` — Y-сортований шар: усе, що стоїть на землі, у позиції `Units.ToScreen(world)`.

@@ -9,6 +9,10 @@ public enum FloraShape
 {
     Broadleaf, Birch, Conifer, Pine, Poplar, Willow, Snag,
     Bush, BerryBush, Juniper, Reed, Fern, Grass, Flowers, Mushroom, Moss, Lily, Boulder, Stones,
+    // Placed objects (props) that decorate the yards of buildings.
+    Woodpile, LogPile, Barrel, Crate, Sacks, HayBale, Haystack, Anvil, Cart, LogCart, HayCart, Stump,
+    StoneBlocks, OrePile, Basket, Trough, Bench, Sign, Target, WeaponRack, Garden, Flowerbed, Rubble,
+    Oven, Beehive, Dummy, Banner, Millstones, Fence,
 }
 
 /// <summary>Standing objects sort in depth with buildings and people; ground ones lie flat under them.</summary>
@@ -37,7 +41,23 @@ public sealed record FloraSpecies(
     int Variants,
     FloraLayer Layer,
     SeasonClass Season,
-    double Sway);
+    double Sway,
+    bool Prop = false)
+{
+    /// <summary>
+    /// A prop's variants are painted turned by π/variants each (half a turn in all: they look the
+    /// same turned by π), so a yard can pick the one lined up with its building.
+    /// </summary>
+    public double VariantYaw(int variant) => Prop ? variant * Math.PI / Variants : 0;
+
+    /// <summary>The variant of a prop lined up best with a building turned by <paramref name="rotation"/> radians.</summary>
+    public int VariantFacing(double rotation)
+    {
+        var step = Math.PI / Variants;
+        var turn = ((rotation % Math.PI) + Math.PI) % Math.PI;
+        return (int)Math.Round(turn / step) % Variants;
+    }
+}
 
 /// <summary>Clumping mask: noise frequency per metre, 0 = even cover .. 1 = only in clumps.</summary>
 public sealed record ClusterMask(double Scale, double Amount, int Field, bool Invert);
@@ -95,6 +115,9 @@ public sealed class FloraLook
 
     public FloraSpecies? Find(string id) => Species.FirstOrDefault(s => s.Id == id);
 
+    /// <summary>Placed objects (yard decorations) among <see cref="Species"/>.</summary>
+    public IEnumerable<FloraSpecies> Props => Species.Where(s => s.Prop);
+
     /// <summary>No flora at all (no flora.json).</summary>
     public static FloraLook Empty(DefDatabase defs) => Parse("{}", defs);
 
@@ -118,6 +141,13 @@ public sealed class FloraLook
         {
             index[id] = species.Count;
             species.Add(ParseSpecies(id, species.Count, s, errors));
+        }
+        // Props come after the plants; they are never scattered by the biome rules.
+        foreach (var (id, s) in file.Props ?? [])
+        {
+            if (index.ContainsKey(id)) errors.Add($"{FileName}: prop '{id}' has the name of a species");
+            index[id] = species.Count;
+            species.Add(ParseSpecies(id, species.Count, s, errors) with { Prop = true });
         }
 
         int SpeciesIndex(string? id, string where)
@@ -252,6 +282,7 @@ public sealed class FloraLook
     private sealed class FileData
     {
         public Dictionary<string, SpeciesData>? Species { get; set; }
+        public Dictionary<string, SpeciesData>? Props { get; set; }
         public Dictionary<string, RuleData[]>? Biomes { get; set; }
         public RuleData[]? Shore { get; set; }
         public Dictionary<string, string>? Deposits { get; set; }

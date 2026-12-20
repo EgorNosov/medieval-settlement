@@ -12,28 +12,39 @@ namespace Settlement.Game.View;
 public enum GhostState { None, Valid, Invalid }
 
 /// <summary>
-/// A building in the isometric world (graphics redesign, stage R1): the body — walls rising from the
-/// exact footprint and a roof, shaded by the sun — stands in the y-sorted object layer; what lies on
-/// the ground (footprint, field, construction site, entrance) is a <see cref="BuildingGroundView"/>
-/// in the ground layer. Also used as the placement ghost.
+/// A building in the isometric world: its architecture (graphics redesign, stage R4) — parts with
+/// walls, roofs, chimneys, doors, windows and sails from <see cref="BuildingAssembly"/>, painted by
+/// game/shaders/building.gdshader with the materials of data/visuals/buildings.json — stands in
+/// the y-sorted object layer; what lies on the ground (footprint, field, construction site,
+/// entrance) is a <see cref="BuildingGroundView"/> in the ground layer. Also used as the
+/// placement ghost.
 /// </summary>
-// TEMP: plain shaded faces and a letter; the stylised procedural look comes in stage R4 (docs/STATUS.md).
 public partial class BuildingView : Node2D
 {
     private static readonly Color ValidTint = new(0.35f, 0.9f, 0.35f);
     private static readonly Color InvalidTint = new(0.95f, 0.25f, 0.2f);
     internal static readonly Color SelectionColour = new(1f, 0.85f, 0.2f);
+    /// <summary>Light is packed in UV.y in steps of 1/LightSteps (see building.gdshader).</summary>
+    private const float LightSteps = 50f;
+    private const float PatternStride = 1000f;
+
+    // One material per condition (plus burning), shared by all buildings.
+    private static readonly Dictionary<(BuildingCondition, bool), ShaderMaterial> Materials = new();
+    private static Shader? _shader;
 
     private BuildingDef _def = null!;
     private BuildingLook _look = null!;
     private VisualCatalog _visuals = null!;
-    private Color _colour;
-    private Color _wallColour;
-    private Color _roofColour;
     private BuildingGroundView _ground = null!;
     private OrientedRect _footprint;
-    private IReadOnlyList<Face> _faces = [];
+    private List<DrawFace> _faces = [];
+    private Vector2[][] _points = [];
+    private Color[][] _colours = [];
+    private Vector2[][] _uvs = [];
     private Vec2[] _hull = [];
+    private ulong _pick;
+    private ulong _id;
+    private double _sailAngle;
     private bool _selected;
     private GhostState _ghost;
     private float? _siteProgress;
@@ -45,6 +56,9 @@ public partial class BuildingView : Node2D
     private float _hp = 1f;
     private string _badge = "";
     private bool _dimmed;
+    private BuildingCondition _condition;
+    private BuildingCondition? _conditionOverride;
+    private ArchitectureVariant? _variantOverride;
 
     /// <param name="groundLayer">Ground layer node (with the isometric transform) that gets the footprint drawing.</param>
     public static BuildingView Create(BuildingDef def, VisualCatalog visuals, Node2D groundLayer)
@@ -64,11 +78,37 @@ public partial class BuildingView : Node2D
     /// <summary>Screen silhouette of the body in canvas coordinates (for picking).</summary>
     public IReadOnlyList<Vec2> Silhouette => _hull;
 
-    /// <summary>Faces of the body currently drawn (turned to the viewer).</summary>
-    public int VisibleFaceCount => _faces.Count(f => Units.Iso.FacesViewer(f.Normal));
+    /// <summary>Surfaces of the body currently drawn (walls, posts, gables, roofs; not doors, windows or sails).</summary>
+    public int VisibleFaceCount => _faces.Count(f => f.Kind is FaceKind.Wall or FaceKind.Post or FaceKind.Gable or FaceKind.Roof);
+
+    /// <summary>Faces of one kind currently drawn (doors, windows, sails…).</summary>
+    public int FaceCount(FaceKind kind) => _faces.Count(f => f.Kind == kind);
+
+    /// <summary>Architecture shown (picked from the look by the building's id and level, unless overridden).</summary>
+    public ArchitectureVariant Variant => _variantOverride ?? _look.VariantFor(_level, _pick);
+
+    /// <summary>Forces an architecture (showcase); null = picked by id and level.</summary>
+    public ArchitectureVariant? VariantOverride
+    {
+        get => _variantOverride;
+        set { _variantOverride = value; Rebuild(); }
+    }
+
+    /// <summary>Condition drawn: from hit points and fire, unless overridden (showcase, stage R9).</summary>
+    public BuildingCondition Condition => _conditionOverride ?? _condition;
+
+    /// <summary>Forces a condition (worn and ruined looks are not driven by the game before stage R9).</summary>
+    public BuildingCondition? ConditionOverride
+    {
+        get => _conditionOverride;
+        set { if (_conditionOverride == value) return; _conditionOverride = value; Rebuild(); }
+    }
 
     /// <summary>Drawing-order key: larger is nearer the viewer.</summary>
     public double Depth => IsoProjection.Depth(_footprint.Center);
+
+    /// <summary>Whether the architecture has windmill sails (they turn with <see cref="SailAngle"/>).</summary>
+    public bool HasSails => Variant.Parts.Any(p => p.Kind == PartKind.Sails);
 
     public bool Selected
     {
@@ -79,7 +119,7 @@ public partial class BuildingView : Node2D
     public GhostState Ghost
     {
         get => _ghost;
-        set { if (_ghost == value) return; _ghost = value; _ground.Ghost = value; UpdateColours(); QueueRedraw(); }
+        set { if (_ghost == value) return; _ghost = value; _ground.Ghost = value; Rebuild(); }
     }
 
     /// <summary>Construction progress 0..1 while the building is a site; null when finished.</summary>
@@ -107,10 +147,30 @@ public partial class BuildingView : Node2D
     /// <summary>Field look: crop colour (null = bare ploughed soil) and how grown it is (0..1).</summary>
     public void SetCrop(Color? crop, float growth) => _ground.SetCrop(crop, growth);
 
+    /// <summary>The building's id and the map seed: they pick its architectural variant.</summary>
+    public void SetIdentity(ulong id, ulong seed)
+    {
+        _id = id;
+        _pick = DecorPlanner.VariantPick(id, seed);
+        Rebuild();
+    }
+
     public int Level
     {
         get => _level;
-        set { if (_level == value) return; _level = value; QueueRedraw(); }
+        set { if (_level == value) return; _level = value; Rebuild(); }
+    }
+
+    /// <summary>Windmill sails rotation, radians (driven by game time: still on pause).</summary>
+    public double SailAngle
+    {
+        get => _sailAngle;
+        set
+        {
+            if (Math.Abs(_sailAngle - value) < 0.01) return;
+            _sailAngle = value;
+            if (HasSails && _siteProgress is null) Rebuild();
+        }
     }
 
     /// <summary>Upgrade construction progress 0..1, null when no upgrade is being built.</summary>
@@ -131,14 +191,21 @@ public partial class BuildingView : Node2D
     public float Fire
     {
         get => _fire;
-        set { if (Mathf.IsEqualApprox(_fire, value, 0.01f)) return; _fire = value; QueueRedraw(); }
+        set
+        {
+            if (Mathf.IsEqualApprox(_fire, value, 0.01f)) return;
+            var was = _fire > 0;
+            _fire = value;
+            if (was != value > 0) UpdateCondition();
+            QueueRedraw();
+        }
     }
 
     /// <summary>Share of hit points left; a bar is drawn while damaged.</summary>
     public float HpShare
     {
         get => _hp;
-        set { if (Mathf.IsEqualApprox(_hp, value, 0.005f)) return; _hp = value; QueueRedraw(); }
+        set { if (Mathf.IsEqualApprox(_hp, value, 0.005f)) return; _hp = value; UpdateCondition(); QueueRedraw(); }
     }
 
     /// <summary>Small text at the corner (soldiers in a tower: "2/3").</summary>
@@ -165,9 +232,7 @@ public partial class BuildingView : Node2D
     {
         _def = def;
         _look = _visuals.Building(def.Id);
-        _colour = Units.ParseColour(def.Color);
         _ground.SetDef(def);
-        UpdateColours();
         Rebuild();
     }
 
@@ -185,43 +250,73 @@ public partial class BuildingView : Node2D
         if (IsInstanceValid(_ground)) _ground.QueueFree();
     }
 
-    private void UpdateColours()
+    private void UpdateCondition()
     {
-        _wallColour = Units.ParseColour(_look.WallColor);
-        _roofColour = _look.RoofColor is { } roof ? Units.ParseColour(roof) : _colour;
-        if (_ghost != GhostState.None)
-        {
-            var tint = _ghost == GhostState.Valid ? ValidTint : InvalidTint;
-            _wallColour = _wallColour.Lerp(tint, 0.55f) with { A = 0.6f };
-            _roofColour = _roofColour.Lerp(tint, 0.55f) with { A = 0.6f };
-        }
+        var c = ConditionLook.FromState(_hp, _fire > 0);
+        if (c == _condition) return;
+        _condition = c;
+        Rebuild();
+    }
+
+    private static ShaderMaterial MaterialFor(BuildingCondition condition, bool burning)
+    {
+        if (Materials.TryGetValue((condition, burning), out var m)) return m;
+        _shader ??= GD.Load<Shader>("res://shaders/building.gdshader");
+        var look = ConditionLook.Of(condition, burning ? 0.5 : 0);
+        m = new ShaderMaterial { Shader = _shader };
+        m.SetShaderParameter("wear", (float)look.Wear);
+        m.SetShaderParameter("damage", (float)look.Damage);
+        m.SetShaderParameter("soot", (float)look.Soot);
+        Materials[(condition, burning)] = m;
+        return m;
     }
 
     private void Rebuild()
     {
-        var built = _ghost == GhostState.None && _siteProgress is { } p ? p : 1.0;
-        _faces = BuildingMassing.Build(_footprint, _look, built);
-        _hull = BuildingMassing.Silhouette(_footprint, _faces, Units.Iso);
+        if (_look is null) return;
+        var ghost = _ghost != GhostState.None;
+        var built = !ghost && _siteProgress is { } p ? p : 1.0;
+        var condition = ghost ? BuildingCondition.New : Condition;
+        _faces = BuildingAssembly.Build(_footprint, Variant, _visuals.Style, Units.Iso, built, condition, _sailAngle, _id);
+        Material = MaterialFor(condition, !ghost && _fire > 0);
+
+        // Polygons in this node's space; materials packed for the shader (pattern in U, light in V).
+        var shift = (float)(_id % 97) * 0.37f; // each building starts its patterns elsewhere
+        var tint = _ghost == GhostState.Valid ? ValidTint : InvalidTint;
+        _points = new Vector2[_faces.Count][];
+        _colours = new Color[_faces.Count][];
+        _uvs = new Vector2[_faces.Count][];
+        for (var i = 0; i < _faces.Count; i++)
+        {
+            var f = _faces[i];
+            var mat = _visuals.Style.Material(f.Material);
+            var colour = new Color((float)mat.Color.R, (float)mat.Color.G, (float)mat.Color.B);
+            if (ghost) colour = colour.Lerp(tint, 0.5f) with { A = 0.6f };
+            var light = Mathf.Round((float)f.Light * LightSteps);
+            _points[i] = f.Points.Select(Local).ToArray();
+            _colours[i] = Enumerable.Repeat(colour, f.Points.Length).ToArray();
+            var u0 = (float)mat.Pattern * PatternStride + (f.Kind is FaceKind.Door or FaceKind.Window ? 0 : shift);
+            _uvs[i] = f.Uv.Select(uv => new Vector2(u0 + (float)uv.X, light * PatternStride + (float)uv.Y)).ToArray();
+        }
+        _hull = _faces.Count > 0
+            ? ScreenGeometry.ConvexHull(_faces.SelectMany(f => f.Points).Select(Units.Iso.Project).ToList())
+            : _footprint.Corners().Select(c => Units.Iso.Project(c)).ToArray();
         QueueRedraw();
     }
 
     /// <summary>Canvas position of a world point relative to this node.</summary>
     private Vector2 Local(Vec3 p) => Units.ToScreen(p.Ground, p.Z) - Position;
 
-    private float TopY => Local(new Vec3(_footprint.Center, _look.TotalHeight * (_siteProgress is { } s && _ghost == GhostState.None ? s : 1))).Y;
+    private float TopY => _hull.Length > 0 ? (float)_hull.Min(v => v.Y) - Position.Y : 0;
 
     public override void _Draw()
     {
-        var sun = SunLight.Default;
-        foreach (var face in _faces)
+        for (var i = 0; i < _points.Length; i++)
         {
-            if (!Units.Iso.FacesViewer(face.Normal)) continue;
-            var points = face.Points.Select(Local).ToArray();
-            var baseColour = face.Kind == FaceKind.Roof ? _roofColour : _wallColour;
-            var light = (float)sun.Brightness(face.Normal);
-            var fill = new Color(baseColour.R * light, baseColour.G * light, baseColour.B * light, baseColour.A);
-            DrawColoredPolygon(points, fill);
-            DrawPolyline([.. points, points[0]], baseColour.Darkened(0.55f) with { A = baseColour.A * 0.8f }, 1f);
+            DrawPolygon(_points[i], _colours[i], _uvs[i]);
+            // A faint dark edge keeps the shapes readable from afar.
+            if (_faces[i].Kind is FaceKind.Wall or FaceKind.Gable or FaceKind.Roof)
+                DrawPolyline([.. _points[i], _points[i][0]], new Color(0.12f, 0.08f, 0.05f, _ghost == GhostState.None ? 0.28f : 0.18f), 1f);
         }
 
         if (_selected && _hull.Length > 2)
@@ -233,14 +328,6 @@ public partial class BuildingView : Node2D
         var font = ThemeDB.FallbackFont;
         var top = TopY;
         var halfWidth = (float)(_hull.Length > 0 ? _hull.Max(v => v.X) - _hull.Min(v => v.X) : 0) / 2;
-
-        // Label on the roof (on the ground for fields).
-        var size = (int)Mathf.Clamp(Mathf.Min(Units.ToPixels(_def.Width), Units.ToPixels(_def.Depth)) * 0.45f, 6, 26);
-        var text = _level > 1 ? $"{_def.Label}{new string('+', _level - 1)}" : _def.Label;
-        var textWidth = font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
-        var labelY = _look.HasMass ? top + size * 0.9f : size * 0.35f;
-        DrawString(font, new Vector2(-textWidth / 2, labelY), text, HorizontalAlignment.Left, -1, size,
-            new Color(1, 1, 1, _ghost == GhostState.None ? 0.9f : 0.7f));
 
         var barWidth = Mathf.Max(halfWidth * 1.2f, 16);
         var barY = top - 8;

@@ -6,6 +6,7 @@ using Godot;
 using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
 using Settlement.Game.View;
+using Settlement.Presentation.Buildings;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.World;
 
@@ -33,6 +34,7 @@ public partial class Showcase : Node
     private async Task Run(string[] args)
     {
         await Frames(5);
+        var only = args.FirstOrDefault(a => a.StartsWith("--only="))?["--only=".Length..];
         var seedArg = args.FirstOrDefault(a => a.StartsWith("--seed="));
         var seed = seedArg is null ? 777UL : ulong.Parse(seedArg["--seed=".Length..]);
         _main.StartNewGame(seed, creative: true);
@@ -41,6 +43,14 @@ public partial class Showcase : Node
         _main.Sim.Clock.Pause();
         _main.Hud.Visible = false;
         GD.Print($"SHOWCASE terrain bake {_main.WorldView.Terrain.BakeMilliseconds:0} ms, texture {_main.WorldView.Terrain.TextureSize}");
+
+        if (only == "buildings")
+        {
+            await Buildings(world);
+            GD.Print("SHOWCASE done");
+            GetTree().Quit(0);
+            return;
+        }
 
         await Shot("map_whole", new Vec2(map.WorldWidth / 2, map.WorldHeight / 2), _main.Camera.MinZoom);
         await Shot("map_start", map.StartPosition, 0.6f);
@@ -57,6 +67,8 @@ public partial class Showcase : Node
         await Nature(world, map);
 
         await Roads(world);
+
+        await Buildings(world);
 
         // The near corner of the map shows the diorama edge.
         await Shot("diorama_corner", new Vec2(map.WorldWidth - 40, map.WorldHeight - 40), 1f);
@@ -181,6 +193,112 @@ public partial class Showcase : Node
         await Shot("roads_junction_close", s + Turn(bestVariant, 12, 0), 3.5f);
         await Shot("roads_paving_transition", s + Turn(bestVariant, 50, 6), 2.2f);
         await Shot("roads_country", s + Turn(bestVariant, 60, 22), 1.8f);
+    }
+
+    /// <summary>
+    /// Stage R4: close-ups of every building type in all its variants and levels, the four
+    /// conditions, turned buildings and pairs of neighbours sharing a yard object.
+    /// </summary>
+    private async Task Buildings(GameWorld world)
+    {
+        var sim = _main.Sim;
+        sim.Enqueue(new ResearchAllCommand());
+        sim.StepOnce();
+        var visuals = _main.WorldView.Visuals;
+        // Rows run across the screen (world direction (1, −1)), so a whole row fits a close shot.
+        var along = new Vec2(1, -1) * (1 / Math.Sqrt(2));
+        var forest = world.Defs.Terrains.Select((t, i) => (t.Id, i)).First(t => t.Id == "forest").i;
+        _main.WorldView.ShowWarnings = false;
+        var rows = new List<(string Name, List<(string Def, ArchitectureVariant? Variant, BuildingCondition? Condition, double Rotation)> Items, double Gap)>();
+        foreach (var def in world.Defs.Buildings.Where(d => !d.Wall && !d.Gate))
+        {
+            var look = visuals.Building(def.Id);
+            var items = look.Variants.Select(v => (def.Id, (ArchitectureVariant?)v, (BuildingCondition?)null, 0.0)).ToList();
+            foreach (var (_, list) in look.Levels.OrderBy(l => l.Key))
+                items.AddRange(list.Select(v => (def.Id, (ArchitectureVariant?)v, (BuildingCondition?)null, 0.0)));
+            rows.Add(("building_" + def.Id, items, 7));
+        }
+        var house = visuals.Building("house").Variants[0];
+        rows.Add(("conditions_house", Enum.GetValues<BuildingCondition>().Select(c => ("house", (ArchitectureVariant?)house, (BuildingCondition?)c, 0.0)).ToList(), 5));
+        var tavern = visuals.Building("tavern").Variants[0];
+        rows.Add(("conditions_tavern", Enum.GetValues<BuildingCondition>().Select(c => ("tavern", (ArchitectureVariant?)tavern, (BuildingCondition?)c, 0.0)).ToList(), 5));
+        rows.Add(("rotations_house", new[] { 0.0, 15, 30, 45, 60 }.Select(a => ("house", (ArchitectureVariant?)null, (BuildingCondition?)null, a * Math.PI / 180)).ToList(), 6));
+        foreach (var (a, b) in new[] { ("woodcutter", "woodshed"), ("farm", "field"), ("mine", "smelter"), ("mill", "bakery"), ("smithy", "weaponsmith"), ("tavern", "well"), ("stable", "farm") })
+            rows.Add(($"neighbours_{a}_{b}", [(a, null, null, 0), (b, null, null, 0)], 3.5));
+
+        foreach (var (name, items, gap) in rows)
+        {
+            var defs = items.Select(i => world.Defs.Building(i.Def)).ToList();
+            static double Size(Settlement.Core.Defs.BuildingDef d) => Math.Max(d.Width, d.Depth) * 1.1;
+            var length = defs.Sum(Size) + gap * (defs.Count - 1);
+            // Nearest free spot from the start where the whole row fits.
+            Vec2? origin = null;
+            // Away from the forest if possible; else anywhere free.
+            for (var pass = 0; pass < 2 && origin is null; pass++)
+            for (var r = 0; r < 60 && origin is null; r++)
+            for (var k = 0; k < Math.Max(1, r * 6) && origin is null; k++)
+            {
+                var angle = k * Math.Tau / Math.Max(1, r * 6);
+                var o = world.Map.StartPosition + new Vec2(Math.Cos(angle), Math.Sin(angle)) * (r * 7.0);
+                var x = -length / 2;
+                var ok = true;
+                for (var i = 0; i < defs.Count && ok; i++)
+                {
+                    var c = o + along * (x + Size(defs[i]) / 2);
+                    ok = world.CheckBuildingPlacement(defs[i].Id, c, items[i].Rotation) == PlacementError.None
+                         && Clear(world, c, Size(defs[i]) + 14, pass == 0 ? forest : -1);
+                    x += Size(defs[i]) + gap;
+                }
+                if (ok) origin = o;
+            }
+            if (origin is not { } at) { GD.Print($"SHOWCASE skip {name}: no room"); continue; }
+            var placed = new List<(int Index, Vec2 Position)>();
+            var cursor = -length / 2;
+            for (var i = 0; i < defs.Count; i++)
+            {
+                var p = at + along * (cursor + Size(defs[i]) / 2);
+                sim.Enqueue(new PlaceBuildingCommand(defs[i].Id, p, items[i].Rotation));
+                sim.StepOnce();
+                placed.Add((i, p));
+                cursor += Size(defs[i]) + gap;
+            }
+            sim.Enqueue(new FinishAllConstructionCommand());
+            sim.StepOnce();
+            await Frames(2);
+            foreach (var (i, p) in placed)
+            {
+                var b = world.Buildings.FirstOrDefault(x => x.Position.DistanceTo(p) < 0.01);
+                if (b is null || _main.WorldView.GetBuildingView(b.Id) is not { } view) continue;
+                if (items[i].Variant is { } v) view.VariantOverride = v;
+                if (items[i].Condition is { } c) _main.WorldView.SetConditionOverride(b.Id, c);
+            }
+            await Frames(2);
+            var depth = defs.Max(d => d.Depth);
+            // Screen width of the row: |along| projects to about √2·PixelsPerMetre per metre.
+            var zoom = (float)Math.Clamp(1450 / ((length + 8) * Units.PixelsPerMetre * 1.42), 1.6, 6);
+            await Shot(name, at - new Vec2(depth * 0.35, depth * 0.35), zoom);
+        }
+        await Shot("buildings_overview", world.Map.StartPosition, 1.2f);
+    }
+
+    /// <summary>No building and no forest in a square around a point (gallery rows keep their yards and their view).</summary>
+    private static bool Clear(GameWorld world, Vec2 c, double size, int forest)
+    {
+        var box = new OrientedRect(c, size, size, 0).Bounds();
+        if (box.MinX < 40 || box.MinY < 40 || box.MaxX > world.Map.WorldWidth - 60 || box.MaxY > world.Map.WorldHeight - 60) return false;
+        foreach (var b in world.Buildings)
+        {
+            var f = b.Footprint.Bounds();
+            if (f.MaxX > box.MinX && f.MinX < box.MaxX && f.MaxY > box.MinY && f.MinY < box.MaxY) return false;
+        }
+        // Trees in front (towards the viewer, +X +Y) would hide the row.
+        for (var y = box.MinY; y <= box.MaxY + size; y += 3)
+        for (var x = box.MinX; x <= box.MaxX + size; x += 3)
+        {
+            var p = new Vec2(x, y);
+            if (!world.Map.InWorldBounds(p) || world.Map.TerrainAtWorld(p) == forest) return false;
+        }
+        return true;
     }
 
     private async Task Transition(string name, TerrainMap map, GameWorld world, string a, string b, float zoom = 1.6f)

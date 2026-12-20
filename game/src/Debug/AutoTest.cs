@@ -200,6 +200,18 @@ public partial class AutoTest : Node
             $"{_main.WorldView.GetBuildingView(store.Id)?.VisibleFaceCount} faces");
         Check("site drawn on the ground without walls yet", _main.WorldView.GetBuildingView(house.Id)?.VisibleFaceCount == 0);
 
+        // Stage R4: architecture, materials and yard decorations.
+        var storeView = _main.WorldView.GetBuildingView(store.Id)!;
+        var storeLook = _main.WorldView.Visuals.Building(store.DefId);
+        Check("building shows one of its architectural variants", storeLook.VariantsAt(storeView.Level).Contains(storeView.Variant), storeView.Variant.Name);
+        Check("building drawn with door and windows", storeView.FaceCount(Settlement.Presentation.Buildings.FaceKind.Door)
+            + storeView.FaceCount(Settlement.Presentation.Buildings.FaceKind.Window) >= 1,
+            $"doors {storeView.FaceCount(Settlement.Presentation.Buildings.FaceKind.Door)}, windows {storeView.FaceCount(Settlement.Presentation.Buildings.FaceKind.Window)}");
+        Check("building material shader in use", storeView.Material is ShaderMaterial { Shader: not null });
+        var yard = store.Footprint.Bounds();
+        var nearStore = _main.WorldView.Flora.DecorIn(new Settlement.Core.Geometry.Aabb(yard.MinX - 4, yard.MinY - 4, yard.MaxX + 4, yard.MaxY + 4)).Count();
+        Check("yard decorations around a finished building", nearStore > 0 && _main.WorldView.DecorUpdates > 0, $"{nearStore} props near the storehouse");
+
         await MoveTo(At(-10, -9));
         Check("ghost invalid over building", _main.Tools.GhostError == PlacementError.OverlapsBuilding, _main.Tools.GhostError.ToString());
         await Shot("02_ghost_invalid");
@@ -875,6 +887,7 @@ public partial class AutoTest : Node
             cam.CenterOn(Bridge.Units.ToScreen(burning.Position));
             await Frames(15);
             Check("fire drawn and announced", view.GetBuildingView(burning.Id)!.Fire > 0 && hud.AlertLabel.Text.Contains("Пожежі"), hud.AlertLabel.Text);
+            Check("burning building looks damaged", view.GetBuildingView(burning.Id)!.Condition == Settlement.Presentation.Buildings.BuildingCondition.Damaged);
             await Shot("22_fire");
             var settled = await StepUntil(() => world.Buildings.All(b => !world.GetState(b.Id)!.Burning), 20000);
             Check("fire is put out or burns down", settled);

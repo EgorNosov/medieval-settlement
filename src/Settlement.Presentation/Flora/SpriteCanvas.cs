@@ -193,6 +193,188 @@ internal sealed class SpriteCanvas
         }
     }
 
+    // ----- Solid primitives for placed objects (props): flat facets, boxes, cylinders, blobs -----
+
+    /// <summary>
+    /// A flat convex polygon in world metres (from the foot), shaded per pixel by
+    /// <paramref name="paint"/>(u, v, light): u along the facet's horizontal, v up it, in metres
+    /// from its lowest point; light 0..1 from the sun on its normal. Edges are antialiased.
+    /// Facets turned away from the viewer are skipped.
+    /// </summary>
+    public void Facet(Vec3[] points, Func<double, double, double, Rgb> paint, double alpha = 1, double foliage = 0)
+    {
+        if (points.Length < 3) return;
+        var n = Vec3.Cross(points[1] - points[0], points[2] - points[0]);
+        if (n.Length < 1e-12) return;
+        n = n.Normalized();
+        var facing = Vec3.Dot(n, _toViewer);
+        if (Math.Abs(facing) < 1e-6) return;
+        if (facing < 0) n = -n; // either winding: the side towards the viewer
+        var light = Light(n);
+        // Plane basis for (u, v).
+        var across = Vec3.Cross(new Vec3(0, 0, 1), n);
+        if (across.Length < 1e-6) across = new Vec3(1, -1, 0);
+        across = across.Normalized();
+        var slope = Vec3.Cross(n, across).Normalized();
+        if (slope.Z < 0 || (Math.Abs(slope.Z) < 1e-9 && Vec3.Dot(slope, _up) < 0)) slope = -slope;
+        var origin = points.MinBy(p => p.Z);
+        // Screen = Project(origin) + e·d for a world offset d; solve for d on the plane per pixel.
+        var o2 = Project(origin);
+        var e1 = Project(origin + new Vec3(1, 0, 0)) - o2;
+        var e2 = Project(origin + new Vec3(0, 1, 0)) - o2;
+        var e3 = Project(origin + new Vec3(0, 0, 1)) - o2;
+        // Rows: screen x, screen y, plane constraint n·d = 0.
+        double[,] m = { { e1.X, e2.X, e3.X }, { e1.Y, e2.Y, e3.Y }, { n.X, n.Y, n.Z } };
+        if (!Invert(m, out var inv)) return;
+        var pts = points.Select(Project).ToArray();
+        // Convex polygon: the sign of its area orients the edge distances (positive inside).
+        double area = 0;
+        for (var i = 0; i < pts.Length; i++) area += pts[i].X * pts[(i + 1) % pts.Length].Y - pts[(i + 1) % pts.Length].X * pts[i].Y;
+        var orient = area >= 0 ? -1.0 : 1.0;
+        var minX = (int)Math.Floor(pts.Min(p => p.X)) - 1;
+        var maxX = (int)Math.Ceiling(pts.Max(p => p.X)) + 1;
+        var minY = (int)Math.Floor(pts.Min(p => p.Y)) - 1;
+        var maxY = (int)Math.Ceiling(pts.Max(p => p.Y)) + 1;
+        for (var y = Math.Max(0, minY); y <= Math.Min(Height - 1, maxY); y++)
+        for (var x = Math.Max(0, minX); x <= Math.Min(Width - 1, maxX); x++)
+        {
+            var px = x + 0.5;
+            var py = y + 0.5;
+            // Signed distance to the polygon (positive inside), in pixels.
+            var dist = double.MaxValue;
+            for (var i = 0; i < pts.Length; i++)
+            {
+                var a = pts[i];
+                var b = pts[(i + 1) % pts.Length];
+                var ex = b.X - a.X;
+                var ey = b.Y - a.Y;
+                var len = Math.Sqrt(ex * ex + ey * ey);
+                if (len < 1e-9) continue;
+                var d = ((px - a.X) * ey - (py - a.Y) * ex) / len;
+                dist = Math.Min(dist, orient * d);
+            }
+            var cover = Math.Clamp(dist + 0.5, 0, 1);
+            if (cover <= 0) continue;
+            var sx = px - o2.X;
+            var sy = py - o2.Y;
+            var dx = inv[0, 0] * sx + inv[0, 1] * sy;
+            var dy = inv[1, 0] * sx + inv[1, 1] * sy;
+            var dz = inv[2, 0] * sx + inv[2, 1] * sy;
+            var d3 = new Vec3(dx, dy, dz);
+            Paint(x, y, paint(Vec3.Dot(d3, across), Vec3.Dot(d3, slope), light), alpha * cover, foliage, Math.Max(0, n.Z));
+        }
+    }
+
+    /// <summary>
+    /// A box standing on <paramref name="bottom"/> (centre of its base), turned by
+    /// <paramref name="rotation"/> about the vertical; <paramref name="paint"/>(face, u, v, light)
+    /// with faces 0..3 = sides (−Y, +X, +Y, −X in its own frame) and 4 = top.
+    /// </summary>
+    public void Box(Vec3 bottom, double sizeX, double sizeY, double sizeZ, double rotation, Func<int, double, double, double, Rgb> paint, double alpha = 1)
+    {
+        var cos = Math.Cos(rotation);
+        var sin = Math.Sin(rotation);
+        Vec3 P(double lx, double ly, double z) => new(bottom.X + lx * cos - ly * sin, bottom.Y + lx * sin + ly * cos, bottom.Z + z);
+        var hx = sizeX / 2;
+        var hy = sizeY / 2;
+        (double X, double Y)[] c = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)];
+        var centre = P(0, 0, sizeZ / 2);
+        for (var i = 0; i < 4; i++)
+        {
+            var (ax, ay) = c[i];
+            var (bx, by) = c[(i + 1) % 4];
+            Vec3[] quad = [P(ax, ay, 0), P(bx, by, 0), P(bx, by, sizeZ), P(ax, ay, sizeZ)];
+            if (!Faces(quad, centre)) continue;
+            var face = i;
+            Facet(quad, (u, v, l) => paint(face, u, v, l), alpha);
+        }
+        Vec3[] top = [P(-hx, -hy, sizeZ), P(hx, -hy, sizeZ), P(hx, hy, sizeZ), P(-hx, hy, sizeZ)];
+        Facet(top, (u, v, l) => paint(4, u, v, l), alpha);
+    }
+
+    /// <summary>
+    /// A cylinder from <paramref name="from"/> along <paramref name="axis"/> (unit) for
+    /// <paramref name="length"/>; <paramref name="paint"/>(cap, around 0..1, along metres, light).
+    /// </summary>
+    public void Cylinder(Vec3 from, Vec3 axis, double length, double radius, Func<bool, double, double, double, Rgb> paint, int sides = 14, double alpha = 1)
+    {
+        axis = axis.Normalized();
+        var helper = Math.Abs(axis.Z) < 0.9 ? new Vec3(0, 0, 1) : new Vec3(1, 0, 0);
+        var a = Vec3.Cross(axis, helper).Normalized();
+        var b = Vec3.Cross(axis, a).Normalized();
+        var centre = from + axis * (length / 2);
+        var ring = new Vec3[sides];
+        for (var i = 0; i < sides; i++)
+        {
+            var t = Math.Tau * i / sides;
+            ring[i] = a * (Math.Cos(t) * radius) + b * (Math.Sin(t) * radius);
+        }
+        for (var i = 0; i < sides; i++)
+        {
+            var p0 = ring[i];
+            var p1 = ring[(i + 1) % sides];
+            Vec3[] quad = [from + p0, from + p1, from + p1 + axis * length, from + p0 + axis * length];
+            if (!Faces(quad, centre)) continue;
+            var around = (double)i / sides;
+            Facet(quad, (u, v, l) => paint(false, around, v, l), alpha);
+        }
+        foreach (var end in new[] { from, from + axis * length })
+        {
+            var cap = ring.Select(p => end + p).ToArray();
+            if (!Faces(cap, centre)) continue;
+            Facet(cap, (u, v, l) => paint(true, u, v, l), alpha);
+        }
+    }
+
+    /// <summary>A smooth lit ellipsoid (sacks, hay, domes): <paramref name="ramp"/>(t) gives the colour for light t.</summary>
+    public void Blob(Vec3 centre, double radius, double squash, Func<double, Rgb> ramp, ulong seed, double rough = 0.06, double alpha = 1)
+    {
+        var c = Project(centre);
+        var rx = radius * PixelsPerMetre;
+        var ry = rx * Math.Max(0.35, squash * 0.9 + 0.1);
+        for (var y = (int)Math.Floor(c.Y - ry - 1); y <= (int)Math.Ceiling(c.Y + ry + 1); y++)
+        for (var x = (int)Math.Floor(c.X - rx - 1); x <= (int)Math.Ceiling(c.X + rx + 1); x++)
+        {
+            var du = (x + 0.5 - c.X) / rx;
+            var dv = (y + 0.5 - c.Y) / ry;
+            var d = Math.Sqrt(du * du + dv * dv);
+            var edge = 1 - rough * Value(x / 2.0, y / 2.0, seed);
+            if (d > edge) continue;
+            var z = Math.Sqrt(Math.Max(0, 1 - d * d));
+            var n = ScreenNormal(du, -dv, z);
+            var t = Light(n) * 0.85 + 0.1 + (Value(x / 1.5, y / 1.5, seed + 3) - 0.5) * 0.12;
+            Paint(x, y, ramp(t), alpha * Math.Clamp((edge - d) * rx, 0, 1), 0, Math.Max(0, n.Z));
+        }
+    }
+
+    /// <summary>Whether a polygon of a convex solid with this centre faces the viewer.</summary>
+    private bool Faces(Vec3[] polygon, Vec3 solidCentre)
+    {
+        var n = Vec3.Cross(polygon[1] - polygon[0], polygon[2] - polygon[0]);
+        var mid = new Vec3(polygon.Average(p => p.X), polygon.Average(p => p.Y), polygon.Average(p => p.Z));
+        if (Vec3.Dot(n, mid - solidCentre) < 0) n = -n;
+        return Vec3.Dot(n, _toViewer) > 1e-9;
+    }
+
+    private static bool Invert(double[,] m, out double[,] inv)
+    {
+        inv = new double[3, 3];
+        var det = m[0, 0] * (m[1, 1] * m[2, 2] - m[1, 2] * m[2, 1]) - m[0, 1] * (m[1, 0] * m[2, 2] - m[1, 2] * m[2, 0])
+                  + m[0, 2] * (m[1, 0] * m[2, 1] - m[1, 1] * m[2, 0]);
+        if (Math.Abs(det) < 1e-12) return false;
+        var k = 1 / det;
+        inv[0, 0] = (m[1, 1] * m[2, 2] - m[1, 2] * m[2, 1]) * k;
+        inv[0, 1] = (m[0, 2] * m[2, 1] - m[0, 1] * m[2, 2]) * k;
+        inv[0, 2] = (m[0, 1] * m[1, 2] - m[0, 2] * m[1, 1]) * k;
+        inv[1, 0] = (m[1, 2] * m[2, 0] - m[1, 0] * m[2, 2]) * k;
+        inv[1, 1] = (m[0, 0] * m[2, 2] - m[0, 2] * m[2, 0]) * k;
+        inv[1, 2] = (m[0, 2] * m[1, 0] - m[0, 0] * m[1, 2]) * k;
+        inv[2, 0] = (m[1, 0] * m[2, 1] - m[1, 1] * m[2, 0]) * k;
+        inv[2, 1] = (m[0, 1] * m[2, 0] - m[0, 0] * m[2, 1]) * k;
+        inv[2, 2] = (m[0, 0] * m[1, 1] - m[0, 1] * m[1, 0]) * k;
+        return true;
+    }
+
     /// <summary>A soft blob lying on the ground (moss, lily pads): an ellipse in the view.</summary>
     public void GroundBlob(Vec2 centre, double radius, Func<int, int, double, Rgb?> colour, double alpha, double foliage, ulong seed, double rough = 0.25)
     {

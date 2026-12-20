@@ -32,6 +32,43 @@
     "stones":     { "shape": "stones",    "height": [0.2, 0.35],"width": [0.6, 1.1], "trunk": "#5c574f", "colors": ["#6d675d", "#8f887b", "#b8b0a0"], "variants": 4, "layer": "ground", "season": "none", "sway": 0 }
   },
 
+  // Placed objects that decorate building yards (chosen by data/visuals/buildings.json "decor").
+  // Same fields as species; trunk = wood or bark, colors = the main material, accent(s) = loads
+  // and trims. Variants of a prop are painted turned by 180°/variants each, so a yard picks the
+  // one lined up with its building.
+  "props": {
+    "woodpile":    { "shape": "woodpile",    "height": [1.0, 1.4], "width": [1.6, 2.4], "trunk": "#5a4330", "colors": ["#6b4a2c", "#a7784a", "#d8b27a"], "variants": 6, "layer": "standing" },
+    "log_pile":    { "shape": "log_pile",    "height": [0.9, 1.2], "width": [2.6, 3.4], "trunk": "#5b4632", "colors": ["#7a5536", "#b08455", "#d9b47e"], "variants": 6, "layer": "standing" },
+    "barrel":      { "shape": "barrel",      "height": [0.8, 1.0], "width": [0.55, 0.7], "trunk": "#5a4330", "colors": ["#5e4028", "#8a6038", "#b08458"], "accent": "#3b3632", "variants": 2, "layer": "standing" },
+    "crate":       { "shape": "crate",       "height": [0.55, 0.8], "width": [0.6, 0.85], "trunk": "#5a4330", "colors": ["#6e5232", "#a07a4c", "#c8a676"], "variants": 3, "layer": "standing" },
+    "sacks":       { "shape": "sacks",       "height": [0.6, 0.8], "width": [0.9, 1.2], "trunk": "#5a4330", "colors": ["#8a7a5a", "#c2ae86", "#e2d4b0"], "variants": 3, "layer": "standing" },
+    "hay_bale":    { "shape": "hay_bale",    "height": [0.6, 0.8], "width": [1.1, 1.4], "trunk": "#7a6a3a", "colors": ["#a68a3c", "#d4b65a", "#ecd88a"], "variants": 6, "layer": "standing" },
+    "haystack":    { "shape": "haystack",    "height": [2.4, 3.2], "width": [2.0, 2.6], "trunk": "#5a4330", "colors": ["#a68a3c", "#d0b058", "#ead48a"], "variants": 2, "layer": "standing" },
+    "anvil":       { "shape": "anvil",       "height": [0.9, 1.0], "width": [0.8, 0.9], "trunk": "#5a4330", "colors": ["#4a3a2a", "#7a5a3a", "#a07a50"], "accent": "#4b4e55", "variants": 6, "layer": "standing" },
+    "cart":        { "shape": "cart",        "height": [1.0, 1.2], "width": [2.4, 2.8], "trunk": "#5a4330", "colors": ["#4e3a26", "#8a6640", "#b08a5c"], "variants": 6, "layer": "standing" },
+    "log_cart":    { "shape": "log_cart",    "height": [1.0, 1.2], "width": [2.6, 3.0], "trunk": "#5b4632", "colors": ["#4e3a26", "#8a6640", "#d9b47e"], "variants": 6, "layer": "standing" },
+    "hay_cart":    { "shape": "hay_cart",    "height": [1.0, 1.2], "width": [2.6, 3.0], "trunk": "#5a4330", "colors": ["#4e3a26", "#8a6640", "#ecd88a"], "accent": "#d4b65a", "variants": 6, "layer": "standing" },
+    "stump":       { "shape": "stump",       "height": [0.45, 0.6], "width": [0.6, 0.8], "trunk": "#5b4632", "colors": ["#7a5536", "#b08455", "#d9b47e"], "variants": 2, "layer": "standing" },
+    "chopping_block": { "shape": "stump",    "height": [0.5, 0.6], "width": [0.65, 0.75], "trunk": "#5b4632", "colors": ["#7a5536", "#b08455", "#d9b47e"], "accent": "#8d9096", "variants": 4, "layer": "standing" },
+    "stone_blocks":{ "shape": "stone_blocks","height": [0.9, 1.2], "width": [1.6, 2.2], "trunk": "#5c574f", "colors": ["#7a756b", "#a39d90", "#cfc8b8"], "variants": 4, "layer": "standing" },
+    "ore_pile":    { "shape": "ore_pile",    "height": [0.6, 0.8], "width": [1.4, 1.8], "trunk": "#4a3a30", "colors": ["#3e3430", "#5e5048", "#857266"], "accent": "#9a4a2a", "variants": 3, "layer": "standing" },
+    "rubble":      { "shape": "rubble",      "height": [0.4, 0.6], "width": [1.6, 2.4], "trunk": "#4a3626", "colors": ["#6d675d", "#8f887b", "#b8b0a0"], "variants": 4, "layer": "standing" },
+    "basket":      { "shape": "basket",      "height": [0.4, 0.5], "width": [0.5, 0.6], "trunk": "#5a4330", "colors": ["#7a6038", "#a88a58", "#cfb27e"], "accent": "#8e2a3a", "variants": 2, "layer": "standing" },
+    "trough":      { "shape": "trough",      "height": [0.5, 0.6], "width": [1.6, 2.0], "trunk": "#5a4330", "colors": ["#4e3a26", "#7e5e3c", "#a8845a"], "accent": "#4b7484", "variants": 6, "layer": "standing" },
+    "bench":       { "shape": "bench",       "height": [0.45, 0.5], "width": [1.5, 1.8], "trunk": "#5a4330", "colors": ["#5e4028", "#9a7048", "#c09a6a"], "variants": 6, "layer": "standing" },
+    "sign":        { "shape": "sign",        "height": [2.0, 2.3], "width": [1.0, 1.2], "trunk": "#4a3626", "colors": ["#6b4a2c", "#a7784a", "#d8b27a"], "accent": "#c8a040", "variants": 6, "layer": "standing" },
+    "target":      { "shape": "target",      "height": [1.6, 1.8], "width": [1.0, 1.2], "trunk": "#4a3626", "colors": ["#4a3a2a", "#c2ae86", "#e8dcc0"], "accent": "#a8302a", "variants": 6, "layer": "standing" },
+    "weapon_rack": { "shape": "weapon_rack", "height": [1.8, 2.1], "width": [1.4, 1.7], "trunk": "#4a3626", "colors": ["#5e4028", "#8a6038", "#b08458"], "accent": "#a0a4aa", "variants": 6, "layer": "standing" },
+    "garden":      { "shape": "garden",      "height": [0.3, 0.4], "width": [2.4, 3.0], "trunk": "#5a4030", "colors": ["#2f5a26", "#4f8a3a", "#86b860"], "variants": 6, "layer": "ground" },
+    "flowerbed":   { "shape": "flowerbed",   "height": [0.3, 0.4], "width": [1.6, 2.0], "trunk": "#5a4030", "colors": ["#2f5a26", "#4f8a3a", "#86b860"], "accents": ["#d8506a", "#e8c040", "#f0f0ff", "#8a6ad8"], "variants": 6, "layer": "ground" },
+    "oven":        { "shape": "oven",        "height": [1.3, 1.5], "width": [1.6, 1.9], "trunk": "#5a4030", "colors": ["#8a5a3a", "#b88058", "#dcae84"], "accent": "#1e1410", "variants": 2, "layer": "standing" },
+    "beehive":     { "shape": "beehive",     "height": [0.8, 0.95], "width": [0.6, 0.7], "trunk": "#4a3626", "colors": ["#9a7a3a", "#c8a458", "#e8cc84"], "variants": 2, "layer": "standing" },
+    "dummy":       { "shape": "dummy",       "height": [1.8, 2.0], "width": [0.9, 1.0], "trunk": "#4a3626", "colors": ["#8a7a5a", "#c2ae86", "#e2d4b0"], "variants": 4, "layer": "standing" },
+    "banner":      { "shape": "banner",      "height": [3.6, 4.2], "width": [1.0, 1.2], "trunk": "#4a3626", "colors": ["#5a2a2a", "#8a3030", "#c05050"], "accent": "#9a2f2f", "variants": 6, "layer": "standing", "sway": 0.5 },
+    "millstones":  { "shape": "millstones",  "height": [1.0, 1.2], "width": [1.2, 1.4], "trunk": "#5c574f", "colors": ["#6d675d", "#9a9488", "#c4bcae"], "variants": 4, "layer": "standing" },
+    "fence":       { "shape": "fence",       "height": [1.0, 1.2], "width": [2.6, 3.0], "trunk": "#5a4330", "colors": ["#5e4028", "#8a6038", "#b08458"], "variants": 6, "layer": "standing" }
+  },
+
   // Scatter per terrain: each rule lays a jittered grid of `spacing` metres; a grid point gets a
   // plant with probability `density`, times a cluster mask (noise of frequency `scale` per metre,
   // `amount` 0 = even, 1 = only in clumps; rules with the same `field` share one noise, and

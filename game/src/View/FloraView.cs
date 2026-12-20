@@ -49,6 +49,9 @@ public partial class FloraView : Node2D
     private int _tilesX;
     private int _tilesY;
     private List<FloraInstance>[] _tiles = [];
+    // Yard decorations (DecorPlanner), bucketed by tile like the plants; drawn in the same bands.
+    private List<FloraInstance>[] _decor = [];
+    private readonly SortedSet<int> _dirtyDecor = [];
     private long[] _tileObstacleSignature = [];
     private readonly SortedSet<int> _dirtyTiles = [];
     private readonly SortedSet<int> _dirtyBands = [];
@@ -62,7 +65,6 @@ public partial class FloraView : Node2D
     private ArrayMesh _quad = null!;
     private ShaderMaterial _material = null!;
     private int[] _bodyRect = [];
-    private int[] _shadowRect = [];
     private int[] _firstSprite = [];
 
     public FloraAtlas Atlas => _atlas;
@@ -72,6 +74,8 @@ public partial class FloraView : Node2D
     /// <summary>All plants currently cached (standing and ground).</summary>
     public int InstanceCount => _tiles.Sum(t => t.Count);
     public int StandingCount => _bands.Sum(b => b.Multimesh?.InstanceCount ?? 0);
+    /// <summary>Yard decorations currently placed.</summary>
+    public int DecorCount => _decor.Sum(t => t.Count);
     /// <summary>
     /// Shadows of the standing plants on the ground, one byte of opacity per texel over the whole map
     /// (<see cref="ShadowTexelsPerMetre"/>); the ground shader darkens by it. Updated in place.
@@ -120,6 +124,8 @@ public partial class FloraView : Node2D
         _tilesX = (int)Math.Ceiling(map.WorldWidth / TileSize);
         _tilesY = (int)Math.Ceiling(map.WorldHeight / TileSize);
         _tiles = new List<FloraInstance>[_tilesX * _tilesY];
+        _decor = new List<FloraInstance>[_tiles.Length];
+        for (var i = 0; i < _decor.Length; i++) _decor[i] = [];
         _tileObstacleSignature = new long[_tiles.Length];
         _groundTiles = new MultiMeshInstance2D[_tiles.Length];
         _shadowImage = Image.CreateEmpty((int)Math.Ceiling(map.WorldWidth * ShadowTexelsPerMetre), (int)Math.Ceiling(map.WorldHeight * ShadowTexelsPerMetre),
@@ -256,10 +262,41 @@ public partial class FloraView : Node2D
         }
     }
 
+    /// <summary>
+    /// Replaces the yard decorations. Only tiles whose decorations changed are redrawn (and their
+    /// shadows re-baked); the plants are not re-scattered.
+    /// </summary>
+    public void SetDecor(List<FloraInstance> decor)
+    {
+        if (_scatter is null) return;
+        var buckets = new List<FloraInstance>[_tiles.Length];
+        for (var i = 0; i < buckets.Length; i++) buckets[i] = [];
+        foreach (var d in decor)
+        {
+            var tx = Math.Clamp((int)Math.Floor(d.X / TileSize), 0, _tilesX - 1);
+            var ty = Math.Clamp((int)Math.Floor(d.Y / TileSize), 0, _tilesY - 1);
+            buckets[ty * _tilesX + tx].Add(d);
+        }
+        for (var i = 0; i < buckets.Length; i++)
+        {
+            if (buckets[i].SequenceEqual(_decor[i])) continue;
+            _decor[i] = buckets[i];
+            _dirtyDecor.Add(i);
+        }
+    }
+
+    /// <summary>Decorations placed in a world rectangle (tests and the showcase).</summary>
+    public IEnumerable<FloraInstance> DecorIn(Aabb area)
+    {
+        foreach (var tile in _decor)
+            foreach (var d in tile)
+                if (area.Contains(d.Position)) yield return d;
+    }
+
     public override void _Process(double delta)
     {
         if (_scatter is null) return;
-        if (_dirtyTiles.Count > 0) Flush();
+        if (_dirtyTiles.Count > 0 || _dirtyDecor.Count > 0) Flush();
         // Grass and flowers vanish into the ground colour when zoomed out: skip drawing them.
         var zoom = GetViewport()?.GetCamera2D()?.Zoom.X ?? 1f;
         _groundRoot.Visible = _groundEnabled && zoom >= GroundFloraMinZoom;
@@ -269,9 +306,11 @@ public partial class FloraView : Node2D
     /// <summary>Re-scatters the dirty tiles (in parallel) and rebuilds the bands they reach.</summary>
     public void Flush()
     {
-        if (_dirtyTiles.Count == 0) return;
+        if (_dirtyTiles.Count == 0 && _dirtyDecor.Count == 0) return;
         var dirty = _dirtyTiles.ToArray();
         _dirtyTiles.Clear();
+        var decorOnly = _dirtyDecor.Where(i => !_dirtyTiles.Contains(i) && Array.IndexOf(dirty, i) < 0).ToArray();
+        _dirtyDecor.Clear();
         var obstacles = _obstacles;
         var results = new List<FloraInstance>[dirty.Length];
         var clock = Stopwatch.StartNew();
@@ -290,15 +329,21 @@ public partial class FloraView : Node2D
             if (_tiles[i] is not null) TileRebuilds++;
             _tiles[i] = results[k];
             FillTile(i);
-            var tx = i % _tilesX;
-            var ty = i / _tilesX;
-            var first = (int)Math.Floor((tx + ty) * TileSize / BandWidth);
-            var last = (int)Math.Floor((tx + ty + 2) * TileSize / BandWidth);
-            for (var b = first; b <= Math.Min(_bands.Length - 1, last); b++) _dirtyBands.Add(b);
+            MarkBands(i);
         }
+        foreach (var i in decorOnly) MarkBands(i);
         foreach (var b in _dirtyBands) FillBand(b);
         _dirtyBands.Clear();
-        BakeShadows(dirty);
+        BakeShadows([.. dirty, .. decorOnly]);
+    }
+
+    private void MarkBands(int tile)
+    {
+        var tx = tile % _tilesX;
+        var ty = tile / _tilesX;
+        var first = (int)Math.Floor((tx + ty) * TileSize / BandWidth);
+        var last = (int)Math.Floor((tx + ty + 2) * TileSize / BandWidth);
+        for (var b = first; b <= Math.Min(_bands.Length - 1, last); b++) _dirtyBands.Add(b);
     }
 
     /// <summary>
@@ -330,7 +375,10 @@ public partial class FloraView : Node2D
             for (var dy = -1; dy <= 1; dy++)
             for (var dx = -1; dx <= 1; dx++)
                 if (tx + dx >= 0 && tx + dx < _tilesX && ty + dy >= 0 && ty + dy < _tilesY)
+                {
                     AddShadowQuads(_tiles[(ty + dy) * _tilesX + tx + dx], quads);
+                    AddShadowQuads(_decor[(ty + dy) * _tilesX + tx + dx], quads);
+                }
             baked[k] = ShadowBake.BakeGround(quads, _atlas, ShadowOpacity, Units.Iso, tx * side, ty * side, side, side, t);
         });
         var w = _shadowImage.GetWidth();
@@ -378,7 +426,8 @@ public partial class FloraView : Node2D
         if (plants is null) return;
         foreach (var p in plants)
         {
-            if (_look.Species[p.Species].Layer != FloraLayer.Standing) continue;
+            var species = _look.Species[p.Species];
+            if (species.Layer != FloraLayer.Standing && !species.Prop) continue;
             var rect = _atlas.Sprite(p.Species, p.Variant).Shadow;
             if (rect.IsEmpty) continue;
             var s = p.Scale / rect.PixelsPerScreenPixel;
@@ -399,12 +448,18 @@ public partial class FloraView : Node2D
         for (var tx = Math.Max(0, s - _tilesY + 1); tx <= Math.Min(_tilesX - 1, s); tx++)
         {
             var tile = _tiles[(s - tx) * _tilesX + tx];
-            if (tile is null) continue;
-            foreach (var p in tile)
+            if (tile is not null)
+                foreach (var p in tile)
+                {
+                    var d = p.X + p.Y;
+                    if (d < d0 || d >= d1 || _look.Species[p.Species].Layer != FloraLayer.Standing) continue;
+                    list.Add(p);
+                }
+            // Decorations always stand in the bands (flat ones too): they show at every zoom.
+            foreach (var p in _decor[(s - tx) * _tilesX + tx])
             {
                 var d = p.X + p.Y;
-                if (d < d0 || d >= d1 || _look.Species[p.Species].Layer != FloraLayer.Standing) continue;
-                list.Add(p);
+                if (d >= d0 && d < d1) list.Add(p);
             }
         }
         list.Sort((a, c) =>
@@ -423,12 +478,13 @@ public partial class FloraView : Node2D
 
         foreach (var p in list)
         {
-            if (_density < 1f && (p.Bits >> 16 & 0xFFFF) >= _density * 65536f) continue;
+            if (_density < 1f && !_look.Species[p.Species].Prop && (p.Bits >> 16 & 0xFFFF) >= _density * 65536f) continue;
             var sp = _look.Species[p.Species];
             var sprite = _atlas.Sprite(p.Species, p.Variant);
             var rect = shadow ? sprite.Shadow : sprite.Body;
             if (rect.IsEmpty) continue;
-            var rectIndex = shadow ? _shadowRect[SpriteId(p)] : _bodyRect[SpriteId(p)];
+            if (shadow) continue; // shadows are baked into the ground (BakeShadows)
+            var rectIndex = _bodyRect[SpriteId(p)];
             var s = p.Scale / (float)rect.PixelsPerScreenPixel;
             var w = rect.Width * s;
             var h = rect.Height * s;
@@ -483,10 +539,9 @@ public partial class FloraView : Node2D
         var mask = Image.CreateFromData(_atlas.Width, _atlas.Height, false, Image.Format.Rg8, _atlas.Mask);
         mask.GenerateMipmaps();
 
-        // Rect table: bodies first, then shadows; the shader looks rects up by index.
+        // Rect table of the bodies; the shader looks rects up by index (shadows are baked, not drawn).
         var rects = new List<Vector4>();
         _bodyRect = new int[_atlas.Sprites.Count];
-        _shadowRect = new int[_atlas.Sprites.Count];
         _firstSprite = new int[_look.Species.Count];
         for (var k = 0; k < _atlas.Sprites.Count; k++)
         {
@@ -494,10 +549,6 @@ public partial class FloraView : Node2D
             if (sp.Variant == 0) _firstSprite[sp.Species] = k;
             _bodyRect[k] = rects.Count;
             rects.Add(Normalised(sp.Body));
-            _shadowRect[k] = -1;
-            if (sp.Shadow.IsEmpty) continue;
-            _shadowRect[k] = rects.Count;
-            rects.Add(Normalised(sp.Shadow));
         }
         if (rects.Count > 256) throw new InvalidOperationException($"Flora atlas has {rects.Count} drawings; the shader holds 256.");
         while (rects.Count < 256) rects.Add(Vector4.Zero);

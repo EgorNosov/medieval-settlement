@@ -41,6 +41,8 @@ public partial class WorldView : Node2D
     private Node2D _roadLayer = null!;
     private RoadNetworkView _roadNetwork = null!;
     private bool _roadsDirty;
+    private long _roadNetworkVersion;
+    private long _decorSignature = -1;
     private Node2D _buildingLayer = null!;
     private Node2D _settlerLayer = null!;
     private Node2D _caravanLayer = null!;
@@ -57,6 +59,12 @@ public partial class WorldView : Node2D
     private int? _selectedParty;
 
     public int BuildingViewCount => _buildings.Count;
+
+    /// <summary>Whether "!" marks are drawn over buildings with problems (the showcase hides them).</summary>
+    public bool ShowWarnings { get; set; } = true;
+
+    /// <summary>Windmill sails turn rate, radians per game second.</summary>
+    private const double SailSpeed = 0.9;
     public int RoadViewCount => _roadIds.Count;
     /// <summary>All roads drawn as one network.</summary>
     public RoadNetworkView Roads => _roadNetwork;
@@ -205,6 +213,7 @@ public partial class WorldView : Node2D
         {
             _roadNetwork.Rebuild(world, _visuals);
             _roadsDirty = false;
+            _roadNetworkVersion++;
             UpdateFloraObstacles();
         }
 
@@ -235,10 +244,13 @@ public partial class WorldView : Node2D
         {
             if (!_buildings.TryGetValue(b.Id, out var view) || world.GetState(b.Id) is not { } state) continue;
             view.SiteProgress = state.Site is { } site ? (float)site.Progress : null;
-            view.Warning = state.Site is not null
+            view.Warning = !ShowWarnings ? ""
+                : state.Site is not null
                 ? (state.Unreachable ? "!" : "")
                 : Units.IsQuiet(state.Status) ? "" : "!";
             view.Level = state.Level;
+            // Windmill sails turn with game time: still on pause, faster when the game runs faster.
+            if (view.HasSails) view.SailAngle = (_sim.Clock.CurrentTick + _sim.Clock.Alpha) * _sim.Clock.TickDuration * SailSpeed + b.Id.Value * 0.7;
             var def = world.Defs.Building(b.DefId);
             view.Fire = (float)state.Fire;
             view.HpShare = def.Hp > 0 ? (float)(state.Hp / def.Hp) : 1f;
@@ -252,6 +264,8 @@ public partial class WorldView : Node2D
                 view.SetCrop(crop, field.Stage == FieldStage.Ripe ? 1f : (float)field.Growth);
             }
         }
+
+        UpdateDecor();
 
         foreach (var c in world.Caravans)
         {
@@ -269,9 +283,66 @@ public partial class WorldView : Node2D
         }
     }
 
-    /// <summary>Plants keep clear of every building (fields too) and of the drawn roads.</summary>
-    private void UpdateFloraObstacles() =>
-        _flora.SetObstacles(_sim!.World.Buildings.Select(b => b.Footprint).ToList(), _roadNetwork.Shape);
+    /// <summary>
+    /// Plants keep clear of every building (fields too) with its yard, and of the drawn roads; the
+    /// yard decorations are planned again.
+    /// </summary>
+    private void UpdateFloraObstacles()
+    {
+        var footprints = new List<Settlement.Core.Geometry.OrientedRect>();
+        foreach (var b in _sim!.World.Buildings)
+        {
+            var yard = _visuals.Building(b.DefId).Yard;
+            var f = b.Footprint;
+            footprints.Add(f with { Width = f.Width + 2 * yard, Depth = f.Depth + 2 * yard });
+        }
+        _flora.SetObstacles(footprints, _roadNetwork.Shape);
+        _decorSignature = -1;
+    }
+
+    /// <summary>
+    /// Plans the yard decorations when what they depend on changed: buildings (where, what level,
+    /// finished, condition) and roads. Deterministic for the map seed.
+    /// </summary>
+    private void UpdateDecor()
+    {
+        var world = _sim!.World;
+        long signature = 17;
+        var sites = new List<DecorSite>();
+        foreach (var b in world.Buildings)
+        {
+            var state = world.GetState(b.Id);
+            var finished = state is not null && state.Site is null;
+            var level = state?.Level ?? 1;
+            var condition = _buildings.TryGetValue(b.Id, out var view) ? view.Condition : BuildingCondition.New;
+            sites.Add(new DecorSite((ulong)b.Id.Value, b.DefId, b.Footprint, level, condition, finished));
+            signature = signature * 31 + HashCode.Combine(b.Id.Value, b.DefId, b.Position.X, b.Position.Y, b.Rotation, level, finished, condition);
+        }
+        signature = signature * 31 + _roadNetworkVersion;
+        if (signature == _decorSignature) return;
+        _decorSignature = signature;
+        var map = world.Map;
+        var defs = world.Defs;
+        bool Ground(Settlement.Core.Geometry.Vec2 p)
+        {
+            if (!map.InWorldBounds(p)) return false;
+            var t = defs.Terrains[map.TerrainAtWorld(p)];
+            return t.Walkable && !t.Water && t.Buildable;
+        }
+        var obstacles = new Settlement.Presentation.Flora.FloraObstacles(world.Buildings.Select(b => b.Footprint), _roadNetwork.Shape);
+        var decor = DecorPlanner.Plan(sites, _visuals, obstacles, Ground, world.Seed);
+        _flora.SetDecor(decor);
+        DecorUpdates++;
+    }
+
+    /// <summary>How many times the yard decorations were planned (for the automated test).</summary>
+    public int DecorUpdates { get; private set; }
+
+    /// <summary>Overrides the drawn condition of a building (showcase; null = from its state).</summary>
+    public void SetConditionOverride(BuildingId id, BuildingCondition? condition)
+    {
+        if (_buildings.TryGetValue(id, out var view)) view.ConditionOverride = condition;
+    }
 
     public void SetSelected(BuildingId? id)
     {
@@ -371,6 +442,7 @@ public partial class WorldView : Node2D
     {
         var view = BuildingView.Create(_sim.World.Defs.Building(b.DefId), _visuals, _footprintLayer);
         view.Name = b.Id.ToString();
+        view.SetIdentity((ulong)b.Id.Value, _sim.World.Seed);
         view.Place(b.Position, b.Rotation);
         if (_sim.World.GetState(b.Id)?.Site is { } site) view.SiteProgress = (float)site.Progress;
         _buildingLayer.AddChild(view);

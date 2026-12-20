@@ -1,30 +1,472 @@
-// How buildings look (graphics redesign, docs/REDESIGN.md §4). Visual data only: the simulation
-// never reads this file. Heights are metres; roof: gable | hip | tent | flat | none.
-// roofColor absent = the building type's own colour from data/defs/buildings.json.
+// How buildings look (graphics redesign, docs/REDESIGN.md §4, stage R4). Visual data only: the
+// simulation never reads this file.
+//
+// materials: id → pattern (plain | logs | planks | timber | plaster | stone | stakes | thatch |
+//   shingles | tiles | slate | boards | door | window | canvas | brick) and base colour. One
+//   palette for every building keeps the village in one style.
+// buildings: id → variants (picked per building, stable for its id), levels (replace the
+//   variants from that building level up), decor (props from flora.json "props" placed around:
+//   at front | side | back | around, count [min, max]) and yard (metres kept free of plants).
+// A part: kind (body | chimney | canopy | sails); box [x, y, width, depth] as shares of the
+//   footprint, centre −0.5..0.5, +Y = front (entrance); base, wallHeight, roofHeight metres;
+//   shape (gable | hip | tent | shed | flat | none); wall/roof materials; overhang metres;
+//   open (none | front | all); door (first body: true); windows [front, each side].
+// neighbours: two building types closer than "within" metres share a prop between them.
 {
-  "defaults": { "wallHeight": 2.8, "roofHeight": 2.2, "roof": "gable", "wallColor": "#d9c9a3" },
+  "materials": {
+    "logs":       { "pattern": "logs",     "color": "#9a7148" },
+    "logs_dark":  { "pattern": "logs",     "color": "#7d5a3a" },
+    "planks":     { "pattern": "planks",   "color": "#a8845a" },
+    "planks_grey":{ "pattern": "planks",   "color": "#8f8574" },
+    "timber":     { "pattern": "timber",   "color": "#e4d7b8" },
+    "plaster":    { "pattern": "plaster",  "color": "#ddd0b0" },
+    "stone":      { "pattern": "stone",    "color": "#a39d92" },
+    "stone_dark": { "pattern": "stone",    "color": "#857f76" },
+    "brick":      { "pattern": "brick",    "color": "#a8644a" },
+    "stakes":     { "pattern": "stakes",   "color": "#86633e" },
+    "thatch":     { "pattern": "thatch",   "color": "#c2a463" },
+    "thatch_old": { "pattern": "thatch",   "color": "#a38c5c" },
+    "shingles":   { "pattern": "shingles", "color": "#7f5f43" },
+    "tiles":      { "pattern": "tiles",    "color": "#a4583c" },
+    "slate":      { "pattern": "slate",    "color": "#5c6168" },
+    "boards":     { "pattern": "boards",   "color": "#8a6a48" },
+    "canvas":     { "pattern": "canvas",   "color": "#d8cfb8" },
+    "door":       { "pattern": "door",     "color": "#5e4027" },
+    "window":     { "pattern": "window",   "color": "#2c3440" }
+  },
+  "style": { "door": "door", "window": "window" },
+  "defaults": { "wallHeight": 2.6, "roofHeight": 2.2, "shape": "gable", "wall": "planks", "roof": "thatch", "overhang": 0.3, "yard": 1.2 },
   "buildings": {
-    "house":        { "wallHeight": 2.6, "roofHeight": 2.4 },
-    "storehouse":   { "wallHeight": 3.2, "roofHeight": 2.6, "wallColor": "#b08b5a" },
-    "woodcutter":   { "wallHeight": 2.5, "roofHeight": 2.0, "wallColor": "#b5916a" },
-    "quarry":       { "wallHeight": 2.2, "roofHeight": 1.2, "roof": "hip", "wallColor": "#a8a29a" },
-    "mine":         { "wallHeight": 2.4, "roofHeight": 1.8, "wallColor": "#8f8a82" },
-    "woodshed":     { "wallHeight": 2.2, "roofHeight": 1.6, "wallColor": "#b5916a" },
-    "mill":         { "wallHeight": 4.5, "roofHeight": 3.0, "roof": "tent" },
-    "smelter":      { "wallHeight": 3.2, "roofHeight": 2.0, "roof": "hip", "wallColor": "#9c9184" },
-    "smithy":       { "wallHeight": 2.8, "roofHeight": 2.0, "wallColor": "#a39a8c" },
-    "farm":         { "wallHeight": 2.8, "roofHeight": 2.8, "roof": "hip" },
-    "field":        { "wallHeight": 0, "roofHeight": 0, "roof": "none" },
-    "gatherer":     { "wallHeight": 2.2, "roofHeight": 2.0, "wallColor": "#b5916a" },
-    "school":       { "wallHeight": 3.2, "roofHeight": 2.6 },
-    "trading_post": { "wallHeight": 3.0, "roofHeight": 2.4, "roof": "hip" },
-    "well":         { "wallHeight": 1.0, "roofHeight": 1.6, "roof": "tent", "wallColor": "#9a958c" },
-    "tavern":       { "wallHeight": 3.6, "roofHeight": 2.8 },
-    "watchtower":   { "wallHeight": 7.0, "roofHeight": 2.4, "roof": "tent", "wallColor": "#8b6a45" },
-    "palisade":     { "wallHeight": 2.5, "roof": "flat", "wallColor": "#7a5a35" },
-    "stone_wall":   { "wallHeight": 3.0, "roof": "flat", "wallColor": "#9a958c" },
-    "gate":         { "wallHeight": 4.0, "roof": "flat", "wallColor": "#7a5a35" },
-    "barracks":     { "wallHeight": 3.2, "roofHeight": 2.4, "roof": "hip" },
-    "stable":       { "wallHeight": 2.8, "roofHeight": 2.4, "wallColor": "#b08b5a" }
-  }
+    "house": {
+      "variants": [
+        { "name": "log hut", "parts": [
+          { "box": [0, 0.05, 0.9, 0.8], "wall": "logs", "roof": "thatch", "roofHeight": 2.3, "windows": [1, 1] },
+          { "kind": "chimney", "box": [0.28, -0.12, 0.08, 0.1], "wallHeight": 4.6, "wall": "stone" } ] },
+        { "name": "plastered cottage", "parts": [
+          { "box": [0, 0.05, 0.92, 0.8], "wall": "plaster", "roof": "thatch", "shape": "hip", "roofHeight": 2.2, "windows": [2, 1] },
+          { "kind": "chimney", "box": [-0.3, 0, 0.08, 0.1], "wallHeight": 4.4, "wall": "stone" } ] },
+        { "name": "cottage with lean-to", "parts": [
+          { "box": [-0.1, 0.05, 0.72, 0.8], "wall": "timber", "roof": "thatch", "roofHeight": 2.4, "windows": [1, 1] },
+          { "box": [0.37, 0.05, 0.26, 0.6], "wallHeight": 2.0, "roofHeight": 0.9, "shape": "shed", "wall": "planks", "roof": "boards", "door": false, "windows": [0, 0] },
+          { "kind": "chimney", "box": [-0.32, -0.1, 0.08, 0.1], "wallHeight": 4.7, "wall": "stone" } ] }
+      ],
+      "levels": {
+        "2": [
+          { "name": "timber house", "parts": [
+            { "box": [0, 0.02, 0.96, 0.86], "wall": "timber", "roof": "tiles", "wallHeight": 3.4, "roofHeight": 2.6, "windows": [2, 2] },
+            { "kind": "chimney", "box": [0.3, -0.05, 0.08, 0.1], "wallHeight": 5.8, "wall": "brick" } ] },
+          { "name": "stone house", "parts": [
+            { "box": [0, 0.02, 0.96, 0.86], "wall": "stone", "roof": "shingles", "shape": "hip", "wallHeight": 3.2, "roofHeight": 2.4, "windows": [2, 1] },
+            { "kind": "chimney", "box": [-0.32, -0.1, 0.08, 0.1], "wallHeight": 5.4, "wall": "stone_dark" } ] }
+        ]
+      },
+      "decor": [
+        { "prop": "woodpile", "at": "side", "count": [0, 1] },
+        { "prop": "garden", "at": "back", "count": [0, 1] },
+        { "prop": "flowerbed", "at": "front", "count": [0, 1] },
+        { "prop": "bench", "at": "front", "count": [0, 1] },
+        { "prop": "barrel", "at": "side", "count": [0, 1] }
+      ]
+    },
+    "storehouse": {
+      "yard": 1.5,
+      "variants": [
+        { "name": "plank barn", "parts": [
+          { "box": [0, 0.05, 0.94, 0.86], "wall": "planks", "roof": "shingles", "wallHeight": 3.2, "roofHeight": 2.8, "doorWidth": 2.2, "windows": [0, 1] } ] },
+        { "name": "log barn", "parts": [
+          { "box": [0, 0.05, 0.94, 0.86], "wall": "logs_dark", "roof": "thatch", "shape": "hip", "wallHeight": 3.0, "roofHeight": 2.8, "doorWidth": 2.2, "windows": [0, 1] } ] }
+      ],
+      "levels": {
+        "2": [
+          { "name": "stone granary", "parts": [
+            { "box": [0, 0.05, 0.96, 0.86], "wall": "stone", "roof": "tiles", "wallHeight": 3.8, "roofHeight": 3.0, "doorWidth": 2.4, "windows": [2, 2] } ] }
+        ]
+      },
+      "decor": [
+        { "prop": "crate", "at": "front", "count": [1, 3] },
+        { "prop": "sacks", "at": "front", "count": [1, 2] },
+        { "prop": "barrel", "at": "side", "count": [1, 2] },
+        { "prop": "cart", "at": "side", "count": [0, 1] }
+      ]
+    },
+    "woodcutter": {
+      "variants": [
+        { "name": "log cabin", "parts": [
+          { "box": [-0.12, -0.1, 0.72, 0.62], "wall": "logs", "roof": "boards", "roofHeight": 1.9, "windows": [1, 0] },
+          { "kind": "canopy", "box": [0.33, -0.1, 0.32, 0.6], "wallHeight": 2.1, "roofHeight": 0.6, "shape": "shed", "roof": "boards" } ] },
+        { "name": "cabin", "parts": [
+          { "box": [0, -0.12, 0.84, 0.62], "wall": "logs_dark", "roof": "shingles", "roofHeight": 2.0, "windows": [1, 1] } ] }
+      ],
+      "decor": [
+        { "prop": "log_pile", "at": "side", "count": [1, 2] },
+        { "prop": "chopping_block", "at": "front", "count": [1, 1] },
+        { "prop": "stump", "at": "around", "count": [1, 3] }
+      ]
+    },
+    "quarry": {
+      "yard": 1.5,
+      "variants": [
+        { "name": "stone hut", "parts": [
+          { "box": [-0.2, -0.18, 0.56, 0.5], "wall": "stone", "roof": "slate", "shape": "hip", "wallHeight": 2.3, "roofHeight": 1.5, "windows": [1, 0] },
+          { "kind": "canopy", "box": [0.3, -0.18, 0.36, 0.48], "wallHeight": 2.1, "roofHeight": 0.6, "shape": "shed", "roof": "boards" } ] }
+      ],
+      "decor": [
+        { "prop": "stone_blocks", "at": "front", "count": [2, 3] },
+        { "prop": "stone_blocks", "at": "side", "count": [1, 2] },
+        { "prop": "cart", "at": "side", "count": [0, 1] }
+      ]
+    },
+    "mine": {
+      "yard": 1.5,
+      "variants": [
+        { "name": "pit head", "parts": [
+          { "box": [0, -0.15, 0.7, 0.6], "wall": "stone_dark", "roof": "boards", "wallHeight": 2.4, "roofHeight": 1.9, "doorWidth": 1.6, "windows": [0, 1] },
+          { "kind": "canopy", "box": [0, 0.3, 0.44, 0.3], "wallHeight": 2.3, "roofHeight": 1.0, "roof": "boards" } ] }
+      ],
+      "decor": [
+        { "prop": "ore_pile", "at": "front", "count": [1, 2] },
+        { "prop": "cart", "at": "side", "count": [1, 1] },
+        { "prop": "crate", "at": "side", "count": [0, 1] }
+      ]
+    },
+    "woodshed": {
+      "variants": [
+        { "name": "open shed", "parts": [
+          { "box": [0, -0.05, 0.92, 0.8], "wall": "planks_grey", "roof": "boards", "shape": "shed", "wallHeight": 2.4, "roofHeight": 0.9, "open": "front", "door": false, "windows": [0, 0] } ] },
+        { "name": "open barn", "parts": [
+          { "box": [0, -0.05, 0.92, 0.8], "wall": "planks", "roof": "shingles", "wallHeight": 2.2, "roofHeight": 1.5, "open": "front", "door": false, "windows": [0, 0] } ] }
+      ],
+      "decor": [
+        { "prop": "woodpile", "at": "front", "count": [1, 2] },
+        { "prop": "woodpile", "at": "side", "count": [1, 1] },
+        { "prop": "chopping_block", "at": "front", "count": [0, 1] }
+      ]
+    },
+    "mill": {
+      "yard": 1.5,
+      "variants": [
+        { "name": "post mill", "parts": [
+          { "box": [0, 0.05, 0.6, 0.6], "base": 0.6, "wall": "planks", "roof": "shingles", "wallHeight": 4.2, "roofHeight": 1.8, "windows": [1, 1] },
+          { "kind": "sails", "wall": "canvas", "roof": "boards", "box": [0, 0.05, 0.6, 0.6], "base": 0.6, "wallHeight": 3.6, "roofHeight": 5.0 } ] },
+        { "name": "tower mill", "parts": [
+          { "box": [0, 0.05, 0.66, 0.66], "wall": "stone", "roof": "thatch", "shape": "tent", "wallHeight": 5.0, "roofHeight": 2.2, "windows": [1, 1] },
+          { "kind": "sails", "wall": "canvas", "roof": "boards", "box": [0, 0.05, 0.66, 0.66], "wallHeight": 4.6, "roofHeight": 5.2 } ] }
+      ],
+      "levels": {
+        "2": [
+          { "name": "mill with granary", "parts": [
+            { "box": [-0.12, 0.05, 0.6, 0.6], "wall": "stone", "roof": "shingles", "shape": "tent", "wallHeight": 5.6, "roofHeight": 2.4, "windows": [1, 1] },
+            { "kind": "sails", "wall": "canvas", "roof": "boards", "box": [-0.12, 0.05, 0.6, 0.6], "wallHeight": 5.2, "roofHeight": 5.4 },
+            { "box": [0.35, 0.1, 0.3, 0.5], "wall": "planks", "roof": "boards", "shape": "shed", "wallHeight": 2.4, "roofHeight": 0.9, "door": false, "windows": [0, 0] } ] }
+        ]
+      },
+      "decor": [
+        { "prop": "sacks", "at": "front", "count": [1, 2] },
+        { "prop": "millstones", "at": "side", "count": [0, 1] },
+        { "prop": "cart", "at": "side", "count": [0, 1] }
+      ]
+    },
+    "bakery": {
+      "variants": [
+        { "name": "bakehouse", "parts": [
+          { "box": [-0.05, 0.05, 0.86, 0.8], "wall": "timber", "roof": "tiles", "roofHeight": 2.3, "windows": [2, 1] },
+          { "kind": "chimney", "box": [0.25, -0.1, 0.12, 0.14], "wallHeight": 5.0, "wall": "brick" } ] },
+        { "name": "stone bakehouse", "parts": [
+          { "box": [0, 0.05, 0.9, 0.8], "wall": "stone", "roof": "thatch", "shape": "hip", "roofHeight": 2.3, "windows": [1, 1] },
+          { "kind": "chimney", "box": [-0.3, -0.12, 0.12, 0.14], "wallHeight": 4.8, "wall": "brick" } ] }
+      ],
+      "levels": {
+        "2": [
+          { "name": "large bakery", "parts": [
+            { "box": [0, 0.02, 0.96, 0.86], "wall": "timber", "roof": "tiles", "wallHeight": 3.4, "roofHeight": 2.5, "windows": [2, 2] },
+            { "kind": "chimney", "box": [0.3, -0.1, 0.12, 0.14], "wallHeight": 5.9, "wall": "brick" },
+            { "kind": "chimney", "box": [-0.3, -0.1, 0.1, 0.12], "wallHeight": 5.6, "wall": "brick" } ] }
+        ]
+      },
+      "decor": [
+        { "prop": "oven", "at": "side", "count": [1, 1] },
+        { "prop": "sacks", "at": "front", "count": [1, 1] },
+        { "prop": "woodpile", "at": "back", "count": [1, 1] },
+        { "prop": "sign", "at": "front", "count": [1, 1] }
+      ]
+    },
+    "tailor": {
+      "variants": [
+        { "name": "workshop", "parts": [
+          { "box": [0, 0.05, 0.9, 0.84], "wall": "plaster", "roof": "shingles", "roofHeight": 2.3, "windows": [2, 1] } ] },
+        { "name": "timber workshop", "parts": [
+          { "box": [0, 0.05, 0.9, 0.84], "wall": "timber", "roof": "thatch", "shape": "hip", "roofHeight": 2.2, "windows": [2, 1] } ] }
+      ],
+      "decor": [
+        { "prop": "basket", "at": "front", "count": [1, 2] },
+        { "prop": "sign", "at": "front", "count": [1, 1] },
+        { "prop": "crate", "at": "side", "count": [0, 1] }
+      ]
+    },
+    "smelter": {
+      "yard": 1.5,
+      "variants": [
+        { "name": "smelting house", "parts": [
+          { "box": [0, -0.05, 0.86, 0.8], "wall": "stone_dark", "roof": "slate", "shape": "hip", "wallHeight": 3.0, "roofHeight": 2.0, "doorWidth": 1.6, "windows": [0, 1] },
+          { "kind": "chimney", "box": [0, -0.15, 0.2, 0.2], "wallHeight": 6.4, "wall": "brick" } ] }
+      ],
+      "decor": [
+        { "prop": "ore_pile", "at": "side", "count": [1, 2] },
+        { "prop": "woodpile", "at": "back", "count": [1, 1] },
+        { "prop": "crate", "at": "front", "count": [0, 1] }
+      ]
+    },
+    "smithy": {
+      "variants": [
+        { "name": "forge with awning", "parts": [
+          { "box": [-0.14, -0.1, 0.7, 0.72], "wall": "stone", "roof": "shingles", "roofHeight": 2.0, "windows": [1, 1] },
+          { "kind": "canopy", "box": [0.35, 0.05, 0.3, 0.6], "wallHeight": 2.2, "roofHeight": 0.7, "shape": "shed", "roof": "boards" },
+          { "kind": "chimney", "box": [-0.35, -0.2, 0.12, 0.14], "wallHeight": 4.8, "wall": "stone_dark" } ] },
+        { "name": "forge", "parts": [
+          { "box": [0, 0, 0.9, 0.84], "wall": "stone", "roof": "slate", "roofHeight": 2.1, "doorWidth": 1.6, "windows": [1, 1] },
+          { "kind": "chimney", "box": [0.3, -0.15, 0.12, 0.14], "wallHeight": 5.0, "wall": "brick" } ] }
+      ],
+      "decor": [
+        { "prop": "anvil", "at": "front", "count": [1, 1] },
+        { "prop": "barrel", "at": "front", "count": [1, 1] },
+        { "prop": "woodpile", "at": "side", "count": [0, 1] }
+      ]
+    },
+    "farm": {
+      "yard": 2.0,
+      "variants": [
+        { "name": "farmhouse and barn", "parts": [
+          { "box": [-0.22, 0.1, 0.52, 0.7], "wall": "timber", "roof": "thatch", "roofHeight": 2.4, "windows": [1, 1] },
+          { "box": [0.27, -0.05, 0.44, 0.84], "wall": "planks", "roof": "thatch_old", "shape": "hip", "wallHeight": 3.0, "roofHeight": 2.6, "doorWidth": 2.0, "windows": [0, 1] },
+          { "kind": "chimney", "box": [-0.36, 0, 0.06, 0.08], "wallHeight": 4.6, "wall": "stone" } ] },
+        { "name": "long farmhouse", "parts": [
+          { "box": [0, -0.05, 0.94, 0.66], "wall": "logs", "roof": "thatch", "shape": "hip", "wallHeight": 2.8, "roofHeight": 2.8, "doorWidth": 1.6, "windows": [2, 1] },
+          { "kind": "chimney", "box": [-0.3, -0.1, 0.06, 0.08], "wallHeight": 5.0, "wall": "stone" } ] }
+      ],
+      "levels": {
+        "2": [
+          { "name": "farmstead", "parts": [
+            { "box": [-0.22, 0.1, 0.52, 0.72], "wall": "timber", "roof": "tiles", "wallHeight": 3.2, "roofHeight": 2.6, "windows": [2, 1] },
+            { "box": [0.27, -0.05, 0.44, 0.86], "wall": "stone", "roof": "shingles", "wallHeight": 3.4, "roofHeight": 2.8, "doorWidth": 2.2, "windows": [0, 2] },
+            { "kind": "chimney", "box": [-0.36, 0, 0.06, 0.08], "wallHeight": 5.4, "wall": "brick" } ] }
+        ]
+      },
+      "decor": [
+        { "prop": "haystack", "at": "side", "count": [1, 2] },
+        { "prop": "hay_bale", "at": "front", "count": [1, 2] },
+        { "prop": "trough", "at": "side", "count": [0, 1] },
+        { "prop": "fence", "at": "back", "count": [1, 2] },
+        { "prop": "beehive", "at": "back", "count": [0, 2] }
+      ]
+    },
+    "field": { "yard": 0 },
+    "gatherer": {
+      "variants": [
+        { "name": "hut", "parts": [
+          { "box": [0, -0.05, 0.84, 0.8], "wall": "logs", "roof": "thatch", "shape": "tent", "wallHeight": 2.0, "roofHeight": 2.2, "windows": [0, 1] } ] },
+        { "name": "lean hut", "parts": [
+          { "box": [0, -0.05, 0.84, 0.8], "wall": "stakes", "roof": "thatch", "roofHeight": 2.2, "wallHeight": 1.9, "windows": [1, 0] } ] }
+      ],
+      "decor": [
+        { "prop": "basket", "at": "front", "count": [2, 3] },
+        { "prop": "garden", "at": "side", "count": [0, 1] },
+        { "prop": "beehive", "at": "back", "count": [0, 1] }
+      ]
+    },
+    "school": {
+      "variants": [
+        { "name": "schoolhouse", "parts": [
+          { "box": [0, 0.05, 0.94, 0.84], "wall": "timber", "roof": "tiles", "wallHeight": 3.2, "roofHeight": 2.6, "windows": [2, 2] },
+          { "kind": "chimney", "box": [-0.3, -0.12, 0.08, 0.1], "wallHeight": 5.2, "wall": "brick" } ] },
+        { "name": "stone schoolhouse", "parts": [
+          { "box": [0, 0.05, 0.94, 0.84], "wall": "stone", "roof": "slate", "shape": "hip", "wallHeight": 3.2, "roofHeight": 2.4, "windows": [2, 2] } ] }
+      ],
+      "decor": [
+        { "prop": "bench", "at": "front", "count": [1, 2] },
+        { "prop": "flowerbed", "at": "front", "count": [0, 1] },
+        { "prop": "sign", "at": "front", "count": [0, 1] }
+      ]
+    },
+    "trading_post": {
+      "yard": 1.8,
+      "variants": [
+        { "name": "trading hall", "parts": [
+          { "box": [0, -0.1, 0.94, 0.66], "wall": "timber", "roof": "tiles", "shape": "hip", "wallHeight": 3.0, "roofHeight": 2.4, "doorWidth": 1.6, "windows": [2, 2] },
+          { "kind": "canopy", "box": [0, 0.36, 0.7, 0.24], "wallHeight": 2.3, "roofHeight": 0.6, "shape": "shed", "roof": "canvas" } ] }
+      ],
+      "decor": [
+        { "prop": "crate", "at": "front", "count": [2, 3] },
+        { "prop": "barrel", "at": "side", "count": [1, 2] },
+        { "prop": "banner", "at": "front", "count": [1, 1] },
+        { "prop": "cart", "at": "side", "count": [1, 1] }
+      ]
+    },
+    "well": {
+      "yard": 0.6,
+      "variants": [
+        { "name": "roofed well", "parts": [
+          { "box": [0, 0, 0.7, 0.7], "wall": "stone", "shape": "flat", "wallHeight": 0.8, "roofHeight": 0, "overhang": 0, "door": false, "windows": [0, 0] },
+          { "kind": "canopy", "box": [0, 0, 0.8, 0.8], "base": 0, "wallHeight": 2.0, "roofHeight": 1.1, "roof": "shingles", "overhang": 0.15 } ] }
+      ],
+      "decor": [
+        { "prop": "trough", "at": "side", "count": [0, 1] }
+      ]
+    },
+    "tavern": {
+      "yard": 1.5,
+      "variants": [
+        { "name": "inn", "parts": [
+          { "box": [0, 0.02, 0.96, 0.86], "wall": "timber", "roof": "thatch", "wallHeight": 3.8, "roofHeight": 2.8, "doorWidth": 1.4, "windows": [3, 2] },
+          { "kind": "chimney", "box": [0.32, -0.15, 0.08, 0.1], "wallHeight": 6.4, "wall": "stone" } ] },
+        { "name": "inn with wing", "parts": [
+          { "box": [-0.12, 0.05, 0.72, 0.8], "wall": "timber", "roof": "tiles", "wallHeight": 3.8, "roofHeight": 2.8, "doorWidth": 1.4, "windows": [2, 2] },
+          { "box": [0.37, -0.1, 0.26, 0.7], "wall": "stone", "roof": "tiles", "wallHeight": 2.6, "roofHeight": 1.8, "door": false, "windows": [1, 1] },
+          { "kind": "chimney", "box": [-0.4, -0.1, 0.08, 0.1], "wallHeight": 6.2, "wall": "brick" } ] }
+      ],
+      "decor": [
+        { "prop": "barrel", "at": "front", "count": [1, 3] },
+        { "prop": "bench", "at": "front", "count": [1, 2] },
+        { "prop": "sign", "at": "front", "count": [1, 1] },
+        { "prop": "crate", "at": "back", "count": [0, 1] }
+      ]
+    },
+    "watchtower": {
+      "yard": 1.0,
+      "variants": [
+        { "name": "timber tower", "parts": [
+          { "box": [0, 0, 0.76, 0.76], "wall": "logs_dark", "roof": "shingles", "shape": "tent", "wallHeight": 7.0, "roofHeight": 2.4, "overhang": 0.4, "windows": [1, 1] } ] },
+        { "name": "stone tower", "parts": [
+          { "box": [0, 0, 0.8, 0.8], "wall": "stone", "roof": "slate", "shape": "tent", "wallHeight": 7.4, "roofHeight": 2.6, "overhang": 0.25, "windows": [1, 1] } ] }
+      ],
+      "decor": [
+        { "prop": "banner", "at": "front", "count": [0, 1] },
+        { "prop": "crate", "at": "side", "count": [0, 1] }
+      ]
+    },
+    "palisade": {
+      "yard": 0,
+      "variants": [
+        { "name": "stakes", "parts": [
+          { "box": [0, 0, 1, 0.5], "wall": "stakes", "shape": "flat", "wallHeight": 2.6, "roofHeight": 0, "overhang": 0, "door": false, "windows": [0, 0] } ] }
+      ]
+    },
+    "stone_wall": {
+      "yard": 0,
+      "variants": [
+        { "name": "wall", "parts": [
+          { "box": [0, 0, 1, 0.7], "wall": "stone", "shape": "flat", "wallHeight": 3.0, "roofHeight": 0, "overhang": 0, "door": false, "windows": [0, 0] } ] }
+      ]
+    },
+    "gate": {
+      "yard": 0,
+      "variants": [
+        { "name": "gatehouse", "parts": [
+          { "box": [0, 0, 1, 0.8], "wall": "logs_dark", "roof": "boards", "wallHeight": 3.6, "roofHeight": 1.0, "overhang": 0.15, "doorWidth": 1.6, "windows": [0, 0] } ] }
+      ]
+    },
+    "barracks": {
+      "yard": 2.0,
+      "variants": [
+        { "name": "longhouse", "parts": [
+          { "box": [0, -0.1, 0.96, 0.66], "wall": "logs_dark", "roof": "shingles", "shape": "hip", "wallHeight": 3.2, "roofHeight": 2.4, "doorWidth": 1.6, "windows": [3, 1] },
+          { "kind": "chimney", "box": [0.35, -0.2, 0.05, 0.07], "wallHeight": 5.6, "wall": "stone" } ] },
+        { "name": "stone barracks", "parts": [
+          { "box": [0, -0.1, 0.96, 0.66], "wall": "stone", "roof": "slate", "wallHeight": 3.4, "roofHeight": 2.4, "doorWidth": 1.6, "windows": [3, 1] } ] }
+      ],
+      "decor": [
+        { "prop": "weapon_rack", "at": "front", "count": [1, 2] },
+        { "prop": "dummy", "at": "front", "count": [1, 2] },
+        { "prop": "target", "at": "side", "count": [1, 1] },
+        { "prop": "banner", "at": "front", "count": [1, 1] }
+      ]
+    },
+    "weaponsmith": {
+      "variants": [
+        { "name": "weapon forge", "parts": [
+          { "box": [-0.1, -0.05, 0.78, 0.84], "wall": "stone", "roof": "slate", "roofHeight": 2.1, "windows": [1, 1] },
+          { "kind": "canopy", "box": [0.38, 0.1, 0.24, 0.6], "wallHeight": 2.2, "roofHeight": 0.6, "shape": "shed", "roof": "boards" },
+          { "kind": "chimney", "box": [-0.3, -0.18, 0.1, 0.12], "wallHeight": 5.0, "wall": "brick" } ] }
+      ],
+      "decor": [
+        { "prop": "anvil", "at": "front", "count": [1, 1] },
+        { "prop": "weapon_rack", "at": "side", "count": [1, 1] },
+        { "prop": "barrel", "at": "front", "count": [0, 1] }
+      ]
+    },
+    "bowyer": {
+      "variants": [
+        { "name": "bowyer's shop", "parts": [
+          { "box": [0, 0.05, 0.9, 0.84], "wall": "planks", "roof": "shingles", "roofHeight": 2.2, "windows": [2, 1] } ] }
+      ],
+      "decor": [
+        { "prop": "target", "at": "side", "count": [1, 1] },
+        { "prop": "log_pile", "at": "back", "count": [0, 1] },
+        { "prop": "sign", "at": "front", "count": [1, 1] }
+      ]
+    },
+    "armorer": {
+      "variants": [
+        { "name": "armoury", "parts": [
+          { "box": [0, 0.02, 0.92, 0.86], "wall": "stone_dark", "roof": "tiles", "shape": "hip", "wallHeight": 3.0, "roofHeight": 2.2, "windows": [1, 1] },
+          { "kind": "chimney", "box": [0.32, -0.15, 0.1, 0.12], "wallHeight": 5.2, "wall": "brick" } ] }
+      ],
+      "decor": [
+        { "prop": "anvil", "at": "front", "count": [1, 1] },
+        { "prop": "dummy", "at": "side", "count": [1, 1] },
+        { "prop": "crate", "at": "front", "count": [0, 1] }
+      ]
+    },
+    "spearmaker": {
+      "variants": [
+        { "name": "spear workshop", "parts": [
+          { "box": [-0.08, 0, 0.8, 0.84], "wall": "logs", "roof": "boards", "roofHeight": 1.8, "windows": [1, 0] },
+          { "kind": "canopy", "box": [0.4, 0, 0.2, 0.7], "wallHeight": 2.0, "roofHeight": 0.5, "shape": "shed", "roof": "boards" } ] }
+      ],
+      "decor": [
+        { "prop": "weapon_rack", "at": "front", "count": [1, 1] },
+        { "prop": "log_pile", "at": "side", "count": [1, 1] }
+      ]
+    },
+    "stable": {
+      "yard": 2.0,
+      "variants": [
+        { "name": "stable", "parts": [
+          { "box": [0, -0.1, 0.96, 0.7], "wall": "planks", "roof": "thatch", "wallHeight": 2.8, "roofHeight": 2.2, "doorWidth": 2.0, "windows": [2, 1] } ] },
+        { "name": "stable with stalls", "parts": [
+          { "box": [-0.2, -0.1, 0.56, 0.7], "wall": "logs", "roof": "shingles", "wallHeight": 2.8, "roofHeight": 2.2, "doorWidth": 1.8, "windows": [1, 1] },
+          { "kind": "body", "box": [0.29, -0.05, 0.42, 0.66], "wall": "planks", "roof": "boards", "shape": "shed", "wallHeight": 2.3, "roofHeight": 0.9, "open": "front", "door": false, "windows": [0, 0] } ] }
+      ],
+      "decor": [
+        { "prop": "trough", "at": "front", "count": [1, 1] },
+        { "prop": "hay_bale", "at": "side", "count": [1, 2] },
+        { "prop": "fence", "at": "side", "count": [1, 2] }
+      ]
+    },
+    "healer": {
+      "variants": [
+        { "name": "healer's house", "parts": [
+          { "box": [0, 0.05, 0.9, 0.82], "wall": "plaster", "roof": "thatch", "roofHeight": 2.3, "windows": [2, 1] },
+          { "kind": "chimney", "box": [-0.3, -0.12, 0.08, 0.1], "wallHeight": 4.6, "wall": "stone" } ] }
+      ],
+      "decor": [
+        { "prop": "garden", "at": "side", "count": [1, 2] },
+        { "prop": "flowerbed", "at": "front", "count": [1, 1] },
+        { "prop": "beehive", "at": "back", "count": [0, 1] },
+        { "prop": "basket", "at": "front", "count": [0, 1] }
+      ]
+    }
+  },
+  "neighbours": [
+    { "a": "woodcutter", "b": "woodshed", "within": 12, "prop": "log_cart" },
+    { "a": "farm", "b": "field", "within": 16, "prop": "hay_cart" },
+    { "a": "farm", "b": "mill", "within": 14, "prop": "sacks" },
+    { "a": "mill", "b": "bakery", "within": 14, "prop": "sacks" },
+    { "a": "quarry", "b": "storehouse", "within": 14, "prop": "stone_blocks" },
+    { "a": "mine", "b": "smelter", "within": 14, "prop": "ore_pile" },
+    { "a": "smelter", "b": "smithy", "within": 12, "prop": "crate" },
+    { "a": "smithy", "b": "weaponsmith", "within": 12, "prop": "anvil" },
+    { "a": "barracks", "b": "watchtower", "within": 14, "prop": "weapon_rack" },
+    { "a": "tavern", "b": "well", "within": 12, "prop": "barrel" },
+    { "a": "stable", "b": "farm", "within": 14, "prop": "hay_bale" }
+  ]
 }
