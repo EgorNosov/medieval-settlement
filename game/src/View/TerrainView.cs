@@ -65,6 +65,8 @@ public partial class TerrainView : Sprite2D
         material.SetShaderParameter("texels", new Vector2(w, h));
         Material = material;
         _detail = -1;
+        _ground = new(-1, -1, -1, -1);
+        _snow = -1;
     }
 
     /// <summary>Lays the baked plant shadows (whole-map opacity texture) on the ground; null or off hides them.</summary>
@@ -74,6 +76,65 @@ public partial class TerrainView : Sprite2D
         if (shadows is not null) material.SetShaderParameter("plant_shadows", shadows);
         material.SetShaderParameter("plant_shadow_strength", shadows is not null && on ? 1f : 0f);
     }
+
+    /// <summary>Colours of the seasons on the ground and the canopy map they read (stage R7).</summary>
+    public void SetSeasonLook(Settlement.Presentation.Seasons.SeasonLook look, Texture2D? canopy)
+    {
+        if (Material is not ShaderMaterial m) return;
+        var g = look.Ground;
+        m.SetShaderParameter("seasonal", true);
+        if (canopy is not null) m.SetShaderParameter("canopy", canopy);
+        m.SetShaderParameter("turn_dark", Units.ToColor(g.TurnDark));
+        m.SetShaderParameter("turn_light", Units.ToColor(g.TurnLight));
+        m.SetShaderParameter("fresh_colour", Units.ToColor(g.FreshColour));
+        m.SetShaderParameter("litter_dark", Units.ToColor(g.LitterDark));
+        m.SetShaderParameter("litter_light", Units.ToColor(g.LitterLight));
+        m.SetShaderParameter("snow_colour", Units.ToColor(look.Snow));
+        m.SetShaderParameter("snow_shade", Units.ToColor(look.SnowShade));
+    }
+
+    /// <summary>The ground's state in the year and the snow cover (a few numbers; nothing is re-baked).</summary>
+    public void SetSeason(Settlement.Presentation.Seasons.GroundState g, double snow, double ice, double leafyShadow)
+    {
+        if (Material is not ShaderMaterial m) return;
+        if (Math.Abs(leafyShadow - LeafyShadow) > 1e-4)
+        {
+            LeafyShadow = leafyShadow;
+            m.SetShaderParameter("leafy_shadow", (float)leafyShadow);
+        }
+        if (g == _ground && Math.Abs(snow - _snow) < 1e-4 && Math.Abs(ice - _ice) < 1e-4) return;
+        _ground = g;
+        _snow = snow;
+        _ice = ice;
+        m.SetShaderParameter("ice", (float)ice);
+        m.SetShaderParameter("ground_turn", (float)g.Turn);
+        m.SetShaderParameter("ground_fresh", (float)g.Fresh);
+        m.SetShaderParameter("ground_litter", (float)g.Litter);
+        m.SetShaderParameter("ground_wet", (float)g.Wet);
+        m.SetShaderParameter("snow", (float)snow);
+    }
+    private Settlement.Presentation.Seasons.GroundState _ground = new(-1, -1, -1, -1);
+    private double _snow = -1, _ice = -1;
+
+    /// <summary>Switches the seasons on the ground on or off (bench).</summary>
+    public void SetSeasonal(bool on)
+    {
+        if (Material is ShaderMaterial m) m.SetShaderParameter("seasonal", on);
+    }
+
+    /// <summary>The water data texture (from <see cref="WaterView"/>) and the ice rule: no snow on open water, ice by depth.</summary>
+    public void SetWater(Texture2D? data, Settlement.Presentation.Seasons.IceLook ice)
+    {
+        if (Material is not ShaderMaterial m) return;
+        m.SetShaderParameter("has_water", data is not null);
+        if (data is not null) m.SetShaderParameter("water_data", data);
+        m.SetShaderParameter("ice_deep", (float)ice.Deep);
+        m.SetShaderParameter("ice_current", (float)ice.Current);
+        m.SetShaderParameter("ice_colour", Units.ToColor(ice.Colour));
+    }
+    public Settlement.Presentation.Seasons.GroundState Ground => _ground;
+    /// <summary>Weight of the shadows of leafy trees now (1 in full leaf).</summary>
+    public double LeafyShadow { get; private set; } = 1;
 
     /// <summary>Queues a cell for re-baking after its terrain or deposit changed.</summary>
     public void UpdateCell(int x, int y)

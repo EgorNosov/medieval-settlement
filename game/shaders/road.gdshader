@@ -12,6 +12,12 @@ uniform vec3 rut_color : source_color = vec3(0.42, 0.32, 0.21);
 uniform vec3 cobble_light : source_color = vec3(0.72, 0.69, 0.63);
 uniform vec3 cobble_dark : source_color = vec3(0.52, 0.49, 0.42);
 uniform vec3 mortar_color : source_color = vec3(0.37, 0.34, 0.29);
+// Seasons (stage R7): snow cover 0..1 and its two shades. Traffic keeps the ruts and the middle
+// of the road showing through; the thaw leaves the dirt wet and dark.
+uniform float snow = 0.0;
+uniform float wet = 0.0;
+uniform vec3 snow_light : source_color = vec3(0.93, 0.95, 0.97);
+uniform vec3 snow_shade : source_color = vec3(0.72, 0.77, 0.84);
 
 varying vec2 world;
 
@@ -81,6 +87,20 @@ void fragment() {
 		float gap = smoothstep(0.03, 0.11, v.x);
 		vec3 mortar = mix(dirt, mortar_color, paved);
 		col = mix(dirt, mix(mortar, stone_col, gap), stone);
+	}
+
+	// Wet dirt after a thaw or in the autumn rains.
+	col = mix(col, col * vec3(0.78, 0.76, 0.74), wet * (1.0 - stone * 0.5));
+
+	// Snow: settles first at the margins and between the stones, last in the trodden ruts.
+	if (snow > 0.001) {
+		float trodden = (1.0 - plaza) * (rut * 0.9 + (1.0 - smoothstep(0.0, 0.3, rel)) * 0.35) + plaza * 0.3;
+		float lie = snow * 1.25 - trodden * 0.8 + (n2 - 0.5) * 0.35 + smoothstep(0.6, 1.0, rel) * 0.25 - stone * 0.15;
+		float cover = smoothstep(0.25, 0.6, lie);
+		vec3 snow_col = mix(snow_shade, snow_light, 0.55 + 0.45 * n1);
+		// Trodden snow is grey-brown slush, not clean white.
+		snow_col = mix(snow_col, mix(dirt, snow_shade, 0.55), clamp(trodden * 1.2, 0.0, 1.0) * 0.6);
+		col = mix(col, snow_col, cover);
 	}
 
 	// Soft, ragged margin into the ground; cobbled stretches keep only a thin dirt fringe.

@@ -54,6 +54,28 @@ public partial class RoadNetworkView : Node2D
         Builds++;
     }
 
+    private float _snow = -1, _wet = -1;
+
+    /// <summary>The season on the roads (stage R7): snow cover and how wet the dirt is, 0..1. Set only on a change.</summary>
+    public void SetSeason(double snow, double wet, Settlement.Presentation.Seasons.SeasonLook look)
+    {
+        var s = (float)Math.Round(snow, 3);
+        var w = (float)Math.Round(wet, 3);
+        if (s == _snow && w == _wet) return;
+        if (_snow < 0)
+        {
+            _material.SetShaderParameter("snow_light", Units.ToColor(look.Snow));
+            _material.SetShaderParameter("snow_shade", Units.ToColor(look.SnowShade));
+        }
+        _snow = s;
+        _wet = w;
+        _material.SetShaderParameter("snow", s);
+        _material.SetShaderParameter("wet", w);
+    }
+
+    /// <summary>Snow cover the roads show now (for checks).</summary>
+    public double Snow => Math.Max(_snow, 0);
+
     /// <summary>Paving share of the drawn road nearest to a point (for checks), or null with no roads.</summary>
     public double? PavedNear(Vec2 p)
     {

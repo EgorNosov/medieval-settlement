@@ -73,6 +73,17 @@ public sealed record WorkRule(
     StepKind? Step, SettlerActivity? Activity, bool? Moving, string? Building, string? Category, string? Resource,
     string Anim, string? Tool, string? Cargo, bool Inside);
 
+/// <summary>
+/// Winter clothes (data/visuals/people.json "winter"; looks only, no equipment system): a share
+/// <see cref="Chance"/> of civilians put on <see cref="Over"/> (shared gear) once the cold of the
+/// season (0..1, seasons.json "cold" or the snow) passes their own threshold, picked per person
+/// between <see cref="ColdFrom"/> and <see cref="ColdTo"/>, so a village dresses up gradually.
+/// </summary>
+public sealed record WinterWear(string? Over, double Chance, double ColdFrom, double ColdTo)
+{
+    public static readonly WinterWear None = new(null, 0, 1, 1);
+}
+
 /// <summary>Gear soldiers wear over their clothes, by unit id ("default" for the rest).</summary>
 public sealed record SoldierGear(string? Helmet, string? Over, string? Weapon, string? Shield);
 
@@ -158,6 +169,9 @@ public sealed class PeopleLook
     public PropLook? Prop(string? id) => id is not null && _props.TryGetValue(id, out var p) ? p : null;
     public string CargoProp(string resource) => Cargo.GetValueOrDefault(resource, DefaultCargo);
     /// <summary>A race's fitting of shared gear or one of its own parts.</summary>
+    /// <summary>Winter clothes (stage R7, looks only): who puts them on and when.</summary>
+    public WinterWear Winter { get; private init; } = WinterWear.None;
+
     public PartLook? Part(RaceLook race, string? id) => id is null ? null : race.Parts.FirstOrDefault(p => p.Id == $"{race.Id}.{id}");
 
     /// <summary>Units with their own gear (and "default").</summary>
@@ -364,11 +378,23 @@ public sealed class PeopleLook
         var figureScale = file.FigureScale ?? 1;
         if (figureScale is < 0.5 or > 3) errors.Add($"{FileName}: figureScale must be 0.5..3");
         var settlementColour = Colour(file.SettlementColor, $"{FileName}: settlementColor", "#3a5a9a");
+        var winter = WinterWear.None;
+        if (file.Winter is { } wd)
+        {
+            var cold = wd.Cold ?? [0.3, 0.7];
+            winter = new WinterWear(wd.Over, wd.Chance ?? 0.8, cold.Length > 0 ? cold[0] : 0.3, cold.Length > 1 ? cold[1] : 0.7);
+            if (wd.Over is null || !(file.Gear ?? []).TryGetValue(wd.Over, out var over) || over.Slot != PersonSlot.Over)
+                errors.Add($"{FileName}: winter over must name shared gear of slot over ('{wd.Over}')");
+            if (winter.Chance is < 0 or > 1) errors.Add($"{FileName}: winter chance must be 0..1");
+            if (cold.Length != 2 || winter.ColdFrom is < 0 or > 1 || winter.ColdTo < winter.ColdFrom || winter.ColdTo > 1)
+                errors.Add($"{FileName}: winter cold must be [from, to] with 0 ≤ from ≤ to ≤ 1");
+        }
         if (errors.Count > 0) throw new InvalidDataException(string.Join(Environment.NewLine, errors));
         return new PeopleLook(scale, ss, all, props, names, animations, work, cargo, defaultCargo, soldiers, file.Envoy, file.Banner)
         {
             SettlementColour = settlementColour,
             FigureScale = figureScale,
+            Winter = winter,
         };
     }
 
@@ -411,6 +437,7 @@ public sealed class PeopleLook
         public int? SpriteScale { get; set; }
         public int? Supersample { get; set; }
         public double? FigureScale { get; set; }
+        public WinterData? Winter { get; set; }
         public Dictionary<string, RaceData>? Races { get; set; }
         public Dictionary<string, SetData>? AnimationSets { get; set; }
         public Dictionary<string, PropData>? Props { get; set; }
@@ -421,6 +448,13 @@ public sealed class PeopleLook
         public string? Envoy { get; set; }
         public string? Banner { get; set; }
         public string? SettlementColor { get; set; }
+    }
+
+    private sealed class WinterData
+    {
+        public string? Over { get; set; }
+        public double? Chance { get; set; }
+        public double[]? Cold { get; set; }
     }
 
     private sealed class RaceData

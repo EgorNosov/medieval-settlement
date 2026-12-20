@@ -1,39 +1,84 @@
 // Natural objects drawn from one procedural atlas (premultiplied alpha), one quad per instance.
-// INSTANCE_CUSTOM: x = sprite index (column of `sprite_table`), y = sway 0..1, z = wind phase 0..1, w = season class.
+// INSTANCE_CUSTOM: x = sprite index (column of `sprite_table`), y = sway 0..1, z = wind phase 0..1,
+//   w = the plant's timing group (integer part) + its threshold 0..1 (fraction; see FloraSeasons).
 // COLOR: per-instance tint (multiplied by the node's modulate).
+// Seasons (stage R7): the state of each species and timing group comes from `phenology`
+// (leaf, turn, fresh, bloom; computed on the CPU by Settlement.Presentation.Seasons.FloraSeasons,
+// which is the one source of truth — this shader only applies it).
 shader_type canvas_item;
 render_mode blend_premul_alpha;
 
 uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
-// R = foliage (what the seasons recolour), G = up-facing (where snow settles).
+// R = foliage, G = up-facing (where snow settles), B = leaf rank (1 = falls first), A = blossom.
 uniform sampler2D mask : filter_linear_mipmap, repeat_disable;
-// One column per sprite (no limit of a uniform array): row 0 = its rectangle in the atlas (x, y, w, h, 0..1).
+// One column per sprite: row 0 = rectangle in the atlas (x, y, w, h, 0..1), row 1 = its leafless
+// drawing's rectangle (same as row 0 when it has none), row 2 = (species, has leafless drawing,
+// hides under snow, 0).
 uniform sampler2D sprite_table : filter_nearest, repeat_disable;
+// One row per species: turn dark, turn light, turn alternative light, fresh, blossom, (brightness
+// of its light leaf colour, 0, 0, 0).
+uniform sampler2D species_table : filter_nearest, repeat_disable;
+// One row per species, one column per timing group: leaf, turn, fresh, bloom (0..1).
+uniform sampler2D phenology : filter_nearest, repeat_disable;
 uniform vec2 atlas_size = vec2(2048.0, 512.0);
 // Wind: global strength (weather later drives it) and how gusty it is.
 uniform float wind_strength = 1.0;
 uniform float wind_speed = 1.0;
-// Season hooks (stage R7): foliage tint and snow cover; neutral by default.
-uniform vec4 foliage_tint : source_color = vec4(1.0);
-uniform float autumn = 0.0;
+uniform float bare_sway = 0.45;
+// Snow cover 0..1 (from the climate): settles on up-facing surfaces, hides low plants.
 uniform float snow = 0.0;
-// Off until a season hook is in use: then the mask is sampled (saves a texture read per pixel).
-uniform bool seasonal = false;
+uniform vec4 snow_colour : source_color = vec4(0.93, 0.95, 0.98, 1.0);
+uniform vec4 snow_shade : source_color = vec4(0.72, 0.78, 0.86, 1.0);
+// Off: no season at all (benchmark switch): the summer drawing, mask unread.
+uniform bool seasonal = true;
 // > 0: draw the sprites as soft ground shadows of this opacity.
 uniform float shadow = 0.0;
 // Level of detail: instances shorter than this many screen pixels are not drawn at all.
 uniform float min_pixels = 2.0;
 
 varying vec2 v_uv;
-varying float v_season;
+varying vec2 v_uv_bare;
+varying flat vec4 v_state;     // leaf, turn, fresh, bloom
+varying flat vec3 v_turn_dark;
+varying flat vec3 v_turn_light;
+varying flat vec3 v_fresh;
+varying flat vec3 v_blossom;
+varying flat float v_light_lum;
+varying flat float v_has_bare;
+
+const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 
 void vertex() {
-	vec4 r = texelFetch(sprite_table, ivec2(int(INSTANCE_CUSTOM.x + 0.5), 0), 0);
+	int sprite = int(INSTANCE_CUSTOM.x + 0.5);
+	vec4 r = texelFetch(sprite_table, ivec2(sprite, 0), 0);
+	vec4 rb = texelFetch(sprite_table, ivec2(sprite, 1), 0);
+	vec4 info = texelFetch(sprite_table, ivec2(sprite, 2), 0);
 	v_uv = r.xy + UV * r.zw;
-	v_season = INSTANCE_CUSTOM.w;
+	v_uv_bare = rb.xy + UV * rb.zw;
+	int species = int(info.x + 0.5);
+	int bucket = int(floor(INSTANCE_CUSTOM.w));
+	float threshold = fract(INSTANCE_CUSTOM.w);
+	v_has_bare = info.y;
+	v_state = seasonal ? texelFetch(phenology, ivec2(bucket, species), 0) : vec4(1.0, 0.0, 0.0, 0.0);
+	v_turn_dark = texelFetch(species_table, ivec2(0, species), 0).rgb;
+	vec3 light = texelFetch(species_table, ivec2(1, species), 0).rgb;
+	vec3 alt = texelFetch(species_table, ivec2(2, species), 0).rgb;
+	// Half the plants of a species turn to its alternative colour, by degrees.
+	v_turn_light = mix(light, alt, smoothstep(0.35, 0.65, fract(threshold * 7.31)));
+	v_fresh = texelFetch(species_table, ivec2(3, species), 0).rgb;
+	v_blossom = texelFetch(species_table, ivec2(4, species), 0).rgb;
+	v_light_lum = max(0.05, texelFetch(species_table, ivec2(5, species), 0).r);
+
 	// Screen height of the quad: tiny objects collapse to a point and cost no pixels.
 	float pixels = length((CANVAS_MATRIX * MODEL_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy);
-	if (pixels < min_pixels) {
+	bool hidden = pixels < min_pixels;
+	if (seasonal) {
+		// Plants without a leafless drawing come and go with their leaf curve (the first ones by
+		// their threshold); low plants sink under deep snow (FloraSeasons.Shows).
+		if (v_has_bare < 0.5 && threshold >= v_state.x) hidden = true;
+		if (info.z > 0.5 && threshold * 0.8 + 0.25 <= snow) hidden = true;
+	}
+	if (hidden) {
 		VERTEX = vec2(0.0);
 	}
 	if (shadow <= 0.0 && wind_strength > 0.0) {
@@ -42,23 +87,55 @@ void vertex() {
 		float t = TIME * 1.25 * wind_speed + INSTANCE_CUSTOM.z * 6.2831;
 		float gust = sin(t) * 0.6 + sin(t * 2.3 + 1.7) * 0.25 + sin(TIME * 0.27 * wind_speed + INSTANCE_CUSTOM.z * 3.1) * 0.35;
 		float aspect = (r.w * atlas_size.y) / max(1.0, r.z * atlas_size.x);
-		VERTEX.x += gust * INSTANCE_CUSTOM.y * wind_strength * 0.035 * aspect * top * top;
+		float leafy = v_has_bare > 0.5 ? mix(bare_sway, 1.0, v_state.x) : 1.0;
+		VERTEX.x += gust * INSTANCE_CUSTOM.y * leafy * wind_strength * 0.035 * aspect * top * top;
 	}
 }
 
 void fragment() {
-	vec4 c = texture(atlas, v_uv);
+	vec4 c;
+	vec4 m = vec4(0.0);
+	float leaf = v_state.x;
+	// Whether this plant shows any seasonal colour now (flat per plant: skipped as a whole).
+	bool tinted = seasonal && (v_state.y > 0.002 || v_state.z > 0.002 || v_state.w > 0.002 || snow > 0.0);
+	if (!seasonal || v_has_bare < 0.5 || leaf >= 0.999) {
+		c = texture(atlas, v_uv);
+		if (tinted) m = texture(mask, v_uv);
+	} else if (leaf <= 0.001) {
+		c = texture(atlas, v_uv_bare);
+		m = texture(mask, v_uv_bare);
+	} else {
+		// Leaves fall clump by clump (rank): a leafy pixel stays while the leaf amount is above its
+		// rank, else the leafless drawing shows through.
+		vec4 full = texture(atlas, v_uv);
+		vec4 mf = texture(mask, v_uv);
+		vec4 bare = texture(atlas, v_uv_bare);
+		vec4 mb = texture(mask, v_uv_bare);
+		float keep = smoothstep(mf.b - 0.04, mf.b + 0.04, leaf);
+		float w = 1.0 - mf.r * (1.0 - keep);
+		c = mix(bare, full, w);
+		m = mix(mb, mf, w);
+	}
 	if (shadow > 0.0) {
 		COLOR = vec4(0.0, 0.0, 0.0, c.a * shadow * COLOR.a);
 	} else {
 		vec3 rgb = c.rgb * COLOR.rgb;
-		if (seasonal) {
-			vec2 m = texture(mask, v_uv).rg;
-			// Season hooks: deciduous foliage (class 2) turns with `autumn`, every leaf takes the tint.
-			float turns = v_season > 1.5 && v_season < 2.5 ? autumn : 0.0;
-			rgb = mix(rgb, rgb * vec3(1.35, 0.85, 0.35), m.r * turns);
-			rgb *= mix(vec3(1.0), foliage_tint.rgb, m.r);
-			rgb = mix(rgb, vec3(0.93, 0.95, 0.98) * c.a, clamp(snow * m.g * 1.5, 0.0, 1.0));
+		if (tinted) {
+			float a = max(c.a, 0.001);
+			vec3 straight = rgb / a;
+			float lum = clamp(dot(straight, LUMA) / v_light_lum, 0.0, 1.3);
+			// Fresh growth and autumn colour keep the painted light and shade: a ramp by brightness.
+			vec3 fresh = mix(v_fresh * 0.5, v_fresh, min(lum, 1.0)) * (0.85 + 0.15 * lum);
+			straight = mix(straight, fresh, m.r / a * v_state.z * 0.7);
+			vec3 turned = mix(v_turn_dark, v_turn_light, min(lum, 1.0)) * (0.9 + 0.1 * lum);
+			straight = mix(straight, turned, m.r / a * v_state.y);
+			vec3 blossom = v_blossom * (0.72 + 0.28 * min(lum, 1.2));
+			straight = mix(straight, blossom, clamp(m.a / a * v_state.w, 0.0, 1.0));
+			// Snow on what faces up: a light snow only on the flattest tops, a deep one further down.
+			float up = m.g / a;
+			float settled = clamp((up - (1.0 - snow) * 0.85 - 0.12) * 3.0, 0.0, 1.0) * smoothstep(0.0, 0.25, snow);
+			straight = mix(straight, mix(snow_shade.rgb, snow_colour.rgb, clamp(lum * 1.2, 0.0, 1.0)), settled);
+			rgb = straight * c.a;
 		}
 		COLOR = vec4(rgb * COLOR.a, c.a * COLOR.a);
 	}

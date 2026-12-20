@@ -5,28 +5,50 @@
   //
   // species: shape (code-drawn silhouette), height/width in metres [min, max], colours,
   //   variants (different silhouettes per species), layer ("standing" sorts with buildings and
-  //   people, "ground" lies under them), season class (evergreen, deciduous, herb, none — for the
-  //   future seasons stage), sway (0..1, how much wind bends it).
+  //   people, "ground" lies under them), season class (evergreen, deciduous, herb, none: their
+  //   yearly curves are in seasons.json), sway (0..1, how much wind bends it).
+  //   Seasons (all optional, see seasons.json): "autumn" [dark, light] colours it turns to,
+  //   "autumnAlt" (a light colour some plants take instead), "freshColour", "blossom", and
+  //   "phenology" overriding its class's curves (leaf, turn, fresh, bloom). Deciduous standing
+  //   plants are also painted leafless.
   "species": {
-    "oak":        { "shape": "broadleaf", "height": [6.5, 9],   "width": [4.6, 6.2], "trunk": "#5a4330", "colors": ["#2c5424", "#43702d", "#6a9a42"], "variants": 6, "layer": "standing", "season": "deciduous", "sway": 0.18 },
-    "maple":      { "shape": "broadleaf", "height": [6, 8],     "width": [4, 5.2],   "trunk": "#5e4632", "colors": ["#3a6a2a", "#56873a", "#86b553"], "variants": 4, "layer": "standing", "season": "deciduous", "sway": 0.2 },
-    "birch":      { "shape": "birch",     "height": [6, 8.5],   "width": [2.6, 3.6], "trunk": "#e8e4da", "colors": ["#5d8a34", "#7dab45", "#a8cc66"], "variants": 5, "layer": "standing", "season": "deciduous", "sway": 0.32 },
+    "oak":        { "shape": "broadleaf", "height": [6.5, 9],   "width": [4.6, 6.2], "trunk": "#5a4330", "colors": ["#2c5424", "#43702d", "#6a9a42"], "variants": 6, "layer": "standing", "season": "deciduous", "sway": 0.18,
+      "autumn": ["#59341a", "#b8782e"], "autumnAlt": "#a0602a", "phenology": { "leaf": [["winter 0.92", 0], ["spring 0.1", 0.1], ["spring 0.4", 1], ["autumn 0.5", 1], ["winter 0.15", 0.3], ["winter 0.45", 0]], "turn": [["autumn 0.1", 0], ["autumn 0.5", 1], ["winter 0.8", 1], ["winter 0.9", 0]] } },
+    "maple":      { "shape": "broadleaf", "height": [6, 8],     "width": [4, 5.2],   "trunk": "#5e4632", "colors": ["#3a6a2a", "#56873a", "#86b553"], "variants": 4, "layer": "standing", "season": "deciduous", "sway": 0.2,
+      "autumn": ["#741c14", "#e2532a"], "autumnAlt": "#eaa324" },
+    "birch":      { "shape": "birch",     "height": [6, 8.5],   "width": [2.6, 3.6], "trunk": "#e8e4da", "colors": ["#5d8a34", "#7dab45", "#a8cc66"], "variants": 5, "layer": "standing", "season": "deciduous", "sway": 0.32,
+      "autumn": ["#7a5a16", "#f2cc3c"], "autumnAlt": "#e4b030", "phenology": { "leaf": [["winter 0.86", 0], ["spring 0.0", 0.15], ["spring 0.25", 1], ["autumn 0.3", 1], ["autumn 0.7", 0.1], ["autumn 0.95", 0]], "turn": [["summer 0.8", 0], ["autumn 0.0", 0.35], ["autumn 0.22", 1], ["winter 0.8", 1], ["winter 0.86", 0]] } },
     "spruce":     { "shape": "conifer",   "height": [7, 11],    "width": [2.8, 3.8], "trunk": "#4a3626", "colors": ["#163a2a", "#22513a", "#3a6e4f"], "variants": 6, "layer": "standing", "season": "evergreen", "sway": 0.1 },
     "pine":       { "shape": "pine",      "height": [8, 11],    "width": [3.2, 4.4], "trunk": "#8a5a3a", "colors": ["#1f4429", "#2e5c36", "#4c7d4a"], "variants": 4, "layer": "standing", "season": "evergreen", "sway": 0.12 },
-    "poplar":     { "shape": "poplar",    "height": [8, 11],    "width": [1.8, 2.4], "trunk": "#6b5a45", "colors": ["#3d6b2c", "#5b8c3c", "#88b85a"], "variants": 3, "layer": "standing", "season": "deciduous", "sway": 0.22 },
-    "willow":     { "shape": "willow",    "height": [5, 7],     "width": [4.6, 6],   "trunk": "#5c4a36", "colors": ["#5a7f35", "#7ca54a", "#a8c870"], "variants": 4, "layer": "standing", "season": "deciduous", "sway": 0.4 },
+    "poplar":     { "shape": "poplar",    "height": [8, 11],    "width": [1.8, 2.4], "trunk": "#6b5a45", "colors": ["#3d6b2c", "#5b8c3c", "#88b85a"], "variants": 3, "layer": "standing", "season": "deciduous", "sway": 0.22,
+      "autumn": ["#6a5614", "#e8c63c"] },
+    "willow":     { "shape": "willow",    "height": [5, 7],     "width": [4.6, 6],   "trunk": "#5c4a36", "colors": ["#5a7f35", "#7ca54a", "#a8c870"], "variants": 4, "layer": "standing", "season": "deciduous", "sway": 0.4,
+      "autumn": ["#5b6620", "#cbc24c"], "phenology": { "leaf": [["winter 0.85", 0], ["spring 0.0", 0.2], ["spring 0.25", 1], ["autumn 0.5", 1], ["winter 0.05", 0.2], ["winter 0.2", 0]] } },
+    "wild_apple": { "shape": "broadleaf", "height": [4, 5.6], "width": [4.2, 5.4], "trunk": "#5b4433", "colors": ["#36602a", "#55893a", "#86b65a"], "variants": 4, "layer": "standing", "season": "deciduous", "sway": 0.2,
+      "autumn": ["#6a4a16", "#cda234"], "autumnAlt": "#c8682c", "blossom": "#f8e3ec", "phenology": { "bloom": [["spring 0.12", 0], ["spring 0.28", 1], ["spring 0.6", 1], ["spring 0.8", 0]] } },
     "snag":       { "shape": "snag",      "height": [3.5, 6],   "width": [1.6, 2.8], "trunk": "#6d6558", "colors": ["#4a4438", "#6d6558", "#958c7c"], "variants": 4, "layer": "standing", "season": "none", "sway": 0.05 },
-    "bush":       { "shape": "bush",      "height": [1.2, 1.9], "width": [1.6, 2.6], "trunk": "#4c3a28", "colors": ["#2f5a26", "#467a32", "#6c9d4a"], "variants": 5, "layer": "standing", "season": "deciduous", "sway": 0.25 },
-    "berry_bush": { "shape": "berry_bush","height": [1.1, 1.6], "width": [1.6, 2.2], "trunk": "#4c3a28", "colors": ["#2a5226", "#3f6e30", "#5f8f45"], "accent": "#c4283c", "variants": 3, "layer": "standing", "season": "deciduous", "sway": 0.22 },
+    "bush":       { "shape": "bush",      "height": [1.2, 1.9], "width": [1.6, 2.6], "trunk": "#4c3a28", "colors": ["#2f5a26", "#467a32", "#6c9d4a"], "variants": 5, "layer": "standing", "season": "deciduous", "sway": 0.25,
+      "autumn": ["#5e3418", "#b4722e"], "autumnAlt": "#a8882e", "blossom": "#f3efe6", "phenology": { "bloom": [["spring 0.3", 0], ["spring 0.5", 1], ["spring 0.75", 1], ["summer 0.1", 0]] } },
+    "berry_bush": { "shape": "berry_bush","height": [1.1, 1.6], "width": [1.6, 2.2], "trunk": "#4c3a28", "colors": ["#2a5226", "#3f6e30", "#5f8f45"], "accent": "#c4283c", "variants": 3, "layer": "standing", "season": "deciduous", "sway": 0.22,
+      "autumn": ["#5a2424", "#a84a36"], "blossom": "#f6eef0", "phenology": { "bloom": [["spring 0.3", 0], ["spring 0.5", 1], ["spring 0.75", 1], ["summer 0.1", 0]] } },
     "juniper":    { "shape": "juniper",   "height": [1.4, 2.4], "width": [1, 1.6],   "trunk": "#4a3626", "colors": ["#1e4032", "#2d5a44", "#4a7a5c"], "variants": 3, "layer": "standing", "season": "evergreen", "sway": 0.12 },
-    "reed":       { "shape": "reed",      "height": [1.2, 2.2], "width": [0.7, 1.2], "trunk": "#5d5a32", "colors": ["#465f26", "#6a8838", "#9fb35e"], "accent": "#5e3f26", "variants": 6, "layer": "standing", "season": "herb", "sway": 0.6 },
-    "fern":       { "shape": "fern",      "height": [0.5, 0.8], "width": [1, 1.5],   "trunk": "#3f5a2a", "colors": ["#2e5a28", "#447a34", "#6aa04a"], "variants": 4, "layer": "ground", "season": "herb", "sway": 0.35 },
+    "reed":       { "shape": "reed",      "height": [1.2, 2.2], "width": [0.7, 1.2], "trunk": "#5d5a32", "colors": ["#465f26", "#6a8838", "#9fb35e"], "accent": "#5e3f26", "variants": 6, "layer": "standing", "season": "herb", "sway": 0.6,
+      "autumn": ["#7a6438", "#dac78c"] },
+    "fern":       { "shape": "fern",      "height": [0.5, 0.8], "width": [1, 1.5],   "trunk": "#3f5a2a", "colors": ["#2e5a28", "#447a34", "#6aa04a"], "variants": 4, "layer": "ground", "season": "herb", "sway": 0.35,
+      "autumn": ["#5a2a12", "#c4652c"], "phenology": { "leaf": [["spring 0.15", 0], ["spring 0.4", 1], ["autumn 0.6", 1], ["winter 0.1", 0]] } },
     "grass":      { "shape": "grass",     "height": [0.35, 0.6],"width": [0.5, 0.8], "trunk": "#4a6a2c", "colors": ["#4d7a2e", "#6a9a3c", "#93bf5a"], "variants": 6, "layer": "ground", "season": "herb", "sway": 0.5 },
-    "dry_grass":  { "shape": "grass",     "height": [0.3, 0.5], "width": [0.4, 0.7], "trunk": "#8a7a48", "colors": ["#8b8250", "#aaa064", "#cfc488"], "variants": 4, "layer": "ground", "season": "herb", "sway": 0.5 },
-    "flowers":    { "shape": "flowers",   "height": [0.3, 0.5], "width": [0.5, 0.9], "trunk": "#4a6a2c", "colors": ["#4d7a2e", "#6a9a3c", "#93bf5a"], "accents": ["#f0d64a", "#f4f1e6", "#b67fd0", "#d8453a", "#6f8fe0"], "variants": 10, "layer": "ground", "season": "herb", "sway": 0.45 },
-    "mushroom":   { "shape": "mushroom",  "height": [0.3, 0.45],"width": [0.35, 0.6], "trunk": "#efe8d8", "colors": ["#7a4a2a", "#a0643a", "#c88a52"], "accent": "#c8282a", "variants": 4, "layer": "ground", "season": "herb", "sway": 0 },
-    "moss":       { "shape": "moss",      "height": [0.05, 0.1],"width": [0.9, 1.8], "trunk": "#3c5a2a", "colors": ["#3f6a2a", "#557f34", "#7aa64a"], "variants": 4, "layer": "ground", "season": "evergreen", "sway": 0 },
-    "lily":       { "shape": "lily",      "height": [0.05, 0.1],"width": [1.1, 1.9], "trunk": "#3c6a32", "colors": ["#3a7a3a", "#55a04e", "#86c46c"], "accent": "#f6c6dc", "variants": 5, "layer": "ground", "season": "herb", "sway": 0.08 },
+    "dry_grass":  { "shape": "grass",     "height": [0.3, 0.5], "width": [0.4, 0.7], "trunk": "#8a7a48", "colors": ["#8b8250", "#aaa064", "#cfc488"], "variants": 4, "layer": "ground", "season": "herb", "sway": 0.5,
+      "autumn": ["#776a44", "#d2c69c"] },
+    "flowers":    { "shape": "flowers",   "height": [0.3, 0.5], "width": [0.5, 0.9], "trunk": "#4a6a2c", "colors": ["#4d7a2e", "#6a9a3c", "#93bf5a"], "accents": ["#f0d64a", "#f4f1e6", "#b67fd0", "#d8453a", "#6f8fe0"], "variants": 10, "layer": "ground", "season": "herb", "sway": 0.45,
+      "phenology": { "leaf": [["spring 0.1", 0], ["spring 0.35", 1], ["summer 0.1", 1], ["summer 0.6", 0.45], ["autumn 0.2", 0]] } },
+    "mushroom":   { "shape": "mushroom",  "height": [0.3, 0.45],"width": [0.35, 0.6], "trunk": "#efe8d8", "colors": ["#7a4a2a", "#a0643a", "#c88a52"], "accent": "#c8282a", "variants": 4, "layer": "ground", "season": "herb", "sway": 0,
+      "phenology": { "leaf": [["summer 0.6", 0], ["autumn 0.1", 1], ["autumn 0.9", 1], ["winter 0.15", 0]], "turn": 0 } },
+    "leaf_pile":  { "shape": "leaf_pile", "height": [0.08, 0.16],"width": [0.9, 1.5], "trunk": "#5a3214", "colors": ["#6a3414", "#9a5a22", "#c27a2c"], "accents": ["#b8471e", "#d89a30", "#8a5a1e", "#c8b040"], "variants": 6, "layer": "ground", "season": "herb", "sway": 0,
+      "phenology": { "leaf": [["autumn 0.3", 0], ["autumn 0.7", 1], ["winter 0.4", 1], ["spring 0.1", 0]], "turn": 0, "fresh": 0 } },
+    "moss":       { "shape": "moss",      "height": [0.05, 0.1],"width": [0.9, 1.8], "trunk": "#3c5a2a", "colors": ["#3f6a2a", "#557f34", "#7aa64a"], "variants": 4, "layer": "ground", "season": "evergreen", "sway": 0,
+      "autumn": ["#2d4626", "#68844c"] },
+    "lily":       { "shape": "lily",      "height": [0.05, 0.1],"width": [1.1, 1.9], "trunk": "#3c6a32", "colors": ["#3a7a3a", "#55a04e", "#86c46c"], "accent": "#f6c6dc", "variants": 5, "layer": "ground", "season": "herb", "sway": 0.08,
+      "autumn": ["#5a5a24", "#b8b05a"], "phenology": { "leaf": [["spring 0.2", 0], ["spring 0.5", 1], ["autumn 0.5", 1], ["winter 0.0", 0]] } },
     "boulder":    { "shape": "boulder",   "height": [0.8, 1.6], "width": [1.2, 2.2], "trunk": "#5c574f", "colors": ["#6d675d", "#8f887b", "#b8b0a0"], "variants": 6, "layer": "standing", "season": "none", "sway": 0 },
     "iron_rock":  { "shape": "boulder",   "height": [0.8, 1.4], "width": [1.2, 2],   "trunk": "#5c4a40", "colors": ["#6a5448", "#8a6a58", "#b08a70"], "accent": "#a4532e", "variants": 4, "layer": "standing", "season": "none", "sway": 0 },
     "stones":     { "shape": "stones",    "height": [0.2, 0.35],"width": [0.6, 1.1], "trunk": "#5c574f", "colors": ["#6d675d", "#8f887b", "#b8b0a0"], "variants": 4, "layer": "ground", "season": "none", "sway": 0 }
@@ -84,7 +106,8 @@
       { "species": "bush",     "spacing": 4.0, "density": 0.3,  "cluster": { "scale": 0.08,  "amount": 0.5 } },
       { "species": "fern",     "spacing": 1.6, "density": 0.45, "cluster": { "scale": 0.07,  "amount": 0.7 } },
       { "species": "mushroom", "spacing": 2.5, "density": 0.12, "cluster": { "scale": 0.12,  "amount": 0.85 } },
-      { "species": "moss",     "spacing": 2.5, "density": 0.3,  "cluster": { "scale": 0.06,  "amount": 0.6 } }
+      { "species": "moss",     "spacing": 2.5, "density": 0.3,  "cluster": { "scale": 0.06,  "amount": 0.6 } },
+      { "species": "leaf_pile", "spacing": 6,  "density": 0.25, "cluster": { "scale": 0.05,  "amount": 0.7 } }
     ],
     "grass": [
       { "species": "grass",    "spacing": 1.6, "density": 0.55, "cluster": { "scale": 0.06,  "amount": 0.4 } },
@@ -92,7 +115,9 @@
       { "species": "oak",      "spacing": 20,  "density": 0.25, "cluster": { "scale": 0.02,  "amount": 0.5 } },
       { "species": "birch",    "spacing": 22,  "density": 0.2,  "cluster": { "scale": 0.02,  "amount": 0.5 } },
       { "species": "poplar",   "spacing": 30,  "density": 0.15, "cluster": { "scale": 0.02,  "amount": 0.4 } },
-      { "species": "bush",     "spacing": 9,   "density": 0.3,  "cluster": { "scale": 0.03,  "amount": 0.6 } }
+      { "species": "bush",     "spacing": 9,   "density": 0.3,  "cluster": { "scale": 0.03,  "amount": 0.6 } },
+      { "species": "wild_apple", "spacing": 26, "density": 0.18, "cluster": { "scale": 0.02, "amount": 0.55 } },
+      { "species": "leaf_pile", "spacing": 14, "density": 0.1,  "cluster": { "scale": 0.03,  "amount": 0.8 } }
     ],
     "sand": [
       { "species": "dry_grass","spacing": 2.2, "density": 0.25, "cluster": { "scale": 0.08,  "amount": 0.6 } },

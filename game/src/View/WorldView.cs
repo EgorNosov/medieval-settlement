@@ -6,6 +6,7 @@ using Settlement.Game.Bridge;
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Presentation.Buildings;
+using Settlement.Presentation.Seasons;
 using Settlement.Presentation.People;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Engine;
@@ -55,7 +56,7 @@ public partial class WorldView : Node2D
     private Node2D _enemyLayer = null!;
     private Node2D _factionLayer = null!;
     private readonly Dictionary<string, FactionMarkerView> _factionMarkers = new();
-    private string _tintSource = "";
+    private Atmosphere _atmosphere = null!;
     private GameSimulation _sim = null!;
     private BuildingId? _selected;
     private SettlerId? _selectedSettler;
@@ -149,6 +150,8 @@ public partial class WorldView : Node2D
         _xray = new PeopleXRay { Name = "PeopleXRay", TextureFilter = TextureFilterEnum.LinearWithMipmaps };
         AddChild(_xray);
         _xray.Bind(_flora);
+        _atmosphere = new Atmosphere { Name = "Atmosphere" };
+        AddChild(_atmosphere);
         _flora.ShadowsToggled += () => _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
     }
 
@@ -167,7 +170,6 @@ public partial class WorldView : Node2D
         foreach (var v in _parties.Values) v.QueueFree();
         _parties.Clear();
         _selectedParty = null;
-        _tintSource = "";
         _buildings.Clear();
         _roadIds.Clear();
         _settlers.Clear();
@@ -193,8 +195,10 @@ public partial class WorldView : Node2D
         _roadNetwork.Rebuild(sim.World, visuals);
         _roadsDirty = false;
         _water.Build(sim.World.Map, sim.World.Defs, _terrain.Painter, visuals.Flora.RiverTerrain);
-        _flora.Build(sim.World.Map, sim.World.Defs, visuals.Flora, _terrain.Painter, sim.World.Seed);
+        _flora.Build(sim.World.Map, sim.World.Defs, visuals.Flora, visuals.FloraSeasons, _terrain.Painter, sim.World.Seed);
         _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
+        _terrain.SetSeasonLook(visuals.Seasons, _flora.CanopyTexture);
+        _terrain.SetWater(_water.Data, visuals.Seasons.Ice);
         UpdateFloraObstacles();
         foreach (var s in sim.World.Settlers) AddSettler(s);
         foreach (var c in sim.World.Caravans) AddCaravan(c);
@@ -267,6 +271,8 @@ public partial class WorldView : Node2D
                 // Young crops are green; they take the colour of the harvest as they ripen.
                 if (crop is { } colour && field.Stage == FieldStage.Growing) crop = new Color(0.35f, 0.65f, 0.25f).Lerp(colour, (float)field.Growth);
                 view.SetCrop(crop, field.Stage == FieldStage.Ripe ? 1f : (float)field.Growth);
+                view.SetFieldSeason((float)Season.Snow, (float)_terrain.Ground.Turn / (float)Math.Max(_visuals.Seasons.Ground.TurnShare, 0.01),
+                    Units.ToColor(_visuals.Seasons.Snow), Units.ToColor(_visuals.Seasons.Ground.TurnLight));
             }
         }
 
@@ -279,14 +285,35 @@ public partial class WorldView : Node2D
             view.Position = Units.ToScreen(c.PreviousPosition + (c.Position - c.PreviousPosition) * alpha);
         }
 
-        // Season colours the land (snowy winter, golden autumn).
-        if (world.Season.Tint != _tintSource)
-        {
-            _tintSource = world.Season.Tint;
-            _terrain.Modulate = Units.ParseColour(_tintSource);
-            // TEMP: until the seasons stage (R7) drives the flora shader's season hooks, plants take the ground tint.
-            _flora.Tint(Units.ParseColour(_tintSource));
-        }
+        UpdateSeason(world, alpha);
+    }
+
+    /// <summary>What the land shows of the year now (stage R7): read from the simulation every frame, never written back.</summary>
+    public SeasonView Season { get; private set; }
+
+    public Atmosphere Atmosphere => _atmosphere;
+
+    /// <summary>
+    /// The seasons on the land: the position in the year and the snow and ice, a share of the way
+    /// through the current day (so they change smoothly, stop on pause and run faster with the
+    /// game). Plants, ground, water and roofs read them; nothing here goes back to the simulation.
+    /// </summary>
+    private void UpdateSeason(GameWorld world, double alpha)
+    {
+        var seconds = (_sim!.Clock.CurrentTick + alpha) * _sim.Clock.TickDuration;
+        var dayFraction = Math.Clamp(seconds / world.Defs.Calendar.SecondsPerDay - world.Day, 0, 1);
+        var climate = world.Climate;
+        var year = world.YearPosition(dayFraction);
+        var snowNow = climate.SnowAt(dayFraction);
+        Season = new SeasonView(year, snowNow, climate.IceAt(dayFraction), climate.Season,
+            Math.Max(_visuals.Seasons.Cold.At(year), Math.Min(1, snowNow * 1.2)));
+        _flora.SetSeason(Season.Year, Season.Snow);
+        var ground = _visuals.Seasons.Ground.At(year);
+        _terrain.SetSeason(ground, Season.Snow, Season.Ice, _visuals.Seasons.LeafyShadow(year));
+        _water.SetSeason(Season.Ice, Season.Snow, _visuals.Seasons.Ice);
+        _roadNetwork.SetSeason(Season.Snow, ground.Wet, _visuals.Seasons);
+        BuildingView.SetSnow(Season.Snow, Units.ToColor(_visuals.Seasons.Snow), Units.ToColor(_visuals.Seasons.SnowShade));
+        _atmosphere.SetSeasonGrade(Units.ToColor(SeasonGrade.At(_visuals.Seasons, world.Defs, year)));
     }
 
     /// <summary>
@@ -688,7 +715,13 @@ public partial class WorldView : Node2D
         foreach (var s in world.Settlers)
         {
             if (!_settlers.TryGetValue(s.Id, out var view)) continue;
-            if (view.GearUnit != s.Soldier?.Unit) view.SetPerson(SettlerLook(s), s.Soldier?.Unit);
+            var winter = s.Soldier is null && PersonLooks.WearsWinter(look, world.Seed, s.Id.Value, Season.Cold);
+            if (view.GearUnit != s.Soldier?.Unit || view.Winter != winter)
+            {
+                var person = SettlerLook(s);
+                view.SetPerson(winter ? PersonLooks.InWinter(look, person) : person, s.Soldier?.Unit);
+                view.Winter = winter;
+            }
             // Settlers move once per tick; draw them between the last two ticks for smooth motion.
             var p = s.PreviousPosition + (s.Position - s.PreviousPosition) * alpha;
             var moving = s.Position.DistanceTo(s.PreviousPosition) > 1e-6;
@@ -777,7 +810,7 @@ public partial class WorldView : Node2D
             _plantScratch.Clear();
             _flora.StandingCovering(new Rect2(foot.X - half, foot.Y - height, 2 * half, height), _plantScratch);
             foreach (var p in _plantScratch)
-                if (FloraView.SortY(p) > foot.Y) _coverPlants.Add(p);
+                if (FloraView.SortY(p) > foot.Y && _flora.ShowsNow(p)) _coverPlants.Add(p);
             if (_coverBuildings.Count == 0 && _coverPlants.Count == 0) continue;
             var covered = FigureCover.Count(footV, half, height, Covered);
             if (covered < FigureCover.Needed) continue;
@@ -793,7 +826,7 @@ public partial class WorldView : Node2D
             foreach (var b in _coverBuildings)
                 if (Settlement.Presentation.Iso.ScreenGeometry.ConvexContains(b.Silhouette, at)) return true;
             foreach (var p in _coverPlants)
-                if (FigureCover.PlantAlphaAt(_flora.Atlas, p, Units.Iso, at) > 0.5) return true;
+                if (FigureCover.PlantAlphaAt(_flora.Atlas, p, Units.Iso, at, _flora.LeafOf(p)) > 0.5) return true;
             return false;
         }
     }

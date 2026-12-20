@@ -1,7 +1,7 @@
 // Procedural building materials (graphics redesign, stage R4). Every surface of a building is one
 // polygon whose coordinates are metres on the surface (U along its horizontal, V up it), so a
 // pattern keeps its real size at any zoom and on any rotation.
-// Encoding (BuildingView): UV.x = u + 1000 * pattern, UV.y = v + 1000 * round(light * 50);
+// Encoding (BuildingView): UV.x = u + 1000 * (pattern + 20 on roofs), UV.y = v + 1000 * round(light * 50);
 // COLOR = material base colour (alpha < 1 for the placement ghost). Patterns match
 // Settlement.Presentation.Buildings.MaterialPattern.
 // Condition (stage R9 groundwork): wear darkens and streaks, damage punches holes and char,
@@ -15,6 +15,11 @@ uniform vec4 iron_colour : source_color = vec4(0.18, 0.18, 0.2, 1.0);
 uniform float wear = 0.0;
 uniform float damage = 0.0;
 uniform float soot = 0.0;
+// Seasons (stage R7): snow cover 0..1 from the climate; it settles on roofs (V runs up the slope),
+// patchy while thin, with a bare strip along the eaves and the warm ridge of a lived-in house.
+uniform float snow = 0.0;
+uniform vec4 snow_colour : source_color = vec4(0.93, 0.95, 0.98, 1.0);
+uniform vec4 snow_shade : source_color = vec4(0.72, 0.78, 0.86, 1.0);
 
 float hash(vec2 p) {
 	p = mod(p, 4096.0);
@@ -146,9 +151,11 @@ vec3 pattern(int p, vec2 uv, vec3 base) {
 }
 
 void fragment() {
-	int p = int(floor(UV.x / 1000.0 + 0.0005));
+	int code = int(floor(UV.x / 1000.0 + 0.0005));
 	float lightIndex = floor(UV.y / 1000.0 + 0.0005);
-	vec2 uv = vec2(UV.x - float(p) * 1000.0, UV.y - lightIndex * 1000.0);
+	vec2 uv = vec2(UV.x - float(code) * 1000.0, UV.y - lightIndex * 1000.0);
+	bool roof = code >= 20;
+	int p = roof ? code - 20 : code;
 	float light = lightIndex / 50.0;
 	vec3 c = pattern(p, uv, COLOR.rgb);
 	bool opening = p == 12 || p == 13;
@@ -172,6 +179,15 @@ void fragment() {
 	if (soot > 0.0) {
 		float s = smoothstep(0.5, 3.0, uv.y) * (0.6 + 0.4 * noise(uv * 2.0));
 		c = mix(c, vec3(0.08, 0.07, 0.06), clamp(s * soot * 0.7, 0.0, 0.85));
+	}
+	if (roof && snow > 0.0) {
+		float n = noise(uv * 0.8 + 3.0) * 0.6 + noise(uv * 3.3) * 0.4;
+		float eaves = 1.0 - smoothstep(0.08, 0.35, uv.y);
+		float lie = snow * 1.35 - n * 0.5 - eaves * 0.35 - soot * 0.3 - damage * 0.4;
+		float cover = smoothstep(0.1, 0.3, lie);
+		// Shaded slopes read blue-grey, lit ones white (the light below still shades them).
+		vec3 white = mix(snow_shade.rgb, snow_colour.rgb, clamp(light * 1.15 - 0.15, 0.0, 1.0)) * (0.94 + 0.08 * n);
+		c = mix(c, white / max(light, 0.35), cover);
 	}
 	COLOR = vec4(c * light, COLOR.a);
 }

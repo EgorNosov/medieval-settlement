@@ -15,6 +15,17 @@ internal sealed class SpriteCanvas
     public readonly int Width;
     public readonly int Height;
     public readonly float[] R, G, B, A, Foliage, Up;
+    /// <summary>
+    /// Order in which foliage falls (0 = last to go, 1 = first), per leafy clump: a crown thins
+    /// clump by clump, not all at once. Written with the foliage.
+    /// </summary>
+    public readonly float[] Rank;
+    /// <summary>Where blossom shows in spring (a share of the foliage pixels).</summary>
+    public readonly float[] Bloom;
+    /// <summary>Rank given to the foliage painted next (<see cref="Rank"/>).</summary>
+    public double CurrentRank;
+    /// <summary>Painting the leafless drawing of a tree or bush: crowns become branches and twigs.</summary>
+    public bool Bare;
     /// <summary>Canvas pixel of the foot (world origin of the object).</summary>
     public readonly Vec2 Anchor;
     private readonly IsoProjection _iso;
@@ -35,6 +46,7 @@ internal sealed class SpriteCanvas
         _sun = sun;
         var n = width * height;
         R = new float[n]; G = new float[n]; B = new float[n]; A = new float[n]; Foliage = new float[n]; Up = new float[n];
+        Rank = new float[n]; Bloom = new float[n];
         // Screen axes in the world: right along (1, −1, 0), towards the viewer, and up = right × view.
         _toViewer = iso.ViewDirection;
         _right = new Vec3(1, -1, 0).Normalized();
@@ -86,6 +98,7 @@ internal sealed class SpriteCanvas
         R[i] = (float)((c.R * a + R[i] * A[i] * keep) / outA);
         G[i] = (float)((c.G * a + G[i] * A[i] * keep) / outA);
         B[i] = (float)((c.B * a + B[i] * A[i] * keep) / outA);
+        if (foliage > 0) Rank[i] = (float)(CurrentRank * a + Rank[i] * keep);
         Foliage[i] = (float)(foliage * a + Foliage[i] * keep);
         Up[i] = (float)(up * a + Up[i] * keep);
         A[i] = outA;

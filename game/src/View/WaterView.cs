@@ -27,6 +27,28 @@ public partial class WaterView : Sprite2D
     private ImageTexture? _data;
 
     public WaterBodies Bodies { get; private set; } = null!;
+    /// <summary>The water data texture (flow, depth, share) the ground shader reads too.</summary>
+    public Texture2D? Data => _data;
+    public double Ice { get; private set; }
+    private float _ice = -1, _snow = -1;
+
+    /// <summary>The climate's ice cover and snow (stage R7); where it freezes follows depth and current.</summary>
+    public void SetSeason(double ice, double snow, Settlement.Presentation.Seasons.IceLook look)
+    {
+        var i = (float)Math.Round(ice, 3);
+        var s = (float)Math.Round(snow, 3);
+        if (i == _ice && s == _snow || Material is not ShaderMaterial m) return;
+        if (_ice < 0)
+        {
+            m.SetShaderParameter("ice_deep", (float)look.Deep);
+            m.SetShaderParameter("ice_current", (float)look.Current);
+        }
+        _ice = i;
+        _snow = s;
+        Ice = i;
+        m.SetShaderParameter("ice", i);
+        m.SetShaderParameter("snow", s);
+    }
     public double BakeMilliseconds { get; private set; }
     public int Rebuilds { get; private set; }
 

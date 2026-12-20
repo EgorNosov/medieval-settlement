@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -27,6 +28,31 @@ public partial class BuildingView : Node2D
     /// <summary>Light is packed in UV.y in steps of 1/LightSteps (see building.gdshader).</summary>
     private const float LightSteps = 50f;
     private const float PatternStride = 1000f;
+    /// <summary>Added to the pattern of roof faces (snow settles on them; see building.gdshader).</summary>
+    private const float RoofCode = 20f;
+
+    private static float _snow;
+    private static Color _snowColour = new(0.93f, 0.95f, 0.98f), _snowShade = new(0.72f, 0.78f, 0.86f);
+
+    /// <summary>Snow on the roofs (stage R7), shared by every building material; set only on a change.</summary>
+    public static void SetSnow(double cover, Color colour, Color shade)
+    {
+        var s = (float)Math.Round(cover, 3);
+        if (s == _snow && colour == _snowColour && shade == _snowShade) return;
+        _snow = s;
+        _snowColour = colour;
+        _snowShade = shade;
+        foreach (var m in Materials.Values) ApplySnow(m);
+    }
+
+    public static double Snow => _snow;
+
+    private static void ApplySnow(ShaderMaterial m)
+    {
+        m.SetShaderParameter("snow", _snow);
+        m.SetShaderParameter("snow_colour", _snowColour);
+        m.SetShaderParameter("snow_shade", _snowShade);
+    }
 
     // One material per condition (plus burning), shared by all buildings.
     private static readonly Dictionary<(BuildingCondition, bool), ShaderMaterial> Materials = new();
@@ -146,6 +172,12 @@ public partial class BuildingView : Node2D
 
     /// <summary>Field look: crop colour (null = bare ploughed soil) and how grown it is (0..1).</summary>
     public void SetCrop(Color? crop, float growth) => _ground.SetCrop(crop, growth);
+
+    /// <summary>The season on a field (stage R7): snow cover and how far the year has dried an empty field to stubble.</summary>
+    public void SetFieldSeason(float snow, float stubble, Color snowColour, Color stubbleColour) =>
+        _ground.SetSeason(snow, stubble, snowColour, stubbleColour);
+
+    public float FieldSnow => _ground.Snow;
 
     /// <summary>The building's id and the map seed: they pick its architectural variant.</summary>
     public void SetIdentity(ulong id, ulong seed)
@@ -267,6 +299,7 @@ public partial class BuildingView : Node2D
         m.SetShaderParameter("wear", (float)look.Wear);
         m.SetShaderParameter("damage", (float)look.Damage);
         m.SetShaderParameter("soot", (float)look.Soot);
+        ApplySnow(m);
         Materials[(condition, burning)] = m;
         return m;
     }
@@ -295,7 +328,8 @@ public partial class BuildingView : Node2D
             var light = Mathf.Round((float)f.Light * LightSteps);
             _points[i] = f.Points.Select(Local).ToArray();
             _colours[i] = Enumerable.Repeat(colour, f.Points.Length).ToArray();
-            var u0 = (float)mat.Pattern * PatternStride + (f.Kind is FaceKind.Door or FaceKind.Window ? 0 : shift);
+            var code = (float)mat.Pattern + (f.Kind == FaceKind.Roof ? RoofCode : 0);
+            var u0 = code * PatternStride + (f.Kind is FaceKind.Door or FaceKind.Window ? 0 : shift);
             _uvs[i] = f.Uv.Select(uv => new Vector2(u0 + (float)uv.X, light * PatternStride + (float)uv.Y)).ToArray();
         }
         _hull = _faces.Count > 0
@@ -411,6 +445,22 @@ public partial class BuildingGroundView : Node2D
     private float? _siteProgress;
     private Color? _crop;
     private float _cropGrowth;
+    private float _snow, _stubble;
+    private Color _snowColour, _stubbleColour;
+
+    public float Snow => _snow;
+
+    public void SetSeason(float snow, float stubble, Color snowColour, Color stubbleColour)
+    {
+        snow = Mathf.Snapped(snow, 0.02f);
+        stubble = Mathf.Snapped(stubble, 0.05f);
+        if (snow == _snow && stubble == _stubble) return;
+        _snow = snow;
+        _stubble = stubble;
+        _snowColour = snowColour;
+        _stubbleColour = stubbleColour;
+        QueueRedraw();
+    }
 
     public void SetDef(BuildingDef def)
     {
@@ -462,11 +512,22 @@ public partial class BuildingGroundView : Node2D
             // Field: ploughed soil with furrows; the crop grows from thin to full rows.
             var soil = new Color(0.45f, 0.33f, 0.2f);
             DrawRect(rect, soil);
-            for (var y = -d / 2 + 3; y < d / 2; y += 6f)
+            // Snow fills the furrows first; the ridges (and anything growing) show through until it is deep.
+            var cover = Mathf.SmoothStep(0.05f, 0.6f, _snow);
+            if (cover > 0) DrawRect(rect, _snowColour with { A = cover * 0.9f });
+            var row = 0;
+            for (var y = -d / 2 + 3; y < d / 2; y += 6f, row++)
             {
-                DrawLine(new Vector2(-w / 2 + 1, y), new Vector2(w / 2 - 1, y), soil.Darkened(0.25f), 1f);
+                DrawLine(new Vector2(-w / 2 + 1, y), new Vector2(w / 2 - 1, y), soil.Darkened(0.25f) with { A = 1 - cover * 0.75f }, 1f);
                 if (_crop is { } crop)
-                    DrawLine(new Vector2(-w / 2 + 2, y + 2), new Vector2(w / 2 - 2, y + 2), crop, 1f + 3f * _cropGrowth);
+                    DrawLine(new Vector2(-w / 2 + 2, y + 2), new Vector2(w / 2 - 2, y + 2), crop.Lerp(_snowColour, cover * 0.6f), 1f + 3f * _cropGrowth);
+                else if (_stubble > 0)
+                {
+                    // Stubble after the harvest: short straw ticks along the rows (fixed pattern per row).
+                    var straw = _stubbleColour with { A = _stubble * (1 - cover * 0.8f) };
+                    for (var x = -w / 2 + 2 + (row * 7 % 5); x < w / 2 - 2; x += 4f)
+                        DrawLine(new Vector2(x, y + 2), new Vector2(x + 0.6f, y + 0.4f), straw, 1f);
+                }
             }
             DrawRect(rect, soil.Darkened(0.4f), filled: false, width: 1f);
         }

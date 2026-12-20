@@ -41,20 +41,36 @@ public static class FigureCover
 
     /// <summary>
     /// Opacity (0..1) of a plant's sprite at a canvas point, as the flora view draws it (foot at
-    /// the projected position, scaled, mirrored when flipped). Wind sway is not included.
+    /// the projected position, scaled, mirrored when flipped), with <paramref name="leaf"/> of its
+    /// foliage on (stage R7: 1 = full crown, 0 = bare branches). Leafy pixels go in the order of
+    /// their rank, as flora.gdshader blends the full and the leafless drawing. Wind sway is not included.
     /// </summary>
-    public static double PlantAlphaAt(FloraAtlas atlas, FloraInstance p, IsoProjection iso, Vec2 canvas)
+    public static double PlantAlphaAt(FloraAtlas atlas, FloraInstance p, IsoProjection iso, Vec2 canvas, double leaf = 1)
     {
-        var rect = atlas.Sprite(p.Species, p.Variant).Body;
+        var sprite = atlas.Sprite(p.Species, p.Variant);
+        var rect = sprite.Body;
         if (rect.IsEmpty) return 0;
         var s = p.Scale / rect.PixelsPerScreenPixel;
         var foot = iso.Project(p.Position);
         var u = p.Flip ? (foot.X + rect.AnchorX * s - canvas.X) / s : (canvas.X - foot.X + rect.AnchorX * s) / s;
         var v = (canvas.Y - foot.Y + rect.AnchorY * s) / s;
         if (u < 0 || v < 0 || u >= rect.Width || v >= rect.Height) return 0;
-        var x = rect.X + (int)u;
-        var y = rect.Y + (int)v;
-        return atlas.Rgba[(y * atlas.Width + x) * 4 + 3] / 255.0;
+        var i = (rect.Y + (int)v) * atlas.Width + rect.X + (int)u;
+        var full = atlas.Rgba[i * 4 + 3] / 255.0;
+        if (leaf >= 0.999 || !sprite.HasBare) return full;
+        var b = (sprite.Bare.Y + (int)v) * atlas.Width + sprite.Bare.X + (int)u;
+        var bare = atlas.Rgba[b * 4 + 3] / 255.0;
+        var foliage = atlas.Mask[i * 4] / 255.0;
+        var rank = atlas.Mask[i * 4 + 2] / 255.0;
+        var keep = SmoothStep(rank - 0.04, rank + 0.04, leaf);
+        var w = 1 - foliage * (1 - keep);
+        return bare + (full - bare) * w;
+    }
+
+    private static double SmoothStep(double a, double b, double x)
+    {
+        var t = Math.Clamp((x - a) / (b - a), 0, 1);
+        return t * t * (3 - 2 * t);
     }
 
     /// <summary>Canvas box a plant's sprite covers (for quick rejection).</summary>

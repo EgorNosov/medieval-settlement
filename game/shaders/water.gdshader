@@ -9,8 +9,13 @@ uniform float speed = 1.0;
 uniform vec4 highlight : source_color = vec4(0.86, 0.95, 1.0, 1.0);
 uniform float ripple_strength = 0.13;
 uniform float current_strength = 0.2;
-// Season hook (R7): 1 = frozen (no motion, pale ice sheen).
+// Seasons (R7): the climate's ice cover and snow; where a spot freezes (the rule shared with
+// terrain_detail.gdshader and Settlement.Presentation.Seasons.IceLook) the motion stops and only
+// a faint sheen stays, dimmer under snow.
 uniform float ice = 0.0;
+uniform float ice_deep = 0.85;
+uniform float ice_current = 0.7;
+uniform float snow = 0.0;
 
 void fragment() {
 	vec4 d = texture(TEXTURE, UV);
@@ -18,10 +23,11 @@ void fragment() {
 		discard;
 	}
 	vec2 w = UV * world_size;
-	float t = TIME * speed * (1.0 - ice);
 	vec2 flow = d.rg * 2.0 - 1.0;
 	float current = clamp(length(flow) * 1.4 - 0.15, 0.0, 1.0);
 	float shallow = 1.0 - d.b;
+	float frozen = ice > 0.0 ? smoothstep(0.0, 1.0, clamp((ice * 1.15 - d.b * ice_deep - current * ice_current - 0.05) / 0.08, 0.0, 1.0)) : 0.0;
+	float t = TIME * speed;
 
 	// Still water: two ripple layers drifting against each other, sharper glints where both peak.
 	float r1 = texture(noise, w * 0.045 + vec2(t * 0.011, t * 0.007)).r;
@@ -42,7 +48,14 @@ void fragment() {
 	float amount = mix(still, river, current);
 	// The shallow rim reads lighter (sand shows through); deep water stays calm and dark.
 	amount += shallow * shallow * 0.05;
-	vec3 colour = mix(highlight.rgb, vec3(0.88, 0.94, 0.97), ice);
-	amount = mix(amount, 0.18 + 0.05 * r1, ice);
+	vec3 colour = highlight.rgb;
+	if (frozen > 0.0) {
+		// Ice: still, with long faint cracks and a sheen; snow hides most of it.
+		float r0 = texture(noise, w * 0.045).r;
+		float crack = 1.0 - smoothstep(0.0, 0.025, abs(texture(noise, w * 0.06 + 4.0).r - 0.5));
+		float sheen = (0.1 + 0.08 * r0 + crack * 0.12) * (1.0 - snow * 0.85);
+		colour = mix(highlight.rgb, vec3(0.9, 0.95, 0.98), frozen);
+		amount = mix(amount, sheen, frozen);
+	}
 	COLOR = vec4(colour, clamp(amount, 0.0, 1.0) * d.a);
 }

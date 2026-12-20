@@ -1,0 +1,86 @@
+{
+  // How the seasons look (redesign stage R7). The simulation never reads this file: it only keeps
+  // the season, the weather, the snow cover and the ice (data/defs/climate.json); this file says
+  // how the land shows them.
+  //
+  // A curve is a number (the same all year) or a list of [ "<season> <0..1>", value ] keys: the
+  // season id and how far into it, values 0..1, eased between keys and wrapping round the year.
+  // Curves, per season class of a species (data/visuals/flora.json "season"; a species may
+  // override any of them in its own "phenology"):
+  //   leaf  — foliage on a tree or bush (0 = bare branches); for other plants, the share of them
+  //           that shows (flowers in spring, mushrooms in autumn);
+  //   turn  — autumn colour (for herbs: drying to straw; for evergreens: winter dulling), towards
+  //           the class's (or species') "autumn" colours, dark → light by the painted brightness;
+  //   fresh — light new growth, towards "freshColour";
+  //   bloom — blossom (species with a "blossom" colour).
+  // The biggest changes come at the start of the seasons.
+
+  // Plants of one species are spread over ± this share of the year (0.035 ≈ 1.7 days of 48):
+  // each plant keeps its own timing, in one of `buckets` groups.
+  "spread": 0.035,
+  "buckets": 8,
+
+  "classes": {
+    "deciduous": {
+      "leaf":  [ [ "winter 0.9", 0 ], [ "spring 0.05", 0.12 ], [ "spring 0.3", 1 ], [ "autumn 0.4", 1 ], [ "autumn 0.8", 0.15 ], [ "winter 0.05", 0 ] ],
+      "turn":  [ [ "summer 0.85", 0 ], [ "autumn 0.0", 0.2 ], [ "autumn 0.3", 1 ], [ "winter 0.8", 1 ], [ "winter 0.9", 0 ] ],
+      "fresh": [ [ "winter 0.9", 1 ], [ "spring 0.35", 1 ], [ "summer 0.3", 0 ], [ "autumn 0.9", 0 ] ],
+      "bloom": 0,
+      "autumn": [ "#5e3414", "#d48a2a" ],
+      "freshColour": "#b7d867"
+    },
+    "evergreen": {
+      "leaf": 1,
+      "turn":  [ [ "autumn 0.5", 0 ], [ "winter 0.15", 0.45 ], [ "winter 0.85", 0.45 ], [ "spring 0.3", 0 ] ],
+      "fresh": [ [ "spring 0.15", 0 ], [ "spring 0.45", 0.55 ], [ "summer 0.5", 0 ] ],
+      "bloom": 0,
+      "autumn": [ "#142a1e", "#3f5f45" ],
+      "freshColour": "#8fbd5e"
+    },
+    "herb": {
+      "leaf": 1,
+      "turn":  [ [ "summer 0.4", 0 ], [ "summer 0.95", 0.35 ], [ "autumn 0.5", 0.8 ], [ "winter 0.1", 1 ], [ "spring 0.08", 1 ], [ "spring 0.35", 0 ] ],
+      "fresh": [ [ "spring 0.1", 0 ], [ "spring 0.35", 1 ], [ "summer 0.35", 0 ] ],
+      "bloom": 0,
+      "autumn": [ "#6b5631", "#d4c084" ],
+      "freshColour": "#b4dc66"
+    },
+    "none": { "leaf": 1, "turn": 0, "fresh": 0, "bloom": 0 }
+  },
+
+  // The ground: its grass dries (turn, towards "autumn", but only `turnShare` of the way: the lawn
+  // stays greener than the tufts on it) and greens again (fresh); fallen leaves lie under the
+  // crowns of deciduous trees (litterCurve, "litter" colours); the spring thaw darkens it (wet).
+  // Snow covers it by the climate's snow cover, thinner under crowns.
+  "ground": {
+    "turn":  [ [ "summer 0.5", 0 ], [ "autumn 0.0", 0.3 ], [ "autumn 0.6", 0.7 ], [ "winter 0.2", 1 ], [ "spring 0.05", 1 ], [ "spring 0.4", 0 ] ],
+    "fresh": [ [ "spring 0.15", 0 ], [ "spring 0.4", 1 ], [ "summer 0.3", 0 ] ],
+    "litterCurve": [ [ "autumn 0.2", 0 ], [ "autumn 0.75", 1 ], [ "winter 0.5", 0.7 ], [ "spring 0.3", 0.15 ], [ "spring 0.55", 0 ] ],
+    "wet":   [ [ "winter 0.95", 0 ], [ "spring 0.08", 1 ], [ "spring 0.4", 0 ] ],
+    "autumn": [ "#5a5232", "#b4a468" ],
+    "freshColour": "#86c24a",
+    "litter": [ "#6a3414", "#c27a2c" ],
+    "turnShare": 0.55
+  },
+
+  // A leafless tree sways this much of a leafy one (no sail of leaves to catch the wind).
+  "bareSway": 0.45,
+  // ... and casts this much of its leafy shadow (trunk and branches).
+  "bareShadow": 0.3,
+
+  // Snow on crowns, roofs and ground: in light and in shade.
+  "snow": { "colour": "#eef3f8", "shade": "#b8c5d6" },
+
+  // Ice: a spot of water freezes once the climate's ice cover passes depth × deep + current ×
+  // current (depth 0 at the shore .. 1 deepest, current 0 still .. 1 fast): shallows and marsh
+  // pools first, deep lakes late, the middle of a river only in the hardest frost (or never).
+  "ice": { "colour": "#b4cfdc", "deep": 0.85, "current": 1.1 },
+
+  // How cold the season feels to people, 0..1 (data/visuals/people.json "winter": each person
+  // puts on winter clothes past their own threshold; deeper snow counts as colder).
+  "cold": [ [ "autumn 0.4", 0 ], [ "autumn 0.95", 0.5 ], [ "winter 0.15", 0.9 ], [ "winter 0.85", 0.9 ], [ "spring 0.2", 0.4 ], [ "spring 0.5", 0 ] ],
+
+  // A weak overall grade per season, multiplied over the land (every channel ≥ 0.9: it hints at
+  // the light of the season; the season itself is in the plants, the ground and the snow).
+  "grade": { "spring": "#fbfef6", "summer": "#fffbf0", "autumn": "#fff5e8", "winter": "#f2f6fc" }
+}

@@ -347,7 +347,7 @@ public class FloraTests
         {
             var o = y * atlas.Width + x;
             if (atlas.Rgba[o * 4 + 3] < 200) continue;
-            sum += atlas.Mask[o * 2] / 255.0;
+            sum += atlas.Mask[o * 4] / 255.0; // RGBA8: foliage, up, rank, bloom
             n++;
         }
         return n == 0 ? 0 : sum / n;

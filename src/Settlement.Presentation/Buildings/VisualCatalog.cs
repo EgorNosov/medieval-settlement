@@ -4,6 +4,7 @@ using Settlement.Core.Defs;
 using Settlement.Presentation.Colour;
 using Settlement.Presentation.Flora;
 using Settlement.Presentation.Roads;
+using Settlement.Presentation.Seasons;
 using Settlement.Presentation.Terrain;
 
 namespace Settlement.Presentation.Buildings;
@@ -28,9 +29,11 @@ public sealed class VisualCatalog
     private readonly Dictionary<string, BuildingLook> _buildings;
 
     private VisualCatalog(Dictionary<string, BuildingLook> buildings, BuildingStyle style, IReadOnlyDictionary<string, int> comboProps,
-        TerrainLook terrain, RoadLook roads, FloraLook flora)
+        TerrainLook terrain, RoadLook roads, FloraLook flora, SeasonLook seasons)
     {
         Flora = flora;
+        Seasons = seasons;
+        FloraSeasons = new FloraSeasons(flora, seasons);
         _buildings = buildings;
         Style = style;
         ComboProps = comboProps;
@@ -43,6 +46,12 @@ public sealed class VisualCatalog
 
     /// <summary>Trees, bushes, grass, rocks, yard props and what grows where.</summary>
     public FloraLook Flora { get; }
+
+    /// <summary>How the seasons show on the land.</summary>
+    public SeasonLook Seasons { get; }
+
+    /// <summary>Where each plant is in its year (phenology of <see cref="Flora"/> by <see cref="Seasons"/>).</summary>
+    public FloraSeasons FloraSeasons { get; }
 
     /// <summary>How the ground is painted.</summary>
     public TerrainLook Terrain { get; }
@@ -65,13 +74,14 @@ public sealed class VisualCatalog
     {
         string? Optional(string name) => File.Exists(Path.Combine(directory, name)) ? File.ReadAllText(Path.Combine(directory, name)) : null;
         return Parse(File.ReadAllText(Path.Combine(directory, BuildingsFile)), defs, Optional(TerrainLook.FileName), Optional(RoadLook.FileName),
-            Optional(FloraLook.FileName));
+            Optional(FloraLook.FileName), Optional(SeasonLook.FileName));
     }
 
     /// <summary>Parses the visual files; a missing terrain or roads file means built-in defaults, no flora file means no flora (and no props).</summary>
     public static VisualCatalog Parse(string buildingsJson, DefDatabase defs, string? terrainJson = null, string? roadsJson = null,
-        string? floraJson = null)
+        string? floraJson = null, string? seasonsJson = null)
     {
+        var seasons = seasonsJson is null ? SeasonLook.Empty(defs) : SeasonLook.Parse(seasonsJson, defs);
         var flora = floraJson is null ? FloraLook.Empty(defs) : FloraLook.Parse(floraJson, defs);
         BuildingsFileData file;
         try
@@ -207,7 +217,7 @@ public sealed class VisualCatalog
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
         var terrain = terrainJson is null ? TerrainLook.FromDefs(defs) : TerrainLook.Parse(terrainJson, defs);
         var roads = roadsJson is null ? RoadLook.Default : RoadLook.Parse(roadsJson);
-        return new VisualCatalog(looks, style, comboProps, terrain, roads, flora);
+        return new VisualCatalog(looks, style, comboProps, terrain, roads, flora, seasons);
     }
 
     private sealed class BuildingsFileData

@@ -43,6 +43,8 @@ public partial class SettlerView : Node2D
     public double Presence = 1;
 
     public PersonLook Person => _person;
+    /// <summary>Wears winter clothes now (stage R7, looks only).</summary>
+    public bool Winter { get; set; }
     public Facing Facing => _facing;
     public PersonAction Action => _action;
     public int Frame => _frame;

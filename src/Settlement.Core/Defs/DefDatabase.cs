@@ -473,7 +473,6 @@ public sealed partial class DefDatabase
         {
             if (season.Days <= 0) errors.Add($"season '{season.Id}': days must be positive");
             if (season.Growth < 0 || season.CropDamage < 0) errors.Add($"season '{season.Id}': growth and cropDamage must not be negative");
-            if (!colour.IsMatch(season.Tint)) errors.Add($"season '{season.Id}': tint '{season.Tint}' is not #RRGGBB");
             CheckNeedFactors($"season '{season.Id}'", season.NeedDecay, needIds, errors);
             if (Math.Abs(season.Snow) > 1 || Math.Abs(season.Ice) > 1) errors.Add($"season '{season.Id}': snow and ice change per day must be within -1..1");
             foreach (var r in season.BlockedHarvest)

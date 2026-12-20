@@ -10,6 +10,7 @@ using Aabb = Settlement.Core.Geometry.Aabb;
 using Settlement.Game.Bridge;
 using Settlement.Presentation.Flora;
 using Settlement.Presentation.Roads;
+using Settlement.Presentation.Seasons;
 using Settlement.Presentation.Terrain;
 using Settlement.Simulation.World;
 
@@ -62,12 +63,20 @@ public partial class FloraView : Node2D
     private MultiMeshInstance2D[] _groundTiles = [];
     private Image _shadowImage = null!;
     private ImageTexture? _shadowTexture;
+    private Image _canopyImage = null!;
+    private ImageTexture? _canopyTexture;
     private Node2D _groundRoot = null!;
     private Node2D _standingRoot = null!;
     private ArrayMesh _quad = null!;
     private ShaderMaterial _material = null!;
     private int[] _bodyRect = [];
     private int[] _firstSprite = [];
+    private FloraSeasons _seasons = null!;
+    private Image _phenologyImage = null!;
+    private ImageTexture _phenologyTexture = null!;
+    private byte[] _phenology = [];
+    private double _year = double.NaN;
+    private double _snow;
 
     public FloraAtlas Atlas => _atlas;
     /// <summary>The plants' atlas on the GPU (people's silhouettes clip to tree sprites with it).</summary>
@@ -85,6 +94,9 @@ public partial class FloraView : Node2D
     /// (<see cref="ShadowTexelsPerMetre"/>); the ground shader darkens by it. Updated in place.
     /// </summary>
     public Texture2D? ShadowTexture => _shadowTexture;
+    /// <summary>Crowns over the ground (R = deciduous, G = any), 1 texel per metre over the whole map (stage R7: fallen leaves, snow under trees).</summary>
+    public Texture2D? CanopyTexture => _canopyTexture;
+    public const int CanopyTexelsPerMetre = 1;
     /// <summary>Whether the plant shadows are shown (benchmark switch).</summary>
     public bool ShadowsEnabled => _shadowsEnabled;
     /// <summary>Time of the last re-scatter with its shadow bake (parallel), ms.</summary>
@@ -109,10 +121,12 @@ public partial class FloraView : Node2D
 
     }
 
-    public void Build(TerrainMap map, DefDatabase defs, FloraLook look, TerrainPainter painter, ulong seed)
+    public void Build(TerrainMap map, DefDatabase defs, FloraLook look, FloraSeasons seasons, TerrainPainter painter, ulong seed)
     {
         _map = map;
         _look = look;
+        _seasons = seasons;
+        _year = double.NaN;
         var clock = Stopwatch.StartNew();
         _atlas = FloraSprites.Paint(look, Units.Iso, seed);
         AtlasMilliseconds = clock.Elapsed.TotalMilliseconds;
@@ -135,8 +149,11 @@ public partial class FloraView : Node2D
         _tileObstacleSignature = new long[_tiles.Length];
         _groundTiles = new MultiMeshInstance2D[_tiles.Length];
         _shadowImage = Image.CreateEmpty((int)Math.Ceiling(map.WorldWidth * ShadowTexelsPerMetre), (int)Math.Ceiling(map.WorldHeight * ShadowTexelsPerMetre),
-            false, Image.Format.L8);
+            false, Image.Format.Rg8);
         _shadowTexture = null;
+        _canopyImage = Image.CreateEmpty((int)Math.Ceiling(map.WorldWidth * CanopyTexelsPerMetre), (int)Math.Ceiling(map.WorldHeight * CanopyTexelsPerMetre),
+            false, Image.Format.Rg8);
+        _canopyTexture = null;
         for (var i = 0; i < _tiles.Length; i++)
         {
             _groundTiles[i] = NewInstance($"Ground{i}", _material, _groundRoot);
@@ -208,12 +225,54 @@ public partial class FloraView : Node2D
     /// <summary>Raised when the shadow switch changes (the ground view shows or hides them).</summary>
     public event Action? ShadowsToggled;
 
-    /// <summary>Colours every plant like the season tints the ground.</summary>
-    public void Tint(Color colour)
+    /// <summary>Position in the year the plants show (0..1).</summary>
+    public double Year => _year;
+
+    /// <summary>A plant's foliage now (0..1), as the GPU table holds it (1 when seasons are off).</summary>
+    public double LeafOf(FloraInstance p)
     {
-        _groundRoot.Modulate = colour;
-        _standingRoot.Modulate = colour;
+        if (!_seasonal || _seasons is null) return 1;
+        var (bucket, _) = FloraSeasons.Timing(p.Bits, _seasons.Buckets);
+        return _phenology[(p.Species * _seasons.Buckets + bucket) * 4] / 255.0;
     }
+
+    /// <summary>Whether a plant is drawn now (in season, not under snow).</summary>
+    public bool ShowsNow(FloraInstance p) => !_seasonal || _seasons is null || _seasons.Shows(p, _year, _snow);
+    /// <summary>Snow cover the plants show (0..1).</summary>
+    public double Snow => _snow;
+    /// <summary>The phenology table on the GPU (species × timing group), for tests.</summary>
+    public IReadOnlyList<byte> PhenologyTable => _phenology;
+
+    /// <summary>
+    /// Moves the plants to a point in the year and a snow cover: only a small table and two
+    /// numbers change; no plant is re-scattered. Cheap enough for every frame; the table is
+    /// refilled only when the year moved.
+    /// </summary>
+    public void SetSeason(double year, double snow)
+    {
+        if (_seasons is null) return;
+        if (!(Math.Abs(year - _year) < 1e-5))
+        {
+            _year = year;
+            _seasons.Fill(year, _phenology);
+            _phenologyImage.SetData(_seasons.Buckets, _look.Species.Count, false, Image.Format.Rgba8, _phenology);
+            _phenologyTexture.Update(_phenologyImage);
+        }
+        if (Math.Abs(snow - _snow) > 1e-4 || _snow == 0 && snow != 0)
+        {
+            _snow = snow;
+            _material.SetShaderParameter("snow", (float)snow);
+        }
+    }
+
+    /// <summary>Benchmark switch: no seasons at all (the summer drawing, mask unread).</summary>
+    public void SetSeasonal(bool on)
+    {
+        _seasonal = on;
+        _material.SetShaderParameter("seasonal", on);
+    }
+
+    private bool _seasonal = true;
 
     /// <summary>A cell changed (forest cut, deposit used up): its tiles are re-scattered on the next frame.</summary>
     public void CellChanged(int x, int y)
@@ -373,19 +432,38 @@ public partial class FloraView : Node2D
         var t = ShadowTexelsPerMetre;
         var side = (int)(TileSize * t);
         var baked = new byte[tiles.Length][];
+        var canopy = new byte[tiles.Length][];
+        var cside = (int)(TileSize * CanopyTexelsPerMetre);
         Parallel.For(0, tiles.Length, k =>
         {
             var tx = tiles[k] % _tilesX;
             var ty = tiles[k] / _tilesX;
+            // Two maps (stage R7): R = what shades all year (evergreens, rocks, props), G = trees and
+            // bushes that lose their leaves; the ground shader weighs G by how leafy they are now.
             var quads = new List<ShadowQuad>();
+            var leafy = new List<ShadowQuad>();
             for (var dy = -1; dy <= 1; dy++)
             for (var dx = -1; dx <= 1; dx++)
                 if (tx + dx >= 0 && tx + dx < _tilesX && ty + dy >= 0 && ty + dy < _tilesY)
                 {
-                    AddShadowQuads(_tiles[(ty + dy) * _tilesX + tx + dx], quads);
-                    AddShadowQuads(_decor[(ty + dy) * _tilesX + tx + dx], quads);
+                    AddShadowQuads(_tiles[(ty + dy) * _tilesX + tx + dx], quads, leafy);
+                    AddShadowQuads(_decor[(ty + dy) * _tilesX + tx + dx], quads, leafy);
                 }
-            baked[k] = ShadowBake.BakeGround(quads, _atlas, ShadowOpacity, Units.Iso, tx * side, ty * side, side, side, t);
+            var always = ShadowBake.BakeGround(quads, _atlas, ShadowOpacity, Units.Iso, tx * side, ty * side, side, side, t);
+            var seasonal = ShadowBake.BakeGround(leafy, _atlas, ShadowOpacity, Units.Iso, tx * side, ty * side, side, side, t);
+            var rg = new byte[always.Length * 2];
+            for (var i = 0; i < always.Length; i++)
+            {
+                rg[i * 2] = always[i];
+                rg[i * 2 + 1] = seasonal[i];
+            }
+            baked[k] = rg;
+            var near = new List<FloraInstance>();
+            for (var dy = -1; dy <= 1; dy++)
+            for (var dx = -1; dx <= 1; dx++)
+                if (tx + dx >= 0 && tx + dx < _tilesX && ty + dy >= 0 && ty + dy < _tilesY && _tiles[(ty + dy) * _tilesX + tx + dx] is { } list)
+                    near.AddRange(list);
+            canopy[k] = CanopyBake.Bake(near, _look, tx * cside, ty * cside, cside, cside, CanopyTexelsPerMetre);
         });
         var w = _shadowImage.GetWidth();
         var h = _shadowImage.GetHeight();
@@ -393,9 +471,21 @@ public partial class FloraView : Node2D
         {
             var x = tiles[k] % _tilesX * side;
             var y = tiles[k] / _tilesX * side;
-            var patch = Image.CreateFromData(side, side, false, Image.Format.L8, baked[k]);
+            var patch = Image.CreateFromData(side, side, false, Image.Format.Rg8, baked[k]);
             _shadowImage.BlitRect(patch, new Rect2I(0, 0, Math.Min(side, w - x), Math.Min(side, h - y)), new Vector2I(x, y));
         }
+        var cw = _canopyImage.GetWidth();
+        var ch = _canopyImage.GetHeight();
+        for (var k = 0; k < tiles.Length; k++)
+        {
+            var x = tiles[k] % _tilesX * cside;
+            var y = tiles[k] / _tilesX * cside;
+            if (x >= cw || y >= ch) continue;
+            var patch = Image.CreateFromData(cside, cside, false, Image.Format.Rg8, canopy[k]);
+            _canopyImage.BlitRect(patch, new Rect2I(0, 0, Math.Min(cside, cw - x), Math.Min(cside, ch - y)), new Vector2I(x, y));
+        }
+        if (_canopyTexture is null) _canopyTexture = ImageTexture.CreateFromImage(_canopyImage);
+        else _canopyTexture.Update(_canopyImage);
         var upload = (Image)_shadowImage.Duplicate();
         upload.GenerateMipmaps();
         if (_shadowTexture is null) _shadowTexture = ImageTexture.CreateFromImage(upload);
@@ -484,18 +574,19 @@ public partial class FloraView : Node2D
     }
 
     /// <summary>Canvas rectangles of the shadows of standing plants (thread-safe: reads only immutable data).</summary>
-    private void AddShadowQuads(List<FloraInstance>? plants, List<ShadowQuad> quads)
+    private void AddShadowQuads(List<FloraInstance>? plants, List<ShadowQuad> quads, List<ShadowQuad> leafy)
     {
         if (plants is null) return;
         foreach (var p in plants)
         {
             var species = _look.Species[p.Species];
             if (species.Layer != FloraLayer.Standing && !species.Prop) continue;
-            var rect = _atlas.Sprite(p.Species, p.Variant).Shadow;
+            var sprite = _atlas.Sprite(p.Species, p.Variant);
+            var rect = sprite.Shadow;
             if (rect.IsEmpty) continue;
             var s = p.Scale / rect.PixelsPerScreenPixel;
             var foot = Units.Iso.Project(p.Position);
-            quads.Add(new ShadowQuad(foot.X - rect.AnchorX * s, foot.Y - rect.AnchorY * s, rect.Width * s, rect.Height * s, rect));
+            (sprite.HasBare ? leafy : quads).Add(new ShadowQuad(foot.X - rect.AnchorX * s, foot.Y - rect.AnchorY * s, rect.Width * s, rect.Height * s, rect));
         }
     }
 
@@ -573,7 +664,8 @@ public partial class FloraView : Node2D
             buffer[o + 12] = rectIndex;
             buffer[o + 13] = (float)sp.Sway;
             buffer[o + 14] = (p.Bits & 0xFFFF) / 65536f;
-            buffer[o + 15] = (int)sp.Season;
+            var (bucket, threshold) = FloraSeasons.Timing(p.Bits, _seasons.Buckets);
+            buffer[o + 15] = bucket + (float)Math.Min(threshold, 0.999);
             count++;
         }
         mm.InstanceCount = count;
@@ -599,22 +691,43 @@ public partial class FloraView : Node2D
 
         var image = Image.CreateFromData(_atlas.Width, _atlas.Height, false, Image.Format.Rgba8, _atlas.Rgba);
         image.GenerateMipmaps();
-        var mask = Image.CreateFromData(_atlas.Width, _atlas.Height, false, Image.Format.Rg8, _atlas.Mask);
+        var mask = Image.CreateFromData(_atlas.Width, _atlas.Height, false, Image.Format.Rgba8, _atlas.Mask);
         mask.GenerateMipmaps();
 
-        // Rect table of the bodies; the shader looks rects up by index (shadows are baked, not drawn).
-        var rects = new List<Vector4>();
+        // Sprite table, one column per drawing (shadows are baked, not drawn): its rectangle, its
+        // leafless drawing's, and (species, has a leafless drawing, sinks under snow).
         _bodyRect = new int[_atlas.Sprites.Count];
         _firstSprite = new int[_look.Species.Count];
+        var table = Image.CreateEmpty(Math.Max(1, _atlas.Sprites.Count), 3, false, Image.Format.Rgbaf);
         for (var k = 0; k < _atlas.Sprites.Count; k++)
         {
             var sp = _atlas.Sprites[k];
             if (sp.Variant == 0) _firstSprite[sp.Species] = k;
-            _bodyRect[k] = rects.Count;
-            rects.Add(Normalised(sp.Body));
+            _bodyRect[k] = k;
+            var body = Normalised(sp.Body);
+            var bare = sp.HasBare ? Normalised(sp.Bare) : body;
+            table.SetPixel(k, 0, new Color(body.X, body.Y, body.Z, body.W));
+            table.SetPixel(k, 1, new Color(bare.X, bare.Y, bare.Z, bare.W));
+            table.SetPixel(k, 2, new Color(sp.Species, sp.HasBare ? 1 : 0, _seasons.HidesUnderSnow(sp.Species) ? 1 : 0, 0));
         }
-        var table = Image.CreateEmpty(rects.Count, 1, false, Image.Format.Rgbaf);
-        for (var k = 0; k < rects.Count; k++) table.SetPixel(k, 0, new Color(rects[k].X, rects[k].Y, rects[k].Z, rects[k].W));
+        // Species table: the colours each species turns to.
+        var species = Image.CreateEmpty(6, Math.Max(1, _look.Species.Count), false, Image.Format.Rgbaf);
+        Color C(Settlement.Presentation.Colour.Rgb c) => new((float)c.R, (float)c.G, (float)c.B);
+        foreach (var sp in _look.Species)
+        {
+            var k = _seasons.Colours(sp.Index);
+            species.SetPixel(0, sp.Index, C(k.TurnDark));
+            species.SetPixel(1, sp.Index, C(k.TurnLight));
+            species.SetPixel(2, sp.Index, C(k.TurnAlt));
+            species.SetPixel(3, sp.Index, C(k.Fresh));
+            species.SetPixel(4, sp.Index, C(k.Blossom));
+            var light = sp.Light;
+            species.SetPixel(5, sp.Index, new Color((float)(light.R * 0.299 + light.G * 0.587 + light.B * 0.114), 0, 0, 0));
+        }
+        _phenology = new byte[_look.Species.Count * _seasons.Buckets * 4];
+        _seasons.Fill(0, _phenology);
+        _phenologyImage = Image.CreateFromData(_seasons.Buckets, Math.Max(1, _look.Species.Count), false, Image.Format.Rgba8, _phenology);
+        _phenologyTexture = ImageTexture.CreateFromImage(_phenologyImage);
 
         var shader = GD.Load<Shader>("res://shaders/flora.gdshader");
         _material = new ShaderMaterial { Shader = shader };
@@ -622,6 +735,13 @@ public partial class FloraView : Node2D
         _material.SetShaderParameter("atlas", AtlasTexture);
         _material.SetShaderParameter("mask", ImageTexture.CreateFromImage(mask));
         _material.SetShaderParameter("sprite_table", ImageTexture.CreateFromImage(table));
+        _material.SetShaderParameter("species_table", ImageTexture.CreateFromImage(species));
+        _material.SetShaderParameter("phenology", _phenologyTexture);
+        var look = _seasons.Look;
+        _material.SetShaderParameter("snow_colour", new Color((float)look.Snow.R, (float)look.Snow.G, (float)look.Snow.B));
+        _material.SetShaderParameter("snow_shade", new Color((float)look.SnowShade.R, (float)look.SnowShade.G, (float)look.SnowShade.B));
+        _material.SetShaderParameter("bare_sway", (float)look.BareSway);
+        _material.SetShaderParameter("snow", (float)_snow);
         _material.SetShaderParameter("atlas_size", new Vector2(_atlas.Width, _atlas.Height));
     }
 

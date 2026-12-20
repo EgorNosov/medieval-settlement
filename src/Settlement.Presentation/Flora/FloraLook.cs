@@ -8,7 +8,7 @@ namespace Settlement.Presentation.Flora;
 public enum FloraShape
 {
     Broadleaf, Birch, Conifer, Pine, Poplar, Willow, Snag,
-    Bush, BerryBush, Juniper, Reed, Fern, Grass, Flowers, Mushroom, Moss, Lily, Boulder, Stones,
+    Bush, BerryBush, Juniper, Reed, Fern, Grass, Flowers, Mushroom, Moss, Lily, Boulder, Stones, LeafPile,
     // Placed objects (props) that decorate the yards of buildings.
     Woodpile, LogPile, Barrel, Crate, Sacks, HayBale, Haystack, Anvil, Cart, LogCart, HayCart, Stump,
     StoneBlocks, OrePile, Basket, Trough, Bench, Sign, Target, WeaponRack, Garden, Flowerbed, Rubble,
@@ -18,8 +18,25 @@ public enum FloraShape
 /// <summary>Standing objects sort in depth with buildings and people; ground ones lie flat under them.</summary>
 public enum FloraLayer { Standing, Ground }
 
-/// <summary>How a species will react to the seasons (stage R7): only stored now, read by the shader later.</summary>
+/// <summary>
+/// How a species lives through the year (stage R7): the default curves of its class come from
+/// seasons.json, the species may override them (<see cref="SpeciesSeasons"/>).
+/// </summary>
 public enum SeasonClass { None, Evergreen, Deciduous, Herb }
+
+/// <summary>
+/// A species' own seasonal look, each part optional (null = its class's from seasons.json):
+/// curves over the year — leaf (how much foliage; for herbs: how many plants show), turn (autumn
+/// colouring; for herbs drying, for evergreens winter dulling), fresh (light new growth), bloom
+/// (blossom) — and colours: turn dark → light (by the baked brightness), a second light colour
+/// some plants turn to instead, the fresh tint and the blossom colour.
+/// </summary>
+public sealed record SpeciesSeasons(
+    Seasons.SeasonCurve? Leaf, Seasons.SeasonCurve? Turn, Seasons.SeasonCurve? Fresh, Seasons.SeasonCurve? Bloom,
+    Rgb? TurnDark, Rgb? TurnLight, Rgb? TurnAlt, Rgb? FreshColour, Rgb? Blossom)
+{
+    public static readonly SpeciesSeasons None = new(null, null, null, null, null, null, null, null, null);
+}
 
 /// <summary>Closed range [Min, Max].</summary>
 public readonly record struct Span1(double Min, double Max)
@@ -42,8 +59,15 @@ public sealed record FloraSpecies(
     FloraLayer Layer,
     SeasonClass Season,
     double Sway,
-    bool Prop = false)
+    bool Prop = false,
+    SpeciesSeasons? Seasonal = null)
 {
+    /// <summary>Its seasonal overrides (never null).</summary>
+    public SpeciesSeasons Seasons => Seasonal ?? SpeciesSeasons.None;
+
+    /// <summary>Whether it is painted a second time without leaves (deciduous trees and bushes).</summary>
+    public bool HasBare => Season == SeasonClass.Deciduous && Layer == FloraLayer.Standing && !Prop;
+
     /// <summary>
     /// A prop's variants are painted turned by π/variants each (half a turn in all: they look the
     /// same turned by π), so a yard can pick the one lined up with its building.
@@ -140,14 +164,14 @@ public sealed class FloraLook
         foreach (var (id, s) in file.Species ?? [])
         {
             index[id] = species.Count;
-            species.Add(ParseSpecies(id, species.Count, s, errors));
+            species.Add(ParseSpecies(id, species.Count, s, errors, defs));
         }
         // Props come after the plants; they are never scattered by the biome rules.
         foreach (var (id, s) in file.Props ?? [])
         {
             if (index.ContainsKey(id)) errors.Add($"{FileName}: prop '{id}' has the name of a species");
             index[id] = species.Count;
-            species.Add(ParseSpecies(id, species.Count, s, errors) with { Prop = true });
+            species.Add(ParseSpecies(id, species.Count, s, errors, defs) with { Prop = true });
         }
 
         int SpeciesIndex(string? id, string where)
@@ -224,7 +248,7 @@ public sealed class FloraLook
         return mask;
     }
 
-    private static FloraSpecies ParseSpecies(string id, int index, SpeciesData s, List<string> errors)
+    private static FloraSpecies ParseSpecies(string id, int index, SpeciesData s, List<string> errors, DefDatabase defs)
     {
         var where = $"species '{id}'";
         if (!Enum.TryParse<FloraShape>(Pascal(s.Shape), out var shape))
@@ -265,7 +289,36 @@ public sealed class FloraLook
 
         return new FloraSpecies(id, index, shape, Range(s.Height, "height"), Range(s.Width, "width"),
             s.Trunk is null ? mid * 0.6 : Colour(s.Trunk, where, errors), dark, mid, light, accents,
-            variants, layer, season, sway);
+            variants, layer, season, sway, Seasonal: ParseSeasons(s, where, errors, defs));
+    }
+
+    private static SpeciesSeasons ParseSeasons(SpeciesData s, string where, List<string> errors, DefDatabase defs)
+    {
+        Seasons.SeasonCurve? Curve(string name)
+        {
+            if (s.Phenology is null) return null;
+            foreach (var (key, value) in s.Phenology)
+                if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
+                    return Seasons.SeasonCurve.Parse(value, defs, $"{FileName}: {where} phenology '{name}'", errors);
+            return null;
+        }
+        foreach (var key in s.Phenology?.Keys ?? Enumerable.Empty<string>())
+            if (!new[] { "leaf", "turn", "fresh", "bloom" }.Contains(key, StringComparer.OrdinalIgnoreCase))
+                errors.Add($"{FileName}: {where} phenology has unknown curve '{key}' (leaf, turn, fresh, bloom)");
+        Rgb? turnDark = null, turnLight = null;
+        if (s.Autumn is { } a)
+        {
+            if (a.Length == 2)
+            {
+                turnDark = Colour(a[0], where, errors);
+                turnLight = Colour(a[1], where, errors);
+            }
+            else errors.Add($"{FileName}: {where} autumn needs two colours: dark, light");
+        }
+        return new SpeciesSeasons(Curve("leaf"), Curve("turn"), Curve("fresh"), Curve("bloom"), turnDark, turnLight,
+            s.AutumnAlt is null ? null : Colour(s.AutumnAlt, where, errors),
+            s.FreshColour is null ? null : Colour(s.FreshColour, where, errors),
+            s.Blossom is null ? null : Colour(s.Blossom, where, errors));
     }
 
     /// <summary>"berry_bush" → "BerryBush".</summary>
@@ -304,6 +357,11 @@ public sealed class FloraLook
         public string? Layer { get; set; }
         public string? Season { get; set; }
         public double? Sway { get; set; }
+        public Dictionary<string, JsonElement>? Phenology { get; set; }
+        public string[]? Autumn { get; set; }
+        public string? AutumnAlt { get; set; }
+        public string? FreshColour { get; set; }
+        public string? Blossom { get; set; }
     }
 
     private sealed class RuleData

@@ -41,6 +41,7 @@ public static class Units
     public static Vector2 ToGodot(Vec2 v) => new((float)v.X, (float)v.Y);
 
     public static Color ParseColour(string hex) => new(hex);
+    public static Color ToColor(Settlement.Presentation.Colour.Rgb c) => new((float)c.R, (float)c.G, (float)c.B);
 
     public static string Describe(PlacementError error, double maxRoadLength = 0) => error switch
     {

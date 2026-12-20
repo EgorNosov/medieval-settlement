@@ -67,6 +67,20 @@ public partial class Bench : Node
         }
         sim.Enqueue(new FinishAllConstructionCommand());
         sim.StepOnce();
+        // --season=<id>: the same scenes in a fixed season (stage R7; winter with its mid-winter snow).
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--season=")) is { } seasonArg)
+        {
+            var id = seasonArg["--season=".Length..];
+            var index = world.Defs.Seasons.ToList().FindIndex(x => x.Id == id);
+            if (index < 0) GD.PrintErr($"BENCH unknown season '{id}'");
+            else
+            {
+                sim.Enqueue(new SetSeasonCommand(index));
+                sim.Enqueue(new SetSnowCommand(id == "winter" ? 0.75 : null));
+                sim.StepOnce();
+            }
+        }
+        GD.Print($"BENCH season: {world.Season.Id}, snow {world.Climate.Snow:0.00}, ice {world.Climate.Ice:0.00}");
         GD.Print($"BENCH scene: {world.BuildingCount} buildings, {world.SettlerCount} settlers, {world.RoadCount} roads");
         GD.Print($"BENCH terrain bake: {_main.WorldView.Terrain.BakeMilliseconds:0} ms for {_main.WorldView.Terrain.TextureSize} texels");
         var flora = _main.WorldView.Flora;
@@ -95,6 +109,12 @@ public partial class Bench : Node
         wv.Flora.SetLayersVisible(standing: false, ground: false, shadows: false);
         await Measure("close without plants");
         wv.Flora.SetLayersVisible(standing: true, ground: true, shadows: true);
+        // What the seasons cost in the shaders (stage R7): plants and ground drawn as painted.
+        wv.Flora.SetSeasonal(false);
+        wv.Terrain.SetSeasonal(false);
+        await Measure("close without seasonal shading");
+        wv.Flora.SetSeasonal(true);
+        wv.Terrain.SetSeasonal(true);
         // What the plants cost and where (stage R4 study): culling, wind, transparency, count.
         wv.Flora.SetWind(false);
         await Measure("close without wind");

@@ -22,6 +22,12 @@
   "supersample": 2,
   "figureScale": 1.3,
 
+  // Winter clothes (stage R7, looks only): this share of civilians put on the "over" gear (a
+  // hooded cloak, in place of what they wear over their clothes and on the head) once the cold
+  // of the season (data/visuals/seasons.json "cold", or the snow if deeper) passes each person's
+  // own threshold between the two "cold" numbers: the village dresses up gradually.
+  "winter": { "over": "winter_cloak", "chance": 0.8, "cold": [0.3, 0.75] },
+
   "races": {
     "human": {
       "animations": "common",
@@ -172,7 +178,8 @@
     "helmet": { "slot": "headwear", "kind": "helmet", "tint": "metal" },
     "tabard": { "slot": "over", "kind": "tabard", "tint": "faction" },
     "mail": { "slot": "over", "kind": "vest", "tint": "metal" },
-    "envoy_cloak": { "slot": "over", "kind": "cloak", "tint": "faction", "params": { "length": 0.8 } }
+    "envoy_cloak": { "slot": "over", "kind": "cloak", "tint": "faction", "params": { "length": 0.8 } },
+    "winter_cloak": { "slot": "over", "kind": "cloak", "tint": "cloth2", "params": { "length": 0.85, "hood": 1 } }
   },
 
   // Tools, weapons and loads (the same painter for every race). tint "faction" = the colour of

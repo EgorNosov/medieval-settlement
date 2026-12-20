@@ -12,12 +12,20 @@ public readonly record struct AtlasRect(int X, int Y, int Width, int Height, dou
     public bool IsEmpty => Width == 0;
 }
 
-/// <summary>One variant of a species: the object itself and, for standing ones, its shadow on the ground.</summary>
-public sealed record FloraSprite(int Species, int Variant, AtlasRect Body, AtlasRect Shadow);
+/// <summary>
+/// One variant of a species: the object itself, for standing ones its shadow on the ground, and
+/// for deciduous trees and bushes the same object without leaves (<see cref="Bare"/>: same size
+/// and foot as the body, so the shader can fade from one into the other; empty otherwise).
+/// </summary>
+public sealed record FloraSprite(int Species, int Variant, AtlasRect Body, AtlasRect Shadow, AtlasRect Bare = default)
+{
+    public bool HasBare => !Bare.IsEmpty;
+}
 
 /// <summary>
-/// All flora drawings packed into one texture (premultiplied RGBA) with a parallel two-channel
-/// mask: R = foliage (what the seasons will recolour), G = up-facing (where snow will settle).
+/// All flora drawings packed into one texture (premultiplied RGBA) with a parallel four-channel
+/// mask: R = foliage (what the seasons recolour), G = up-facing (where snow settles), B = leaf
+/// rank (in which order the foliage falls: 1 first), A = blossom.
 /// </summary>
 public sealed class FloraAtlas
 {
@@ -37,7 +45,7 @@ public sealed class FloraAtlas
     public int Height { get; }
     /// <summary>Premultiplied RGBA8, row-major, 4 bytes a pixel.</summary>
     public byte[] Rgba { get; }
-    /// <summary>RG8 (foliage, up-facing), 2 bytes a pixel.</summary>
+    /// <summary>RGBA8 (foliage, up-facing, leaf rank, blossom), 4 bytes a pixel.</summary>
     public byte[] Mask { get; }
     public IReadOnlyList<FloraSprite> Sprites { get; }
 
@@ -63,30 +71,45 @@ public static partial class FloraSprites
         foreach (var sp in look.Species)
             for (var v = 0; v < sp.Variants; v++) jobs.Add((sp.Index, v));
 
-        // Each drawing is independent: paint in parallel, pack in a fixed order.
+        // Each drawing is independent: paint in parallel, pack in a fixed order. A leafless
+        // drawing repeats the plan and the random draws of its leafy one, so trunk and branches
+        // match pixel for pixel.
         var bodies = new SpriteCanvas[jobs.Count];
+        var bares = new SpriteCanvas?[jobs.Count];
         var shadows = new SpriteCanvas?[jobs.Count];
-        Parallel.For(0, jobs.Count, k =>
+        Parallel.For(0, jobs.Count * 2, kk =>
         {
+            var k = kk >> 1;
+            var bare = (kk & 1) == 1;
             var (s, v) = jobs[k];
             var sp = look.Species[s];
+            if (bare && !sp.HasBare) return;
             var rng = new DeterministicRng(LatticeHash.Hash(s * 31 + 7, v, seed ^ 0x5B17E5A1A5UL));
             var shape = Plan(sp, rng, v);
-            bodies[k] = PaintBody(sp, shape, iso, look.SpriteScale, sun, rng.NextULong());
+            var canvas = PaintBody(sp, shape, iso, look.SpriteScale, sun, rng.NextULong(), bare);
+            if (bare)
+            {
+                bares[k] = canvas;
+                return;
+            }
+            bodies[k] = canvas;
             shadows[k] = sp.Layer == FloraLayer.Standing && (shape.Casters.Count > 0 || shape.TrunkRadius > 0)
                 ? PaintShadow(shape, iso, look.SpriteScale / 2.0, sun)
                 : null;
         });
 
-        // Shelf packing, tallest first (ties by job order: deterministic).
-        var items = new List<(int Job, bool Shadow, SpriteCanvas Canvas, (int X, int Y, int W, int H) Box)>();
+        // Shelf packing, tallest first (ties by job order: deterministic). The leafless drawing
+        // takes its leafy one's box (same size, same foot).
+        var items = new List<(int Job, int Kind, SpriteCanvas Canvas, (int X, int Y, int W, int H) Box)>();
         for (var k = 0; k < jobs.Count; k++)
         {
-            items.Add((k, false, bodies[k], bodies[k].Bounds()));
-            if (shadows[k] is { } sh) items.Add((k, true, sh, sh.Bounds()));
+            var box = bodies[k].Bounds();
+            items.Add((k, 0, bodies[k], box));
+            if (shadows[k] is { } sh) items.Add((k, 1, sh, sh.Bounds()));
+            if (bares[k] is { } b) items.Add((k, 2, b, box));
         }
         var order = items.Select((it, i) => (it, i)).OrderByDescending(p => p.it.Box.H).ThenBy(p => p.i).Select(p => p.it).ToList();
-        var places = new Dictionary<(int, bool), (int X, int Y)>();
+        var places = new Dictionary<(int, int), (int X, int Y)>();
         int cx = Padding, cy = Padding, shelf = 0;
         foreach (var it in order)
         {
@@ -96,7 +119,7 @@ public static partial class FloraSprites
                 cy += shelf + Padding;
                 shelf = 0;
             }
-            places[(it.Job, it.Shadow)] = (cx, cy);
+            places[(it.Job, it.Kind)] = (cx, cy);
             cx += it.Box.W + Padding;
             shelf = Math.Max(shelf, it.Box.H);
         }
@@ -104,14 +127,14 @@ public static partial class FloraSprites
         while (height < cy + shelf + Padding) height *= 2;
 
         var rgba = new byte[AtlasWidth * height * 4];
-        var mask = new byte[AtlasWidth * height * 2];
-        var rects = new Dictionary<(int, bool), AtlasRect>();
+        var mask = new byte[AtlasWidth * height * 4];
+        var rects = new Dictionary<(int, int), AtlasRect>();
         foreach (var it in items)
         {
-            var (px, py) = places[(it.Job, it.Shadow)];
-            Blit(it.Canvas, it.Box, px, py, rgba, mask, it.Shadow);
-            var scale = it.Shadow ? look.SpriteScale / 2.0 : look.SpriteScale;
-            rects[(it.Job, it.Shadow)] = new AtlasRect(px, py, it.Box.W, it.Box.H,
+            var (px, py) = places[(it.Job, it.Kind)];
+            Blit(it.Canvas, it.Box, px, py, rgba, mask, it.Kind == 1);
+            var scale = it.Kind == 1 ? look.SpriteScale / 2.0 : look.SpriteScale;
+            rects[(it.Job, it.Kind)] = new AtlasRect(px, py, it.Box.W, it.Box.H,
                 it.Canvas.Anchor.X - it.Box.X, it.Canvas.Anchor.Y - it.Box.Y, scale);
         }
 
@@ -121,7 +144,7 @@ public static partial class FloraSprites
         {
             var (s, v) = jobs[k];
             if (v == 0) first[s] = k;
-            sprites[k] = new FloraSprite(s, v, rects[(k, false)], rects.GetValueOrDefault((k, true)));
+            sprites[k] = new FloraSprite(s, v, rects[(k, 0)], rects.GetValueOrDefault((k, 1)), rects.GetValueOrDefault((k, 2)));
         }
         return new FloraAtlas(AtlasWidth, height, rgba, mask, sprites, first);
     }
@@ -143,8 +166,12 @@ public static partial class FloraSprites
             rgba[o * 4 + 1] = (byte)Math.Round(Math.Clamp(c.G[i], 0, 1) * a * 255);
             rgba[o * 4 + 2] = (byte)Math.Round(Math.Clamp(c.B[i], 0, 1) * a * 255);
             rgba[o * 4 + 3] = (byte)Math.Round(a * 255);
-            mask[o * 2] = (byte)Math.Round(Math.Clamp(c.Foliage[i], 0, 1) * 255);
-            mask[o * 2 + 1] = (byte)Math.Round(Math.Clamp(c.Up[i], 0, 1) * 255);
+            mask[o * 4] = (byte)Math.Round(Math.Clamp(c.Foliage[i], 0, 1) * 255);
+            mask[o * 4 + 1] = (byte)Math.Round(Math.Clamp(c.Up[i], 0, 1) * 255);
+            // Leaf rank: the clump's, roughened per pixel so a clump frays before it goes.
+            var grain = SpriteCanvas.Value((box.X + x) / 1.7, (box.Y + y) / 1.7, 0xFA11UL);
+            mask[o * 4 + 2] = (byte)Math.Round(Math.Clamp(c.Rank[i] * 0.8 + grain * 0.2, 0, 1) * 255);
+            mask[o * 4 + 3] = (byte)Math.Round(Math.Clamp(c.Bloom[i], 0, 1) * 255);
         }
     }
 
@@ -221,12 +248,12 @@ public static partial class FloraSprites
 
     // ----- Bodies -----
 
-    private static SpriteCanvas PaintBody(FloraSpecies sp, ShapePlan plan, IsoProjection iso, int scale, SunLight sun, ulong seed)
+    private static SpriteCanvas PaintBody(FloraSpecies sp, ShapePlan plan, IsoProjection iso, int scale, SunLight sun, ulong seed, bool bare = false)
     {
         var k = iso.PixelsPerMetre * Math.Sqrt(2) * scale;
         var w = (int)Math.Ceiling(plan.Width * k * 1.35) + 8;
         var hpx = (int)Math.Ceiling((plan.Height * iso.HeightScale * iso.PixelsPerMetre + plan.Width * iso.PixelsPerMetre) * scale) + 12;
-        var c = new SpriteCanvas(w, hpx, new Vec2(w / 2.0, hpx - plan.Width * iso.PixelsPerMetre * scale * 0.6 - 5), iso, scale, sun);
+        var c = new SpriteCanvas(w, hpx, new Vec2(w / 2.0, hpx - plan.Width * iso.PixelsPerMetre * scale * 0.6 - 5), iso, scale, sun) { Bare = bare };
         var rng = new DeterministicRng(seed);
         Rgb Ramp(double t) => RampOf(sp, t);
 
@@ -253,10 +280,26 @@ public static partial class FloraSprites
             case FloraShape.Lily: Lily(c, sp, plan, rng, Ramp); break;
             case FloraShape.Boulder: Boulder(c, sp, new Vec2(0, 0), plan.Width / 2, plan.Height, rng); break;
             case FloraShape.Stones: Stones(c, sp, plan, rng); break;
+            case FloraShape.LeafPile: LeafPile(c, sp, plan, rng, Ramp); break;
             default: PaintProp(c, sp, plan, rng); break;
         }
-        if (sp.Layer == FloraLayer.Standing) c.Outline(sp.Dark * 0.45, 0.7);
+        if (sp.Layer == FloraLayer.Standing) c.Outline(bare ? sp.Trunk * 0.4 : sp.Dark * 0.45, 0.7);
+        if (!bare && sp.Seasons.Blossom is not null) MarkBlossom(c, seed);
         return c;
+    }
+
+    /// <summary>Blossom spots over the leafy pixels (the shader paints them in spring).</summary>
+    private static void MarkBlossom(SpriteCanvas c, ulong seed)
+    {
+        var px = Math.Max(1.1, 0.12 * c.PixelsPerMetre);
+        for (var y = 0; y < c.Height; y++)
+        for (var x = 0; x < c.Width; x++)
+        {
+            var i = y * c.Width + x;
+            if (c.Foliage[i] < 0.3) continue;
+            var v = SpriteCanvas.Value(x / px, y / px, seed ^ 0xB1055UL);
+            c.Bloom[i] = (float)(Math.Clamp((v - 0.58) * 6, 0, 1) * c.Foliage[i]);
+        }
     }
 
     private static Rgb RampOf(FloraSpecies sp, double t)
@@ -276,17 +319,55 @@ public static partial class FloraSprites
         return centre + new Vec3(Math.Cos(theta) * r * rx * depth, Math.Sin(theta) * r * rx * depth, z * rz * depth);
     }
 
-    /// <summary>Clumps sorted far to near, lower ones in more shade.</summary>
+    /// <summary>
+    /// Clumps sorted far to near, lower ones in more shade. Each clump gets its own leaf rank (the
+    /// order its leaves fall in). In the leafless drawing every clump becomes a limb from
+    /// <paramref name="from"/> (the trunk; at most just under the clump) with a spray of twigs
+    /// filling the clump's sphere, in <paramref name="wood"/>.
+    /// </summary>
     private static void Crown(SpriteCanvas c, List<(Vec3 P, double R, double Squash)> clumps, Vec3 centre, double rz,
-        Func<double, Rgb> ramp, ulong seed, double leaf, double rough, double shadeBase = 0)
+        Func<double, Rgb> ramp, ulong seed, double leaf, double rough, Vec3 from, Rgb wood, double limb, double shadeBase = 0)
     {
         var view = c.ToViewer;
         var bottom = centre.Z - rz;
         var i = 0;
         foreach (var (p, r, squash) in clumps.OrderBy(cl => Vec3.Dot(cl.P, view)))
         {
+            var clumpSeed = seed + (ulong)i++ * 7919;
             var lowness = 1 - Math.Clamp((p.Z - bottom) / (2 * rz), 0, 1);
-            c.Clump(p, r, squash, centre, rz * 1.2, ramp, shadeBase + 0.28 * lowness, seed + (ulong)i++ * 7919, leaf, rough);
+            if (c.Bare)
+            {
+                Branches(c, from, p, r * squash, wood, limb, lowness, clumpSeed);
+                continue;
+            }
+            c.CurrentRank = SpriteCanvas.Value(i * 3.7, 1.3, seed ^ 0x7A11UL);
+            c.Clump(p, r, squash, centre, rz * 1.2, ramp, shadeBase + 0.28 * lowness, clumpSeed, leaf, rough);
+        }
+        c.CurrentRank = 0;
+    }
+
+    /// <summary>One limb from the trunk into a clump's place and a spray of twigs, lit from above.</summary>
+    private static void Branches(SpriteCanvas c, Vec3 from, Vec3 clump, double radius, Rgb wood, double limb, double shade, ulong seed)
+    {
+        var rng = new DeterministicRng(seed ^ 0xB4AEUL);
+        var start = new Vec3(from.X, from.Y, Math.Min(from.Z, clump.Z - radius * 0.4));
+        var lit = 0.85 - 0.3 * shade;
+        Rgb Wood(double t) => wood * (lit + 0.2 * t);
+        c.Stroke(start, clump, limb, limb * 0.45, Wood, 0);
+        var twigs = 5 + rng.NextInt(0, 4);
+        for (var k = 0; k < twigs; k++)
+        {
+            var a = rng.NextDouble() * Math.Tau;
+            var up = 0.2 + 0.8 * rng.NextDouble();
+            var dir = new Vec3(Math.Cos(a) * (1 - up * 0.5), Math.Sin(a) * (1 - up * 0.5), up).Normalized();
+            var root = start + (clump - start) * (0.55 + 0.45 * rng.NextDouble());
+            var tip = root + dir * radius * (0.6 + 0.35 * rng.NextDouble());
+            c.Stroke(root, tip, limb * 0.4, 0.012, t => wood * (lit + 0.25 * t), 0, 0.95, 0.7);
+            // A fork near the tip.
+            var mid = root + (tip - root) * 0.6;
+            var b = a + (rng.NextDouble() - 0.5) * 1.6;
+            var fork = mid + new Vec3(Math.Cos(b), Math.Sin(b), 0.6).Normalized() * radius * 0.35;
+            c.Stroke(mid, fork, limb * 0.2, 0.01, t => wood * (lit + 0.3 * t), 0, 0.8, 0.6);
         }
     }
 
@@ -308,7 +389,7 @@ public static partial class FloraSprites
         var n = 11 + rng.NextInt(0, 6);
         for (var i = 0; i < n; i++)
             clumps.Add((RandomInEllipsoid(rng, centre, rx * 0.62, rz * 0.6, 0.45), rx * (0.36 + 0.16 * rng.NextDouble()), 0.92));
-        Crown(c, clumps, centre, rz, ramp, rng.NextULong(), 0.16, 0.24);
+        Crown(c, clumps, centre, rz, ramp, rng.NextULong(), 0.16, 0.24, top, sp.Trunk * 0.85, plan.TrunkRadius * 0.55);
     }
 
     private static void Birch(SpriteCanvas c, FloraSpecies sp, ShapePlan plan, DeterministicRng rng, Func<double, Rgb> ramp)
@@ -333,7 +414,7 @@ public static partial class FloraSprites
             for (var i = 0; i < m; i++)
                 clumps.Add((RandomInEllipsoid(rng, gc, spread * 0.5, h * 0.1, 0.3), spread * (0.4 + 0.14 * rng.NextDouble()), 0.85));
         }
-        Crown(c, clumps, centre, h * 0.3, ramp, rng.NextULong(), 0.11, 0.34);
+        Crown(c, clumps, centre, h * 0.3, ramp, rng.NextULong(), 0.11, 0.34, new Vec3(0, 0, plan.TrunkTop), sp.Trunk * 0.45, plan.TrunkRadius * 0.45);
     }
 
     private static void Conifer(SpriteCanvas c, FloraSpecies sp, ShapePlan plan, DeterministicRng rng, Func<double, Rgb> ramp, int tiers, double jag)
@@ -376,7 +457,8 @@ public static partial class FloraSprites
                 t -= 0.3 * Math.Clamp(1 - along * 1.6, 0, 1) * (i == tiers - 1 ? 0 : 1); // under the tier above
                 t -= 0.18 * (1 - f);
                 var edgeA = Math.Clamp(bottom - py + 0.5, 0, 1);
-                c.Paint(x, y, ramp(t), edgeA, 1, Math.Max(0, n.Z) * (1 - along * 0.6));
+                // Snow lies on the upper side of each tier of branches, thinning down it.
+                c.Paint(x, y, ramp(t), edgeA, 1, Math.Max(0, n.Z) * Math.Pow(1 - Math.Clamp(along, 0, 1), 1.6));
             }
         }
     }
@@ -402,7 +484,7 @@ public static partial class FloraSprites
             for (var i = 0; i < m; i++)
                 clumps.Add((RandomInEllipsoid(rng, gc, rx * 0.45, h * 0.035, 0.3), rx * (0.34 + 0.12 * rng.NextDouble()), 0.62));
         }
-        Crown(c, clumps, centre, h * 0.12, ramp, rng.NextULong(), 0.1, 0.3);
+        Crown(c, clumps, centre, h * 0.12, ramp, rng.NextULong(), 0.1, 0.3, trunkTop, sp.Trunk * 0.7, plan.TrunkRadius * 0.5);
     }
 
     private static void Poplar(SpriteCanvas c, FloraSpecies sp, ShapePlan plan, DeterministicRng rng, Func<double, Rgb> ramp)
@@ -410,6 +492,7 @@ public static partial class FloraSprites
         var h = plan.Height;
         var rx = plan.Width / 2;
         c.Trunk(new Vec2(0, 0), 0, plan.TrunkTop + 1, plan.TrunkRadius, plan.TrunkRadius * 0.6, sp.Trunk, 0.3, rng.NextULong());
+        if (c.Bare) c.Stroke(new Vec3(0, 0, plan.TrunkTop + 0.8), new Vec3(0, 0, h * 0.95), plan.TrunkRadius * 0.6, plan.TrunkRadius * 0.15, t => sp.Trunk * (0.8 + 0.2 * t), 0);
         var rz = (h - plan.TrunkTop) / 2;
         var centre = new Vec3(0, 0, plan.TrunkTop + rz);
         var clumps = new List<(Vec3, double, double)>();
@@ -421,7 +504,7 @@ public static partial class FloraSprites
             var taper = 1 - Math.Pow(Math.Abs(p.Z - centre.Z) / rz, 2) * 0.4;
             clumps.Add((new Vec3(p.X * taper, p.Y * taper, p.Z), rx * (0.68 + 0.18 * rng.NextDouble()) * taper, 1.1));
         }
-        Crown(c, clumps, centre, rz, ramp, rng.NextULong(), 0.12, 0.26);
+        Crown(c, clumps, centre, rz, ramp, rng.NextULong(), 0.12, 0.26, new Vec3(0, 0, h * 0.9), sp.Trunk * 0.85, plan.TrunkRadius * 0.35);
     }
 
     private static void Willow(SpriteCanvas c, FloraSpecies sp, ShapePlan plan, DeterministicRng rng, Func<double, Rgb> ramp)
@@ -435,7 +518,7 @@ public static partial class FloraSprites
         var n = 9 + rng.NextInt(0, 4);
         for (var i = 0; i < n; i++)
             clumps.Add((RandomInEllipsoid(rng, centre, rx * 0.6, rz * 0.5, 0.4), rx * (0.36 + 0.12 * rng.NextDouble()), 0.75));
-        Crown(c, clumps, centre, rz, ramp, rng.NextULong(), 0.12, 0.2);
+        Crown(c, clumps, centre, rz, ramp, rng.NextULong(), 0.12, 0.2, new Vec3(0, 0, plan.TrunkTop + 0.3), sp.Trunk * 0.9, plan.TrunkRadius * 0.6);
         // Hanging curtains of thin twigs from the lower edge of the crown.
         var strands = 70 + rng.NextInt(0, 30);
         var list = new List<(Vec3 From, Vec3 To, double T)>();
@@ -452,7 +535,9 @@ public static partial class FloraSprites
             var front = Vec3.Dot(new Vec3(from.X, from.Y, 0).Normalized(), c.ToViewer) > -0.1;
             if (!front) continue;
             var lit = c.Light(new Vec3(from.X, from.Y, rx * 0.3).Normalized());
-            c.Stroke(from, to, 0.07, 0.035, s => ramp(lit * 0.8 + 0.25 + t * 0.2 - s * 0.25), 1, 0.9);
+            // Leafless, the curtains stay: bare yellowish withies.
+            if (c.Bare) c.Stroke(from, to, 0.04, 0.02, s => new Rgb(0.62, 0.55, 0.3) * (lit * 0.5 + 0.6 - s * 0.2), 0, 0.75);
+            else c.Stroke(from, to, 0.07, 0.035, s => ramp(lit * 0.8 + 0.25 + t * 0.2 - s * 0.25), 1, 0.9);
         }
     }
 
@@ -492,8 +577,8 @@ public static partial class FloraSprites
             var p = RandomInEllipsoid(rng, centre, rx * 0.55, rz * 0.45, 0.3);
             clumps.Add((p with { Z = Math.Max(p.Z, rz * 0.45) }, rx * (0.42 + 0.15 * rng.NextDouble()), 0.85));
         }
-        Crown(c, clumps, centre, rz, ramp, rng.NextULong(), 0.09, 0.26);
-        if (berries is not { } berry) return;
+        Crown(c, clumps, centre, rz, ramp, rng.NextULong(), 0.09, 0.26, new Vec3(0, 0, rz * 0.2), sp.Trunk, 0.05);
+        if (berries is not { } berry || c.Bare) return;
         var count = 14 + rng.NextInt(0, 10);
         for (var i = 0; i < count; i++)
         {
@@ -732,6 +817,29 @@ public static partial class FloraSprites
         foreach (var (p, r) in list.OrderBy(s => s.P.X + s.P.Y))
             Boulder(c, sp, p, r, r * 1.2, rng);
         c.Outline(sp.Dark * 0.5, 0.45);
+    }
+
+    /// <summary>A low drift of fallen leaves (stage R7: shows in autumn): a soft mound, then single leaves of the accent colours over and around it.</summary>
+    private static void LeafPile(SpriteCanvas c, FloraSpecies sp, ShapePlan plan, DeterministicRng rng, Func<double, Rgb> ramp)
+    {
+        var seed = rng.NextULong();
+        c.GroundBlob(new Vec2(0, 0), plan.Width * 0.38, (x, y, d) =>
+        {
+            var n = SpriteCanvas.Value(x / 1.6, y / 1.6, seed) * 0.7 + SpriteCanvas.Value(x / 4.0, y / 4.0, seed + 5) * 0.5;
+            return ramp(n * 0.9 + (1 - d) * 0.25);
+        }, 0.9, 1, rng.NextULong(), 0.45);
+        var leaves = 18 + rng.NextInt(0, 14);
+        for (var i = 0; i < leaves; i++)
+        {
+            var a = rng.NextDouble() * Math.Tau;
+            var r = plan.Width * 0.48 * Math.Sqrt(rng.NextDouble());
+            var p = new Vec2(Math.Cos(a), Math.Sin(a)) * r;
+            var h = plan.Height * Math.Max(0, 1 - r / (plan.Width * 0.45)) * (0.5 + 0.5 * rng.NextDouble());
+            var colour = sp.Accents.Count > 0 && rng.NextDouble() < 0.6 ? sp.Accents[rng.NextInt(0, sp.Accents.Count)] : ramp(0.3 + 0.7 * rng.NextDouble());
+            var q = new Vec3(p, h);
+            var size = plan.Width * (0.045 + 0.03 * rng.NextDouble());
+            c.Clump(q, size, 0.55, q, 0, t => (colour * 0.7).Lerp(colour, t), 0, rng.NextULong(), 0.5, 0.3, 0);
+        }
     }
 
     // ----- Shadows -----

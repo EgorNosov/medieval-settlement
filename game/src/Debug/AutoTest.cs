@@ -727,6 +727,13 @@ public partial class AutoTest : Node
     /// technology that unlocks the trading post, the upgrade button, and a caravan trading by an
     /// order set in the trade panel. Long waits are fast-forwarded tick by tick.
     /// </summary>
+    /// <summary>Distance between two positions in the year (wrapping round).</summary>
+    private static double YearGap(double a, double b)
+    {
+        var d = Math.Abs(a - b) % 1;
+        return Math.Min(d, 1 - d);
+    }
+
     private async Task Seasons()
     {
         var sim = _main.Sim;
@@ -737,7 +744,17 @@ public partial class AutoTest : Node
         await Frames(15);
         Check("top bar shows season and weather", hud.TimeLabel.Text.Contains(world.Season.Name) && hud.TimeLabel.Text.Contains(world.Weather.Name),
             hud.TimeLabel.Text);
-        Check("land is tinted by the season", _main.WorldView.Terrain.Modulate == new Color(world.Season.Tint), $"{_main.WorldView.Terrain.Modulate}");
+        var pausedYear = _main.WorldView.Season.Year;
+        var pausedTable = _main.WorldView.Flora.PhenologyTable.ToArray();
+        await Frames(20);
+        Check("on pause the year stands still", _main.WorldView.Season.Year == pausedYear
+            && _main.WorldView.Flora.PhenologyTable.SequenceEqual(pausedTable), $"{pausedYear} -> {_main.WorldView.Season.Year}");
+        // Stage R7: the season is in the plants, the ground and the snow, not a tint over the land.
+        var seasonNow = _main.WorldView.Season;
+        Check("the season is drawn by plants and ground, not a tint",
+            _main.WorldView.Terrain.Modulate == Colors.White && YearGap(seasonNow.Year, world.YearPosition(0)) < 0.05
+            && Math.Abs(_main.WorldView.Flora.Year - seasonNow.Year) < 1e-4,
+            $"modulate {_main.WorldView.Terrain.Modulate}, year {seasonNow.Year:0.000} vs {world.YearPosition(0):0.000}, flora {_main.WorldView.Flora.Year:0.000}");
         var storePos = world.Storages().First().Building.Position;
         var deaths = new System.Collections.Generic.List<string>();
         using var deathLog = sim.Events.Subscribe<Settlement.Simulation.Population.SettlerDied>(e => deaths.Add($"day {world.Day} {e.Cause}"));
@@ -1596,6 +1613,7 @@ public partial class AutoTest : Node
         await ClickButton("cr:weather");
         await Step();
         Check("creative: weather chosen", world.Creative.Weather == 0 && world.Climate.Weather == 0);
+        await CheckSeasonLooks(world);
         await ClickButton("cr:infinite");
         await Step();
         Check("creative: infinite resources off", !world.Creative.InfiniteResources);
@@ -1624,6 +1642,7 @@ public partial class AutoTest : Node
         await Shot("32_creative");
         await ClickButton("creative");
         await CheckPeopleLife(world);
+        await CheckWinterSave();
 
         // ---------- Load from the main menu ----------
         await TapKey(Key.Escape);
@@ -1634,6 +1653,83 @@ public partial class AutoTest : Node
         Check("load from the main menu returns to the ordinary game", !_main.Sim.World.Creative.Enabled && !hud.Buttons["creative"].IsVisibleInTree()
             && StateJson(_main.Sim) == savedJson);
         await Shot("33_final");
+    }
+
+    /// <summary>
+    /// Stage R7 in the creative panel: a fixed season and the snow button change what the land
+    /// shows (plants' table, ground, roofs, roads, fields, clothes), never the simulation's game.
+    /// </summary>
+    private async Task CheckSeasonLooks(GameWorld world)
+    {
+        var view = _main.WorldView;
+        var visuals = _main.Visuals;
+        var summerYear = view.Flora.Year;
+        var summerTable = view.Flora.PhenologyTable.ToArray();
+        var summerGround = view.Terrain.Ground;
+        var oak = visuals.Flora.Find("oak")!.Index;
+        var buckets = visuals.Seasons.Buckets;
+        double OakLeaf() => view.Flora.PhenologyTable[oak * buckets * 4] / 255.0;
+        var summerLeaf = OakLeaf();
+        // Summer (1) → autumn → winter.
+        await ClickButton("cr:season");
+        await ClickButton("cr:season");
+        await Step();
+        await Frames(3);
+        Check("creative: winter chosen", world.Climate.Season == 3 && world.Season.Id == "winter", world.Season.Id);
+        Check("creative winter: the plants' year moved", YearGap(view.Flora.Year, summerYear) > 0.3
+            && !view.Flora.PhenologyTable.SequenceEqual(summerTable), $"{summerYear:0.000} -> {view.Flora.Year:0.000}");
+        Check("creative winter: oaks are bare", summerLeaf > 0.9 && OakLeaf() < 0.1, $"{summerLeaf:0.00} -> {OakLeaf():0.00}");
+        Check("creative winter: the ground changed", view.Terrain.Ground != summerGround && view.Terrain.Ground.Turn > summerGround.Turn,
+            $"{summerGround} -> {view.Terrain.Ground}");
+        Check("creative winter: leafless trees cast thin shadows", view.Terrain.LeafyShadow < 0.5, $"{view.Terrain.LeafyShadow:0.00}");
+
+        // The snow button: 0 → 0.35 → 0.7 (held, since snow can lie in winter).
+        await ClickButton("cr:snow");
+        await ClickButton("cr:snow");
+        await ClickButton("cr:snow");
+        await Step();
+        await Frames(3);
+        var snow = view.Season.Snow;
+        Check("creative: snow cover chosen", world.Creative.Snow is { } cs && Math.Abs(cs - 0.7) < 1e-9 && Math.Abs(world.Climate.Snow - 0.7) < 1e-9,
+            $"{world.Creative.Snow} / {world.Climate.Snow}");
+        Check("snow lies on the land, roofs and roads", snow > 0.6 && BuildingView.Snow > 0.6 && view.Roads.Snow > 0.6,
+            $"land {snow:0.00}, roofs {BuildingView.Snow:0.00}, roads {view.Roads.Snow:0.00}");
+        var fields = world.Buildings.Where(b => world.Defs.Building(b.DefId).Field).Select(b => view.GetBuildingView(b.Id)).Where(v => v is not null).ToList();
+        Check("snow lies on the fields", fields.Count == 0 || fields.All(v => v!.FieldSnow > 0.6), $"{fields.Count} fields");
+        var winterDressed = world.Settlers.Count(x => view.GetSettlerView(x.Id)?.Winter == true);
+        Check("some people put on winter clothes", winterDressed > 0 && winterDressed < world.SettlerCount + 1
+            && world.Settlers.Where(x => x.Soldier is not null).All(x => view.GetSettlerView(x.Id)?.Winter != true),
+            $"{winterDressed} of {world.SettlerCount}");
+        await Shot("32a_creative_winter");
+    }
+
+    /// <summary>A winter game (stage R7) saved and loaded: the same snow, ice, plants and clothes.</summary>
+    private async Task CheckWinterSave()
+    {
+        var sim = _main.Sim;
+        await TapKey(Key.Escape);
+        await ClickButton("game:save");
+        var json = StateJson(sim);
+        var season = _main.WorldView.Season;
+        var table = _main.WorldView.Flora.PhenologyTable.ToArray();
+        var dressed = sim.World.Settlers.Where(x => _main.WorldView.GetSettlerView(x.Id)?.Winter == true).Select(x => x.Id).ToList();
+        await ClickButton("slot:slot3");
+        await Frames(2);
+        await ClickButton("slots:back");
+        await ClickButton("game:load");
+        await ClickButton("slot:slot3");
+        await Frames(4);
+        var loaded = _main.Sim;
+        var now = _main.WorldView.Season;
+        // The state is identical; the view may differ by less than one tick (it is drawn between
+        // ticks, and a loaded clock starts at the tick itself).
+        Check("winter save loads with the same climate", loaded != sim && StateJson(loaded) == json
+            && Math.Abs(now.Snow - season.Snow) < 1e-3 && Math.Abs(now.Ice - season.Ice) < 1e-3 && YearGap(now.Year, season.Year) < 1e-3,
+            $"{season} -> {now}");
+        Check("winter save: the same plants and clothes", _main.WorldView.Flora.PhenologyTable.SequenceEqual(table)
+            && loaded.World.Settlers.Where(x => _main.WorldView.GetSettlerView(x.Id)?.Winter == true).Select(x => x.Id).SequenceEqual(dressed),
+            $"{dressed.Count} dressed");
+        await Shot("32b_winter_loaded");
     }
 
     /// <summary>A 12 m east-west line near a spot where every palisade segment can stand.</summary>

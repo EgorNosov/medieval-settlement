@@ -11,6 +11,38 @@ uniform float detail = 0.0;
 // here costs one texture read instead of a transparent layer over the ground.
 uniform sampler2D plant_shadows : filter_linear_mipmap, repeat_disable;
 uniform float plant_shadow_strength = 0.0;
+// R: shadows all year; G: shadows of trees that lose their leaves, weighed by how leafy they are
+// now (bare branches still cast a thin one).
+uniform float leafy_shadow = 1.0;
+
+// Seasons (stage R7; amounts from seasons.json "ground" by Settlement.Presentation.Seasons, the
+// snow from the climate). What is green in the baked ground dries, greens, takes fallen leaves
+// under deciduous crowns; snow lies over everything, thinner under crowns.
+uniform bool seasonal = false;
+// R = deciduous crowns, G = any crown (same UV as the ground).
+uniform sampler2D canopy : filter_linear, repeat_disable;
+uniform float ground_turn = 0.0;
+uniform float ground_fresh = 0.0;
+uniform float ground_litter = 0.0;
+uniform float ground_wet = 0.0;
+uniform float snow = 0.0;
+uniform vec4 turn_dark : source_color = vec4(0.36, 0.33, 0.2, 1.0);
+uniform vec4 turn_light : source_color = vec4(0.71, 0.64, 0.42, 1.0);
+uniform vec4 fresh_colour : source_color = vec4(0.5, 0.75, 0.27, 1.0);
+uniform vec4 litter_dark : source_color = vec4(0.43, 0.21, 0.08, 1.0);
+uniform vec4 litter_light : source_color = vec4(0.77, 0.47, 0.16, 1.0);
+uniform vec4 snow_colour : source_color = vec4(0.93, 0.95, 0.98, 1.0);
+uniform vec4 snow_shade : source_color = vec4(0.72, 0.78, 0.86, 1.0);
+// Water (same data texture and UV as water.gdshader: RG flow, B depth, A water share) and the ice
+// rule shared with it: see Settlement.Presentation.Seasons.IceLook.
+uniform sampler2D water_data : filter_linear, repeat_disable;
+uniform bool has_water = false;
+uniform float ice = 0.0;
+uniform float ice_deep = 0.85;
+uniform float ice_current = 0.7;
+uniform vec4 ice_colour : source_color = vec4(0.7, 0.82, 0.88, 1.0);
+
+const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 
 float hash(vec2 p) {
 	p = mod(p, 4096.0);
@@ -26,8 +58,52 @@ float value_noise(vec2 p) {
 }
 
 void fragment() {
+	if (seasonal) {
+		vec3 base = COLOR.rgb;
+		vec2 t = UV * texels;
+		float green = clamp((base.g - max(base.r, base.b)) * 7.0, 0.0, 1.0);
+		float lum = dot(base, LUMA);
+		// Spring green, then the grass drying (by the painted brightness, so light and shade stay).
+		base = mix(base, mix(fresh_colour.rgb * 0.55, fresh_colour.rgb, clamp(lum * 1.7, 0.0, 1.0)), green * ground_fresh * 0.45);
+		base = mix(base, mix(turn_dark.rgb, turn_light.rgb, clamp(lum * 1.7, 0.0, 1.2)), green * ground_turn);
+		// Fallen leaves under deciduous crowns, in blotches. (Uniform and canopy checks skip the
+		// noise where nothing lies: most of the year and most of the map.)
+		vec2 crowns = (ground_litter > 0.001 || snow > 0.0) ? texture(canopy, UV).rg : vec2(0.0);
+		float litter = crowns.r * ground_litter;
+		if (litter > 0.002) {
+			float speck = value_noise(t * 1.6) * 0.6 + value_noise(t * 4.1 + 9.0) * 0.4;
+			float leaves = clamp(litter * (0.4 + speck * 1.1), 0.0, 1.0);
+			base = mix(base, mix(litter_dark.rgb, litter_light.rgb, speck) * (0.8 + lum * 0.6), leaves * 0.85);
+		}
+		// The wet thaw.
+		base *= 1.0 - ground_wet * 0.1 * (0.5 + green * 0.5);
+		// Water: no snow on open water; ice from the shore out, with snow drifting over it.
+		float wa = 0.0;
+		float frozen = 0.0;
+		if (has_water && (ice > 0.0 || snow > 0.0)) {
+			vec4 wd = texture(water_data, UV);
+			wa = smoothstep(0.05, 0.5, wd.a);
+			float current = clamp(length(wd.rg * 2.0 - 1.0) * 1.4 - 0.15, 0.0, 1.0);
+			frozen = smoothstep(0.0, 1.0, clamp((ice * 1.15 - wd.b * ice_deep - current * ice_current - 0.05) / 0.08, 0.0, 1.0)) * wa;
+			// Clear ice keeps a hint of the depth below it.
+			base = mix(base, ice_colour.rgb * (0.78 + lum * 0.55), frozen * 0.85);
+		}
+		// Snow: patchy while thin (drifts and bare spots), whole when deep, thinner under crowns.
+		if (snow > 0.0) {
+			float n = value_noise(t * 0.22) * 0.55 + value_noise(t * 0.9 + 5.0) * 0.3 + value_noise(t * 3.1 + 2.0) * 0.15;
+			float depth = snow * 1.4 - n * 0.55 - crowns.g * 0.45 * (1.0 - snow * 0.6);
+			float cover = smoothstep(0.05, 0.3, depth);
+			vec3 white = mix(snow_shade.rgb, snow_colour.rgb, clamp(lum * 1.9, 0.0, 1.0));
+			// Wind sweeps the ice, so it holds less snow than the land.
+			cover *= mix(1.0, frozen * smoothstep(0.2, 0.55, depth - 0.25), wa);
+			base = mix(base, white, cover);
+		}
+		COLOR.rgb = base;
+	}
 	if (plant_shadow_strength > 0.0) {
-		COLOR.rgb *= 1.0 - texture(plant_shadows, UV).r * plant_shadow_strength;
+		vec2 sh = texture(plant_shadows, UV).rg;
+		float shade = 1.0 - (1.0 - sh.r) * (1.0 - sh.g * leafy_shadow);
+		COLOR.rgb *= 1.0 - shade * plant_shadow_strength;
 	}
 	if (detail > 0.0) {
 		vec2 t = UV * texels;

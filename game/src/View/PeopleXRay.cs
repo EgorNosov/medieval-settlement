@@ -13,7 +13,8 @@ namespace Settlement.Game.View;
 /// outlines, the opaque pixels of the tree sprites), so the visible part of a half-hidden figure
 /// keeps its own colours and only the hidden part turns pale. One mask holds every covering
 /// shape (one extra render pass, not one per person). Drawn above every object; which people are
-/// hidden, and by what, <see cref="WorldView"/> works out once per tick.
+/// hidden, and by what, <see cref="WorldView"/> works out once per tick. A tree out of leaf covers
+/// with its bare branches only (stage R7), so people walking through a winter wood stay in colour.
 /// </summary>
 public partial class PeopleXRay : Node2D
 {
@@ -47,11 +48,19 @@ void fragment() {
             if (Flora?.AtlasTexture is not { } texture) return;
             foreach (var p in Plants)
             {
-                var rect = Flora.Atlas.Sprite(p.Species, p.Variant).Body;
+                var sprite = Flora.Atlas.Sprite(p.Species, p.Variant);
+                var rect = sprite.Body;
                 var s = (float)(p.Scale / rect.PixelsPerScreenPixel);
+                var dest = new Rect2(-(float)rect.AnchorX * s, -(float)rect.AnchorY * s, rect.Width * s, rect.Height * s);
                 DrawSetTransform(Units.ToScreen(p.Position), 0, new Vector2(p.Flip ? -1 : 1, 1));
-                DrawTextureRectRegion(texture, new Rect2(-(float)rect.AnchorX * s, -(float)rect.AnchorY * s, rect.Width * s, rect.Height * s),
-                    new Rect2(rect.X, rect.Y, rect.Width, rect.Height));
+                // The season's drawing (stage R7): the leafless one, with the crown over it as far as it is in leaf.
+                var leaf = (float)Flora.LeafOf(p);
+                if (sprite.HasBare && leaf < 0.999f)
+                {
+                    DrawTextureRectRegion(texture, dest, new Rect2(sprite.Bare.X, sprite.Bare.Y, rect.Width, rect.Height));
+                    if (leaf > 0.01f) DrawTextureRectRegion(texture, dest, new Rect2(rect.X, rect.Y, rect.Width, rect.Height), new Color(1, 1, 1, leaf));
+                }
+                else DrawTextureRectRegion(texture, dest, new Rect2(rect.X, rect.Y, rect.Width, rect.Height));
             }
             DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         }

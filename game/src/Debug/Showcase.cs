@@ -65,6 +65,14 @@ public partial class Showcase : Node
             return;
         }
 
+        if (only == "seasons")
+        {
+            await Seasons(world, map);
+            GD.Print("SHOWCASE done");
+            GetTree().Quit(0);
+            return;
+        }
+
         if (only == "nature")
         {
             await Nature(world, map);
@@ -399,6 +407,126 @@ public partial class Showcase : Node
             if (!world.Map.InWorldBounds(p) || world.Map.TerrainAtWorld(p) == forest) return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Stage R7: the same places in each season (fixed in creative mode, which shows the middle of
+    /// the season; winter with a snow cover), then a walk through one year day by day with the
+    /// climate's own snow and ice, every few days a frame of the forest edge and the village.
+    /// </summary>
+    private async Task Seasons(GameWorld world, TerrainMap map)
+    {
+        var sim = _main.Sim;
+        // A small village by the start: houses, a well, a farm with its field, a woodcutter.
+        var start = map.StartPosition;
+        // Roads through the village (snow on them, the wet thaw): laid first, the houses then keep off them.
+        var roadDef = world.Defs.Roads[0].Id;
+        var spokes = new List<double>();
+        var lastError = PlacementError.None;
+        // The hub: the free spot nearest the start.
+        var hub = start;
+        for (var r = 0.0; r < 30 && world.CheckRoadPlacement(roadDef, hub, hub + new Vec2(2, 0)) != PlacementError.None; r += 1.5)
+        for (var k = 0; k < 12; k++)
+        {
+            var p = start + new Vec2(Math.Cos(k * Math.Tau / 12), Math.Sin(k * Math.Tau / 12)) * r;
+            if (world.CheckRoadPlacement(roadDef, p, p + new Vec2(2, 0)) == PlacementError.None) { hub = p; break; }
+        }
+        for (var a = 0.0; a < Math.Tau && spokes.Count < 4; a += 0.2)
+        {
+            if (spokes.Any(x => Math.Abs(Math.IEEERemainder(x - a, Math.Tau)) < 1.1)) continue;
+            var dir = new Vec2(Math.Cos(a), Math.Sin(a));
+            for (var len = 44.0; len >= 14; len -= 3)
+            {
+                var err = world.CheckRoadPlacement(roadDef, hub, hub + dir * len);
+                if (err != PlacementError.None) { lastError = err; continue; }
+                sim.Enqueue(new PlaceRoadCommand(roadDef, hub, hub + dir * len));
+                sim.StepOnce();
+                spokes.Add(a);
+                break;
+            }
+        }
+        if (spokes.Count == 0) GD.Print($"SHOWCASE season roads skipped: {lastError}");
+        var placed = 0;
+        foreach (var def in new[] { "house", "house", "house", "well", "farm", "field", "woodcutter", "house", "storehouse", "house" })
+        {
+            for (var r = 10.0; r < 60; r += 3)
+            {
+                var done = false;
+                for (var a = 0.0; a < Math.Tau && !done; a += 0.5)
+                {
+                    var p = start + new Vec2(Math.Cos(a + placed), Math.Sin(a + placed)) * r;
+                    if (world.CheckBuildingPlacement(def, p, 0.3) != PlacementError.None) continue;
+                    sim.Enqueue(new PlaceBuildingCommand(def, p, 0.3));
+                    sim.StepOnce();
+                    done = true;
+                }
+                if (done) break;
+            }
+            placed++;
+        }
+        sim.Enqueue(new FinishAllConstructionCommand());
+        sim.StepOnce();
+        Vec2? Mix(string a, string b)
+        {
+            var ia = world.Defs.TerrainIndexOf(a);
+            var ib = world.Defs.TerrainIndexOf(b);
+            return Spot(map, c => c == ia ? 1 : c == ib ? -1 : -3, balanced: true);
+        }
+        Vec2? Only(string a)
+        {
+            var ia = world.Defs.TerrainIndexOf(a);
+            return Spot(map, c => c == ia ? 1 : 0);
+        }
+        var scenes = new List<(string Name, Vec2 At, float Zoom)> { ("village", start, 1.7f) };
+        void Add(string name, Vec2? at, float zoom) { if (at is { } p) scenes.Add((name, p, zoom)); }
+        Add("people", start, 4.0f);
+        Add("forest", Only("forest"), 2.4f);
+        Add("forest_edge", Mix("grass", "forest"), 2.0f);
+        Add("meadow", Only("grass"), 3.2f);
+        Add("lake", Mix("sand", "shallow_water"), 1.8f);
+        Add("river", Mix("river", "grass"), 2.2f);
+        Add("marsh", Mix("marsh", "grass"), 2.2f);
+        Add("hills", Mix("grass", "rock"), 1.8f);
+
+        for (var s = 0; s < world.Defs.Seasons.Count; s++)
+        {
+            var id = world.Defs.Seasons[s].Id;
+            sim.Enqueue(new SetSeasonCommand(s));
+            sim.Enqueue(new SetSnowCommand(id == "winter" ? 0.75 : null));
+            sim.StepOnce();
+            if (id == "winter")
+            {
+                // A fixed winter settles over days: let the ice build as it would.
+                var perDay = (long)(world.Defs.Calendar.SecondsPerDay * sim.Clock.TicksPerSecond);
+                for (var d = 1; d <= 8; d++)
+                {
+                    sim.Clock.RestoreTick((world.Day + 1) * perDay + perDay / 2);
+                    sim.StepOnce();
+                }
+            }
+            GD.Print($"SHOWCASE season {id}: snow {world.Climate.Snow:0.00}, ice {world.Climate.Ice:0.00}, roads {world.RoadCount}");
+            foreach (var (name, at, zoom) in scenes) await Shot($"season_{s}_{id}_{name}", at, zoom);
+        }
+
+        // One year day by day, from the first day of spring, with the climate's own snow.
+        sim.Enqueue(new SetSeasonCommand(null));
+        sim.Enqueue(new SetSnowCommand(null));
+        sim.Enqueue(new SetWeatherCommand(null));
+        sim.StepOnce();
+        var ticksPerDay = (long)(world.Defs.Calendar.SecondsPerDay * sim.Clock.TicksPerSecond);
+        var year = world.Defs.Calendar.DaysPerYear;
+        var first = (world.Day / year + 1) * year;
+        for (var d = 0; d < year; d++)
+        {
+            // Each day's climate applied once; the frame shows noon.
+            sim.Clock.RestoreTick((first + d) * ticksPerDay + ticksPerDay / 2);
+            sim.StepOnce();
+            if (d % 4 != 0) continue;
+            var c = world.Climate;
+            GD.Print($"SHOWCASE year day {d}: {world.Season.Id}, {world.Weather.Id}, snow {c.Snow:0.00}, ice {c.Ice:0.00}");
+            if (scenes.FirstOrDefault(x => x.Name == "forest_edge") is { Name: not null } edge) await Shot($"year_{d:00}_forest_edge", edge.At, edge.Zoom);
+            await Shot($"year_{d:00}_village", start, 1.7f);
+        }
     }
 
     private async Task Transition(string name, TerrainMap map, GameWorld world, string a, string b, float zoom = 1.6f)

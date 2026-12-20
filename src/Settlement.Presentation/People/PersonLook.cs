@@ -21,6 +21,29 @@ public sealed record PersonLook(
 
 public static class PersonLooks
 {
+    /// <summary>
+    /// Whether a person wears winter clothes at this cold (0..1): a pure function of the seed, the
+    /// person's key and the cold, so it changes only when the season does.
+    /// </summary>
+    public static bool WearsWinter(PeopleLook look, ulong seed, long key, double cold)
+    {
+        var w = look.Winter;
+        if (w.Over is null || w.Chance <= 0) return false;
+        if (LatticeHash.Unit(key, 0, seed ^ 0x3A11_C0A7_0000_77E1UL) >= w.Chance) return false;
+        var threshold = w.ColdFrom + (w.ColdTo - w.ColdFrom) * LatticeHash.Unit(key, 1, seed ^ 0x3A11_C0A7_0000_77E1UL);
+        return cold >= threshold;
+    }
+
+    /// <summary>The same person in winter clothes: the winter cloak (with its hood) over the clothes, in place of what was worn over them and on the head.</summary>
+    public static PersonLook InWinter(PeopleLook look, PersonLook person)
+    {
+        if (look.Part(person.Race, look.Winter.Over) is not { } cloak) return person;
+        var parts = person.Parts.Where(p => p.Slot is not (PersonSlot.Over or PersonSlot.Headwear or PersonSlot.Ornament)).ToList();
+        var at = parts.FindIndex(p => p.Slot > PersonSlot.Over);
+        parts.Insert(at < 0 ? parts.Count : at, cloak);
+        return person with { Parts = parts };
+    }
+
     /// <summary>Keys of party members live apart from settler ids.</summary>
     public static long PartyMemberKey(int partyId, int member) => (1L << 40) + partyId * 4096L + member;
 

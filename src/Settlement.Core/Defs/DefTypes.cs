@@ -485,8 +485,6 @@ public sealed record SeasonDef
     public Dictionary<string, double> NeedDecay { get; init; } = new();
     /// <summary>Resources that cannot be gathered in this season (berries in winter).</summary>
     public List<string> BlockedHarvest { get; init; } = [];
-    /// <summary>Tint of the land, #RRGGBB (white = none).</summary>
-    public string Tint { get; init; } = "#ffffff";
     /// <summary>Change of the snow cover per day in this season (share of full cover; negative melts).</summary>
     public double Snow { get; init; }
     /// <summary>Change of the ice on still water per day in this season (negative thaws).</summary>
