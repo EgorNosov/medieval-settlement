@@ -69,12 +69,40 @@ public partial class Bench : Node
         sim.StepOnce();
         GD.Print($"BENCH scene: {world.BuildingCount} buildings, {world.SettlerCount} settlers, {world.RoadCount} roads");
         GD.Print($"BENCH terrain bake: {_main.WorldView.Terrain.BakeMilliseconds:0} ms for {_main.WorldView.Terrain.TextureSize} texels");
+        var flora = _main.WorldView.Flora;
+        _main.WorldView.Flora.Flush();
+        GD.Print($"BENCH flora: {flora.InstanceCount} plants ({flora.StandingCount} standing, {flora.GroundCount} ground), " +
+                 $"atlas {flora.AtlasMilliseconds:0} ms, scatter {flora.ScatterMilliseconds:0} ms; water bake {_main.WorldView.Water.BakeMilliseconds:0} ms");
 
         sim.Clock.SetSpeed(1);
         sim.Clock.Resume();
         _main.Camera.Zoom = Vector2.One;
         _main.Camera.CenterOn(Units.ToScreen(start));
         await Measure("close (zoom 1)");
+        // Cost of each new layer at zoom 1: measured with it switched off.
+        var wv = _main.WorldView;
+        wv.Water.Visible = false;
+        await Measure("close without water layer");
+        wv.Water.Visible = true;
+        wv.Flora.SetLayersVisible(standing: true, ground: true, shadows: false);
+        await Measure("close without plant shadows");
+        wv.Flora.SetLayersVisible(standing: true, ground: false, shadows: true);
+        await Measure("close without ground flora");
+        wv.Flora.SetLayersVisible(standing: false, ground: false, shadows: false);
+        await Measure("close without plants");
+        wv.Flora.SetLayersVisible(standing: true, ground: true, shadows: true);
+        // Closer still: grass and flowers are drawn, trees fill the screen.
+        _main.Camera.Zoom = new Vector2(2.5f, 2.5f);
+        await Measure("near (zoom 2.5)");
+        var forest = world.Defs.TerrainIndexOf("forest");
+        var woods = Enumerable.Range(0, world.Map.Width * world.Map.Height)
+            .Select(i => (X: i % world.Map.Width, Y: i / world.Map.Width))
+            .Where(c => c.X > 20 && c.Y > 20 && c.X < world.Map.Width - 20 && c.Y < world.Map.Height - 20)
+            .FirstOrDefault(c => world.Map.TerrainAt(c.X, c.Y) == forest && world.Map.TerrainAt(c.X + 6, c.Y + 6) == forest && world.Map.TerrainAt(c.X - 6, c.Y - 6) == forest);
+        _main.Camera.Zoom = new Vector2(1.5f, 1.5f);
+        _main.Camera.CenterOn(Units.ToScreen(world.Map.CellCenter(woods.X, woods.Y)));
+        await Measure("forest (zoom 1.5)");
+        _main.Camera.CenterOn(Units.ToScreen(start));
         _main.Camera.Zoom = new Vector2(_main.Camera.MinZoom, _main.Camera.MinZoom);
         _main.Camera.CenterOn(Units.ToScreen(new Vec2(world.Map.WorldWidth / 2, world.Map.WorldHeight / 2)));
         await Measure("whole map (min zoom)");

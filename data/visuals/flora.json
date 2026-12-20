@@ -19,14 +19,14 @@
     "bush":       { "shape": "bush",      "height": [1.2, 1.9], "width": [1.6, 2.6], "trunk": "#4c3a28", "colors": ["#2f5a26", "#467a32", "#6c9d4a"], "variants": 5, "layer": "standing", "season": "deciduous", "sway": 0.25 },
     "berry_bush": { "shape": "berry_bush","height": [1.1, 1.6], "width": [1.6, 2.2], "trunk": "#4c3a28", "colors": ["#2a5226", "#3f6e30", "#5f8f45"], "accent": "#c4283c", "variants": 3, "layer": "standing", "season": "deciduous", "sway": 0.22 },
     "juniper":    { "shape": "juniper",   "height": [1.4, 2.4], "width": [1, 1.6],   "trunk": "#4a3626", "colors": ["#1e4032", "#2d5a44", "#4a7a5c"], "variants": 3, "layer": "standing", "season": "evergreen", "sway": 0.12 },
-    "reed":       { "shape": "reed",      "height": [1.4, 2.1], "width": [0.8, 1.3], "trunk": "#6d5a3a", "colors": ["#6a7f3a", "#8ea050", "#b9c47a"], "accent": "#5e3f26", "variants": 5, "layer": "standing", "season": "herb", "sway": 0.6 },
+    "reed":       { "shape": "reed",      "height": [1.2, 2.2], "width": [0.7, 1.2], "trunk": "#5d5a32", "colors": ["#465f26", "#6a8838", "#9fb35e"], "accent": "#5e3f26", "variants": 6, "layer": "standing", "season": "herb", "sway": 0.6 },
     "fern":       { "shape": "fern",      "height": [0.5, 0.8], "width": [1, 1.5],   "trunk": "#3f5a2a", "colors": ["#2e5a28", "#447a34", "#6aa04a"], "variants": 4, "layer": "ground", "season": "herb", "sway": 0.35 },
     "grass":      { "shape": "grass",     "height": [0.35, 0.6],"width": [0.5, 0.8], "trunk": "#4a6a2c", "colors": ["#4d7a2e", "#6a9a3c", "#93bf5a"], "variants": 6, "layer": "ground", "season": "herb", "sway": 0.5 },
     "dry_grass":  { "shape": "grass",     "height": [0.3, 0.5], "width": [0.4, 0.7], "trunk": "#8a7a48", "colors": ["#8b8250", "#aaa064", "#cfc488"], "variants": 4, "layer": "ground", "season": "herb", "sway": 0.5 },
     "flowers":    { "shape": "flowers",   "height": [0.3, 0.5], "width": [0.5, 0.9], "trunk": "#4a6a2c", "colors": ["#4d7a2e", "#6a9a3c", "#93bf5a"], "accents": ["#f0d64a", "#f4f1e6", "#b67fd0", "#d8453a", "#6f8fe0"], "variants": 10, "layer": "ground", "season": "herb", "sway": 0.45 },
     "mushroom":   { "shape": "mushroom",  "height": [0.3, 0.45],"width": [0.35, 0.6], "trunk": "#efe8d8", "colors": ["#7a4a2a", "#a0643a", "#c88a52"], "accent": "#c8282a", "variants": 4, "layer": "ground", "season": "herb", "sway": 0 },
     "moss":       { "shape": "moss",      "height": [0.05, 0.1],"width": [0.9, 1.8], "trunk": "#3c5a2a", "colors": ["#3f6a2a", "#557f34", "#7aa64a"], "variants": 4, "layer": "ground", "season": "evergreen", "sway": 0 },
-    "lily":       { "shape": "lily",      "height": [0.05, 0.1],"width": [0.7, 1.3], "trunk": "#3c6a32", "colors": ["#2f6a34", "#428a44", "#6cb260"], "accent": "#f2c2d8", "variants": 4, "layer": "ground", "season": "herb", "sway": 0.08 },
+    "lily":       { "shape": "lily",      "height": [0.05, 0.1],"width": [1.1, 1.9], "trunk": "#3c6a32", "colors": ["#3a7a3a", "#55a04e", "#86c46c"], "accent": "#f6c6dc", "variants": 5, "layer": "ground", "season": "herb", "sway": 0.08 },
     "boulder":    { "shape": "boulder",   "height": [0.8, 1.6], "width": [1.2, 2.2], "trunk": "#5c574f", "colors": ["#6d675d", "#8f887b", "#b8b0a0"], "variants": 6, "layer": "standing", "season": "none", "sway": 0 },
     "iron_rock":  { "shape": "boulder",   "height": [0.8, 1.4], "width": [1.2, 2],   "trunk": "#5c4a40", "colors": ["#6a5448", "#8a6a58", "#b08a70"], "accent": "#a4532e", "variants": 4, "layer": "standing", "season": "none", "sway": 0 },
     "stones":     { "shape": "stones",    "height": [0.2, 0.35],"width": [0.6, 1.1], "trunk": "#5c574f", "colors": ["#6d675d", "#8f887b", "#b8b0a0"], "variants": 4, "layer": "ground", "season": "none", "sway": 0 }
@@ -66,7 +66,7 @@
       { "species": "grass",    "spacing": 2.4, "density": 0.25, "cluster": { "scale": 0.05,  "amount": 0.6 } },
       { "species": "juniper",  "spacing": 7,   "density": 0.3,  "cluster": { "scale": 0.05,  "amount": 0.6 } },
       { "species": "pine",     "spacing": 14,  "density": 0.25, "cluster": { "scale": 0.03,  "amount": 0.6 } },
-      { "species": "stones",   "spacing": 4,   "density": 0.3,  "cluster": { "scale": 0.09,  "amount": 0.4 } },
+      { "species": "stones",   "spacing": 6,   "density": 0.25, "cluster": { "scale": 0.09,  "amount": 0.5 } },
       { "species": "flowers",  "spacing": 4,   "density": 0.15, "cluster": { "scale": 0.05,  "amount": 0.8 } }
     ],
     "mountain": [
@@ -75,7 +75,7 @@
       { "species": "spruce",   "spacing": 9,   "density": 0.25, "cluster": { "scale": 0.03,  "amount": 0.7 }, "maxElevation": 0.8 }
     ],
     "marsh": [
-      { "species": "reed",     "spacing": 1.4, "density": 0.45, "cluster": { "scale": 0.06,  "amount": 0.8 } },
+      { "species": "reed",     "spacing": 1.6, "density": 0.4,  "cluster": { "scale": 0.05,  "amount": 0.85 } },
       { "species": "grass",    "spacing": 1.8, "density": 0.4,  "cluster": { "scale": 0.07,  "amount": 0.5 } },
       { "species": "moss",     "spacing": 2.4, "density": 0.4,  "cluster": { "scale": 0.08,  "amount": 0.5 } },
       { "species": "snag",     "spacing": 9,   "density": 0.3,  "cluster": { "scale": 0.04,  "amount": 0.6 } },
@@ -90,7 +90,7 @@
     { "species": "reed",   "spacing": 1.1, "density": 0.55, "from": -1.4, "to": 0.8, "still": true, "cluster": { "scale": 0.07, "amount": 0.75 } },
     { "species": "reed",   "spacing": 1.6, "density": 0.35, "from": -0.6, "to": 0.9, "river": true, "cluster": { "scale": 0.08, "amount": 0.7 } },
     { "species": "willow", "spacing": 10,  "density": 0.35, "from": 1.5,  "to": 4.5, "river": true, "cluster": { "scale": 0.04, "amount": 0.5 } },
-    { "species": "lily",   "spacing": 2.0, "density": 0.35, "from": -7,   "to": -1.6, "still": true, "cluster": { "scale": 0.06, "amount": 0.85 } }
+    { "species": "lily",   "spacing": 1.8, "density": 0.5,  "from": -8,   "to": -1.3, "still": true, "cluster": { "scale": 0.05, "amount": 0.8 } }
   ],
 
   // Natural resources shown as objects: one per deposit cell, gone when the deposit runs out.

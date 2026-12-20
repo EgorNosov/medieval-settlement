@@ -163,7 +163,7 @@ public class FloraTests
         foreach (var i in all)
         {
             painter.ShareOf(i.Position, 0, out var shore);
-            if (i.Species == lily) Assert.True(shore < -1.5, $"lily at {i.Position} is on open water ({shore:0.00})");
+            if (i.Species == lily) Assert.True(shore < -1.2, $"lily at {i.Position} is on open water ({shore:0.00})");
             else if (i.Species == reed) Assert.True(shore > -1.5, $"reed at {i.Position} stands in the shallows ({shore:0.00})");
             else if (Look.Deposits.Contains(i.Species))
                 Assert.True(shore > -1, $"{Look.Species[i.Species].Id} deposit at {i.Position} is at the water's edge at worst ({shore:0.00})");

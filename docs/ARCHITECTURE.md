@@ -359,6 +359,16 @@ Persistence: Snapshot, SaveFile, SaveStore
 * `Presentation/Roads` (Р2): `RoadNetworkShape` (вузли, T-перехрестя, перехрестя, плавні траси),
   `RoadPaving` (частка бруківки від відстані до будівель), `RoadSnapping` (прилипання інструмента),
   `RoadLook` — `data/visuals/roads.json`.
+* `Presentation/Terrain` (Р3): `TerrainPainter.ShareOf` — частка біому й відстань до намальованого
+  берега в точці (за нею ростуть рослини); `WaterBodies` — ставки, озера, річки й напрям течії;
+  `WaterSurface` — дані для анімованого шару води; шар матеріалу `Puddles` (калюжі на болоті).
+* `Presentation/Flora` (Р3):
+  * `FloraLook` — дані `data/visuals/flora.json` (види, біоми, берег, поклади), перевірені при запуску;
+  * `FloraScatter` — детермінований розкид: сітка зі зсувом на кожне правило, хеш точки + частка
+    біому; будь-який прямокутник розкидається окремо й збігається з цілою картою; `CellChanged` /
+    `AffectedRect` для перерозкиду після змін;
+  * `FloraObstacles` — будівлі й дороги, біля яких нічого не росте (корзини 8 м);
+  * `FloraSprites` + `SpriteCanvas` — процедурний атлас (тіло й тінь кожного варіанта, маска сезонів).
 * `Presentation/Colour` (`Rgb`), `Presentation/Noise` (`LatticeHash` — хеш точок решітки для
   розкиду дрібних деталей).
 
@@ -369,6 +379,11 @@ Persistence: Snapshot, SaveFile, SaveStore
 * `RoadNetworkView` — усі дороги одним мешем (`game/shaders/road.gdshader`: бруківка поштучно,
   ґрунт із коліями, м'які краї); перебудовується після змін доріг і будівель.
 * `DioramaEdgeView` — зріз землі одним мешем і тінь діорами.
+* `WaterView` (Р3) — спрайт над землею з текстурою даних води й `game/shaders/water.gdshader`
+  (брижі на стоячій воді, смуги за течією на річках).
+* `FloraView` (Р3) — рослини без вузла на рослину: плитки 32 м з кешем розкиду, стоячі об'єкти в
+  смугах глибини 3 м (`MultiMeshInstance2D` у Y-сортованому шарі), трава й тіні — MultiMesh на
+  плитку між землею й об'єктами; `game/shaders/flora.gdshader` (атлас, вітер, сезонні гачки, LOD).
 * `WorldView.Ground` — вузол з `Units.GroundTransform` (та сама ізо-матриця). Його діти малюють у
   «пласких пікселях» (`Units.ToFlat`): земля, дороги, footprint, привиди, сітка.
 * `WorldView.Objects` — Y-сортований шар: усе, що стоїть на землі, у позиції `Units.ToScreen(world)`.

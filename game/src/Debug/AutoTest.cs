@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -12,6 +13,7 @@ using Settlement.Simulation.Engine;
 using Settlement.Simulation.Persistence;
 using Settlement.Simulation.Military;
 using Settlement.Simulation.World;
+using Aabb = Settlement.Core.Geometry.Aabb;
 
 namespace Settlement.Game.Debug;
 
@@ -152,6 +154,34 @@ public partial class AutoTest : Node
         Check("ground colours follow from the seed alone", fresh.Sample(probe) == terrainView.Painter.Sample(probe));
         Check("ground detail shader on", terrainView.Material is ShaderMaterial);
         Check("map ends in a cut-away diorama edge", _main.WorldView.Edge.FaceCount > 100, $"{_main.WorldView.Edge.FaceCount} faces");
+
+        // ---------- Plants and water (graphics redesign R3) ----------
+        var flora = _main.WorldView.Flora;
+        Check("the map is planted without a node per plant",
+            flora.InstanceCount > 10_000 && flora.StandingCount > 1_000 && flora.BandCount + 2 * flora.TileCount < 2_000,
+            $"{flora.InstanceCount} plants ({flora.StandingCount} standing) in {flora.BandCount} bands and {flora.TileCount} tiles");
+        var freshFlora = new Settlement.Presentation.Flora.FloraScatter(world.Map, world.Defs, _main.Visuals.Flora, fresh, world.Seed);
+        var area = new Aabb(_s.X + 40, _s.Y + 40, _s.X + 72, _s.Y + 72);
+        var mine = new List<Settlement.Presentation.Flora.FloraInstance>();
+        freshFlora.Scatter(area.MinX, area.MinY, area.MaxX, area.MaxY, mine,
+            new Settlement.Presentation.Flora.FloraObstacles(world.Buildings.Select(b => b.Footprint), _main.WorldView.Roads.Shape));
+        Check("plants follow from the seed alone", mine.OrderBy(p => p.X).ThenBy(p => p.Y).SequenceEqual(flora.InstancesIn(area).OrderBy(p => p.X).ThenBy(p => p.Y)),
+            $"{mine.Count} plants in the probe area");
+        var startCamp = world.Buildings.First();
+        Check("nothing grows under the start camp",
+            !flora.InstancesIn(startCamp.Footprint.Bounds()).Any(p => Settlement.Presentation.Roads.RoadPaving.Distance(startCamp.Footprint, p.Position) < 0.25));
+        var zoomBefore = cam.Zoom;
+        cam.Zoom = new Vector2(cam.MinZoom, cam.MinZoom);
+        await Frames(2);
+        var hiddenFar = !flora.GroundFloraVisible;
+        cam.Zoom = new Vector2(2.5f, 2.5f);
+        await Frames(2);
+        Check("grass and flowers drawn only when zoomed in", hiddenFar && flora.GroundFloraVisible);
+        cam.Zoom = zoomBefore;
+        await Frames(2);
+        var waterView = _main.WorldView.Water;
+        Check("water bodies told apart", waterView.Bodies.Bodies.Count > 0 && waterView.Material is ShaderMaterial,
+            string.Join(", ", waterView.Bodies.Bodies.GroupBy(b => b.Kind).Select(g => $"{g.Count()} {g.Key}")));
 
         // ---------- Placement ----------
         var b0 = world.BuildingCount; // the start camp
@@ -383,6 +413,10 @@ public partial class AutoTest : Node
         Check("woodcutter built by settlers", built, $"game time {sim.GameSeconds:0} s");
         Check("its cost left the storehouse", world.StockTotal("wood") == woodBefore - cost,
             $"{woodBefore} -> {world.StockTotal("wood")}, used {world.Stats.TotalConsumed("wood")}, carried {world.Settlers.Where(s => s.CargoResource == "wood").Sum(s => s.CargoAmount)}, storages {world.Storages().Count()}");
+        await Frames(2);
+        _main.WorldView.Flora.Flush();
+        Check("plants cleared under a new building", !_main.WorldView.Flora.InstancesIn(cutter.Footprint.Bounds())
+            .Any(p => Settlement.Presentation.Roads.RoadPaving.Distance(cutter.Footprint, p.Position) < 0.25));
         await Shot("08_woodcutter_built");
 
         // ---- Work and harvest ----
@@ -397,6 +431,8 @@ public partial class AutoTest : Node
         Check("exhausted forest cell redrawn", depleted);
         for (var i = 0; i < 90 && _main.WorldView.Terrain.Rebakes == 0; i++) await Frames(1);
         Check("changed cells re-baked into the ground texture", _main.WorldView.Terrain.Rebakes > 0);
+        for (var i = 0; i < 30 && _main.WorldView.Flora.TileRebuilds == 0; i++) await Frames(1);
+        Check("plants on changed cells re-scattered", _main.WorldView.Flora.TileRebuilds > 0, $"{_main.WorldView.Flora.TileRebuilds} tiles");
 
         // ---- Inspect by clicking ----
         sim.Clock.Pause();
@@ -553,8 +589,7 @@ public partial class AutoTest : Node
         {
             cam.CenterOn(Bridge.Units.ToScreen(b.Position));
             await Frames(2);
-            await ClickWorld(SpotAwayFromSettlers(world, b.Position));
-            await Frames(15);
+            await SelectBuilding(world, b);
             var labour = world.GetState(b.Id)!;
             if (b.DefId == "woodshed")
             {
@@ -611,8 +646,7 @@ public partial class AutoTest : Node
         cam.CenterOn(Bridge.Units.ToScreen(field.Position));
         await Frames(2);
         await ClickButton("tool:select");
-        await ClickWorld(SpotAwayFromSettlers(world, field.Position));
-        await Frames(15);
+        await SelectBuilding(world, field);
         Check("field panel shows crop and soil", hud.InfoBody.Text.Contains("Культура:") && hud.InfoBody.Text.Contains("Родючість"), hud.InfoBody.Text);
         await ClickButton("crop_next");
         await Step();
@@ -765,8 +799,7 @@ public partial class AutoTest : Node
         cam.CenterOn(Bridge.Units.ToScreen(barracks.Position));
         await Frames(2);
         await ClickButton("tool:select");
-        await ClickWorld(SpotAwayFromSettlers(world, barracks.Position));
-        await Frames(15);
+        await SelectBuilding(world, barracks);
         Check("barracks panel offers units", hud.Buttons["train:militia"].IsVisibleInTree() && hud.InfoBody.Text.Contains("Навчити"), hud.InfoBody.Text);
         Check("unit needing a technology is disabled", hud.Buttons["train:heavy_infantry"].Disabled);
         for (var i = 0; i < 3; i++) await ClickButton("train:militia");
@@ -1374,8 +1407,15 @@ public partial class AutoTest : Node
         await ClickButton("cr:infinite");
         await Step();
         Check("creative: infinite resources off", !world.Creative.InfiniteResources);
+        // By now the storehouses can be full, so take 50 of a stocked resource first, then put it back.
         await ClickButton("cr:res_next");
+        for (var i = 0; i < world.Defs.Resources.Count && world.StockTotal(hud.CreativeResource) < 50; i++)
+            await ClickButton("cr:res_next");
         var res = hud.CreativeResource;
+        var stocked = world.StockTotal(res);
+        await ClickButton("cr:res_remove");
+        await Step();
+        Check("creative: -50 of a resource", world.StockTotal(res) == stocked - 50, $"{res}: {stocked} -> {world.StockTotal(res)}");
         var amount = world.StockTotal(res);
         await ClickButton("cr:res_add");
         await Step();
@@ -1439,6 +1479,19 @@ public partial class AutoTest : Node
     /// A point on a building, away from settlers, where a click picks this very building: the point
     /// must not be covered by another building drawn in front of it.
     /// </summary>
+    /// <summary>Selects a building by clicking it, away from walking settlers. Settlers can walk into
+    /// the spot during a slow frame and take the click, so it clicks again (up to three times)
+    /// until the building is selected.</summary>
+    private async Task SelectBuilding(GameWorld world, Settlement.Simulation.Buildings.Building building)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            await ClickWorld(SpotAwayFromSettlers(world, building.Position));
+            await Frames(15);
+            if (_main.Tools.Selected == building.Id) return;
+        }
+    }
+
     private Vec2 SpotAwayFromSettlers(GameWorld world, Vec2 centre)
     {
         var target = world.FindBuildingAt(centre)?.Id;
@@ -1694,8 +1747,19 @@ public partial class AutoTest : Node
             Fail($"button '{key}'", "not found or hidden");
             return;
         }
-        // Window coordinates: the interface scale setting stretches the canvas.
-        await ClickScreen(GetViewport().GetFinalTransform() * button.GetGlobalRect().GetCenter());
+        // A slow frame can re-lay the panel out between press and release, and a button only fires
+        // when released over itself: click again (still with real input events) if it did not fire.
+        // A disabled button never fires, so the retries are bounded.
+        var fired = false;
+        void OnPressed() => fired = true;
+        button.Pressed += OnPressed;
+        for (var attempt = 0; attempt < 3 && !fired && IsInstanceValid(button) && button.IsVisibleInTree() && !button.Disabled; attempt++)
+        {
+            // Window coordinates: the interface scale setting stretches the canvas.
+            await ClickScreen(GetViewport().GetFinalTransform() * button.GetGlobalRect().GetCenter());
+            if (!fired) await Frames(2);
+        }
+        if (IsInstanceValid(button)) button.Pressed -= OnPressed;
     }
 
     private async Task Wheel(Vector2 screen, MouseButton wheel)

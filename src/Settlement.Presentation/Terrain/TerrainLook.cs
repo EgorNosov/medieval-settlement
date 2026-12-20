@@ -10,6 +10,9 @@ public sealed record NoiseLayer(double Scale, double Amount);
 /// <summary>Small marks scattered over a material (flowers, pebbles), on a world grid of <see cref="Size"/> metres.</summary>
 public sealed record Speckle(Rgb Color, double Density, double Size, double Strength);
 
+/// <summary>Standing water in patches (marsh puddles): noise frequency per metre and share of the ground covered.</summary>
+public sealed record Puddles(Rgb Color, double Scale, double Cover);
+
 /// <summary>Snow cap on high ground: elevation 0..1 above which the colour turns to snow.</summary>
 public sealed record SnowCap(double Above, double Softness, Rgb Color);
 
@@ -25,7 +28,8 @@ public sealed record TerrainMaterial(
     NoiseLayer Grain,
     NoiseLayer? Strata,
     IReadOnlyList<Speckle> Speckles,
-    SnowCap? Snow)
+    SnowCap? Snow,
+    Puddles? Puddles = null)
 {
     /// <summary>Colour at ramp position 0 (dark) .. 0.5 (base) .. 1 (light).</summary>
     public Rgb Ramp(double x)
@@ -194,11 +198,17 @@ public sealed class TerrainLook
             snow = new SnowCap(sn.Above ?? 0.85, sn.Softness ?? 0.03, Colour(sn.Color ?? "#eef1f3", id + " snow", errors));
             if (snow.Softness <= 0) errors.Add($"{FileName}: '{id}' snow softness must be positive");
         }
+        Puddles? puddles = null;
+        if (m.Puddles is { } pd)
+        {
+            puddles = new Puddles(Colour(pd.Color ?? "#4f6f6a", id + " puddles", errors), pd.Scale ?? 0.12, pd.Cover ?? 0.25);
+            if (puddles.Scale <= 0 || puddles.Cover is < 0 or > 1) errors.Add($"{FileName}: '{id}' puddles need a positive scale and cover 0..1");
+        }
         return new TerrainMaterial(dark, mid, light,
             Layer(m.Patch, fallback.Patch, id + ".patch", errors),
             Layer(m.Grain, fallback.Grain, id + ".grain", errors),
             m.Strata is null ? null : Layer(m.Strata, fallback.Patch, id + ".strata", errors),
-            speckles, snow);
+            speckles, snow, puddles);
     }
 
     private static NoiseLayer Layer(LayerData? data, NoiseLayer fallback, string what, List<string> errors)
@@ -277,6 +287,14 @@ public sealed class TerrainLook
         public LayerData? Strata { get; set; }
         public SpeckleData[]? Speckles { get; set; }
         public SnowData? Snow { get; set; }
+        public PuddleData? Puddles { get; set; }
+    }
+
+    private sealed class PuddleData
+    {
+        public string? Color { get; set; }
+        public double? Scale { get; set; }
+        public double? Cover { get; set; }
     }
 
     private sealed class SpeckleData

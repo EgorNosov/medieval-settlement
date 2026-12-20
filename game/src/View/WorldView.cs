@@ -30,6 +30,8 @@ public partial class WorldView : Node2D
     private readonly Dictionary<string, Color> _resourceColours = new();
     private readonly List<IDisposable> _subscriptions = [];
     private TerrainView _terrain = null!;
+    private FloraView _flora = null!;
+    private WaterView _water = null!;
     private DioramaEdgeView _edge = null!;
     private Node2D _ground = null!;
     private Node2D _footprintLayer = null!;
@@ -66,6 +68,10 @@ public partial class WorldView : Node2D
     /// <summary>Settler discs currently drawn (hidden and garrisoned settlers are not).</summary>
     public int VisibleSettlerCount { get; private set; }
     public TerrainView Terrain => _terrain;
+    /// <summary>Trees, bushes, grass, rocks and reeds.</summary>
+    public FloraView Flora => _flora;
+    /// <summary>Animated ripples and river currents over the ground.</summary>
+    public WaterView Water => _water;
     /// <summary>Cut-away sides of the map.</summary>
     public DioramaEdgeView Edge => _edge;
     /// <summary>Ground layer: children draw in flat pixels and are projected by <see cref="Units.GroundTransform"/>.</summary>
@@ -98,6 +104,8 @@ public partial class WorldView : Node2D
         _roadNetwork = new RoadNetworkView { Name = "Network" };
         _roadLayer.AddChild(_roadNetwork);
         _ground.AddChild(_terrain);
+        _water = new WaterView { Name = "Water" };
+        _ground.AddChild(_water);
         _ground.AddChild(_roadLayer);
         _ground.AddChild(_footprintLayer);
         _ground.AddChild(_groundOverlay);
@@ -113,6 +121,14 @@ public partial class WorldView : Node2D
         _factionLayer = new Node2D { Name = "Factions", YSortEnabled = true };
         foreach (var layer in new[] { _factionLayer, _buildingLayer, _settlerLayer, _caravanLayer, _enemyLayer }) _objects.AddChild(layer);
         AddChild(_objects);
+
+        // Ground flora and shadows lie between the ground and the objects; trees stand among the objects.
+        _flora = new FloraView { Name = "FloraView" };
+        AddChild(_flora);
+        var floraGround = new Node2D { Name = "FloraGroundLayer" };
+        AddChild(floraGround);
+        MoveChild(floraGround, _ground.GetIndex() + 1);
+        _flora.Attach(floraGround, _objects);
     }
 
     public void Bind(GameSimulation sim, VisualCatalog visuals)
@@ -147,6 +163,9 @@ public partial class WorldView : Node2D
         foreach (var r in sim.World.Roads) _roadIds.Add(r.Id.Value);
         _roadNetwork.Rebuild(sim.World, visuals);
         _roadsDirty = false;
+        _water.Build(sim.World.Map, sim.World.Defs, _terrain.Painter, visuals.Flora.RiverTerrain);
+        _flora.Build(sim.World.Map, sim.World.Defs, visuals.Flora, _terrain.Painter, sim.World.Seed);
+        UpdateFloraObstacles();
         foreach (var s in sim.World.Settlers) AddSettler(s);
         foreach (var c in sim.World.Caravans) AddCaravan(c);
         foreach (var v in _factionMarkers.Values) v.QueueFree();
@@ -173,7 +192,7 @@ public partial class WorldView : Node2D
         _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Commands.SettlerRemoved>(e => RemoveSettler(e.Id)));
         _subscriptions.Add(sim.Events.Subscribe<CaravanSpawned>(e => AddCaravan(e.Caravan)));
         _subscriptions.Add(sim.Events.Subscribe<CaravanLeft>(e => { if (_caravans.Remove(e.Caravan, out var v)) v.QueueFree(); }));
-        _subscriptions.Add(sim.Events.Subscribe<CellChanged>(e => { _terrain.UpdateCell(e.X, e.Y); CellUpdates++; }));
+        _subscriptions.Add(sim.Events.Subscribe<CellChanged>(e => { _terrain.UpdateCell(e.X, e.Y); _water.CellChanged(e.X, e.Y); _flora.CellChanged(e.X, e.Y); CellUpdates++; }));
     }
 
     public override void _Process(double delta)
@@ -184,6 +203,7 @@ public partial class WorldView : Node2D
         {
             _roadNetwork.Rebuild(world, _visuals);
             _roadsDirty = false;
+            UpdateFloraObstacles();
         }
 
         // Settlers move once per tick; draw them between the last two ticks for smooth motion.
@@ -242,8 +262,14 @@ public partial class WorldView : Node2D
         {
             _tintSource = world.Season.Tint;
             _terrain.Modulate = Units.ParseColour(_tintSource);
+            // TEMP: until the seasons stage (R7) drives the flora shader's season hooks, plants take the ground tint.
+            _flora.Tint(Units.ParseColour(_tintSource));
         }
     }
+
+    /// <summary>Plants keep clear of every building (fields too) and of the drawn roads.</summary>
+    private void UpdateFloraObstacles() =>
+        _flora.SetObstacles(_sim!.World.Buildings.Select(b => b.Footprint).ToList(), _roadNetwork.Shape);
 
     public void SetSelected(BuildingId? id)
     {

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Godot;
 using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
+using Settlement.Game.View;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.World;
 
@@ -53,6 +54,8 @@ public partial class Showcase : Node
         await Transition("transition_hills", map, world, "grass", "rock");
         await Transition("transition_mountain_foot", map, world, "rock", "mountain");
 
+        await Nature(world, map);
+
         await Roads(world);
 
         // The near corner of the map shows the diorama edge.
@@ -61,6 +64,50 @@ public partial class Showcase : Node
 
         GD.Print("SHOWCASE done");
         GetTree().Quit(0);
+    }
+
+    /// <summary>Stage R3: close-ups of every biome's plants, the forest, a meadow, still and running water and the marsh.</summary>
+    private async Task Nature(GameWorld world, TerrainMap map)
+    {
+        var flora = _main.WorldView.Flora;
+        var water = _main.WorldView.Water;
+        GD.Print($"SHOWCASE flora {flora.InstanceCount} plants ({flora.StandingCount} standing, {flora.GroundCount} ground), " +
+                 $"atlas {flora.Atlas.Width}x{flora.Atlas.Height} in {flora.AtlasMilliseconds:0} ms, scatter {flora.ScatterMilliseconds:0} ms, " +
+                 $"water {water.Bodies.Bodies.Count} bodies in {water.BakeMilliseconds:0} ms");
+        foreach (var id in new[] { "forest", "grass", "sand", "rock", "mountain", "marsh" })
+        {
+            var index = world.Defs.TerrainIndexOf(id);
+            if (Spot(map, c => c == index ? 1 : 0) is { } p) await Shot("close_" + id, p, 2.6f);
+        }
+        var forest = world.Defs.TerrainIndexOf("forest");
+        if (Spot(map, c => c == forest ? 1 : 0) is { } deep) await Shot("forest_inside", deep, 3.6f);
+        await Transition("forest_edge_close", map, world, "grass", "forest", 3.2f);
+        var grass = world.Defs.TerrainIndexOf("grass");
+        if (Spot(map, c => c == grass ? 1 : 0) is { } meadow) await Shot("meadow_close", meadow, 4f);
+
+        // Water: a lake shore, the deep middle, a pond, a river and where it enters a lake.
+        await Transition("water_lake_shore", map, world, "sand", "shallow_water", 2.4f);
+        await Transition("water_shallows_deep", map, world, "shallow_water", "deep_water", 2f);
+        if (water.Bodies.Bodies.Where(b => b.Kind == Settlement.Presentation.Terrain.WaterKind.Pond).OrderByDescending(b => b.Cells).FirstOrDefault() is { } pond)
+            await Shot("water_pond", Centre(map, water, pond.Id), 3f);
+        await Transition("water_river", map, world, "river", "grass", 2.6f);
+        await Transition("water_river_mouth", map, world, "river", "shallow_water", 2.6f);
+        await Transition("marsh_edge", map, world, "marsh", "grass", 2.6f);
+    }
+
+    private static Vec2 Centre(TerrainMap map, WaterView water, int body)
+    {
+        double sx = 0, sy = 0;
+        var n = 0;
+        for (var y = 0; y < map.Height; y++)
+        for (var x = 0; x < map.Width; x++)
+        {
+            if (water.Bodies.BodyAt(x, y)?.Id != body) continue;
+            sx += x;
+            sy += y;
+            n++;
+        }
+        return map.CellCenter((int)(sx / n), (int)(sy / n));
     }
 
     /// <summary>A small village with a crossing, a T-junction, bends and a country road leaving it.</summary>
@@ -136,13 +183,13 @@ public partial class Showcase : Node
         await Shot("roads_country", s + Turn(bestVariant, 60, 22), 1.8f);
     }
 
-    private async Task Transition(string name, TerrainMap map, GameWorld world, string a, string b)
+    private async Task Transition(string name, TerrainMap map, GameWorld world, string a, string b, float zoom = 1.6f)
     {
         var ia = world.Defs.TerrainIndexOf(a);
         var ib = world.Defs.TerrainIndexOf(b);
         // Best spot: both terrains around, each near half.
         var p = Spot(map, c => c == ia ? 1 : c == ib ? -1 : -3, balanced: true);
-        if (p is { } at) await Shot(name, at, 1.6f);
+        if (p is { } at) await Shot(name, at, zoom);
     }
 
     /// <summary>Centre of the 15×15-cell window that best matches the score (most of one terrain, or a balanced mix).</summary>
@@ -179,6 +226,8 @@ public partial class Showcase : Node
         _main.Camera.Zoom = new Vector2(zoom, zoom);
         _main.Camera.CenterOn(Units.ToScreen(world));
         await Frames(4);
+        _main.WorldView.Flora.Flush();
+        await Frames(2);
         System.IO.Directory.CreateDirectory(_dir);
         GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_dir, name + ".png"));
         GD.Print($"SHOWCASE {name} at {world} zoom {zoom}");

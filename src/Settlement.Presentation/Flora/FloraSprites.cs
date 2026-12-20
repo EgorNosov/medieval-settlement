@@ -53,6 +53,8 @@ public static class FloraSprites
 {
     private const int AtlasWidth = 2048;
     private const int Padding = 2;
+    /// <summary>Shadow length relative to the true one for the sun direction.</summary>
+    private const double ShadowLength = 0.55;
 
     public static FloraAtlas Paint(FloraLook look, IsoProjection iso, ulong seed, SunLight? sun = null)
     {
@@ -494,8 +496,8 @@ public static class FloraSprites
     private static void Reed(SpriteCanvas c, FloraSpecies sp, ShapePlan plan, DeterministicRng rng, Func<double, Rgb> ramp)
     {
         var blades = new List<(Vec2 Base, Vec3 Mid, Vec3 Top, double Shade, bool Head)>();
-        var n = 18 + rng.NextInt(0, 14);
-        var heads = sp.Accents.Count > 0 && rng.NextDouble() < 0.7 ? 2 + rng.NextInt(0, 4) : 0;
+        var n = 11 + rng.NextInt(0, 10);
+        var heads = sp.Accents.Count > 0 && rng.NextDouble() < 0.6 ? 1 + rng.NextInt(0, 4) : 0;
         for (var i = 0; i < n; i++)
         {
             var a = rng.NextDouble() * Math.Tau;
@@ -503,14 +505,14 @@ public static class FloraSprites
             var b = new Vec2(Math.Cos(a) * r, Math.Sin(a) * r);
             var la = rng.NextDouble() * Math.Tau;
             var lean = new Vec2(Math.Cos(la), Math.Sin(la)) * plan.Height * (0.05 + 0.15 * rng.NextDouble());
-            var hgt = plan.Height * (0.6 + 0.4 * rng.NextDouble());
-            blades.Add((b, new Vec3(b + lean * 0.3, hgt * 0.55), new Vec3(b + lean, hgt), rng.NextDouble(), i < heads));
+            var hgt = plan.Height * (0.35 + 0.65 * rng.NextDouble());
+            blades.Add((b, new Vec3(b + lean * 0.3, hgt * 0.55), new Vec3(b + lean, hgt), rng.NextDouble(), i < heads && hgt > plan.Height * 0.6));
         }
         foreach (var bl in blades.OrderBy(b => b.Base.X + b.Base.Y))
         {
             var shade = bl.Shade;
-            c.Stroke(new Vec3(bl.Base, 0), bl.Mid, 0.05, 0.035, t => ramp(0.1 + shade * 0.5 + t * 0.2), 1);
-            c.Stroke(bl.Mid, bl.Top, 0.035, 0.008, t => ramp(0.3 + shade * 0.5 + t * 0.3), 1);
+            c.Stroke(new Vec3(bl.Base, 0), bl.Mid, 0.045, 0.03, t => ramp(-0.1 + shade * 0.55 + t * 0.25), 1);
+            c.Stroke(bl.Mid, bl.Top, 0.03, 0.006, t => ramp(0.15 + shade * 0.6 + t * 0.35), 1);
             if (!bl.Head) continue;
             var h0 = bl.Mid + (bl.Top - bl.Mid) * 0.45;
             var h1 = bl.Mid + (bl.Top - bl.Mid) * 0.75;
@@ -727,11 +729,13 @@ public static class FloraSprites
     private static SpriteCanvas PaintShadow(ShapePlan plan, IsoProjection iso, double scale, SunLight sun)
     {
         var l = sun.Direction.Normalized();
-        var drop = new Vec2(-l.X / l.Z, -l.Y / l.Z); // ground shift per metre of height
+        // Ground shift per metre of height, shortened: long true shadows float away from their trees
+        // and read as separate dark blobs, so the shadow sun stands higher than the shading sun.
+        var drop = new Vec2(-l.X / l.Z, -l.Y / l.Z) * ShadowLength;
         var horizontal = new Vec2(l.X, l.Y);
         var hlen = horizontal.Length;
         var along = hlen > 1e-9 ? horizontal / hlen : new Vec2(1, 0);
-        var elongation = 1 / Math.Max(0.3, l.Z);
+        var elongation = 1 + (1 / Math.Max(0.3, l.Z) - 1) * ShadowLength;
         var reach = plan.Height * drop.Length + plan.Width;
         var ppm = iso.PixelsPerMetre * scale;
         var size = (int)Math.Ceiling(reach * 2 * ppm * 1.5) + 8;
@@ -739,6 +743,7 @@ public static class FloraSprites
         var casters = plan.Casters.Select(k => (Centre: k.Centre.Ground + drop * k.Centre.Z, k.Radius,
             Long: k.Radius * Math.Max(1, k.Squash) * elongation)).ToList();
         var trunkEnd = drop * plan.TrunkTop;
+        var contact = Math.Max(plan.TrunkRadius * 3, plan.Width * (plan.TrunkTop > 0 ? 0.22 : 0.42));
         for (var y = 0; y < size; y++)
         for (var x = 0; x < size; x++)
         {
@@ -752,6 +757,9 @@ public static class FloraSprites
                 var e = Math.Sqrt(a * a + p * p);
                 cover = Math.Max(cover, Math.Clamp((1 - e) * 4, 0, 1));
             }
+            // Contact shadow round the foot ties the object to the ground.
+            var foot = g.Length / contact;
+            cover = Math.Max(cover, Math.Clamp((1 - foot) * 2.5, 0, 1) * 0.85);
             if (plan.TrunkRadius > 0 && plan.TrunkTop > 0)
             {
                 var ab = trunkEnd;

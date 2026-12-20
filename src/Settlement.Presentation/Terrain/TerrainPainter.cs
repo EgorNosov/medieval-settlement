@@ -308,6 +308,21 @@ public sealed class TerrainPainter
                 colour = colour.Lerp(sp.Color, sp.Strength);
         }
 
+        if (m.Puddles is { } pd)
+        {
+            // Two octaves of patch noise: water fills the lowest share `Cover` of it, with a dark wet rim.
+            var n = _patch.Fbm(p.X * pd.Scale - oy * 0.3 + 40, p.Y * pd.Scale + ox * 0.3 - 40, 2);
+            var level = 0.5 + (pd.Cover - 0.5) * 0.55;
+            var wet = SmoothStep(level, level - 0.03, n);
+            var rim = SmoothStep(level + 0.07, level, n) * (1 - wet);
+            colour *= 1 - 0.25 * rim;
+            if (wet > 0)
+            {
+                var sheen = 0.9 + 0.2 * _grain.Sample(p.X * 0.7 + 3, p.Y * 0.7 - 8);
+                colour = colour.Lerp(pd.Color * sheen, wet);
+            }
+        }
+
         if (m.Snow is { } snow)
         {
             var cover = SmoothStep(snow.Above - snow.Softness, snow.Above + snow.Softness, elevation + patch * 0.08);
