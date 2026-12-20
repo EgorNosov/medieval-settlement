@@ -61,6 +61,43 @@ public class MapGeneratorTests
     }
 
     [Fact]
+    public void MarshFormsOnlyInWetLowlandAboveTheBeach()
+    {
+        var defs = TestData.Defs;
+        var marsh = defs.TerrainIndexOf("marsh");
+        var levels = defs.WorldGen.Levels;
+        var found = 0;
+        foreach (var seed in new ulong[] { 777, 1, 2 })
+        {
+            var map = MapGenerator.Generate(defs, seed);
+            for (var y = 0; y < map.Height; y++)
+            for (var x = 0; x < map.Width; x++)
+            {
+                if (map.TerrainAt(x, y) != marsh) continue;
+                found++;
+                var e = map.ElevationAt(x, y);
+                Assert.InRange(e, levels.Beach, defs.WorldGen.Marsh!.MaxElevation);
+            }
+        }
+        Assert.True(found > 300, $"only {found} marsh cells on three maps");
+        // Without marsh settings the generator makes none.
+        var dry = new Settlement.Core.Defs.DefDatabase(defs.Set with { WorldGen = defs.WorldGen with { Marsh = null } });
+        var plain = MapGenerator.Generate(dry, 777);
+        Assert.DoesNotContain(Enumerable.Range(0, plain.Width * plain.Height), i => plain.TerrainAt(i % plain.Width, i / plain.Width) == marsh);
+    }
+
+    [Fact]
+    public void RiversAreTheirOwnWaterTerrain()
+    {
+        var defs = TestData.Defs;
+        var river = defs.TerrainIndexOf("river");
+        var map = MapGenerator.Generate(defs, 777);
+        var cells = Enumerable.Range(0, map.Width * map.Height).Count(i => map.TerrainAt(i % map.Width, i / map.Width) == river);
+        Assert.True(cells > 100, $"{cells} river cells");
+        Assert.True(defs.Terrain(river).Water && defs.Terrain(river).Walkable);
+    }
+
+    [Fact]
     public void RiversAreCarvedOnMostMaps()
     {
         // Rivers are 2-cell wide water strips; compare to a run with rivers disabled.

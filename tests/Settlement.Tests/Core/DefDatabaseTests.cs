@@ -48,6 +48,18 @@ public class DefDatabaseTests
     }
 
     [Fact]
+    public void MarshOutsideTheLowlandOrWithAnUnknownTerrainIsRejected()
+    {
+        var d = TestData.Defs;
+        var high = ValidWorldGen with { Marsh = ValidWorldGen.Marsh! with { MaxElevation = 0.95 } };
+        var ex = Assert.Throws<DefValidationException>(() => new DefDatabase(d.Set with { WorldGen = high }));
+        Assert.Contains(ex.Errors, e => e.Contains("marsh.maxElevation"));
+        var unknown = ValidWorldGen with { Terrain = ValidWorldGen.Terrain with { Marsh = "bog" } };
+        ex = Assert.Throws<DefValidationException>(() => new DefDatabase(d.Set with { WorldGen = unknown }));
+        Assert.Contains(ex.Errors, e => e.Contains("'bog'"));
+    }
+
+    [Fact]
     public void UnorderedLevelsAreRejected()
     {
         var d = TestData.Defs;

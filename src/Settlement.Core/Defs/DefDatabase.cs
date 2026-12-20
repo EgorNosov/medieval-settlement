@@ -299,6 +299,12 @@ public sealed partial class DefDatabase
         {
             if (!terrainIds.Contains(id)) errors.Add($"worldgen: terrain.{band} refers to unknown terrain '{id}'");
         }
+        if (w.Marsh is { } marsh)
+        {
+            if (!terrainIds.Contains(m.Marsh)) errors.Add($"worldgen: terrain.marsh refers to unknown terrain '{m.Marsh}'");
+            if (marsh.MaxElevation < l.Beach || marsh.MaxElevation > l.Hills)
+                errors.Add("worldgen: marsh.maxElevation must lie between levels.beach and levels.hills");
+        }
         foreach (var d in w.Deposits)
         {
             if (!resourceIds.Contains(d.Resource)) errors.Add($"worldgen: deposit uses unknown resource '{d.Resource}'");

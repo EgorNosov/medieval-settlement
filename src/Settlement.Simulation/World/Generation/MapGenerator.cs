@@ -86,6 +86,7 @@ public static class MapGenerator
         if (e < l.Beach) return t.Beach;
         if (e >= l.Mountain) return t.Mountain;
         if (e >= l.Hills) return t.Hills;
+        if (s.Marsh is { } marsh && e < marsh.MaxElevation && m >= marsh.MinMoisture) return t.Marsh;
         return m >= s.ForestMoisture ? t.Forest : t.Grass;
     }
 
@@ -187,7 +188,7 @@ public static class MapGenerator
         return true;
     }
 
-    private readonly record struct Indices(int DeepWater, int Water, int Beach, int Grass, int Forest, int Hills, int Mountain, int River)
+    private readonly record struct Indices(int DeepWater, int Water, int Beach, int Grass, int Forest, int Hills, int Mountain, int River, int Marsh)
     {
         public static Indices From(DefDatabase d)
         {
@@ -195,7 +196,8 @@ public static class MapGenerator
             return new Indices(
                 d.TerrainIndexOf(m.DeepWater), d.TerrainIndexOf(m.Water), d.TerrainIndexOf(m.Beach),
                 d.TerrainIndexOf(m.Grass), d.TerrainIndexOf(m.Forest), d.TerrainIndexOf(m.Hills),
-                d.TerrainIndexOf(m.Mountain), d.TerrainIndexOf(m.River));
+                d.TerrainIndexOf(m.Mountain), d.TerrainIndexOf(m.River),
+                d.WorldGen.Marsh is null ? -1 : d.TerrainIndexOf(m.Marsh));
         }
     }
 }

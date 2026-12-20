@@ -9,6 +9,8 @@
   "levels": { "deepWater": 0.30, "water": 0.36, "beach": 0.385, "hills": 0.64, "mountain": 0.70 },
   // Moisture above this turns plains into forest.
   "forestMoisture": 0.56,
+  // Wet lowland just above the water line turns into marsh (omit to generate no marsh).
+  "marsh": { "minMoisture": 0.56, "maxElevation": 0.415 },
   "rivers": { "count": 4, "minSourceHeight": 0.6, "minLength": 25, "maxLength": 700 },
   "terrain": {
     "deepWater": "deep_water",
@@ -18,7 +20,8 @@
     "forest": "forest",
     "hills": "rock",
     "mountain": "mountain",
-    "river": "shallow_water"
+    "river": "river",
+    "marsh": "marsh"
   },
   "startAreaSize": 40,
   // Natural resources. Exhausted forest becomes plain ground that can be built on.

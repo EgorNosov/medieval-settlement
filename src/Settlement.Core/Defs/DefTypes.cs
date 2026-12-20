@@ -249,6 +249,15 @@ public sealed record TerrainMapping
     public string Hills { get; init; } = "";
     public string Mountain { get; init; } = "";
     public string River { get; init; } = "";
+    /// <summary>Terrain of wet lowland; empty when the map has no marsh.</summary>
+    public string Marsh { get; init; } = "";
+}
+
+/// <summary>Wet lowland: plains above the beach but below <see cref="MaxElevation"/> with enough moisture.</summary>
+public sealed record MarshSettings
+{
+    public double MinMoisture { get; init; }
+    public double MaxElevation { get; init; }
 }
 
 /// <summary>Natural resource placed on cells of one terrain type.</summary>
@@ -273,6 +282,8 @@ public sealed record WorldGenSettings
     public NoiseSettings Moisture { get; init; } = new();
     public ElevationLevels Levels { get; init; } = new();
     public double ForestMoisture { get; init; }
+    /// <summary>Null: no marsh.</summary>
+    public MarshSettings? Marsh { get; init; }
     public RiverSettings Rivers { get; init; } = new();
     public TerrainMapping Terrain { get; init; } = new();
     /// <summary>Side of the square area (metres) that must be fully buildable at the start position.</summary>
