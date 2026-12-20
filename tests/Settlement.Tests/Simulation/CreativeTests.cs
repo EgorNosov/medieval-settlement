@@ -106,6 +106,17 @@ public class CreativeTests
     }
 
     [Fact]
+    public void NewSettlersCanBeOfAnyRace()
+    {
+        var sim = Creative();
+        sim.Enqueue(new ChangePopulationCommand(3, "forestfolk"));
+        sim.Enqueue(new ChangePopulationCommand(2, "no_such_race"));
+        sim.StepOnce();
+        Assert.Equal(3, sim.World.Settlers.Count(s => s.RaceId == "forestfolk"));
+        Assert.DoesNotContain(sim.World.Settlers, s => s.RaceId == "no_such_race");
+    }
+
+    [Fact]
     public void PopulationAndResourcesCanBeChanged()
     {
         var sim = Creative();

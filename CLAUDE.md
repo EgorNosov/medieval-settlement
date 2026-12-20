@@ -36,8 +36,9 @@ dotnet test  MedievalSettlement.sln          # unit-тести Core і Simulatio
 godot --path game                            # запустити гру
 godot --path game -- --seed=777              # гра з фіксованою картою
 godot --path game -- --autotest --seed=777 --shots=<папка>   # наскрізний UI-тест, код виходу 0 = успіх
-godot --path game -- --bench [--shots=<папка>]              # замір FPS (рядки BENCH у виводі)
-godot --path game -- --showcase --seed=777 --shots=<папка>  # знімки біомів, переходів, доріг, краю карти
+godot --path game -- --bench [--shots=<папка>] [--crowd-only]  # замір FPS (рядки BENCH у виводі)
+godot --path game -- --showcase --seed=777 --shots=<папка>  # знімки біомів, переходів, доріг, будівель, людей
+                                                            # (--only=buildings або --only=people — лише їх)
 ```
 
 * `godot` = консольний exe Godot (шлях вище). Перед запуском гри виконати `dotnet build`.

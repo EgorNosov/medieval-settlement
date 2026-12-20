@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Settlement.Game.Bridge;
+using Settlement.Core.Defs;
+using Settlement.Core.Geometry;
 using Settlement.Presentation.Buildings;
+using Settlement.Presentation.People;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Farming;
@@ -38,6 +41,8 @@ public partial class WorldView : Node2D
     private Node2D _groundOverlay = null!;
     private ComboLinkView _comboLinks = null!;
     private Node2D _objects = null!;
+    private PeopleXRay _xray = null!;
+    private readonly List<SettlerView> _hiddenPeople = new();
     private VisualCatalog _visuals = null!;
     private Node2D _roadLayer = null!;
     private RoadNetworkView _roadNetwork = null!;
@@ -89,6 +94,7 @@ public partial class WorldView : Node2D
     public Node2D GroundOverlay => _groundOverlay;
     /// <summary>Y-sorted layer of everything that stands on the ground.</summary>
     public Node2D Objects => _objects;
+    public PeopleXRay XRay => _xray;
     public VisualCatalog Visuals => _visuals;
 
     /// <summary>Number of terrain cells redrawn after harvesting (for the automated test).</summary>
@@ -140,6 +146,8 @@ public partial class WorldView : Node2D
         AddChild(floraGround);
         MoveChild(floraGround, _ground.GetIndex() + 1);
         _flora.Attach(floraGround, _objects);
+        _xray = new PeopleXRay { Name = "PeopleXRay" };
+        AddChild(_xray);
         _flora.ShadowsToggled += () => _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
     }
 
@@ -167,6 +175,14 @@ public partial class WorldView : Node2D
         CellUpdates = 0;
 
         _sim = sim;
+        PeopleSprites.Ensure();
+        _settlerLayer.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
+        _enemyLayer.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
+        _lastGameTime = -1;
+        _crowdTick = -1;
+        _crowdLayout = new CrowdLayout();
+        _hiddenPeople.Clear();
+        _xray.Set(_hiddenPeople);
         _resourceColours.Clear();
         foreach (var r in sim.World.Defs.Resources) _resourceColours[r.Id] = Units.ParseColour(r.Color);
         _terrain.Build(sim.World.Map, sim.World.Defs, visuals.Terrain, sim.World.Seed);
@@ -220,23 +236,8 @@ public partial class WorldView : Node2D
             UpdateFloraObstacles();
         }
 
-        // Settlers move once per tick; draw them between the last two ticks for smooth motion.
         var alpha = _sim.Clock.Alpha;
-        var visible = 0;
-        foreach (var s in world.Settlers)
-        {
-            if (!_settlers.TryGetValue(s.Id, out var view)) continue;
-            var p = s.PreviousPosition + (s.Position - s.PreviousPosition) * alpha;
-            view.Position = Units.ToScreen(p);
-            view.Cargo = s.HasCargo ? _resourceColours.GetValueOrDefault(s.CargoResource!, Colors.White) : null;
-            // Settlers hiding in buildings and soldiers in towers are not on the map.
-            view.Visible = !s.Sheltered;
-            if (view.Visible) visible++;
-            view.Soldier = s.Soldier is { } soldier ? world.Defs.Unit(soldier.Unit) is { Label.Length: > 0 } unit ? unit.Label : soldier.Unit[..1] : null;
-            view.Sick = s.Disease is not null;
-            view.Health = (float)s.Health;
-        }
-        VisibleSettlerCount = visible;
+        SyncSettlers(world, alpha);
 
         SyncEnemies(world, alpha);
         SyncParties(world, alpha);
@@ -425,13 +426,24 @@ public partial class WorldView : Node2D
             if (!_parties.TryGetValue(p.Id, out var view))
             {
                 var def = world.Defs.Factions.First(x => x.Id == p.Faction);
-                view = PartyView.Create(Units.ParseColour(def.Color));
+                view = PartyView.Create(Units.ParseColour(def.Color), PartyMemberLook(world, p, def));
                 view.Name = "Party" + p.Id;
                 view.Selected = _selectedParty == p.Id;
                 _enemyLayer.AddChild(view);
                 _parties[p.Id] = view;
             }
-            view.Position = Units.ToScreen(p.PreviousPosition + (p.Position - p.PreviousPosition) * alpha);
+            var ground = p.PreviousPosition + (p.Position - p.PreviousPosition) * alpha;
+            view.Position = Units.ToScreen(ground);
+            if (view.LastGround is { } last) view.Walked += ground.DistanceTo(last);
+            view.LastGround = ground;
+            var moving = p.Position.DistanceTo(p.PreviousPosition) > 1e-6;
+            var look = PeopleSprites.Look;
+            var animName = p.Fighting is not null && !moving ? "fight" : moving ? "walk" : "idle";
+            var anim = look.AnimationIndex(animName);
+            var animLook = look.Animation(look.Race(world.Defs.Factions.First(x => x.Id == p.Faction).Race), animName);
+            var gameTime = (_sim.Clock.CurrentTick + alpha) * _sim.Clock.TickDuration;
+            view.SetPose(anim, PersonAnimator.Frame(animLook, moving, view.Walked, gameTime, 0),
+                PersonAnimator.FacingOf(p.Position - p.PreviousPosition, view.Facing));
             var max = Settlement.Simulation.World.PartyRules.MaxHp(world, p.Faction) * Math.Max(1, p.Members.Count);
             view.Show(Units.PartyCaption(world, p), p.Members.Count, (float)(p.Members.Sum(m => m.Hp) / max), p.Fighting is not null);
         }
@@ -445,6 +457,28 @@ public partial class WorldView : Node2D
             view!.QueueFree();
             if (_selectedParty == id) _selectedParty = null;
         }
+    }
+
+    /// <summary>
+    /// Look of a party's member: the faction's race and colours; soldiers in its gear with the
+    /// first carrying the banner; envoys in its cloak, the first with a staff.
+    /// </summary>
+    private Func<int, PersonLook> PartyMemberLook(GameWorld world, Settlement.Simulation.Diplomacy.Party p, FactionDef def)
+    {
+        var look = PeopleSprites.Look;
+        var race = world.Defs.Race(def.Race);
+        var colour = Settlement.Presentation.Colour.Rgb.Parse(def.Color);
+        var envoy = p.Kind == Settlement.Simulation.Diplomacy.PartyKind.Envoy;
+        var gear = envoy ? new SoldierGear(null, "envoy_cloak", null, null) : look.Soldier("default");
+        var seed = world.Seed;
+        var partyId = p.Id;
+        return i =>
+        {
+            var key = PersonLooks.PartyMemberKey(partyId, i);
+            var person = PersonLooks.For(look, race.Id, AppearanceTypes.For(race, seed, (int)(key % int.MaxValue)), seed, key, gear, colour);
+            if (i > 0) return person;
+            return envoy ? person with { Weapon = look.Prop(look.EnvoyProp) } : person with { Weapon = look.Prop(look.BannerProp), Shield = null };
+        };
     }
 
     private void SyncEnemies(GameWorld world, double alpha)
@@ -503,6 +537,28 @@ public partial class WorldView : Node2D
     /// Building drawn at a canvas point: the nearest to the viewer among those whose silhouette
     /// (walls and roof, or the footprint of a ground-only building) covers it, with its depth.
     /// </summary>
+    /// <summary>
+    /// The settler drawn nearest a ground point (within <paramref name="radius"/> metres of its feet):
+    /// where the figure stands on screen, crowd offset included; people inside a building cannot be
+    /// clicked. Ties go to the lower id.
+    /// </summary>
+    public SettlerId? SettlerAt(Vec2 ground, double radius = 1.5)
+    {
+        SettlerId? best = null;
+        var bestDistance = radius;
+        foreach (var (id, v) in _settlers)
+        {
+            if (!v.Visible || v.LastGround is not { } at) continue;
+            var d = (at + v.Offset).DistanceTo(ground);
+            if (d < bestDistance || (d == bestDistance && best is { } b && id.Value < b.Value))
+            {
+                best = id;
+                bestDistance = d;
+            }
+        }
+        return best;
+    }
+
     public (BuildingId Id, double Depth)? BuildingAtCanvas(Vector2 canvas)
     {
         var p = new Settlement.Core.Geometry.Vec2(canvas.X, canvas.Y);
@@ -539,10 +595,158 @@ public partial class WorldView : Node2D
 
     private void AddSettler(Settler s)
     {
-        var view = SettlerView.Create(Units.ParseColour(_sim.World.Defs.Race(s.RaceId).Color), s.Name);
+        var view = SettlerView.Create(SettlerLook(s), s.Name, s.Soldier?.Unit);
         view.Name = s.Id.ToString();
         view.Position = Units.ToScreen(s.Position);
         _settlerLayer.AddChild(view);
         _settlers[s.Id] = view;
+    }
+
+    /// <summary>A settler's figure: its race and appearance, its own clothes, or its unit's gear in the settlement's colour.</summary>
+    private PersonLook SettlerLook(Settler s) =>
+        PersonLooks.For(PeopleSprites.Look, s.RaceId, s.Appearance, _sim.World.Seed, s.Id.Value,
+            s.Soldier is { } soldier ? PeopleSprites.Look.Soldier(soldier.Unit) : null,
+            s.Soldier is null ? null : PeopleSprites.Look.SettlementColour);
+
+    // =====================================================================
+    // People: pose, facing, entering houses, crowds, level of detail
+    // =====================================================================
+
+    /// <summary>Below this camera zoom people are drawn with their body and main garment only.</summary>
+    public const float SimplifiedZoom = 0.5f;
+    /// <summary>Game seconds to fade in or out at a door.</summary>
+    private const double DoorFade = 0.8;
+
+    private double _lastGameTime = -1;
+    private long _crowdTick = -1;
+    private readonly List<CrowdLayout.Person> _crowd = new();
+    private CrowdLayout _crowdLayout = new();
+    private readonly List<SettlerView> _crowdViews = new();
+
+    /// <summary>Settlers spread aside on their spot (for the autotest).</summary>
+    public int CrowdSpread { get; private set; }
+
+    /// <summary>CPU time spent on people (bench): whole sync, crowd layout, hidden people; milliseconds, summed.</summary>
+    public double PeopleSyncMs, CrowdLayoutMs, HiddenPeopleMs;
+
+    private void SyncSettlers(GameWorld world, double alpha)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var clock = _sim.Clock;
+        // Game time: stops on pause, runs faster when the game is sped up.
+        var gameTime = (clock.CurrentTick + alpha) * clock.TickDuration;
+        var dt = _lastGameTime < 0 ? 0 : Math.Clamp(gameTime - _lastGameTime, 0, 1);
+        _lastGameTime = gameTime;
+        var zoom = GetViewport()?.GetCamera2D()?.Zoom.X ?? 1f;
+        var simplified = zoom < SimplifiedZoom;
+        var look = PeopleSprites.Look;
+        var findHidden = false;
+        if (clock.CurrentTick != _crowdTick)
+        {
+            _crowdTick = clock.CurrentTick;
+            var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            SpreadCrowds(world);
+            CrowdLayoutMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            findHidden = true;
+        }
+
+        var visible = 0;
+        foreach (var s in world.Settlers)
+        {
+            if (!_settlers.TryGetValue(s.Id, out var view)) continue;
+            if (view.GearUnit != s.Soldier?.Unit) view.SetPerson(SettlerLook(s), s.Soldier?.Unit);
+            // Settlers move once per tick; draw them between the last two ticks for smooth motion.
+            var p = s.PreviousPosition + (s.Position - s.PreviousPosition) * alpha;
+            var moving = s.Position.DistanceTo(s.PreviousPosition) > 1e-6;
+            if (view.LastGround is { } last) view.Walked += p.DistanceTo(last);
+            view.LastGround = p;
+
+            var step = s.CurrentStep;
+            var building = step?.Building is { } bid ? world.GetBuilding(bid) : null;
+            var state = new PersonState(step?.Kind, s.Activity, moving, building?.DefId,
+                building is null ? null : world.Defs.Building(building.DefId).Category, step?.Resource, s.HasCargo ? s.CargoResource : null);
+            var action = PersonAnimator.Choose(look, state);
+
+            // Facing: where it walks; standing, towards the building it works at.
+            var dir = moving ? s.Position - s.PreviousPosition
+                : building is not null && building.Position.DistanceTo(p) > 0.3 ? building.Position - p : default;
+            var facing = PersonAnimator.FacingOf(dir, view.Facing);
+
+            // Going in: fade out at the door; coming out: fade in there and walk off.
+            var target = action.Inside ? 0.0 : 1.0;
+            view.Presence = view.Presence < target ? Math.Min(target, view.Presence + dt / DoorFade) : Math.Max(target, view.Presence - dt / DoorFade);
+
+            if (moving) view.TargetOffset = default;
+            var ease = Math.Min(1, dt * 3);
+            view.Offset += (view.TargetOffset - view.Offset) * ease;
+            view.Position = Units.ToScreen(p + view.Offset);
+
+            var anim = look.Animation(view.Person.Race, look.AnimationNames[action.Anim]);
+            var frame = PersonAnimator.Frame(anim, moving, view.Walked, gameTime, view.Person.Phase);
+            view.SetPose(action, frame, facing, (float)view.Presence, simplified);
+
+            // Settlers hiding in buildings and soldiers in towers are not on the map.
+            view.Visible = !s.Sheltered && view.Presence > 0;
+            if (view.Visible) visible++;
+            view.Soldier = s.Soldier is { } soldier ? world.Defs.Unit(soldier.Unit) is { Label.Length: > 0 } unit ? unit.Label : soldier.Unit[..1] : null;
+            view.Sick = s.Disease is not null;
+            view.Health = (float)s.Health;
+        }
+        VisibleSettlerCount = visible;
+        if (findHidden)
+        {
+            var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+            FindHiddenPeople();
+            HiddenPeopleMs += System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+        }
+        if (_xray.Count > 0) _xray.QueueRedraw();
+        PeopleSyncMs += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// People a building hides: one drawn after them (nearer the camera) whose silhouette covers
+    /// their upper body. Their pale shapes are drawn over the roofs.
+    /// </summary>
+    private void FindHiddenPeople()
+    {
+        _hiddenPeople.Clear();
+        foreach (var v in _settlers.Values)
+        {
+            if (!v.Visible) continue;
+            var foot = v.Position;
+            var probe = new Vec2(foot.X, foot.Y - v.FigureHeight * 0.55);
+            foreach (var b in _buildings.Values)
+            {
+                if (b.Position.Y <= foot.Y || b.Ghost != GhostState.None) continue;
+                if (Settlement.Presentation.Iso.ScreenGeometry.ConvexContains(b.Silhouette, probe))
+                {
+                    _hiddenPeople.Add(v);
+                    break;
+                }
+            }
+        }
+        _xray.Set(_hiddenPeople);
+    }
+
+    /// <summary>Spreads people standing on one spot (workers at a door, a queue at a well) into free places nearby. Once per tick.</summary>
+    private void SpreadCrowds(GameWorld world)
+    {
+        _crowd.Clear();
+        _crowdViews.Clear();
+        foreach (var s in world.Settlers)
+        {
+            if (!_settlers.TryGetValue(s.Id, out var view) || s.Sheltered) continue;
+            var still = s.Position.DistanceTo(s.PreviousPosition) <= 1e-6 && view.Presence > 0.5;
+            _crowd.Add(new CrowdLayout.Person(s.Id.Value, s.Position, view.Person.Race.Build(view.Person.Appearance).Radius * view.Person.WidthScale, still));
+            _crowdViews.Add(view);
+        }
+        var offsets = _crowdLayout.Spread(_crowd, world.Nav.IsWalkable);
+        var spread = 0;
+        for (var i = 0; i < offsets.Length; i++)
+        {
+            _crowdViews[i].TargetOffset = offsets[i];
+            if (offsets[i] != default) spread++;
+        }
+        CrowdSpread = spread;
     }
 }

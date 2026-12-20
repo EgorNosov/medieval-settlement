@@ -1,3 +1,4 @@
+using Settlement.Core.Defs;
 using Settlement.Core.Events;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Buildings;
@@ -82,6 +83,8 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public SettlerId Id { get; } = id;
     public string Name { get; } = name;
     public string RaceId { get; } = raceId;
+    /// <summary>Visual appearance type, independent of the name. Presentation only: no rule reads it.</summary>
+    public Appearance Appearance { get; init; }
 
     public Vec2 Position { get; set; } = position;
     /// <summary>Position at the start of the last tick; renderers interpolate between the two.</summary>

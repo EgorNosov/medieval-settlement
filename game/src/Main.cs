@@ -18,7 +18,8 @@ namespace Settlement.Game;
 /// writes autosaves.
 ///
 /// Command-line user arguments (after "--"):
-///   --seed=N        put N into the main menu's seed field
+///   --seed=N        put N into the main menu's seed field; "new map" then picks seeds that
+///                   follow from N (the same maps every run: the autotest relies on it)
 ///   --saves=DIR     folder for save slots (default user://saves)
 ///   --autotest      run the scripted UI test (see Debug/AutoTest.cs) and quit
 ///   --shots=DIR     where the autotest stores screenshots
@@ -53,6 +54,9 @@ public partial class Main : Node2D
         {
             _defs = DefDatabase.LoadFromDirectory(DataPaths.DefsDirectory());
             Visuals = VisualCatalog.LoadFromDirectory(DataPaths.VisualsDirectory(), _defs);
+            // People are painted on a worker thread while the menu is up; the first map waits for it.
+            View.PeopleSprites.Start(Settlement.Presentation.People.PeopleLook.LoadFromFile(
+                System.IO.Path.Combine(DataPaths.VisualsDirectory(), Settlement.Presentation.People.PeopleLook.FileName), _defs));
         }
         catch (Exception ex) when (ex is DefValidationException or System.IO.InvalidDataException or System.Text.Json.JsonException)
         {
@@ -70,6 +74,7 @@ public partial class Main : Node2D
             if (a.StartsWith("--seed=") && ulong.TryParse(a["--seed=".Length..], out var s)) seed = s;
             if (a.StartsWith("--saves=")) savesDir = a["--saves=".Length..];
         }
+        _seedChain = seed;
         // The autotest never touches the player's own saves.
         Saves = new SaveStore(savesDir ?? ProjectSettings.GlobalizePath(autotest ? "user://autotest_saves" : "user://saves"));
         Settings = autotest ? new GameSettings() : GameSettings.Load();
@@ -249,6 +254,18 @@ public partial class Main : Node2D
     // Wall-clock time is only a label for the player; the simulation never sees it.
     private static string SavedAt() => DateTime.Now.ToString("yyyy-MM-dd HH:mm");
 
-    // The seed itself is player input, so a non-deterministic source is fine here.
-    private static ulong NewRandomSeed() => (ulong)System.Random.Shared.NextInt64(1, int.MaxValue);
+    // The seed itself is player input, so a non-deterministic source is fine here; with --seed=N
+    // on the command line new maps follow from N instead, so a run can be repeated exactly.
+    private ulong? _seedChain;
+    private ulong NewRandomSeed()
+    {
+        if (_seedChain is not { } previous) return (ulong)System.Random.Shared.NextInt64(1, int.MaxValue);
+        var z = previous + 0x9E3779B97F4A7C15UL;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        z ^= z >> 31;
+        var next = z % int.MaxValue + 1;
+        _seedChain = next;
+        return next;
+    }
 }

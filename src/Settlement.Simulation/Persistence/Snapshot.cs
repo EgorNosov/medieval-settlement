@@ -197,6 +197,7 @@ public static class Snapshot
         Id = s.Id.Value,
         Name = s.Name,
         Race = s.RaceId,
+        Appearance = s.Appearance,
         Position = s.Position,
         PreviousPosition = s.PreviousPosition,
         Home = s.Home?.Value,
@@ -289,10 +290,11 @@ public static class Snapshot
 
         foreach (var x in d.Settlers)
         {
-            _ = w.Defs.Race(x.Race);
+            var raceDef = w.Defs.Race(x.Race);
             if (x.Needs.Length != w.Defs.Needs.Count) throw new InvalidDataException("The list of needs changed.");
             var s = new Settler(new SettlerId(x.Id), x.Name, x.Race, x.Position)
             {
+                Appearance = x.Appearance ?? AppearanceTypes.For(raceDef, w.Seed, x.Id),
                 PreviousPosition = x.PreviousPosition,
                 Home = x.Home is { } h ? new BuildingId(h) : null,
                 Workplace = x.Workplace is { } wp ? new BuildingId(wp) : null,

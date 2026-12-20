@@ -80,8 +80,11 @@ public partial class Bench : Node
         _main.Camera.CenterOn(Units.ToScreen(start));
         await Measure("close (zoom 1)");
 
-        // Cost of each new layer at zoom 1: measured with it switched off.
         var wv = _main.WorldView;
+        // --crowd-only: just the stage R6 crowd scenes (quick comparisons of the people's cost).
+        if (!OS.GetCmdlineUserArgs().Contains("--crowd-only"))
+        {
+        // Cost of each new layer at zoom 1: measured with it switched off.
         wv.Water.Visible = false;
         await Measure("close without water layer");
         wv.Water.Visible = true;
@@ -132,6 +135,36 @@ public partial class Bench : Node
         wv.Flora.SetLayersVisible(standing: true, ground: true, shadows: true);
         _main.Camera.Zoom = new Vector2(0.6f, 0.6f);
         await Measure("far (zoom 0.6)");
+        }
+
+        // Stage R6: a crowd of every race (300 more settlers) in the middle of the town.
+        foreach (var race in world.Defs.Races)
+            for (var k = 0; k < 100; k += world.Defs.Creative.MaxSettlersPerCommand)
+                sim.Enqueue(new ChangePopulationCommand(Math.Min(world.Defs.Creative.MaxSettlersPerCommand, 100 - k), race.Id));
+        sim.StepOnce();
+        await Frames(10);
+        GD.Print($"BENCH crowd: {world.SettlerCount} settlers ({string.Join(", ", world.Defs.Races.Select(r => $"{r.Id} {world.Settlers.Count(s => s.RaceId == r.Id)}"))})");
+        // Figures redrawn per frame (a figure redraws only when its pose, frame or facing changes).
+        int Redraws() => world.Settlers.Sum(s => wv.GetSettlerView(s.Id)?.Redraws ?? 0);
+        async Task MeasureCrowd(string name)
+        {
+            var before = Redraws();
+            var frames = Engine.GetProcessFrames();
+            var (sync, layout, hidden) = (wv.PeopleSyncMs, wv.CrowdLayoutMs, wv.HiddenPeopleMs);
+            await Measure(name);
+            var n = (double)Math.Max(1, Engine.GetProcessFrames() - frames);
+            GD.Print($"BENCH {name}: {(Redraws() - before) / n:0.0} figures redrawn per frame, "
+                + $"{wv.VisibleSettlerCount} visible, {wv.XRay.Count} silhouettes, {wv.CrowdSpread} spread; CPU per frame: "
+                + $"people sync {(wv.PeopleSyncMs - sync) / n:0.00} ms (crowd layout {(wv.CrowdLayoutMs - layout) / n:0.00}, hidden people {(wv.HiddenPeopleMs - hidden) / n:0.00})");
+        }
+        _main.Camera.Zoom = Vector2.One;
+        _main.Camera.CenterOn(Units.ToScreen(start));
+        await MeasureCrowd("crowd close (zoom 1)");
+        _main.Camera.Zoom = new Vector2(2.5f, 2.5f);
+        await MeasureCrowd("crowd near (zoom 2.5)");
+        _main.Camera.Zoom = new Vector2(_main.Camera.MinZoom, _main.Camera.MinZoom);
+        _main.Camera.CenterOn(Units.ToScreen(new Vec2(world.Map.WorldWidth / 2, world.Map.WorldHeight / 2)));
+        await MeasureCrowd("crowd whole map (min zoom)");
         GetTree().Quit(0);
     }
 

@@ -9,6 +9,7 @@ using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
 using Settlement.Game.UI;
 using Settlement.Game.View;
+using Settlement.Presentation.People;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Persistence;
@@ -438,6 +439,7 @@ public partial class AutoTest : Node
         var afterBuild = world.StockTotal("wood");
         var harvested = await WaitFor(() => world.StockTotal("wood") > afterBuild, 60);
         Check("harvested wood arrives in storage", harvested, $"{afterBuild} -> {world.StockTotal("wood")}");
+        await CheckPeoplePoses(world, cutter.Id);
         await Frames(15);
         Check("HUD shows stock and population", _main.Hud.ResourcesLabel.Text.Contains("Дерево:") && _main.Hud.ResourcesLabel.Text.Contains($"Мешканці: {world.SettlerCount}"), _main.Hud.ResourcesLabel.Text);
         var depleted = await WaitFor(() => _main.WorldView.CellUpdates > 0, 60);
@@ -647,9 +649,15 @@ public partial class AutoTest : Node
         await ClickButton("demolish_selected");
         await Step(2);
         await Frames(3);
-        Check("demolition ends the combination", world.GetBuilding(shed.Id) is null && !world.Combos.Active.Any(c => c.B == shed.Id)
-            && world.Combos.BonusOf(cutter.Id).IsNone, string.Join(", ", world.Combos.Active.Select(c => c.Combo)));
-        Check("shared prop removed with the combination", cartProp is { } cp2 && CountProps(cp2, cutter, null) == 0);
+        // On some maps the cutter is also within reach of the other woodshed (from the production part):
+        // once freed it pairs with that one, so only the demolished pair has to be gone.
+        var cutterPairs = world.Combos.Active.Count(c => c.Combo == rule.Id && (c.A == cutter.Id || c.B == cutter.Id));
+        Check("demolition ends the combination", world.GetBuilding(shed.Id) is null && !world.Combos.Active.Any(c => c.A == shed.Id || c.B == shed.Id)
+            && (cutterPairs > 0 || world.Combos.BonusOf(cutter.Id).IsNone),
+            $"shed {(world.GetBuilding(shed.Id) is null ? "gone" : "still there")}, active: "
+            + string.Join(", ", world.Combos.Active.Select(c => $"{c.Combo} {c.A.Value}-{c.B.Value}")) + $" (shed {shed.Id.Value}, cutter {cutter.Id.Value})");
+        Check("shared prop removed with the combination", cartProp is { } cp2 && CountProps(cp2, cutter, null) == cutterPairs,
+            $"{(cartProp is { } cp3 ? CountProps(cp3, cutter, null) : -1)} carts by the cutter, {cutterPairs} pairs left");
 
         // ---- A site placed away, moved next to the woodcutter ----
         if (FindFreeSpot(world, "woodshed", cutter.Position + new Vec2(0, 30)) is not { } away) { Fail("combos: away spot", "none"); return; }
@@ -1086,14 +1094,14 @@ public partial class AutoTest : Node
         await Step();
         var back = await StepUntil(() => squad.Order.Kind == OrderKind.None, 5000);
         Check("squad retreats to the barracks", back);
-        // The soldier standing farthest from anyone else, so the click picks exactly it.
+        // The soldier drawn farthest from anyone else, so the click on its figure picks exactly it.
         var soldier = squad.Members.Select(world.GetSettler).OfType<Settlement.Simulation.Population.Settler>()
-            .OrderByDescending(x => world.Settlers.Where(o => o != x && !o.Sheltered).Select(o => o.Position.DistanceTo(x.Position)).DefaultIfEmpty(99).Min())
+            .OrderByDescending(x => world.Settlers.Where(o => o != x && !o.Sheltered).Select(o => Drawn(o).DistanceTo(Drawn(x))).DefaultIfEmpty(99).Min())
             .ThenBy(x => x.Id.Value)
             .First();
-        cam.CenterOn(Bridge.Units.ToScreen(soldier.Position));
+        cam.CenterOn(Bridge.Units.ToScreen(Drawn(soldier)));
         await Frames(2);
-        await ClickWorld(soldier.Position);
+        await ClickWorld(Drawn(soldier));
         await Frames(15);
         Check("selected soldier shows unit and squad", _main.Tools.SelectedSettler == soldier.Id && hud.InfoBody.Text.Contains("Солдат") && hud.Buttons["disband"].IsVisibleInTree(),
             hud.InfoBody.Text);
@@ -1274,6 +1282,10 @@ public partial class AutoTest : Node
             _main.Camera.CenterOn(Units.ToScreen(envoy.Position));
             await Frames(3);
             Check("the envoy is drawn on the map", _main.WorldView.GetPartyView(envoy.Id)?.Caption.StartsWith("Посланець") == true);
+            var envoyView = _main.WorldView.GetPartyView(envoy.Id);
+            var envoyRace = world.Defs.Factions.First(f => f.Id == envoy.Faction).Race;
+            Check("the envoy is a figure of its faction's race", envoyView is { People.Count: > 0 } && envoyView.People.All(x => x.Race.Id == envoyRace),
+                $"{envoyView?.People.Count} people, race {envoyRace}");
             await ClickButton("tool:select");
             await ClickWorld(envoy.Position);
             await Frames(15);
@@ -1445,6 +1457,7 @@ public partial class AutoTest : Node
         var savedJson = StateJson(sim);
         var savedTick = sim.Clock.CurrentTick;
         var savedCombos = sim.World.Combos.Active.ToList();
+        var savedLooks = sim.World.Settlers.ToDictionary(x => x.Id, x => LookKey(_main.WorldView.GetSettlerView(x.Id)!.Person));
         await ClickButton("slot:slot1");
         await Frames(2);
         Check("game saved into slot 1", File.Exists(_main.Saves.PathOf("slot1")) && menus.Buttons["slot:slot1"].Text.Contains("мешканців"),
@@ -1472,6 +1485,9 @@ public partial class AutoTest : Node
         Check("views rebuilt for the loaded game", _main.WorldView.BuildingViewCount == loaded.World.BuildingCount
             && _main.WorldView.SettlerViewCount == loaded.World.SettlerCount,
             $"buildings {_main.WorldView.BuildingViewCount}/{loaded.World.BuildingCount}, settlers {_main.WorldView.SettlerViewCount}/{loaded.World.SettlerCount}");
+        var lookMismatch = loaded.World.Settlers.Count(x => !savedLooks.TryGetValue(x.Id, out var k) || k != LookKey(_main.WorldView.GetSettlerView(x.Id)!.Person));
+        Check("people look the same after loading", savedLooks.Count == loaded.World.SettlerCount && lookMismatch == 0,
+            $"{lookMismatch} of {savedLooks.Count} differ");
         await Shot("29_loaded");
 
         // ---------- A damaged save ----------
@@ -1567,6 +1583,7 @@ public partial class AutoTest : Node
         await ClickButton("cr:pop_add");
         await Step();
         Check("creative: +5 settlers", world.SettlerCount == settlers + 5 && _main.WorldView.SettlerViewCount == world.SettlerCount);
+        await CheckCrowd(world);
         await ClickButton("cr:pop_remove");
         await Step();
         Check("creative: -5 settlers", world.SettlerCount == settlers && _main.WorldView.SettlerViewCount == world.SettlerCount);
@@ -1606,6 +1623,7 @@ public partial class AutoTest : Node
             hud.CreativeBody.Text);
         await Shot("32_creative");
         await ClickButton("creative");
+        await CheckPeopleLife(world);
 
         // ---------- Load from the main menu ----------
         await TapKey(Key.Escape);
@@ -1665,6 +1683,7 @@ public partial class AutoTest : Node
             await Frames(15);
             if (_main.Tools.Selected == building.Id) return;
         }
+        GD.Print($"  note: could not select {building.DefId} {building.Id.Value}: selected building {_main.Tools.Selected?.Value}, settler {_main.Tools.SelectedSettler?.Value}");
     }
 
     private Vec2 SpotAwayFromSettlers(GameWorld world, Vec2 centre)
@@ -1672,11 +1691,13 @@ public partial class AutoTest : Node
         var target = world.FindBuildingAt(centre)?.Id;
         var best = centre;
         var bestScore = double.MinValue;
-        for (var y = -2.0; y <= 2; y += 1)
-        for (var x = -2.0; x <= 2; x += 1)
+        // Ground points round the centre; those behind it reach the roof, which stands up over them on screen.
+        for (var y = -4.0; y <= 4; y += 0.5)
+        for (var x = -4.0; x <= 4; x += 0.5)
         {
             var p = new Vec2(centre.X + x, centre.Y + y);
-            var d = world.Settlers.Select(s => s.Position.DistanceTo(p)).DefaultIfEmpty(double.MaxValue).Min();
+            // Where settlers are drawn (and clicked): a crowd stands spread round its spot.
+            var d = world.Settlers.Select(s => Drawn(s).DistanceTo(p)).DefaultIfEmpty(double.MaxValue).Min();
             var picks = target is null || _main.WorldView.BuildingAtCanvas(Units.ToScreen(p))?.Id == target;
             var score = (picks ? 1000 : 0) + Math.Min(d, 100);
             if (score > bestScore) { best = p; bestScore = score; }
@@ -1739,6 +1760,159 @@ public partial class AutoTest : Node
     }
 
     /// <summary>Runs frames until the condition holds or the real-time limit passes.</summary>
+    // ---------- Stage R6: people ----------
+
+    /// <summary>While the woodcutter works (time running): the figure shows the task (axe at the tree, the load in the arms).</summary>
+    private async Task CheckPeoplePoses(GameWorld world, Settlement.Simulation.Buildings.BuildingId cutter)
+    {
+        var view = _main.WorldView;
+        var cam = _main.Camera;
+        var sim = _main.Sim;
+        var look = PeopleSprites.Look;
+        var chop = look.AnimationIndex("chop");
+        var carry = look.AnimationIndex("carry");
+        Settlement.Simulation.Population.Settler? chopper = null;
+        var chopping = await WaitFor(() =>
+        {
+            chopper = world.Settlers.FirstOrDefault(x => x.Workplace == cutter && view.GetSettlerView(x.Id) is { Visible: true } v
+                && v.Action.Anim == chop && v.Action.Tool?.Kind == "axe");
+            return chopper is not null;
+        }, 40);
+        Check("a woodcutter is drawn chopping with an axe", chopping
+            && chopper!.CurrentStep is { Kind: Settlement.Simulation.Population.StepKind.Harvest, Resource: "wood" },
+            $"step {chopper?.CurrentStep?.Kind} {chopper?.CurrentStep?.Resource}");
+        if (chopper is not null)
+        {
+            cam.CenterOn(Units.ToScreen(chopper.Position));
+            await Frames(2);
+            await Shot("09a_woodcutter_chopping");
+        }
+
+        var carrying = await WaitFor(() => world.Settlers.Any(x => x.HasCargo && x.Position.DistanceTo(x.PreviousPosition) > 1e-6
+            && view.GetSettlerView(x.Id) is { } v && v.Action.Anim == carry && v.Action.Cargo is not null), 40);
+        Check("a load is carried in the arms", carrying);
+        var wrongCargo = world.Settlers.Count(x => view.GetSettlerView(x.Id) is { } v && (v.Action.Cargo is not null) != (x.HasCargo && !v.Action.Inside));
+        Check("only people with cargo hold a load", wrongCargo == 0, $"{wrongCargo} wrong");
+    }
+
+    /// <summary>
+    /// In the creative game (time no longer matters to the rest of the test): walkers turn every
+    /// way and step through their frames, people resting go in at their door and come out again,
+    /// people behind buildings show as silhouettes, paused figures are not redrawn, far away they
+    /// are simplified.
+    /// </summary>
+    private async Task CheckPeopleLife(GameWorld world)
+    {
+        var view = _main.WorldView;
+        var cam = _main.Camera;
+        var sim = _main.Sim;
+        // A house, so somebody has a home to rest in (creative: built at once).
+        if (FindFreeSpot(world, "house", _s) is { } spot)
+        {
+            cam.CenterOn(Units.ToScreen(spot));
+            await Frames(2);
+            await ClickButton("build:house");
+            await ClickWorld(spot);
+            await Step();
+            await CancelTool();
+        }
+        sim.Clock.SetSpeed(20);
+        sim.Clock.Resume();
+        var facings = new HashSet<Facing>();
+        var frames = new HashSet<int>();
+        var wrongFacing = 0;
+        await WaitFor(() =>
+        {
+            foreach (var x in world.Settlers)
+            {
+                var d = x.Position - x.PreviousPosition;
+                if (d.Length < 1e-6 || view.GetSettlerView(x.Id) is not { } v) continue;
+                facings.Add(v.Facing);
+                if (v.Facing != PersonAnimator.FacingOf(d, v.Facing)) wrongFacing++;
+                if (x.Id == world.Settlers.First().Id) frames.Add(v.Frame);
+            }
+            return facings.Count == 4 && frames.Count >= 3;
+        }, 30);
+        Check("walkers face the way they go, all four ways", facings.Count == 4 && wrongFacing == 0, $"{facings.Count} facings, {wrongFacing} wrong");
+        Check("walkers step through their frames", frames.Count >= 3, $"{frames.Count} frames");
+
+        if (world.Settlers.Any(x => x.Home is not null))
+        {
+            Settlement.Simulation.Population.Settler? resting = null;
+            var inside = await WaitFor(() =>
+            {
+                resting = world.Settlers.FirstOrDefault(x => x.Activity == Settlement.Simulation.Population.SettlerActivity.Resting
+                    && x.Position.DistanceTo(x.PreviousPosition) < 1e-6 && view.GetSettlerView(x.Id) is { Visible: false, Presence: 0 });
+                return resting is not null;
+            }, 60);
+            Check("people resting go in at their door", inside);
+            if (resting is not null)
+            {
+                var outAgain = await WaitFor(() => resting.Activity != Settlement.Simulation.Population.SettlerActivity.Resting
+                    && view.GetSettlerView(resting.Id) is { Visible: true, Presence: > 0.9 }, 90);
+                Check("and come out again for the next task", outAgain, $"activity {resting.Activity}");
+            }
+        }
+        else Fail("people resting go in at their door", "nobody has a house");
+
+        var silhouettes = await WaitFor(() => view.XRay.Count > 0, 40);
+        Check("people behind a building show as silhouettes over it", silhouettes
+            && view.XRay.People.All(v => v.Visible), $"{view.XRay.Count}");
+        if (silhouettes)
+        {
+            cam.CenterOn(view.XRay.People[0].Position);
+            await Frames(2);
+            await Shot("32a_silhouette_behind_building");
+        }
+
+        // Paused: nothing changes, nothing is redrawn.
+        sim.Clock.Pause();
+        await Frames(3);
+        var redraws = world.Settlers.Sum(x => view.GetSettlerView(x.Id)!.Redraws);
+        await Frames(20);
+        var redrawsAfter = world.Settlers.Sum(x => view.GetSettlerView(x.Id)!.Redraws);
+        Check("paused figures are not redrawn", redrawsAfter == redraws, $"{redrawsAfter - redraws} redraws");
+
+        var zoom = cam.Zoom;
+        cam.Zoom = new Vector2(cam.MinZoom, cam.MinZoom);
+        await Frames(2);
+        var simple = world.Settlers.Select(x => view.GetSettlerView(x.Id)!).Where(v => v.Visible).ToList();
+        Check("far away figures are simplified", simple.Count > 0 && simple.All(v => v.Simplified && v.LayerCount <= 4),
+            $"{simple.Count(v => !v.Simplified)} full, max layers {simple.Select(v => v.LayerCount).DefaultIfEmpty().Max()}");
+        cam.Zoom = zoom;
+        await Frames(2);
+        Check("close up they are whole again", world.Settlers.All(x => !view.GetSettlerView(x.Id)!.Simplified));
+        sim.Clock.Pause();
+    }
+
+    /// <summary>
+    /// New settlers appear on one spot at the store: their places stand apart, on walkable ground
+    /// (the places; figures glide to them as game time runs, so not while paused).
+    /// </summary>
+    private async Task CheckCrowd(GameWorld world)
+    {
+        var view = _main.WorldView;
+        await Frames(30);
+        var placed = world.Settlers.Where(x => view.GetSettlerView(x.Id) is { Visible: true })
+            .Select(x => (x, Ground: x.Position + view.GetSettlerView(x.Id)!.TargetOffset)).ToList();
+        var still = placed.Where(p => p.x.Position.DistanceTo(p.x.PreviousPosition) < 1e-6).ToList();
+        var overlaps = 0;
+        for (var i = 0; i < still.Count; i++)
+            for (var j = i + 1; j < still.Count; j++)
+                if (still[i].Ground.DistanceTo(still[j].Ground) < 0.3) overlaps++;
+        Check("people standing together do not stand in one another", view.CrowdSpread > 0 && overlaps == 0,
+            $"spread {view.CrowdSpread}, overlaps {overlaps} among {still.Count}");
+        Check("nobody is drawn on unwalkable ground", placed.All(p => p.Ground.DistanceTo(p.x.Position) < 1e-6 || world.Nav.IsWalkable(p.Ground)));
+    }
+
+    /// <summary>Where a settler's figure stands (a crowd stands spread round its spot).</summary>
+    private Vec2 Drawn(Settlement.Simulation.Population.Settler s) =>
+        _main.WorldView.GetSettlerView(s.Id) is { LastGround: { } at } v ? at + v.Offset : s.Position;
+
+    /// <summary>What a person looks like, as text (race, build, clothes, colours, size).</summary>
+    private static string LookKey(PersonLook p) =>
+        $"{p.Race.Id}/{p.Appearance}/{string.Join(",", p.Parts.Select(x => x.Id))}/{string.Join(",", p.Tints.Select(t => t.ToString()))}/{p.HeightScale:0.0000}/{p.WidthScale:0.0000}";
+
     private async Task<bool> WaitFor(Func<bool> condition, double realSeconds)
     {
         var until = Time.GetTicksMsec() + (ulong)(realSeconds * 1000);

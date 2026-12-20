@@ -1,32 +1,82 @@
+using System;
 using Godot;
+using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
+using Settlement.Presentation.People;
 
 namespace Settlement.Game.View;
 
 /// <summary>
-/// Placeholder settler: a coloured disc, with a small box when carrying goods. Soldiers wear a
-/// steel rim and their unit's letter; the sick get a green cross; a health bar shows when hurt.
+/// A settler drawn as a figure of its race (stage R6): layered sprites from the people atlas,
+/// tinted with the person's colours, in the pose of its task. The node sits at the foot, so
+/// depth sorting against buildings and plants uses the same ground point as theirs. It only shows
+/// what <see cref="WorldView"/> tells it; nothing here decides anything about the settler.
 /// </summary>
 public partial class SettlerView : Node2D
 {
     private static readonly Color SelectionColour = new(1f, 0.85f, 0.2f);
-    private static readonly Color SoldierRim = new(0.75f, 0.8f, 0.9f);
     private static readonly Color SickColour = new(0.3f, 0.85f, 0.3f);
 
-    private Color _colour;
-    private Color? _cargo;
-    private bool _selected;
+    private PersonLook _person = null!;
     private string _name = "";
+    private readonly PersonLayer[] _layers = new PersonLayer[PersonDrawList.MaxLayers];
+    private int _layerCount;
+    private PersonAction _action = new(-1, null, null, false);
+    private int _frame = -1;
+    private Facing _facing;
+    private bool _simplified;
+    private float _alpha = 1;
+    private bool _selected;
     private string? _soldier;
     private bool _sick;
     private float _health = 1f;
 
-    public static SettlerView Create(Color colour, string name) => new() { _colour = colour, _name = name };
+    // Presentation-only state kept between frames (WorldView updates it).
+    /// <summary>Metres walked so far (drives the walking frames).</summary>
+    public double Walked;
+    /// <summary>Last drawn ground position (to measure walking).</summary>
+    public Vec2? LastGround;
+    /// <summary>Current crowd offset (metres), eased towards <see cref="TargetOffset"/>.</summary>
+    public Vec2 Offset;
+    public Vec2 TargetOffset;
+    /// <summary>0 = fully inside a building (hidden) .. 1 = outside.</summary>
+    public double Presence = 1;
 
-    public Color? Cargo
+    public PersonLook Person => _person;
+    public Facing Facing => _facing;
+    public PersonAction Action => _action;
+    public int Frame => _frame;
+    public float Alpha => _alpha;
+    public int LayerCount => _layerCount;
+    public ReadOnlySpan<PersonLayer> Layers => _layers.AsSpan(0, _layerCount);
+    public bool Simplified => _simplified;
+    /// <summary>Times the figure was redrawn (the bench and the autotest check it stays low).</summary>
+    public int Redraws { get; private set; }
+
+    /// <summary>Unit whose gear the figure wears (null = civilian clothes).</summary>
+    public string? GearUnit { get; private set; }
+
+    public static SettlerView Create(PersonLook person, string name, string? gearUnit) => new() { _person = person, _name = name, GearUnit = gearUnit };
+
+    /// <summary>Changes the look (a settler joined or left the army).</summary>
+    public void SetPerson(PersonLook person, string? gearUnit)
     {
-        get => _cargo;
-        set { if (_cargo == value) return; _cargo = value; QueueRedraw(); }
+        _person = person;
+        GearUnit = gearUnit;
+        _action = new PersonAction(-1, null, null, false);
+        QueueRedraw();
+    }
+
+    /// <summary>Sets the pose; rebuilds the layers and redraws only when something visible changed.</summary>
+    public void SetPose(PersonAction action, int frame, Facing facing, float alpha, bool simplified)
+    {
+        alpha = Mathf.Clamp(alpha, 0, 1);
+        if (action == _action && frame == _frame && facing == _facing && simplified == _simplified && Mathf.Abs(alpha - _alpha) < 0.04f
+            && (alpha > 0 || _alpha == 0))
+            return;
+        (_action, _frame, _facing, _alpha, _simplified) = (action, frame, facing, alpha, simplified);
+        _layerCount = PersonDrawList.Build(PeopleSprites.Atlas, PeopleSprites.Look, _person, action, frame, facing, _layers, simplified);
+        QueueRedraw();
     }
 
     public bool Selected
@@ -35,7 +85,7 @@ public partial class SettlerView : Node2D
         set { if (_selected == value) return; _selected = value; QueueRedraw(); }
     }
 
-    /// <summary>Letter of the soldier's unit, null for a civilian.</summary>
+    /// <summary>Letter of the soldier's unit, null for a civilian (the gear itself is in the figure).</summary>
     public string? Soldier
     {
         get => _soldier;
@@ -55,43 +105,42 @@ public partial class SettlerView : Node2D
         set { if (Mathf.IsEqualApprox(_health, value, 0.01f)) return; _health = value; QueueRedraw(); }
     }
 
+    /// <summary>Screen height of the figure (pixels at zoom 1), for marks above the head.</summary>
+    public float FigureHeight => Units.ToPixels(_person.Race.Build(_person.Appearance).Height * _person.HeightScale * Units.Iso.HeightScale);
+
     public override void _Draw()
     {
-        var r = Units.ToPixels(0.7);
-        var font = ThemeDB.FallbackFont;
-        DrawCircle(Vector2.Zero, r, _colour);
-        if (_soldier is { } letter)
+        Redraws++;
+        var radius = _person.Race.Build(_person.Appearance).Radius;
+        if (_alpha > 0.01f)
         {
-            DrawArc(Vector2.Zero, r, 0, Mathf.Tau, 16, SoldierRim, 2.5f);
-            var lw = font.GetStringSize(letter, HorizontalAlignment.Left, -1, 9).X;
-            DrawString(font, new Vector2(-lw / 2, 3), letter, HorizontalAlignment.Left, -1, 9, Colors.Black);
+            PeopleSprites.Shadow(this, Vector2.Zero, radius, _alpha);
+            PeopleSprites.Draw(this, Vector2.Zero, _person, _layers.AsSpan(0, _layerCount), _alpha);
         }
-        else DrawArc(Vector2.Zero, r, 0, Mathf.Tau, 16, _colour.Darkened(0.6f), 1f);
+        var top = -FigureHeight;
+        var font = ThemeDB.FallbackFont;
         if (_sick)
         {
-            var c = new Vector2(-r * 1.1f, -r * 1.1f);
+            var c = new Vector2(-Units.ToPixels(0.6), top - 3);
             DrawLine(c + new Vector2(-3, 0), c + new Vector2(3, 0), SickColour, 2f);
             DrawLine(c + new Vector2(0, -3), c + new Vector2(0, 3), SickColour, 2f);
         }
-        if (_cargo is { } cargo)
-        {
-            var s = r * 1.1f;
-            var box = new Rect2(r * 0.3f, -r * 1.4f, s, s);
-            DrawRect(box, cargo);
-            DrawRect(box, cargo.Darkened(0.5f), filled: false, width: 1f);
-        }
+        var r = Units.ToPixels(radius) * 1.3f;
         if (_health < 0.999f)
         {
-            var bar = new Rect2(-r, r + 2, 2 * r, 2.5f);
+            var bar = new Rect2(-r, 3, 2 * r, 2.5f);
             DrawRect(bar, new Color(0, 0, 0, 0.7f));
             DrawRect(bar with { Size = new Vector2(2 * r * Mathf.Clamp(_health, 0, 1), 2.5f) },
                 new Color(1 - _health, 0.3f + 0.6f * _health, 0.2f));
         }
         if (_selected)
         {
+            DrawSetTransform(Vector2.Zero, 0, new Vector2(1, 0.5f));
             DrawArc(Vector2.Zero, r + 3, 0, Mathf.Tau, 24, SelectionColour, 2f);
-            var width = font.GetStringSize(_name, HorizontalAlignment.Left, -1, 12).X;
-            DrawString(font, new Vector2(-width / 2, -r - 8), _name, HorizontalAlignment.Left, -1, 12, Colors.White);
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+            var label = _soldier is { } letter ? $"{_name} [{letter}]" : _name;
+            var width = font.GetStringSize(label, HorizontalAlignment.Left, -1, 12).X;
+            DrawString(font, new Vector2(-width / 2, top - 6), label, HorizontalAlignment.Left, -1, 12, Colors.White);
         }
     }
 }

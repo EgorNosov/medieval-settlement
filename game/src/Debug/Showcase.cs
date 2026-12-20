@@ -7,7 +7,9 @@ using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
 using Settlement.Game.View;
 using Settlement.Presentation.Buildings;
+using Settlement.Presentation.People;
 using Settlement.Simulation.Commands;
+using Settlement.Simulation.Population;
 using Settlement.Simulation.World;
 
 namespace Settlement.Game.Debug;
@@ -55,6 +57,14 @@ public partial class Showcase : Node
         _main.Hud.Visible = false;
         GD.Print($"SHOWCASE terrain bake {_main.WorldView.Terrain.BakeMilliseconds:0} ms, texture {_main.WorldView.Terrain.TextureSize}");
 
+        if (only == "people")
+        {
+            await People(world);
+            GD.Print("SHOWCASE done");
+            GetTree().Quit(0);
+            return;
+        }
+
         if (only == "buildings")
         {
             await Buildings(world);
@@ -80,6 +90,8 @@ public partial class Showcase : Node
         await Roads(world);
 
         await Buildings(world);
+
+        await People(world);
 
         // The near corner of the map shows the diorama edge.
         await Shot("diorama_corner", new Vec2(map.WorldWidth - 40, map.WorldHeight - 40), 1f);
@@ -419,7 +431,165 @@ public partial class Showcase : Node
         return best > 0 ? at : null;
     }
 
-    private async Task Shot(string name, Vec2 world, float zoom)
+    /// <summary>
+    /// Stage R6: close-ups of every race (each appearance type, several people, four facings),
+    /// their work poses, soldiers and envoys in a faction's colours, then the settlement with
+    /// people of all races at work.
+    /// </summary>
+    private async Task People(GameWorld world)
+    {
+        var look = PeopleSprites.Look;
+        var map = world.Map;
+        var grass = world.Defs.Terrains.Select((t, i) => (t.Id, i)).First(t => t.Id == "grass").i;
+        var open = Spot(map, c => c == grass ? 1 : 0) ?? map.StartPosition;
+        var gallery = new PeopleGallery { Name = "PeopleGallery" };
+        _main.WorldView.AddChild(gallery);
+        _main.WorldView.Flora.SetLayersVisible(false, true, false);
+        // Rows run across the screen, columns down it.
+        var across = new Vec2(1, -1) * (1 / Math.Sqrt(2));
+        var down = new Vec2(1, 1) * (1 / Math.Sqrt(2));
+        Vec2 At(int col, int row, double gap = 1.4, double rowGap = 4.2) => open + across * ((col - 4) * gap) + down * ((row - 1) * rowGap);
+        var seed = world.Seed;
+        var appearances = Enum.GetValues<Settlement.Core.Defs.Appearance>();
+
+        foreach (var race in look.Races)
+        {
+            // Each appearance type: four people facing the camera-left way, then one person turning.
+            gallery.Clear();
+            foreach (var a in appearances)
+            {
+                var row = (int)a;
+                for (var i = 0; i < 5; i++)
+                    gallery.Add(new(PeopleSprites.Person(race.Id, a, seed, 1000 + i * 7 + row * 101), "idle", 0, Facing.SouthEast, At(i, row)));
+                var turning = PeopleSprites.Person(race.Id, a, seed, 5000 + row);
+                for (var f = 0; f < 4; f++) gallery.Add(new(turning, "idle", 0, (Facing)f, At(5 + f, row)));
+            }
+            await Shot("people_" + race.Id, At(4, 1), 4f, magnify: 2);
+            await Shot("people_" + race.Id + "_wide", At(4, 1), 2.2f);
+
+            // Walking (frames along the cycle) and carrying.
+            gallery.Clear();
+            var walker = PeopleSprites.Person(race.Id, appearances[0], seed, 42);
+            var walkFrames = look.Animation(race, "walk").FrameCount;
+            for (var fr = 0; fr < walkFrames; fr++) gallery.Add(new(walker, "walk", fr, Facing.SouthWest, At(fr, 0)));
+            var porter = PeopleSprites.Person(race.Id, appearances[1], seed, 43);
+            for (var fr = 0; fr < walkFrames; fr++)
+                gallery.Add(new(porter, "carry", fr, Facing.SouthEast, At(fr, 1), Cargo: look.Prop(look.CargoProp(new[] { "wood", "stone", "food", "planks", "iron_ore", "bread" }[fr % 6]))));
+            for (var f = 0; f < 4; f++) gallery.Add(new(walker, "walk", f, (Facing)f, At(f * 2, 2)));
+            await Shot("people_" + race.Id + "_walk", At(3, 1), 4f, magnify: 2);
+
+            // Work poses with the tool each task shows (one rule per animation), two frames each.
+            gallery.Clear();
+            var poses = look.Work.Where(w => !w.Inside && w.Anim is not ("walk" or "idle")).GroupBy(w => w.Anim).Select(g => g.First()).ToList();
+            for (var i = 0; i < poses.Count; i++)
+            {
+                var rule = poses[i];
+                var worker = PeopleSprites.Person(race.Id, appearances[i % 2], seed, 200 + i);
+                var frames = look.Animation(race, rule.Anim).FrameCount;
+                var cargo = rule.Cargo is null ? null : look.Prop(rule.Cargo);
+                gallery.Add(new(worker, rule.Anim, 0, Facing.SouthEast, At(i % 7 * 2 - 2, i / 7, 0.85), look.Prop(rule.Tool), cargo));
+                gallery.Add(new(worker, rule.Anim, frames / 2, Facing.SouthEast, At(i % 7 * 2 - 1, i / 7, 0.85), look.Prop(rule.Tool), cargo));
+            }
+            await Shot("people_" + race.Id + "_work", At(6, 1), 4f, magnify: 2);
+        }
+
+        // Soldiers and envoys: the race is the base, the faction gives the colours.
+        gallery.Clear();
+        var factionColours = new[] { new Color(0.62f, 0.16f, 0.14f), new Color(0.2f, 0.42f, 0.2f), new Color(0.75f, 0.62f, 0.2f) };
+        for (var r = 0; r < look.Races.Count; r++)
+        {
+            var race = look.Races[r];
+            var units = look.SoldierUnits.ToList();
+            for (var u = 0; u < units.Count; u++)
+                gallery.Add(new(PeopleSprites.Person(race.Id, appearances[u % 2], seed, 3000 + u + r * 50, look.Soldier(units[u]), factionColours[r]),
+                    "idle", 0, Facing.SouthEast, At(u, r)));
+            var gear = look.Soldier("default");
+            gallery.Add(new(PeopleSprites.Person(race.Id, appearances[0], seed, 3100 + r, gear, factionColours[r]), "fight", 1, Facing.SouthWest, At(units.Count, r)));
+            gallery.Add(new(PeopleSprites.Person(race.Id, appearances[0], seed, 3200 + r, gear with { Shield = null }, factionColours[r]),
+                "walk", 1, Facing.SouthEast, At(units.Count + 1, r), look.Prop(look.BannerProp)));
+            var envoy = new Settlement.Presentation.People.SoldierGear(null, "envoy_cloak", null, null);
+            gallery.Add(new(PeopleSprites.Person(race.Id, appearances[1], seed, 3300 + r, envoy, factionColours[r]),
+                "idle", 0, Facing.SouthEast, At(units.Count + 2, r), look.Prop(look.EnvoyProp)));
+        }
+        await Shot("people_factions", At(4, 1), 4f, magnify: 2);
+        gallery.QueueFree();
+        _main.WorldView.Flora.SetLayersVisible(true, true, true);
+
+        // The settlement with people of every race at work.
+        var sim = _main.Sim;
+        _main.WorldView.ShowWarnings = false;
+        sim.Enqueue(new ResearchAllCommand());
+        sim.StepOnce();
+        // Work for everyone: buildings of most trades round the camp (creative: built at once).
+        var store = world.Buildings.First().Position;
+        foreach (var def in new[] { "woodcutter", "quarry", "gatherer", "farm", "field", "smithy", "bakery", "mill", "school",
+                     "well", "tavern", "house", "house", "house", "house", "house", "house" })
+        {
+            Vec2? found = null;
+            for (var ring = 12; ring < 80 && found is null; ring += 4)
+                for (var k = 0; k < 24 && found is null; k++)
+                {
+                    var a = k * Math.PI / 12 + ring;
+                    var p = store + new Vec2(Math.Cos(a), Math.Sin(a)) * ring;
+                    // Room between buildings, so people at work are not hidden behind roofs.
+                    if (world.CheckBuildingPlacement(def, p, 0) == PlacementError.None
+                        && world.Buildings.All(b => b.Position.DistanceTo(p) > 11)) found = p;
+                }
+            if (found is { } at)
+            {
+                sim.Enqueue(new PlaceBuildingCommand(def, at, 0));
+                sim.StepOnce();
+            }
+        }
+        sim.Enqueue(new FinishAllConstructionCommand());
+        foreach (var race in look.Races)
+            sim.Enqueue(new ChangePopulationCommand(6, race.Id));
+        // Infinite resources fill every stock to its limit and workshops then stand idle: back to
+        // ordinary stocks, a little of everything left, so there is work to show.
+        sim.Enqueue(new SetInfiniteResourcesCommand(false));
+        sim.StepOnce();
+        foreach (var r in world.Defs.Resources.Where(r => r.Needs.Count == 0))
+            for (var guard = 0; guard < 50 && world.StockTotal(r.Id) > 15; guard++)
+            {
+                sim.Enqueue(new AddResourceCommand(r.Id, -(int)Math.Min(world.Defs.Creative.MaxResourcePerCommand, world.StockTotal(r.Id) - 15)));
+                sim.StepOnce();
+            }
+        // Step until most people are busy (the first night everyone with a house is inside).
+        bool Busy(Settler s) => s.Activity is not (SettlerActivity.Idle or SettlerActivity.Resting or SettlerActivity.Waiting or SettlerActivity.Visiting or SettlerActivity.Eating or SettlerActivity.GoingHome or SettlerActivity.GettingSupplies);
+        for (var t = 0; t < 12000; t++)
+        {
+            sim.StepOnce();
+            if (t > 1500 && world.Settlers.Count(Busy) * 3 >= world.Settlers.Count()) break;
+        }
+        sim.Clock.SetSpeed(1);
+        sim.Clock.Resume();
+        await Frames(30);
+        sim.Clock.Pause();
+        var crowd = world.Settlers.Select(s => s.Position).ToList();
+        var middle = crowd.Count == 0 ? map.StartPosition : new Vec2(crowd.Average(p => p.X), crowd.Average(p => p.Y));
+        await Shot("people_settlement_close", middle, 3.2f);
+        await Shot("people_settlement", middle, 1.6f);
+        await Shot("people_settlement_far", middle, 0.45f);
+        // Close-ups of people at work (different tasks, different races where there are).
+        var shown = new HashSet<SettlerActivity>();
+        // A building just in front of a spot (nearer the camera, overlapping on screen) hides it.
+        bool Hidden(Vec2 p) => world.Buildings.Any(b =>
+        {
+            var d = b.Position - p;
+            return d.X + d.Y is > 0 and < 16 && Math.Abs(d.X - d.Y) < 9;
+        });
+        // Work out of doors first (it is seldom hidden behind a building).
+        var outdoors = new[] { SettlerActivity.Harvesting, SettlerActivity.Building, SettlerActivity.Sowing, SettlerActivity.Reaping, SettlerActivity.CarryingToStorage };
+        foreach (var s in world.Settlers.OrderBy(s => Array.IndexOf(outdoors, s.Activity) is var k && k < 0 ? 99 : k).ThenBy(s => s.Id.Value))
+        {
+            if (!Busy(s) || Hidden(s.Position) || !shown.Add(s.Activity)) continue;
+            await Shot($"people_at_{s.Activity.ToString().ToLowerInvariant()}_{s.RaceId}", s.Position, 4f, magnify: 2);
+            if (shown.Count >= 6) break;
+        }
+        GD.Print($"SHOWCASE people settlers {crowd.Count}: " + string.Join(", ", world.Settlers.GroupBy(s => s.Activity).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
+    }
+
+    private async Task Shot(string name, Vec2 world, float zoom, int magnify = 1)
     {
         _main.Camera.Zoom = new Vector2(zoom, zoom);
         _main.Camera.CenterOn(Units.ToScreen(world));
@@ -428,6 +598,16 @@ public partial class Showcase : Node
         await Frames(2);
         System.IO.Directory.CreateDirectory(_dir);
         GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_dir, name + ".png"));
+        if (magnify > 1)
+        {
+            // The middle of the frame, enlarged (nearest) for reviewing small figures.
+            var image = GetViewport().GetTexture().GetImage();
+            var w = image.GetWidth() / magnify;
+            var h = image.GetHeight() / magnify;
+            var crop = image.GetRegion(new Rect2I((image.GetWidth() - w) / 2, (image.GetHeight() - h) / 2, w, h));
+            crop.Resize(w * magnify, h * magnify, Image.Interpolation.Nearest);
+            crop.SavePng(System.IO.Path.Combine(_dir, name + "_x" + magnify + ".png"));
+        }
         GD.Print($"SHOWCASE {name} at {world} zoom {zoom}");
     }
 

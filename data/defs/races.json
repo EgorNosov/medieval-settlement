@@ -3,6 +3,8 @@
   // speedMultiplier: walking. workSpeed: multipliers by building id, building category or "construction"
   // (the most specific key wins, missing = 1). needRates: how fast needs run down (need id → multiplier).
   // hpMultiplier / attackMultiplier: civilians and soldiers of the race.
+  // appearances (optional, visual only): weights of the masculine / feminine / neutral looks of newborn
+  // settlers; missing = 1 / 1 / 0.15. Independent of the names; no game rule reads it.
   "races": [
     { "id": "human", "name": "Люди", "color": "#e8c39e", "speedMultiplier": 1.0,
       "description": "Без особливих переваг і вад: усього потроху.",

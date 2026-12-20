@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 3;
+    public const int FormatVersion = 4;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -112,6 +112,11 @@ public static class SaveFile
                     var first = (w3["Settlers"] as JsonArray)?.FirstOrDefault()?["Race"]?.GetValue<string>();
                     if (first is not null) w3["PlayerRace"] = first; // none: the loader uses start.json's race
                 }
+                break;
+            case 3:
+                // v4 (redesign R6) stores each settler's visual appearance type. A v3 settler has
+                // none; the loader derives it from the world seed and the settler id, which is the
+                // value the settler would have got when born, so the body needs no change here.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

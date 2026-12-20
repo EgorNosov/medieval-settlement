@@ -1,3 +1,4 @@
+using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Economy;
 using Settlement.Simulation.Farming;
@@ -174,6 +175,8 @@ public sealed class SettlerData
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public string Race { get; set; } = "";
+    /// <summary>Visual appearance type; null in saves before format 4 (derived from the seed on load).</summary>
+    public Appearance? Appearance { get; set; }
     public Vec2 Position { get; set; }
     public Vec2 PreviousPosition { get; set; }
     public int? Home { get; set; }

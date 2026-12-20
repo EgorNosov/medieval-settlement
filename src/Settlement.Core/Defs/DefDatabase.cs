@@ -282,6 +282,14 @@ public sealed partial class DefDatabase
                 if (s.Needs.Needs.All(n => n.Id != key)) errors.Add($"race '{r.Id}': needRates key '{key}' is not a need");
                 if (x < 0) errors.Add($"race '{r.Id}': needRates '{key}' must not be negative");
             }
+            foreach (var (key, x) in r.Appearances)
+            {
+                if (AppearanceTypes.All.All(a => AppearanceTypes.Key(a) != key))
+                    errors.Add($"race '{r.Id}': appearances key '{key}' is not masculine, feminine or neutral");
+                if (x < 0) errors.Add($"race '{r.Id}': appearances '{key}' must not be negative");
+            }
+            if (AppearanceTypes.All.Sum(a => AppearanceTypes.Weight(r, a)) <= 0)
+                errors.Add($"race '{r.Id}': appearances weights add up to zero");
         }
         if (s.Races.All(r => r.Id != s.Start.Race)) errors.Add($"start: unknown race '{s.Start.Race}'");
 

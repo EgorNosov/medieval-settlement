@@ -210,11 +210,12 @@ public partial class ToolController : Node2D
         {
             case ToolMode.Select:
             {
-                // People first, by the ground point under the cursor, even when a building stands in
-                // front of them (they stay clickable); buildings by their whole drawn silhouette.
+                // People first, by the ground point under the cursor where their figure stands, even
+                // when a building stands in front of them (a silhouette shows them there); buildings
+                // by their whole drawn silhouette.
                 if (_sim.World.FindEnemyAt(world) is { } enemy) SelectEnemy(enemy.Id);
                 else if (PartyRules.FindAt(_sim.World, world) is { } party) SelectParty(party.Id);
-                else if (_sim.World.FindSettlerAt(world) is { } settler) SelectSettler(settler.Id);
+                else if (_worldView.SettlerAt(world) is { } settler) SelectSettler(settler);
                 else if (BuildingAtScreen(screen) is { } hit) Select(hit.Id);
                 else if (_sim.World.FindOutpostAt(world) is { } faction)
                 {

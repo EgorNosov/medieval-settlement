@@ -573,7 +573,10 @@ public sealed class GameWorld
         var n = _nextSettlerId++;
         var name = race.Names[(n - 1) % race.Names.Count];
         if (n > race.Names.Count) name += $" {(n - 1) / race.Names.Count + 1}";
-        var s = new Settler(new SettlerId(n), name, raceId, position) { Needs = Enumerable.Repeat(1.0, Defs.Needs.Count).ToArray() };
+        var s = new Settler(new SettlerId(n), name, raceId, position)
+        {
+            Appearance = AppearanceTypes.For(race, Seed, n),
+            Needs = Enumerable.Repeat(1.0, Defs.Needs.Count).ToArray() };
         _settlers.Add(n, s);
         return s;
     }

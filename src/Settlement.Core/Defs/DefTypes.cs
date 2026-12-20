@@ -171,6 +171,57 @@ public sealed record RaceDef
     public double HpMultiplier { get; init; } = 1;
     public double AttackMultiplier { get; init; } = 1;
     public List<string> Names { get; init; } = [];
+    /// <summary>
+    /// How often each visual appearance type occurs among newborn settlers (key: masculine,
+    /// feminine or neutral; missing = <see cref="AppearanceTypes.DefaultWeight"/>). Purely visual:
+    /// no game rule reads it.
+    /// </summary>
+    public Dictionary<string, double> Appearances { get; init; } = [];
+}
+
+/// <summary>
+/// Visual appearance type of a person, kept apart from the name so a renderer never guesses it.
+/// Only presentation reads it; no game rule may depend on it.
+/// </summary>
+public enum Appearance { Masculine, Feminine, Neutral }
+
+public static class AppearanceTypes
+{
+    public static readonly IReadOnlyList<Appearance> All = [Appearance.Masculine, Appearance.Feminine, Appearance.Neutral];
+
+    public static string Key(Appearance a) => a switch
+    {
+        Appearance.Masculine => "masculine",
+        Appearance.Feminine => "feminine",
+        _ => "neutral",
+    };
+
+    /// <summary>Weight of a type a race does not list.</summary>
+    public static double DefaultWeight(Appearance a) => a == Appearance.Neutral ? 0.15 : 1;
+
+    public static double Weight(RaceDef race, Appearance a) =>
+        race.Appearances.TryGetValue(Key(a), out var w) ? w : DefaultWeight(a);
+
+    /// <summary>
+    /// The appearance of settler <paramref name="settlerId"/> in a world of <paramref name="worldSeed"/>:
+    /// a pure hash, so it draws nothing from the simulation's random streams and an old save
+    /// without the field gets the same value a new game would.
+    /// </summary>
+    public static Appearance For(RaceDef race, ulong worldSeed, int settlerId)
+    {
+        var z = worldSeed ^ 0xA77E_A2A9_CE5E_77E1UL ^ ((ulong)(uint)settlerId * 0x9E3779B97F4A7C15UL);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        z ^= z >> 31;
+        var total = All.Sum(a => Weight(race, a));
+        var roll = (z >> 11) * (1.0 / (1UL << 53)) * total;
+        foreach (var a in All)
+        {
+            roll -= Weight(race, a);
+            if (roll < 0) return a;
+        }
+        return All.Last(a => Weight(race, a) > 0);
+    }
 }
 
 public sealed record PopulationSettings

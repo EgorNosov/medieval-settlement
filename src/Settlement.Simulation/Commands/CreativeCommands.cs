@@ -103,18 +103,20 @@ public sealed record AddResourceCommand(string Resource, int Amount) : IGameComm
 }
 
 /// <summary>Adds settlers at the main storehouse (positive) or removes the newest ones (negative).</summary>
-public sealed record ChangePopulationCommand(int Count) : IGameCommand
+/// <param name="Race">Race of the new settlers (creative mode, showcases, benchmarks); null = the player's race.</param>
+public sealed record ChangePopulationCommand(int Count, string? Race = null) : IGameCommand
 {
     public void Execute(CommandContext c)
     {
         if (!CreativeGuard.Allowed(c, this)) return;
         var w = c.World;
+        if (Race is not null && w.Defs.Races.All(r => r.Id != Race)) { c.Reject(this, PlacementError.NotFound); return; }
         var count = Math.Clamp(Count, -w.Defs.Creative.MaxSettlersPerCommand, w.Defs.Creative.MaxSettlersPerCommand);
         if (count > 0)
         {
             var spot = w.StoragesByDistance(w.Map.StartPosition).Select(x => w.AccessPoint(x.Building.Id)).FirstOrDefault(p => p is not null)
                        ?? w.Map.StartPosition;
-            var race = w.PlayerRace;
+            var race = Race ?? w.PlayerRace;
             for (var i = 0; i < count; i++)
             {
                 var s = w.AddSettler(race, spot + new Vec2(i % 5 * 0.8, i / 5 * 0.8));
