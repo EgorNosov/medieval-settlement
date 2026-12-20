@@ -139,7 +139,7 @@ data/defs/
 | Diplomacy System   | Simulation/Diplomacy + Systems/DiplomacySystem, Commands/DiplomacyCommands, World/DiplomacyRules | 7 |
 | Save System        | Simulation/Persistence                    | 6    |
 | Creative Mode      | Simulation/Creative + Systems/CreativeSystem, Commands/CreativeCommands | 6 |
-| Presentation (вигляд без Godot) | Presentation/Iso, Presentation/Buildings, Presentation/People | Р1+ |
+| Presentation (вигляд без Godot) | Presentation/Iso, Presentation/Buildings, Presentation/People, Presentation/Seasons | Р1+ |
 | UI System          | game/ (Godot)                             | 1+   |
 
 ### Шари всередині Simulation (перевіряє `tests/Settlement.Tests/ArchitectureTests.cs`)
@@ -427,6 +427,25 @@ Persistence: Snapshot, SaveFile, SaveStore
   * Симуляція отримала лише поле `Settler.Appearance` (`masculine`/`feminine`/`neutral`, вибір —
     `AppearanceTypes.For` від seed і id, ваги в `races.json`, незалежне від імені й не впливає на
     гру); усе інше — вигляд.
+
+* `Presentation/Seasons` (Р7) — як виглядають пори року (`data/visuals/seasons.json`; симуляція
+  його не читає, вона лише веде сезон, погоду, сніговий покрив і лід):
+  * `SeasonCurve` — значення протягом року з ключів «сезон частка», плавно й з переходом через межу
+    року; `SeasonLook` — криві класів рослин (листя, осіннє забарвлення, свіжа зелень, цвіт), земля
+    (`GroundSeasons` → `GroundState`), сніг, лід (`IceLook.Frozen` — те саме правило, що в шейдерах),
+    холод для одягу, слабкий грейд на сезон (кожен канал ≥ 0,9, перевіряється);
+  * `FloraSeasons` — стан рослини в році: чиста функція від виду, групи часу з біт рослини
+    (`Timing`) і позиції в році; `Fill` — таблиця вид × група для GPU; `Shows` — чи видно рослину
+    (сезон присутності, сніг) так само, як вирішує шейдер;
+  * `SeasonGrade` — грейд із плавним входом сезону; `CanopyBake` — карта крон (R — листяні, G — усі)
+    для опалого листя й тоншого снігу під деревами;
+  * Атлас рослин (`FloraSprites`) малює листяним деревам і кущам другий, безлистий спрайт (`Bare`) і
+    маску RGBA8 (листя, верх, ранг опадання, цвіт); `FigureCover.PlantAlphaAt` враховує листя.
+  * Зимовий одяг — `PersonLooks.WearsWinter` / `InWinter` (`people.json` `winter`), лише вигляд.
+* Симуляція (Р7): `ClimateState` — сніговий покрив і лід (значення на початок і кінець дня,
+  `SnowAt`/`IceAt` між ними), `ClimateSystem.Cover` (раз на день: сезон + погода з `climate.json`),
+  `Replay` (для збережень формату 4), `GameWorld.YearPosition`, творча команда `SetSnowCommand`.
+  Сніг і лід поки не впливають на гру (Р10).
 
 **Godot (`game/src/View`):**
 * `TerrainView` — текстура від `TerrainPainter` з мипмапами й шейдером дрібного зерна
