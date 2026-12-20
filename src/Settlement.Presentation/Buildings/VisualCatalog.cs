@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Settlement.Core.Defs;
+using Settlement.Presentation.Flora;
 using Settlement.Presentation.Roads;
 using Settlement.Presentation.Terrain;
 
@@ -25,8 +26,9 @@ public sealed class VisualCatalog
 
     private readonly Dictionary<string, BuildingLook> _buildings;
 
-    private VisualCatalog(Dictionary<string, BuildingLook> buildings, TerrainLook terrain, RoadLook roads)
+    private VisualCatalog(Dictionary<string, BuildingLook> buildings, TerrainLook terrain, RoadLook roads, FloraLook flora)
     {
+        Flora = flora;
         _buildings = buildings;
         Terrain = terrain;
         Roads = roads;
@@ -34,6 +36,9 @@ public sealed class VisualCatalog
 
     /// <summary>How roads join, round and switch between cobbles and dirt.</summary>
     public RoadLook Roads { get; }
+
+    /// <summary>Trees, bushes, grass, rocks and what grows where.</summary>
+    public FloraLook Flora { get; }
 
     /// <summary>How the ground is painted.</summary>
     public TerrainLook Terrain { get; }
@@ -45,11 +50,13 @@ public sealed class VisualCatalog
     public static VisualCatalog LoadFromDirectory(string directory, DefDatabase defs)
     {
         string? Optional(string name) => File.Exists(Path.Combine(directory, name)) ? File.ReadAllText(Path.Combine(directory, name)) : null;
-        return Parse(File.ReadAllText(Path.Combine(directory, BuildingsFile)), defs, Optional(TerrainLook.FileName), Optional(RoadLook.FileName));
+        return Parse(File.ReadAllText(Path.Combine(directory, BuildingsFile)), defs, Optional(TerrainLook.FileName), Optional(RoadLook.FileName),
+            Optional(FloraLook.FileName));
     }
 
-    /// <summary>Parses the visual files; a missing terrain or roads file means built-in defaults.</summary>
-    public static VisualCatalog Parse(string buildingsJson, DefDatabase defs, string? terrainJson = null, string? roadsJson = null)
+    /// <summary>Parses the visual files; a missing terrain or roads file means built-in defaults, no flora file means no flora.</summary>
+    public static VisualCatalog Parse(string buildingsJson, DefDatabase defs, string? terrainJson = null, string? roadsJson = null,
+        string? floraJson = null)
     {
         var file = JsonSerializer.Deserialize<BuildingsFileData>(buildingsJson, JsonOptions)
                    ?? throw new InvalidDataException($"{BuildingsFile} is empty");
@@ -77,7 +84,8 @@ public sealed class VisualCatalog
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
         var terrain = terrainJson is null ? TerrainLook.FromDefs(defs) : TerrainLook.Parse(terrainJson, defs);
         var roads = roadsJson is null ? RoadLook.Default : RoadLook.Parse(roadsJson);
-        return new VisualCatalog(looks, terrain, roads);
+        var flora = floraJson is null ? FloraLook.Empty(defs) : FloraLook.Parse(floraJson, defs);
+        return new VisualCatalog(looks, terrain, roads, flora);
     }
 
     private static bool IsColour(string s) =>

@@ -114,43 +114,13 @@ public sealed class TerrainPainter
     /// <summary>Ground colour at a world point (before the season tint).</summary>
     public Rgb Sample(Vec2 p)
     {
-        var cs = _map.CellSize;
-        var q = Warped(p);
-
-        // The 4×4 cells around the warped point with cubic B-spline weights: smoothed shares round
-        // the corners of the cell grid, so borders never show its stair steps.
-        var u = q.X / cs - 0.5;
-        var v = q.Y / cs - 0.5;
-        var ix = (int)Math.Floor(u);
-        var iy = (int)Math.Floor(v);
-        Span<double> bu = stackalloc double[4];
-        Span<double> bv = stackalloc double[4];
-        Span<double> unused = stackalloc double[4];
-        Basis(u - ix, bu, unused);
-        Basis(v - iy, bv, unused);
         Span<int> terrain = stackalloc int[16];
         Span<double> weight = stackalloc double[16];
-        double s = 0;
-        for (var j = 0; j < 4; j++)
-        {
-            var cy = Math.Clamp(iy - 1 + j, 0, _map.Height - 1);
-            for (var i = 0; i < 4; i++)
-            {
-                var cx = Math.Clamp(ix - 1 + i, 0, _map.Width - 1);
-                var k = j * 4 + i;
-                terrain[k] = _cells[cy * _map.Width + cx];
-                weight[k] = bu[i] * bv[j];
-                s += weight[k] * _shore.At(cx, cy); // a B-spline reproduces the linear distance exactly
-            }
-        }
-
+        var s = Gather(p, terrain, weight);
         var elevation = Elevation(p, out var slopeX, out var slopeY);
         var shoreLook = _look.Shore;
         // Land share: smooth step across the water line, frayed like the other borders.
-        var edge = Math.Abs(s) < shoreLook.Softness + _look.EdgeNoise.Amount * cs
-            ? _edge.Sample(p.X * _look.EdgeNoise.Scale + 71.3, p.Y * _look.EdgeNoise.Scale - 19.1) * _look.EdgeNoise.Amount * cs
-            : 0;
-        var land = SmoothStep(-shoreLook.Softness, shoreLook.Softness, s + edge);
+        var land = SmoothStep(-shoreLook.Softness, shoreLook.Softness, FrayedShore(p, s));
 
         var colour = Rgb.Black;
         if (land > 0)
@@ -175,6 +145,66 @@ public sealed class TerrainPainter
         return colour;
     }
 
+    /// <summary>
+    /// The 4×4 cells around the warped point with cubic B-spline weights: smoothed shares round the
+    /// corners of the cell grid, so borders never show its stair steps. Returns the smooth signed
+    /// distance to the water line (m, positive on land).
+    /// </summary>
+    private double Gather(Vec2 p, Span<int> terrain, Span<double> weight)
+    {
+        var cs = _map.CellSize;
+        var q = Warped(p);
+        var u = q.X / cs - 0.5;
+        var v = q.Y / cs - 0.5;
+        var ix = (int)Math.Floor(u);
+        var iy = (int)Math.Floor(v);
+        Span<double> bu = stackalloc double[4];
+        Span<double> bv = stackalloc double[4];
+        Span<double> unused = stackalloc double[4];
+        Basis(u - ix, bu, unused);
+        Basis(v - iy, bv, unused);
+        double s = 0;
+        for (var j = 0; j < 4; j++)
+        {
+            var cy = Math.Clamp(iy - 1 + j, 0, _map.Height - 1);
+            for (var i = 0; i < 4; i++)
+            {
+                var cx = Math.Clamp(ix - 1 + i, 0, _map.Width - 1);
+                var k = j * 4 + i;
+                terrain[k] = _cells[cy * _map.Width + cx];
+                weight[k] = bu[i] * bv[j];
+                s += weight[k] * _shore.At(cx, cy); // a B-spline reproduces the linear distance exactly
+            }
+        }
+        return s;
+    }
+
+    /// <summary>Shore distance with the same fraying as the other borders (where the drawn coast is).</summary>
+    private double FrayedShore(Vec2 p, double s)
+    {
+        var cs = _map.CellSize;
+        var amount = _look.EdgeNoise.Amount * cs;
+        if (Math.Abs(s) >= _look.Shore.Softness + amount) return s;
+        return s + _edge.Sample(p.X * _look.EdgeNoise.Scale + 71.3, p.Y * _look.EdgeNoise.Scale - 19.1) * amount;
+    }
+
+    /// <summary>
+    /// What the ground at a point is made of, as painted: the share (0..1) of one terrain among the
+    /// land (or water) blend there, and the signed distance to the drawn water line (m, positive on
+    /// land). Natural objects use it so they grow exactly where their biome is drawn.
+    /// </summary>
+    public double ShareOf(Vec2 p, int terrainIndex, out double shore)
+    {
+        Span<int> terrain = stackalloc int[16];
+        Span<double> weight = stackalloc double[16];
+        shore = FrayedShore(p, Gather(p, terrain, weight));
+        Span<int> ids = stackalloc int[16];
+        Span<double> share = stackalloc double[16];
+        var count = Shares(p, terrain, weight, _terrainIsWater[terrainIndex], ids, share);
+        for (var j = 0; j < count; j++) if (ids[j] == terrainIndex) return share[j];
+        return 0;
+    }
+
     /// <summary>Point after the domain warp: where on the cell grid this point takes its terrain from.</summary>
     public Vec2 Warped(Vec2 p)
     {
@@ -193,6 +223,22 @@ public sealed class TerrainPainter
     {
         Span<int> ids = stackalloc int[16];
         Span<double> share = stackalloc double[16];
+        var count = Shares(p, terrain, weight, water, ids, share);
+        // No cell of this kind nearby (its share of the pixel is zero anyway): nearest material of the kind.
+        if (count == 0) return Material(water ? WaterFallback() : terrain[0], p, elevation, shore);
+        if (count == 1) return Material(ids[0], p, elevation, shore);
+        var colour = Rgb.Black;
+        for (var j = 0; j < count; j++)
+            if (share[j] > 0) colour += Material(ids[j], p, elevation, shore) * share[j];
+        return colour;
+    }
+
+    /// <summary>
+    /// Shares of the land (or water) terrains among the weighted cells, frayed by edge noise and
+    /// sharpened, summing to 1. Returns how many terrains were found.
+    /// </summary>
+    private int Shares(Vec2 p, ReadOnlySpan<int> terrain, ReadOnlySpan<double> weight, bool water, Span<int> ids, Span<double> share)
+    {
         var count = 0;
         for (var k = 0; k < terrain.Length; k++)
         {
@@ -202,9 +248,11 @@ public sealed class TerrainPainter
             if (found < 0) { ids[count] = terrain[k]; share[count] = 0; found = count++; }
             share[found] += weight[k];
         }
-        // No cell of this kind nearby (its share of the pixel is zero anyway): nearest material of the kind.
-        if (count == 0) return Material(water ? WaterFallback() : terrain[0], p, elevation, shore);
-        if (count == 1) return Material(ids[0], p, elevation, shore);
+        if (count <= 1)
+        {
+            if (count == 1) share[0] = 1;
+            return count;
+        }
 
         var edge = _look.EdgeNoise;
         double total = 0;
@@ -214,11 +262,13 @@ public sealed class TerrainPainter
             share[j] = Math.Pow(Math.Max(0, share[j] + n * edge.Amount), _look.BlendSharpness);
             total += share[j];
         }
-        if (total <= 0) return Material(ids[0], p, elevation, shore);
-        var colour = Rgb.Black;
-        for (var j = 0; j < count; j++)
-            if (share[j] > 0) colour += Material(ids[j], p, elevation, shore) * (share[j] / total);
-        return colour;
+        if (total <= 0)
+        {
+            for (var j = 0; j < count; j++) share[j] = j == 0 ? 1 : 0;
+            return count;
+        }
+        for (var j = 0; j < count; j++) share[j] /= total;
+        return count;
     }
 
     private int WaterFallback()
