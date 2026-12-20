@@ -19,7 +19,8 @@ namespace Settlement.Game.View;
 /// Draws the natural objects without a node per plant. The map is cut into square tiles whose
 /// plants are scattered once (in parallel) and cached; standing objects (trees, bushes, rocks) go
 /// into thin depth bands, one MultiMesh each, sorted with buildings and people in the object
-/// layer; ground flora and shadows are one MultiMesh per tile under the objects. A change of a
+/// layer; ground flora is one MultiMesh per tile under the objects; the shadows of standing plants are
+/// baked into a map of the ground that the terrain shader darkens by. A change of a
 /// cell, a building or a road re-scatters only the tiles it touches.
 /// </summary>
 public partial class FloraView : Node2D
@@ -31,8 +32,12 @@ public partial class FloraView : Node2D
     /// <summary>Ground flora is hidden below this camera zoom (a blade of grass is under a pixel there).</summary>
     public const float GroundFloraMinZoom = 1.4f;
 
-    /// <summary>Plant shadows are a pixel or two below this zoom: not drawn.</summary>
-    public const float ShadowMinZoom = 0.45f;
+
+    /// <summary>Opacity of one plant's shadow.</summary>
+    public const float ShadowOpacity = 0.32f;
+
+    /// <summary>Texels per metre of the baked shadow map (shadows are soft: zoomed in they stay smooth under the linear filter).</summary>
+    public const int ShadowTexelsPerMetre = 4;
 
     private const int Stride = 16; // Transform2D (8) + colour (4) + custom (4)
 
@@ -48,14 +53,14 @@ public partial class FloraView : Node2D
     private readonly SortedSet<int> _dirtyTiles = [];
     private readonly SortedSet<int> _dirtyBands = [];
     private MultiMeshInstance2D[] _bands = [];
+    private float _density = 1f;
     private MultiMeshInstance2D[] _groundTiles = [];
-    private MultiMeshInstance2D[] _shadowTiles = [];
+    private Image _shadowImage = null!;
+    private ImageTexture? _shadowTexture;
     private Node2D _groundRoot = null!;
-    private Node2D _shadowRoot = null!;
     private Node2D _standingRoot = null!;
     private ArrayMesh _quad = null!;
     private ShaderMaterial _material = null!;
-    private ShaderMaterial _shadowMaterial = null!;
     private int[] _bodyRect = [];
     private int[] _shadowRect = [];
     private int[] _firstSprite = [];
@@ -67,6 +72,15 @@ public partial class FloraView : Node2D
     /// <summary>All plants currently cached (standing and ground).</summary>
     public int InstanceCount => _tiles.Sum(t => t.Count);
     public int StandingCount => _bands.Sum(b => b.Multimesh?.InstanceCount ?? 0);
+    /// <summary>
+    /// Shadows of the standing plants on the ground, one byte of opacity per texel over the whole map
+    /// (<see cref="ShadowTexelsPerMetre"/>); the ground shader darkens by it. Updated in place.
+    /// </summary>
+    public Texture2D? ShadowTexture => _shadowTexture;
+    /// <summary>Whether the plant shadows are shown (benchmark switch).</summary>
+    public bool ShadowsEnabled => _shadowsEnabled;
+    /// <summary>Time of the last re-scatter with its shadow bake (parallel), ms.</summary>
+    public double ShadowBakeMilliseconds { get; private set; }
     public int GroundCount => _groundTiles.Sum(b => b.Multimesh?.InstanceCount ?? 0);
     public double AtlasMilliseconds { get; private set; }
     public double ScatterMilliseconds { get; private set; }
@@ -75,17 +89,16 @@ public partial class FloraView : Node2D
     public bool GroundFloraVisible => _groundRoot.Visible;
 
     /// <summary>
-    /// Creates the flora under three parents: ground flora and shadows go under the objects,
+    /// Creates the flora under two parents: ground flora goes under the objects,
     /// standing objects into the y-sorted object layer.
     /// </summary>
     public void Attach(Node2D groundParent, Node2D objectParent)
     {
         _groundRoot = new Node2D { Name = "FloraGround" };
-        _shadowRoot = new Node2D { Name = "FloraShadows" };
         _standingRoot = new Node2D { Name = "Flora", YSortEnabled = true };
         groundParent.AddChild(_groundRoot);
-        groundParent.AddChild(_shadowRoot);
         objectParent.AddChild(_standingRoot);
+
     }
 
     public void Build(TerrainMap map, DefDatabase defs, FloraLook look, TerrainPainter painter, ulong seed)
@@ -101,19 +114,20 @@ public partial class FloraView : Node2D
 
         BuildMaterials();
         foreach (var n in _bands) n.QueueFree();
+
         foreach (var n in _groundTiles) n.QueueFree();
-        foreach (var n in _shadowTiles) n.QueueFree();
 
         _tilesX = (int)Math.Ceiling(map.WorldWidth / TileSize);
         _tilesY = (int)Math.Ceiling(map.WorldHeight / TileSize);
         _tiles = new List<FloraInstance>[_tilesX * _tilesY];
         _tileObstacleSignature = new long[_tiles.Length];
         _groundTiles = new MultiMeshInstance2D[_tiles.Length];
-        _shadowTiles = new MultiMeshInstance2D[_tiles.Length];
+        _shadowImage = Image.CreateEmpty((int)Math.Ceiling(map.WorldWidth * ShadowTexelsPerMetre), (int)Math.Ceiling(map.WorldHeight * ShadowTexelsPerMetre),
+            false, Image.Format.L8);
+        _shadowTexture = null;
         for (var i = 0; i < _tiles.Length; i++)
         {
             _groundTiles[i] = NewInstance($"Ground{i}", _material, _groundRoot);
-            _shadowTiles[i] = NewInstance($"Shadow{i}", _shadowMaterial, _shadowRoot);
         }
         var bands = (int)Math.Ceiling((map.WorldWidth + map.WorldHeight) / BandWidth);
         _bands = new MultiMeshInstance2D[bands];
@@ -136,13 +150,51 @@ public partial class FloraView : Node2D
     /// <summary>Switches the three flora layers (benchmark breakdown).</summary>
     public void SetLayersVisible(bool standing, bool ground, bool shadows)
     {
-        _standingRoot.Visible = standing;
+        _standingEnabled = standing;
         _groundEnabled = ground;
         _shadowsEnabled = shadows;
+        ShadowsToggled?.Invoke();
     }
 
+    private bool _standingEnabled = true;
     private bool _groundEnabled = true;
+
+    /// <summary>Benchmark knob: wind sway on or off (the vertex shader skips it when off).</summary>
+    public void SetWind(bool on)
+    {
+        _material.SetShaderParameter("wind_strength", on ? 1f : 0f);
+    }
+
+    /// <summary>Benchmark knob: the LOD threshold in screen pixels (huge = every plant collapses, no pixels drawn).</summary>
+    public void SetMinPixels(float pixels) => _material.SetShaderParameter("min_pixels", pixels);
+
+    /// <summary>
+    /// Benchmark knob: keep only this share of plants (a stable subset: the same plants at any
+    /// share). Refills every layer.
+    /// </summary>
+    public void SetDensity(float share)
+    {
+        _density = Math.Clamp(share, 0f, 1f);
+        for (var i = 0; i < _tiles.Length; i++) FillTile(i);
+        for (var b = 0; b < _bands.Length; b++) FillBand(b);
+    }
+
+    /// <summary>
+    /// Benchmark knob: alpha-tested drawing (no blending, hard edges) instead of the soft
+    /// premultiplied blend, to measure what the transparency costs.
+    /// </summary>
+    public void SetAlphaTest(bool on)
+    {
+        var code = GD.Load<Shader>("res://shaders/flora.gdshader").Code;
+        if (on)
+            code = code.Replace("render_mode blend_premul_alpha;", "render_mode blend_disabled;")
+                .Replace("COLOR = vec4(rgb * COLOR.a, c.a * COLOR.a);", "if (c.a < 0.5) discard; COLOR = vec4(rgb / max(c.a, 0.001), 1.0);");
+        _material.Shader = new Shader { Code = code };
+    }
     private bool _shadowsEnabled = true;
+
+    /// <summary>Raised when the shadow switch changes (the ground view shows or hides them).</summary>
+    public event Action? ShadowsToggled;
 
     /// <summary>Colours every plant like the season tints the ground.</summary>
     public void Tint(Color colour)
@@ -211,7 +263,7 @@ public partial class FloraView : Node2D
         // Grass and flowers vanish into the ground colour when zoomed out: skip drawing them.
         var zoom = GetViewport()?.GetCamera2D()?.Zoom.X ?? 1f;
         _groundRoot.Visible = _groundEnabled && zoom >= GroundFloraMinZoom;
-        _shadowRoot.Visible = _shadowsEnabled && zoom >= ShadowMinZoom;
+        _standingRoot.Visible = _standingEnabled;
     }
 
     /// <summary>Re-scatters the dirty tiles (in parallel) and rebuilds the bands they reach.</summary>
@@ -222,6 +274,7 @@ public partial class FloraView : Node2D
         _dirtyTiles.Clear();
         var obstacles = _obstacles;
         var results = new List<FloraInstance>[dirty.Length];
+        var clock = Stopwatch.StartNew();
         Parallel.For(0, dirty.Length, k =>
         {
             var i = dirty[k];
@@ -245,6 +298,55 @@ public partial class FloraView : Node2D
         }
         foreach (var b in _dirtyBands) FillBand(b);
         _dirtyBands.Clear();
+        BakeShadows(dirty);
+    }
+
+    /// <summary>
+    /// Re-bakes the shadow map over the changed tiles and their neighbours (a tree near a tile edge
+    /// casts its shadow over the edge), in parallel, and uploads it.
+    /// </summary>
+    private void BakeShadows(int[] changed)
+    {
+        var clock = Stopwatch.StartNew();
+        var region = new SortedSet<int>();
+        foreach (var i in changed)
+        {
+            var tx = i % _tilesX;
+            var ty = i / _tilesX;
+            for (var dy = -1; dy <= 1; dy++)
+            for (var dx = -1; dx <= 1; dx++)
+                if (tx + dx >= 0 && tx + dx < _tilesX && ty + dy >= 0 && ty + dy < _tilesY)
+                    region.Add((ty + dy) * _tilesX + tx + dx);
+        }
+        var tiles = region.ToArray();
+        var t = ShadowTexelsPerMetre;
+        var side = (int)(TileSize * t);
+        var baked = new byte[tiles.Length][];
+        Parallel.For(0, tiles.Length, k =>
+        {
+            var tx = tiles[k] % _tilesX;
+            var ty = tiles[k] / _tilesX;
+            var quads = new List<ShadowQuad>();
+            for (var dy = -1; dy <= 1; dy++)
+            for (var dx = -1; dx <= 1; dx++)
+                if (tx + dx >= 0 && tx + dx < _tilesX && ty + dy >= 0 && ty + dy < _tilesY)
+                    AddShadowQuads(_tiles[(ty + dy) * _tilesX + tx + dx], quads);
+            baked[k] = ShadowBake.BakeGround(quads, _atlas, ShadowOpacity, Units.Iso, tx * side, ty * side, side, side, t);
+        });
+        var w = _shadowImage.GetWidth();
+        var h = _shadowImage.GetHeight();
+        for (var k = 0; k < tiles.Length; k++)
+        {
+            var x = tiles[k] % _tilesX * side;
+            var y = tiles[k] / _tilesX * side;
+            var patch = Image.CreateFromData(side, side, false, Image.Format.L8, baked[k]);
+            _shadowImage.BlitRect(patch, new Rect2I(0, 0, Math.Min(side, w - x), Math.Min(side, h - y)), new Vector2I(x, y));
+        }
+        var upload = (Image)_shadowImage.Duplicate();
+        upload.GenerateMipmaps();
+        if (_shadowTexture is null) _shadowTexture = ImageTexture.CreateFromImage(upload);
+        else _shadowTexture.Update(upload);
+        ShadowBakeMilliseconds = clock.Elapsed.TotalMilliseconds;
     }
 
     /// <summary>Plants cached for a world rectangle (tests and the showcase).</summary>
@@ -268,7 +370,21 @@ public partial class FloraView : Node2D
             (_look.Species[p.Species].Layer == FloraLayer.Ground ? ground : standing).Add(p);
         ground.Sort((a, b) => (a.X + a.Y).CompareTo(b.X + b.Y));
         Fill(_groundTiles[i], ground, Vector2.Zero, shadow: false);
-        Fill(_shadowTiles[i], standing, Vector2.Zero, shadow: true);
+    }
+
+    /// <summary>Canvas rectangles of the shadows of standing plants (thread-safe: reads only immutable data).</summary>
+    private void AddShadowQuads(List<FloraInstance>? plants, List<ShadowQuad> quads)
+    {
+        if (plants is null) return;
+        foreach (var p in plants)
+        {
+            if (_look.Species[p.Species].Layer != FloraLayer.Standing) continue;
+            var rect = _atlas.Sprite(p.Species, p.Variant).Shadow;
+            if (rect.IsEmpty) continue;
+            var s = p.Scale / rect.PixelsPerScreenPixel;
+            var foot = Units.Iso.Project(p.Position);
+            quads.Add(new ShadowQuad(foot.X - rect.AnchorX * s, foot.Y - rect.AnchorY * s, rect.Width * s, rect.Height * s, rect));
+        }
     }
 
     private void FillBand(int b)
@@ -304,8 +420,10 @@ public partial class FloraView : Node2D
         var mm = node.Multimesh;
         var count = 0;
         var buffer = new float[list.Count * Stride];
+
         foreach (var p in list)
         {
+            if (_density < 1f && (p.Bits >> 16 & 0xFFFF) >= _density * 65536f) continue;
             var sp = _look.Species[p.Species];
             var sprite = _atlas.Sprite(p.Species, p.Variant);
             var rect = shadow ? sprite.Shadow : sprite.Body;
@@ -390,9 +508,6 @@ public partial class FloraView : Node2D
         _material.SetShaderParameter("mask", ImageTexture.CreateFromImage(mask));
         _material.SetShaderParameter("rects", rects.ToArray());
         _material.SetShaderParameter("atlas_size", new Vector2(_atlas.Width, _atlas.Height));
-        _shadowMaterial = (ShaderMaterial)_material.Duplicate();
-        _shadowMaterial.SetShaderParameter("shadow", 0.32f);
-        _shadowMaterial.SetShaderParameter("min_pixels", 4f);
     }
 
     private Vector4 Normalised(AtlasRect r) =>

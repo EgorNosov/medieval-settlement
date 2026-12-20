@@ -129,6 +129,7 @@ public partial class WorldView : Node2D
         AddChild(floraGround);
         MoveChild(floraGround, _ground.GetIndex() + 1);
         _flora.Attach(floraGround, _objects);
+        _flora.ShadowsToggled += () => _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
     }
 
     public void Bind(GameSimulation sim, VisualCatalog visuals)
@@ -165,6 +166,7 @@ public partial class WorldView : Node2D
         _roadsDirty = false;
         _water.Build(sim.World.Map, sim.World.Defs, _terrain.Painter, visuals.Flora.RiverTerrain);
         _flora.Build(sim.World.Map, sim.World.Defs, visuals.Flora, _terrain.Painter, sim.World.Seed);
+        _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
         UpdateFloraObstacles();
         foreach (var s in sim.World.Settlers) AddSettler(s);
         foreach (var c in sim.World.Caravans) AddCaravan(c);

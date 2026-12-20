@@ -67,6 +67,14 @@ public partial class TerrainView : Sprite2D
         _detail = -1;
     }
 
+    /// <summary>Lays the baked plant shadows (whole-map opacity texture) on the ground; null or off hides them.</summary>
+    public void SetPlantShadows(Texture2D? shadows, bool on)
+    {
+        if (Material is not ShaderMaterial material) return;
+        if (shadows is not null) material.SetShaderParameter("plant_shadows", shadows);
+        material.SetShaderParameter("plant_shadow_strength", shadows is not null && on ? 1f : 0f);
+    }
+
     /// <summary>Queues a cell for re-baking after its terrain or deposit changed.</summary>
     public void UpdateCell(int x, int y)
     {

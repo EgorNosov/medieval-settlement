@@ -301,4 +301,31 @@ public class FloraTests
         }
         return n == 0 ? 0 : sum / n;
     }
+
+    [Fact]
+    public void BakedShadowsAccumulateLikeTheBlendedQuads()
+    {
+        var iso = new IsoProjection(); // the projection the test atlas is painted for
+        var oak = Atlas.Value.Sprite(Species("oak"), 0).Shadow;
+        Assert.False(oak.IsEmpty);
+        var foot = iso.Project(new Vec2(20, 20));
+        var s = 1 / oak.PixelsPerScreenPixel;
+        var quad = new ShadowQuad(foot.X - oak.AnchorX * s, foot.Y - oak.AnchorY * s, oak.Width * s, oak.Height * s, oak);
+        const int T = 4; // texels per metre
+        var one = ShadowBake.BakeGround([quad], Atlas.Value, 0.32, iso, 0, 0, 40 * T, 40 * T, T);
+        var two = ShadowBake.BakeGround([quad, quad], Atlas.Value, 0.32, iso, 0, 0, 40 * T, 40 * T, T);
+        var a = one.Max() / 255.0;
+        // One shadow reaches its opacity in the middle; two on top of each other: a + a(1 - a).
+        Assert.InRange(a, 0.25, 0.33);
+        Assert.InRange(two.Max() / 255.0, a + a * (1 - a) - 0.02, a + a * (1 - a) + 0.02);
+        // The shadow lies at the foot of the tree, not somewhere else on the ground.
+        var darkest = Array.IndexOf(one, one.Max());
+        var at = new Vec2((darkest % (40 * T) + 0.5) / T, (darkest / (40 * T) + 0.5) / T);
+        Assert.True(at.DistanceTo(new Vec2(20, 20)) < 8, at.ToString());
+        // A part of the map baked alone matches the same texels baked whole.
+        var part = ShadowBake.BakeGround([quad], Atlas.Value, 0.32, iso, 60, 60, 40, 40, T);
+        for (var j = 0; j < 40; j++)
+        for (var i = 0; i < 40; i++)
+            Assert.Equal(one[(60 + j) * 40 * T + 60 + i], part[j * 40 + i]);
+    }
 }

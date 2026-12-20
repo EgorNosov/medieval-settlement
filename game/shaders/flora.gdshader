@@ -35,7 +35,7 @@ void vertex() {
 	if (pixels < min_pixels) {
 		VERTEX = vec2(0.0);
 	}
-	if (shadow <= 0.0) {
+	if (shadow <= 0.0 && wind_strength > 0.0) {
 		// Sway grows towards the top of the sprite; amplitude ~3.5 % of the object's height.
 		float top = 1.0 - UV.y;
 		float t = TIME * 1.25 * wind_speed + INSTANCE_CUSTOM.z * 6.2831;

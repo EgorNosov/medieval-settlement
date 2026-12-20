@@ -72,13 +72,14 @@ public partial class Bench : Node
         var flora = _main.WorldView.Flora;
         _main.WorldView.Flora.Flush();
         GD.Print($"BENCH flora: {flora.InstanceCount} plants ({flora.StandingCount} standing, {flora.GroundCount} ground), " +
-                 $"atlas {flora.AtlasMilliseconds:0} ms, scatter {flora.ScatterMilliseconds:0} ms; water bake {_main.WorldView.Water.BakeMilliseconds:0} ms");
+                 $"atlas {flora.AtlasMilliseconds:0} ms, scatter {flora.ScatterMilliseconds:0} ms (last flush with shadow bake {flora.ShadowBakeMilliseconds:0} ms); water bake {_main.WorldView.Water.BakeMilliseconds:0} ms");
 
         sim.Clock.SetSpeed(1);
         sim.Clock.Resume();
         _main.Camera.Zoom = Vector2.One;
         _main.Camera.CenterOn(Units.ToScreen(start));
         await Measure("close (zoom 1)");
+
         // Cost of each new layer at zoom 1: measured with it switched off.
         var wv = _main.WorldView;
         wv.Water.Visible = false;
@@ -90,6 +91,26 @@ public partial class Bench : Node
         await Measure("close without ground flora");
         wv.Flora.SetLayersVisible(standing: false, ground: false, shadows: false);
         await Measure("close without plants");
+        wv.Flora.SetLayersVisible(standing: true, ground: true, shadows: true);
+        // What the plants cost and where (stage R4 study): culling, wind, transparency, count.
+        wv.Flora.SetWind(false);
+        await Measure("close without wind");
+        wv.Flora.SetWind(true);
+        wv.Flora.SetAlphaTest(true);
+        await Measure("close with alpha test instead of blending");
+        wv.Flora.SetAlphaTest(false);
+        wv.Flora.SetDensity(0.5f);
+        await Measure("close with half the plants");
+        wv.Flora.SetDensity(0.25f);
+        await Measure("close with a quarter of the plants");
+        wv.Flora.SetDensity(0.02f);
+        await Measure("close with 2% of the plants (draw calls kept)");
+        wv.Flora.SetDensity(1f);
+        wv.Flora.SetMinPixels(100000f);
+        await Measure("close with every plant collapsed (vertices only)");
+        wv.Flora.SetMinPixels(2f);
+        wv.Flora.SetLayersVisible(standing: false, ground: true, shadows: true);
+        await Measure("close without standing plants");
         wv.Flora.SetLayersVisible(standing: true, ground: true, shadows: true);
         // Closer still: grass and flowers are drawn, trees fill the screen.
         _main.Camera.Zoom = new Vector2(2.5f, 2.5f);
@@ -106,6 +127,11 @@ public partial class Bench : Node
         _main.Camera.Zoom = new Vector2(_main.Camera.MinZoom, _main.Camera.MinZoom);
         _main.Camera.CenterOn(Units.ToScreen(new Vec2(world.Map.WorldWidth / 2, world.Map.WorldHeight / 2)));
         await Measure("whole map (min zoom)");
+        wv.Flora.SetLayersVisible(standing: false, ground: false, shadows: false);
+        await Measure("whole map without plants");
+        wv.Flora.SetLayersVisible(standing: true, ground: true, shadows: true);
+        _main.Camera.Zoom = new Vector2(0.6f, 0.6f);
+        await Measure("far (zoom 0.6)");
         GetTree().Quit(0);
     }
 
