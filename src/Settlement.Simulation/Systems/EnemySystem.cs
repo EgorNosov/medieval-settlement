@@ -177,9 +177,10 @@ public sealed class EnemySystem : ISimulationSystem
         e.Cooldown = def.Cooldown;
         var damage = Combat.Damage(w.EnemyAttack(e) * def.BuildingDamage, 0, 1, w.Defs.Military.MinDamage);
         if (!w.DamageBuilding(b.Id, damage)) return;
-        w.WreckBuilding(b.Id);
+        var ruin = w.WreckBuilding(b.Id, def.Id);
         c.Events.Publish(new BuildingDestroyed(b.Id, b.DefId, def.Id));
         c.Events.Publish(new BuildingRemoved(b.Id));
+        if (ruin is not null) c.Events.Publish(new RuinAppeared(b.Id)); // a wrecked wall is a breach now
     }
 
     private static void Steal(SimContext c, Enemy e, EnemyDef def, Building storage)

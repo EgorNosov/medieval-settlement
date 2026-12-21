@@ -16,6 +16,14 @@
   //   materials = ceil(repairCostShare × need × what the building cost up to its level), each resource;
   //   work      = repairWorkShare × need × build work up to its level.
   // A finished repair renews it completely: wear 0, full hit points, no soot.
+  // Ruins (stage R9d): a finished building destroyed by decay, fire or enemies leaves a ruin (the
+  // player's demolition does not; fields never do). It keeps the building's id, type, level and
+  // place until the player clears or restores it. People and enemies walk through it, ruinMoveCost
+  // times slower; nothing can be built or paved on it.
+  //   clearing:  builders work clearWorkShare × the building's build work up to its level (no
+  //              materials), then clearSalvageShare of its cost up to its level goes to storage;
+  //   restoring: a construction site of the same building (same id, place, level and look) that
+  //              needs restoreCostShare of its cost and restoreWorkShare of its build work.
   "wornAt": 0.5,
   "damagedBelow": 0.6,
   "damagedWorkPenalty": 0.15, // workers of a damaged building work this much slower
@@ -25,5 +33,10 @@
   "repairAtWear": 0.5,        // a repair is called for from this wear (= worn)
   "repairBelowHp": 0.9,       // … or below this share of hit points (fire, enemies, decay)
   "repairCostShare": 0.3,     // a worn building (need 0.5) costs 15 % of its materials to repair
-  "repairWorkShare": 0.3      // … and 15 % of its build work
+  "repairWorkShare": 0.3,     // … and 15 % of its build work
+  "ruinMoveCost": 2.0,        // walking through a ruin is twice as slow (settlers and enemies)
+  "clearWorkShare": 0.3,
+  "clearSalvageShare": 0.25,
+  "restoreCostShare": 0.5,    // restoring costs half of building anew
+  "restoreWorkShare": 0.5
 }

@@ -498,17 +498,21 @@ public sealed class SettlerSystem : ISimulationSystem
     {
         var w = c.World;
         var pop = w.Defs.Population;
-        // Urgent and high repairs first (stage R9c), then the nearest site.
+        // Building sites and ruins being cleared (stage R9d); urgent and high repairs first (stage R9c),
+        // then the nearest site.
         var sites = w.ConstructionSites()
-            .OrderByDescending(x => GameWorld.SiteRank(w.GetState(x.Building.Id)!))
-            .ThenBy(x => x.Building.Position.DistanceTo(s.Position)).ThenBy(x => x.Building.Id.Value)
+            .Select(x => (x.Building.Id, x.Building.Position, x.Site, Rank: GameWorld.SiteRank(w.GetState(x.Building.Id)!)))
+            .Concat(w.Ruins.Where(r => r.Clearing is not null).Select(r => (r.Id, r.Position, Site: r.Clearing!, Rank: 0)))
+            .OrderByDescending(x => x.Rank)
+            .ThenBy(x => x.Position.DistanceTo(s.Position)).ThenBy(x => x.Id.Value)
             .ToList();
 
-        foreach (var (b, site) in sites)
+        foreach (var (id, _, site, _) in sites)
         {
-            if (w.GetState(b.Id)!.Burning && site == w.GetState(b.Id)!.Repair) continue; // put the fire out first
-            var reachable = ReachableAccess(w, s, b.Id);
-            w.GetState(b.Id)!.Unreachable = reachable is null;
+            var state = w.GetState(id); // null for a ruin
+            if (state is not null && state.Burning && site == state.Repair) continue; // put the fire out first
+            var reachable = ReachableAccess(w, s, id);
+            if (state is not null) state.Unreachable = reachable is null;
             if (reachable is not { } siteAccess) continue;
 
             if (!site.AllDelivered)
@@ -526,22 +530,22 @@ public sealed class SettlerSystem : ISimulationSystem
                         storage.ReserveOut(resource, amount);
                         site.ReserveDelivery(resource, amount);
                         s.Reservations.Add(new Reservation(ReservationKind.StorageOut) { Building = storageBuilding.Id, Resource = resource, Amount = amount });
-                        s.Reservations.Add(new Reservation(ReservationKind.SiteDelivery) { Building = b.Id, Resource = resource, Amount = amount });
+                        s.Reservations.Add(new Reservation(ReservationKind.SiteDelivery) { Building = id, Resource = resource, Amount = amount });
                         s.Plan.Add(Move(storageAccess, SettlerActivity.FetchingMaterials));
                         s.Plan.Add(new TaskStep(StepKind.PickUp) { Building = storageBuilding.Id, Resource = resource, Amount = amount, Activity = SettlerActivity.FetchingMaterials });
                         s.Plan.Add(Move(siteAccess, SettlerActivity.DeliveringMaterials));
-                        s.Plan.Add(new TaskStep(StepKind.Deliver) { Building = b.Id, Resource = resource, Amount = amount, Activity = SettlerActivity.DeliveringMaterials });
+                        s.Plan.Add(new TaskStep(StepKind.Deliver) { Building = id, Resource = resource, Amount = amount, Activity = SettlerActivity.DeliveringMaterials });
                         return true;
                     }
                 }
                 continue; // materials missing everywhere; try another site
             }
 
-            var builders = w.Settlers.Count(o => o.Reservations.Any(r => r.Kind == ReservationKind.SiteBuilder && r.Building == b.Id));
+            var builders = w.Settlers.Count(o => o.Reservations.Any(r => r.Kind == ReservationKind.SiteBuilder && r.Building == id));
             if (builders >= pop.MaxBuildersPerSite) continue;
-            s.Reservations.Add(new Reservation(ReservationKind.SiteBuilder) { Building = b.Id });
+            s.Reservations.Add(new Reservation(ReservationKind.SiteBuilder) { Building = id });
             s.Plan.Add(Move(siteAccess, SettlerActivity.Building));
-            s.Plan.Add(new TaskStep(StepKind.Build) { Building = b.Id, Activity = SettlerActivity.Building });
+            s.Plan.Add(new TaskStep(StepKind.Build) { Building = id, Activity = SettlerActivity.Building });
             return true;
         }
         return false;
@@ -929,7 +933,7 @@ public sealed class SettlerSystem : ISimulationSystem
         var w = c.World;
         var id = step.Building!.Value;
         var state = w.GetState(id);
-        if (state is null) return Fail(c, s);
+        if (state is null) return ExecuteClear(c, s, id);
         if (state.ActiveSite is not { } site) // somebody else finished it
         {
             Consume(w, s, ReservationKind.SiteBuilder, id, null);
@@ -958,6 +962,23 @@ public sealed class SettlerSystem : ISimulationSystem
             return Advance(s);
         }
         return false;
+    }
+
+    /// <summary>Works on clearing a ruin (stage R9d); the ruin is removed when the work is done.</summary>
+    private static bool ExecuteClear(SimContext c, Settler s, BuildingId id)
+    {
+        var w = c.World;
+        if (w.GetRuin(id) is not { Clearing: { } site }) // cleared by others, cancelled or restored
+        {
+            Consume(w, s, ReservationKind.SiteBuilder, id, null);
+            return Advance(s);
+        }
+        if (!site.AddWork(c.Dt * s.Efficiency)) return false;
+        w.CompleteClearing(id);
+        c.Events.Publish(new RuinCleared(id));
+        c.Events.Publish(new RuinRemoved(id));
+        Consume(w, s, ReservationKind.SiteBuilder, id, null);
+        return Advance(s);
     }
 
     private static bool ExecuteConsume(SimContext c, Settler s, TaskStep step)
@@ -1084,7 +1105,12 @@ public sealed class SettlerSystem : ISimulationSystem
     private static bool AtBuilding(SimContext c, Settler s, TaskStep step)
     {
         var w = c.World;
-        if (step.Building is not { } id || w.GetBuilding(id) is null) { Fail(c, s); return false; }
+        // Builders also work on ruins (clearing, stage R9d).
+        if (step.Building is not { } id || (w.GetBuilding(id) is null && (step.Kind != StepKind.Build || w.GetRuin(id) is null)))
+        {
+            Fail(c, s);
+            return false;
+        }
         if (w.AccessPoint(id) is not { } access) { Fail(c, s); return false; }
         if (s.Position.DistanceTo(access) <= w.Defs.Population.InteractDistance) return true;
 

@@ -67,6 +67,7 @@ public partial class Hud : CanvasLayer
     private PanelContainer _debugPanel = null!;
     private VBoxContainer _debugButtons = null!;
     private HBoxContainer _trainButtons = null!;
+    private HBoxContainer _ruinButtons = null!;
     private HBoxContainer _soldierButtons = null!;
     private int _squadIndex;
     private readonly List<IDisposable> _subscriptions = [];
@@ -100,6 +101,7 @@ public partial class Hud : CanvasLayer
     public Label SummaryLabel => _summary;
     public Label TimeLabel => _time;
     public Label InfoBody => _infoBody;
+    public Label InfoTitle => _infoTitle;
     public PanelContainer InfoPanel => _infoPanel;
     public PanelContainer StatsPanel => _statsPanel;
     public Label StatsBody => _statsBody;
@@ -277,6 +279,17 @@ public partial class Hud : CanvasLayer
             if (_tools.Selected is { } id) { _sim.Enqueue(new UpgradeBuildingCommand(id)); _infoRefresh = 0; }
         });
         AddButton(infoButtons, "crop_next", "Інша культура", NextCrop);
+        // Ruins (stage R9d): clear (builders, part of the cost back) or restore the same building.
+        _ruinButtons = new HBoxContainer { Name = "RuinButtons" };
+        info.AddChild(_ruinButtons);
+        AddButton(_ruinButtons, "ruin_clear", "Розчистити", () =>
+        {
+            if (_tools.Selected is { } id && _sim.World.GetRuin(id) is { } r) { _sim.Enqueue(new ClearRuinCommand(id, r.Clearing is null)); _infoRefresh = 0; }
+        });
+        AddButton(_ruinButtons, "ruin_restore", "Відновити", () =>
+        {
+            if (_tools.Selected is { } id) { _sim.Enqueue(new RestoreRuinCommand(id)); _infoRefresh = 0; }
+        });
         _trainButtons = new HBoxContainer { Name = "TrainButtons" };
         info.AddChild(_trainButtons);
         _soldierButtons = new HBoxContainer();
@@ -517,6 +530,11 @@ public partial class Hud : CanvasLayer
             var id = ev.Id;
             AddButton(_debugButtons, "event:" + id, ev.Name, () => _sim.Enqueue(new TriggerEventCommand(id)));
         }
+        // Debug: wreck the selected building as enemies would, to see its ruin (stage R9d).
+        AddButton(_debugButtons, "event:wreck_selected", "Зруйнувати вибрану", () =>
+        {
+            if (_tools.Selected is { } b) _sim.Enqueue(new DebugWreckBuildingCommand(b));
+        });
         foreach (var unit in sim.World.Defs.Units)
         {
             var id = unit.Id;
@@ -1093,6 +1111,7 @@ public partial class Hud : CanvasLayer
         var defs = _sim.World.Defs;
         if (cause == BuildingDestroyed.Fire) return "пожежа";
         if (cause == BuildingDestroyed.Decay) return "занепад";
+        if (cause == DebugWreckBuildingCommand.Cause) return "налагодження";
         if (defs.Threats.Enemies.FirstOrDefault(e => e.Id == cause) is { } enemy) return enemy.Name.ToLowerInvariant();
         if (defs.Threats.Diseases.FirstOrDefault(d => d.Id == cause) is { } disease) return disease.Name.ToLowerInvariant();
         if (defs.TryGetNeedIndex(cause, out var need)) return "брак: " + defs.Needs[need].Name.ToLowerInvariant();
@@ -1237,6 +1256,7 @@ public partial class Hud : CanvasLayer
     private void RefreshInfo()
     {
         var w = _sim.World;
+        _ruinButtons.Visible = false;
         var defs = w.Defs;
         if (_tools.SelectedSettler is { } sid && w.GetSettler(sid) is { } s)
         {
@@ -1312,6 +1332,11 @@ public partial class Hud : CanvasLayer
             return;
         }
 
+        if (_tools.Selected is { } ruinId && w.GetRuin(ruinId) is { } ruin)
+        {
+            DescribeRuin(ruin);
+            return;
+        }
         if (_tools.Selected is { } id && w.GetBuilding(id) is { } b && w.GetState(id) is { } state)
         {
             var def = defs.Building(b.DefId);
@@ -1385,6 +1410,37 @@ public partial class Hud : CanvasLayer
             return;
         }
         _infoPanel.Visible = false;
+    }
+
+    /// <summary>Panel of a ruin (stage R9d): what it was, why it fell, clearing and restoring.</summary>
+    private void DescribeRuin(Ruin ruin)
+    {
+        var w = _sim.World;
+        var defs = w.Defs;
+        var def = defs.Building(ruin.DefId);
+        _infoTitle.Text = $"Руїна: {def.Name}";
+        var text = new StringBuilder();
+        if (def.Levels.Count > 0) text.AppendLine($"Рівень: {ruin.Level}");
+        text.AppendLine($"Зруйновано на день {ruin.Day + 1}: {CauseName(ruin.Cause)}");
+        text.AppendLine($"Прохідна, але рух через неї в {defs.Condition.RuinMoveCost:0.#} раза повільніший; будувати тут не можна.");
+        var (full, work) = Settlement.Simulation.World.GameWorld.CostUpToLevel(def, ruin.Level);
+        var salvage = string.Join(", ", full.Select(kv => (defs.Resource(kv.Key).Name, (int)Math.Floor(kv.Value * defs.Condition.ClearSalvageShare + 1e-9)))
+            .Where(x => x.Item2 > 0).Select(x => $"{x.Name} {x.Item2}"));
+        if (ruin.Clearing is { } clearing)
+            text.AppendLine($"Розчищається: {clearing.WorkDone:0}/{clearing.WorkRequired:0} с роботи будівельників");
+        else
+            text.AppendLine($"Розчистити: {defs.Condition.ClearWorkShare * work:0} с роботи; повернеться {(salvage.Length > 0 ? salvage : "нічого")}");
+        var (restore, restoreWork) = w.RestoreCostOf(ruin);
+        text.AppendLine($"Відновити: {string.Join(", ", restore.Select(kv => $"{defs.Resource(kv.Key).Name} {kv.Value}"))}, {restoreWork:0} с роботи " +
+                        $"(нова коштувала б {string.Join(", ", full.Select(kv => $"{defs.Resource(kv.Key).Name} {kv.Value}"))})");
+        _infoBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
+        ShowButtons(move: false, demolish: false, labour: false);
+        foreach (var key in new[] { "upgrade", "crop_next" }) Buttons[key].Visible = false;
+        _trainButtons.Visible = false;
+        _soldierButtons.Visible = false;
+        _ruinButtons.Visible = true;
+        Buttons["ruin_clear"].Text = ruin.Clearing is null ? "Розчистити" : "Не розчищати";
+        _infoPanel.Visible = true;
     }
 
     private void DescribeThreats(StringBuilder text, BuildingDef def, BuildingId id, BuildingState state)

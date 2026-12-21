@@ -41,6 +41,8 @@ public enum PlacementError
     NoOneAvailable,
     /// <summary>A faction's camp stands there (stage 8).</summary>
     FactionOutpost,
+    /// <summary>A ruin lies there (stage R9d): clear it first, or restore the building.</summary>
+    OverlapsRuin,
 }
 
 /// <summary>
@@ -55,6 +57,7 @@ public sealed class GameWorld
     private readonly SortedDictionary<int, BuildingState> _states = new();
     private readonly SortedDictionary<int, Road> _roads = new();
     private readonly SortedDictionary<int, Settler> _settlers = new();
+    private readonly SortedDictionary<int, Ruin> _ruins = new();
     private int _nextBuildingId = 1;
     private int _nextRoadId = 1;
     private int _nextSettlerId = 1;
@@ -212,6 +215,11 @@ public sealed class GameWorld
     public int SettlerCount => _settlers.Count;
 
     public Building? GetBuilding(BuildingId id) => _buildings.GetValueOrDefault(id.Value);
+
+    /// <summary>Ruins of destroyed buildings (stage R9d), by id.</summary>
+    public IEnumerable<Ruin> Ruins => _ruins.Values;
+    public int RuinCount => _ruins.Count;
+    public Ruin? GetRuin(BuildingId id) => _ruins.GetValueOrDefault(id.Value);
     public BuildingState? GetState(BuildingId id) => _states.GetValueOrDefault(id.Value);
     public Road? GetRoad(RoadId id) => _roads.GetValueOrDefault(id.Value);
     public Settler? GetSettler(SettlerId id) => _settlers.GetValueOrDefault(id.Value);
@@ -239,6 +247,8 @@ public sealed class GameWorld
             if (b.Id != ignore && b.Footprint.Intersects(rect)) return PlacementError.OverlapsBuilding;
         foreach (var r in _roads.Values)
             if (r.Footprint.Intersects(rect)) return PlacementError.OverlapsRoad;
+        foreach (var ruin in _ruins.Values)
+            if (ruin.Footprint.Intersects(rect)) return PlacementError.OverlapsRuin;
 
         return PlacementError.None;
     }
@@ -265,6 +275,8 @@ public sealed class GameWorld
 
         foreach (var b in _buildings.Values)
             if (b.Footprint.Intersects(rect)) return PlacementError.OverlapsBuilding;
+        foreach (var ruin in _ruins.Values)
+            if (ruin.Footprint.Intersects(rect)) return PlacementError.OverlapsRuin;
 
         // Roads may cross and join other roads.
         return PlacementError.None;
@@ -273,6 +285,10 @@ public sealed class GameWorld
     /// <summary>Topmost building whose footprint contains the point (highest id wins).</summary>
     public Building? FindBuildingAt(Vec2 point) =>
         _buildings.Values.LastOrDefault(b => b.Footprint.Contains(point));
+
+    /// <summary>Ruin whose footprint contains the point (highest id wins).</summary>
+    public Ruin? FindRuinAt(Vec2 point) =>
+        _ruins.Values.LastOrDefault(r => r.Footprint.Contains(point));
 
     public Road? FindRoadAt(Vec2 point) =>
         _roads.Values.LastOrDefault(r => r.Footprint.Contains(point));
@@ -320,7 +336,8 @@ public sealed class GameWorld
     public Vec2? AccessPoint(BuildingId id)
     {
         var b = GetBuilding(id);
-        if (b is null) return null;
+        // A ruin is walked onto: builders clear it standing on it.
+        if (b is null) return GetRuin(id) is { } ruin && Nav.IsWalkable(ruin.Position) ? ruin.Position : null;
         // Fields and other walkable buildings are worked from inside.
         if (Defs.Building(b.DefId).Walkable) return Nav.IsWalkable(b.Position) ? b.Position : null;
         var f = b.Footprint;
@@ -445,21 +462,34 @@ public sealed class GameWorld
         var def = Defs.Building(b.DefId);
         var settings = Defs.Condition;
         var need = BuildingConditionRules.RepairNeed(def, state);
+        var (total, work) = CostUpToLevel(def, state.Level);
+        // Rounded up (with a little slack for floating error): any real repair uses some of each material.
+        return (Share(total, settings.RepairCostShare * need, up: true), settings.RepairWorkShare * need * work);
+    }
+
+    /// <summary>What a building of this level cost in all: its own cost and build work plus those of its upgrades.</summary>
+    public static (SortedDictionary<string, int> Cost, double Work) CostUpToLevel(BuildingDef def, int level)
+    {
         var total = new SortedDictionary<string, int>(def.Cost, StringComparer.Ordinal);
         var work = def.BuildWork;
-        for (var i = 0; i < state.Level - 1 && i < def.Levels.Count; i++)
+        for (var i = 0; i < level - 1 && i < def.Levels.Count; i++)
         {
             foreach (var (res, n) in def.Levels[i].Cost) total[res] = total.GetValueOrDefault(res) + n;
             work += def.Levels[i].BuildWork;
         }
-        var cost = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (res, n) in total)
+        return (total, work);
+    }
+
+    /// <summary>A share of each amount, rounded up or down; zero amounts are left out.</summary>
+    private static SortedDictionary<string, int> Share(SortedDictionary<string, int> amounts, double share, bool up)
+    {
+        var result = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (res, n) in amounts)
         {
-            // Rounded up (with a little slack for floating error): any real repair uses some of each material.
-            var amount = (int)Math.Ceiling(n * settings.RepairCostShare * need - 1e-9);
-            if (amount > 0) cost[res] = amount;
+            var amount = up ? (int)Math.Ceiling(n * share - 1e-9) : (int)Math.Floor(n * share + 1e-9);
+            if (amount > 0) result[res] = amount;
         }
-        return (cost, settings.RepairWorkShare * need * work);
+        return result;
     }
 
     /// <summary>Opens a repair site on a finished building (callers check <see cref="BuildingConditionRules.CallsForRepair"/>).</summary>
@@ -488,9 +518,7 @@ public sealed class GameWorld
     internal bool CancelRepair(BuildingId id)
     {
         if (GetState(id) is not { Repair: { } site } state) return false;
-        foreach (var s in _settlers.Values)
-            if (s.Reservations.Any(r => r.Building == id && r.Kind is ReservationKind.SiteDelivery or ReservationKind.SiteBuilder))
-                AbortPlan(s);
+        DropSiteWork(id);
         state.Repair = null;
         var at = _buildings[id.Value].Position;
         foreach (var (res, amount) in site.Delivered) AddToStorages(res, amount, at);
@@ -498,8 +526,8 @@ public sealed class GameWorld
     }
 
     /// <summary>
-    /// Whether the builder reserve (<c>minBuilders</c>) is held: new buildings, upgrades, and repairs
-    /// of high or urgent priority. Normal repairs are left to whoever is free.
+    /// Whether the builder reserve (<c>minBuilders</c>) is held: new buildings, upgrades, repairs of
+    /// high or urgent priority, and ruins being cleared. Normal repairs are left to whoever is free.
     /// </summary>
     public bool NeedsBuilderReserve()
     {
@@ -507,6 +535,8 @@ public sealed class GameWorld
             if (state.Site is not null || state.Upgrade is not null
                 || (state.Repair is not null && state.RepairPriority >= RepairPriority.High))
                 return true;
+        foreach (var (_, ruin) in _ruins)
+            if (ruin.Clearing is not null) return true;
         return false;
     }
 
@@ -545,7 +575,7 @@ public sealed class GameWorld
     public BuildingCondition ConditionOf(BuildingId id) =>
         GetBuilding(id) is { } b && GetState(id) is { } state
             ? BuildingConditionRules.Of(Defs.Building(b.DefId), state, Defs.Condition)
-            : BuildingCondition.Intact;
+            : _ruins.ContainsKey(id.Value) ? BuildingCondition.Ruin : BuildingCondition.Intact;
 
     /// <summary>Units a worker of this building carries per trip: the base plus its combinations' bonus.</summary>
     public int CarryCapacityOf(BuildingId? workplace) =>
@@ -907,19 +937,109 @@ public sealed class GameWorld
     /// Removes a building wrecked by enemies: nothing is refunded; of a storage's goods the
     /// <see cref="ThreatSettings.SalvageShare"/> is saved to other storages (as far as they have room).
     /// </summary>
-    internal void WreckBuilding(BuildingId id)
+    internal Ruin? WreckBuilding(BuildingId id, string cause)
     {
         var saved = new List<(string Resource, int Amount)>();
         var position = GetBuilding(id)?.Position ?? Vec2.Zero;
         if (GetState(id)?.Storage is { } storage)
             foreach (var r in Defs.Resources)
                 if ((int)(storage.Amount(r.Id) * Defs.Threats.SalvageShare) is > 0 and var n) saved.Add((r.Id, n));
-        DestroyBuilding(id);
+        var ruin = DestroyBuilding(id, cause);
         foreach (var (res, n) in saved) AddToStorages(res, n, position);
+        return ruin;
     }
 
-    /// <summary>Removes a destroyed building: nothing is refunded and goods inside are lost.</summary>
-    internal bool DestroyBuilding(BuildingId id) => RemoveBuilding(id, refund: false);
+    /// <summary>
+    /// Removes a destroyed building: nothing is refunded and goods inside are lost. A finished
+    /// building other than a field leaves a ruin (stage R9d) with its id, type, level and place;
+    /// returns it (the caller publishes <see cref="RuinAppeared"/>), or null.
+    /// </summary>
+    internal Ruin? DestroyBuilding(BuildingId id, string cause)
+    {
+        if (GetBuilding(id) is not { } b || GetState(id) is not { } state) return null;
+        Ruin? ruin = null;
+        if (state.IsComplete && !Defs.Building(b.DefId).Field)
+        {
+            ruin = new Ruin
+            {
+                Id = id, DefId = b.DefId, Level = state.Level, Position = b.Position, Rotation = b.Rotation,
+                Footprint = b.Footprint, Day = Day, Cause = cause,
+            };
+            _ruins.Add(id.Value, ruin); // before the removal, which rebuilds navigation with the ruin in it
+        }
+        RemoveBuilding(id, refund: false);
+        return ruin;
+    }
+
+    // ----- Ruins (stage R9d) -----
+
+    /// <summary>Starts clearing a ruin: builders work on it (no materials). False if there is no such ruin.</summary>
+    internal bool StartClearing(BuildingId id)
+    {
+        if (GetRuin(id) is not { } ruin) return false;
+        var (_, work) = CostUpToLevel(Defs.Building(ruin.DefId), ruin.Level);
+        ruin.Clearing ??= new ConstructionSite(new Dictionary<string, int>(), Defs.Condition.ClearWorkShare * work);
+        return true;
+    }
+
+    /// <summary>Stops clearing a ruin; its builders drop the job. The work done so far is lost.</summary>
+    internal bool CancelClearing(BuildingId id)
+    {
+        if (GetRuin(id) is not { Clearing: not null } ruin) return false;
+        DropSiteWork(id);
+        ruin.Clearing = null;
+        return true;
+    }
+
+    /// <summary>Removes a cleared ruin and puts the salvage (clearSalvageShare of its cost) into storages.</summary>
+    internal bool CompleteClearing(BuildingId id)
+    {
+        if (GetRuin(id) is not { Clearing.IsComplete: true } ruin) return false;
+        var (cost, _) = CostUpToLevel(Defs.Building(ruin.DefId), ruin.Level);
+        foreach (var (res, n) in Share(cost, Defs.Condition.ClearSalvageShare, up: false)) AddToStorages(res, n, ruin.Position);
+        _ruins.Remove(id.Value);
+        RecomputeNav(ruin.Footprint.Bounds());
+        return true;
+    }
+
+    /// <summary>Materials and work to restore a ruin: restoreCostShare and restoreWorkShare of what it cost up to its level.</summary>
+    public (SortedDictionary<string, int> Cost, double Work) RestoreCostOf(Ruin ruin)
+    {
+        var (cost, work) = CostUpToLevel(Defs.Building(ruin.DefId), ruin.Level);
+        return (Share(cost, Defs.Condition.RestoreCostShare, up: true), Defs.Condition.RestoreWorkShare * work);
+    }
+
+    /// <summary>
+    /// Turns a ruin back into a construction site of the same building: same id, place, rotation and
+    /// level (so the same look); builders bring <see cref="RestoreCostOf"/>. Null if there is no such ruin.
+    /// </summary>
+    internal Building? RestoreRuin(BuildingId id)
+    {
+        if (GetRuin(id) is not { } ruin) return null;
+        DropSiteWork(id);
+        _ruins.Remove(id.Value);
+        var def = Defs.Building(ruin.DefId);
+        var (cost, work) = RestoreCostOf(ruin);
+        var state = new BuildingState
+        {
+            Level = ruin.Level,
+            WorkerLimit = WorkersOf(def, ruin.Level),
+            StockLimit = def.StockLimit,
+            Hp = def.Hp,
+            Site = new ConstructionSite(cost, work),
+        };
+        RestoreBuilding(ruin.DefId, id, ruin.Position, ruin.Rotation, state);
+        RecomputeNav(ruin.Footprint.Bounds());
+        return _buildings[id.Value];
+    }
+
+    /// <summary>Settlers bringing materials to or building on this site drop the job.</summary>
+    private void DropSiteWork(BuildingId id)
+    {
+        foreach (var s in _settlers.Values)
+            if (s.Reservations.Any(r => r.Building == id && r.Kind is ReservationKind.SiteDelivery or ReservationKind.SiteBuilder))
+                AbortPlan(s);
+    }
 
     /// <summary>Sets a flammable building alight. Returns false if it cannot burn or already burns.</summary>
     internal bool Ignite(BuildingId id)
@@ -1134,6 +1254,8 @@ public sealed class GameWorld
         _states.Add(id.Value, state);
     }
 
+    internal void AddRuinFromSave(Ruin ruin) => _ruins.Add(ruin.Id.Value, ruin);
+
     internal void RestoreRoad(string defId, RoadId id, Vec2 start, Vec2 end) =>
         _roads.Add(id.Value, new Road(id, defId, start, end, OrientedRect.FromSegment(start, end, Defs.Road(defId).Width)));
 
@@ -1155,7 +1277,7 @@ public sealed class GameWorld
         RecomputeNav(x0, y0, x1, y1);
     }
 
-    /// <summary>Cell cost = terrain cost, blocked under buildings, cheaper on roads.</summary>
+    /// <summary>Cell cost = terrain cost, blocked under buildings, cheaper on roads, dearer in ruins.</summary>
     private void RecomputeNav(int x0, int y0, int x1, int y1)
     {
         for (var y = y0; y <= y1; y++)
@@ -1183,6 +1305,13 @@ public sealed class GameWorld
                 {
                     if (!r.Footprint.Bounds().Contains(centre) || !r.Footprint.Contains(centre)) continue;
                     cost = (float)(terrain.MoveCost / Defs.Road(r.DefId).SpeedMultiplier);
+                    break;
+                }
+                // Ruins are walked through, slowly (stage R9d): path costs and the walking speed both use this.
+                foreach (var ruin in _ruins.Values)
+                {
+                    if (!ruin.Footprint.Bounds().Contains(centre) || !ruin.Footprint.Contains(centre)) continue;
+                    cost = (float)(cost * Defs.Condition.RuinMoveCost);
                     break;
                 }
             }

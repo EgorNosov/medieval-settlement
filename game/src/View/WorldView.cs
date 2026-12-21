@@ -208,6 +208,7 @@ public partial class WorldView : Node2D
         _smoke.SetLook(visuals.Light.Smoke);
         _lightPools.SetGround(_terrain.Texture, sim.World.Map.WorldWidth, sim.World.Map.WorldHeight);
         foreach (var b in sim.World.Buildings) AddBuilding(b);
+        foreach (var r in sim.World.Ruins) AddRuin(r);
         foreach (var r in sim.World.Roads) _roadIds.Add(r.Id.Value);
         _roadNetwork.Rebuild(sim.World, visuals);
         _roadsDirty = false;
@@ -236,6 +237,10 @@ public partial class WorldView : Node2D
         _subscriptions.Add(sim.Events.Subscribe<BuildingPlaced>(e => { AddBuilding(e.Building); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<BuildingMoved>(e => { _buildings[e.Building.Id].Place(e.Building.Position, e.Building.Rotation); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<BuildingRemoved>(e => { RemoveBuilding(e.Id); _roadsDirty = true; }));
+        // Ruins (stage R9d) are drawn by the same building views, keyed by the same id (a ruin and its
+        // building never exist at once): the ruin look of the building, with rubble around it.
+        _subscriptions.Add(sim.Events.Subscribe<RuinAppeared>(e => { if (_sim!.World.GetRuin(e.Id) is { } r) AddRuin(r); _roadsDirty = true; }));
+        _subscriptions.Add(sim.Events.Subscribe<RuinRemoved>(e => { RemoveBuilding(e.Id); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<RoadPlaced>(e => { _roadIds.Add(e.Road.Id.Value); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<RoadRemoved>(e => { _roadIds.Remove(e.Id.Value); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<SettlerSpawned>(e => AddSettler(e.Settler)));
@@ -407,6 +412,7 @@ public partial class WorldView : Node2D
             var f = b.Footprint;
             footprints.Add(f with { Width = f.Width + 2 * yard, Depth = f.Depth + 2 * yard });
         }
+        foreach (var r in _sim.World.Ruins) footprints.Add(r.Footprint); // rubble, no yard
         _flora.SetObstacles(footprints, _roadNetwork.Shape);
         _decorSignature = -1;
     }
@@ -428,6 +434,12 @@ public partial class WorldView : Node2D
             var condition = _buildings.TryGetValue(b.Id, out var view) ? view.Condition : BuildingCondition.Intact;
             sites.Add(new DecorSite((ulong)b.Id.Value, b.DefId, b.Footprint, level, condition, finished));
             signature = signature * 31 + HashCode.Combine(b.Id.Value, b.DefId, b.Position.X, b.Position.Y, b.Rotation, level, finished, condition);
+        }
+        // Ruins (stage R9d): their rubble.
+        foreach (var r in world.Ruins)
+        {
+            sites.Add(new DecorSite((ulong)r.Id.Value, r.DefId, r.Footprint, r.Level, BuildingCondition.Ruin, true));
+            signature = signature * 31 + HashCode.Combine(r.Id.Value, r.DefId, r.Position.X, r.Position.Y, r.Rotation, r.Level, BuildingCondition.Ruin);
         }
         signature = signature * 31 + _roadNetworkVersion;
         var pairs = new List<DecorPair>();
@@ -641,6 +653,19 @@ public partial class WorldView : Node2D
         if (_sim.World.GetState(b.Id)?.Site is { } site) view.SiteProgress = (float)site.Progress;
         _buildingLayer.AddChild(view);
         _buildings[b.Id] = view;
+    }
+
+    private void AddRuin(Ruin r)
+    {
+        RemoveBuilding(r.Id); // the building's view, if the ruin came first
+        var view = BuildingView.Create(_sim!.World.Defs.Building(r.DefId), _visuals, _footprintLayer);
+        view.Name = "Ruin" + r.Id;
+        view.SetIdentity((ulong)r.Id.Value, _sim.World.Seed); // the building's own look, ruined
+        view.Place(r.Position, r.Rotation);
+        view.Level = r.Level;
+        view.SimCondition = _sim.World.ConditionOf(r.Id);
+        _buildingLayer.AddChild(view);
+        _buildings[r.Id] = view;
     }
 
     /// <summary>

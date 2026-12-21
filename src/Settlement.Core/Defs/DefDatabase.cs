@@ -819,6 +819,11 @@ public sealed partial class DefDatabase
         if (c.RepairBelowHp is <= 0 or > 1) errors.Add($"{ConditionFile}: repairBelowHp must be within (0, 1]");
         if (c.RepairCostShare is < 0 or > 1) errors.Add($"{ConditionFile}: repairCostShare must be within [0, 1]");
         if (c.RepairWorkShare is <= 0 or > 1) errors.Add($"{ConditionFile}: repairWorkShare must be within (0, 1]");
+        if (c.RuinMoveCost < 1) errors.Add($"{ConditionFile}: ruinMoveCost must be at least 1");
+        if (c.ClearWorkShare is <= 0 or > 1) errors.Add($"{ConditionFile}: clearWorkShare must be within (0, 1]");
+        if (c.ClearSalvageShare is < 0 or > 1) errors.Add($"{ConditionFile}: clearSalvageShare must be within [0, 1]");
+        if (c.RestoreCostShare is < 0 or > 1) errors.Add($"{ConditionFile}: restoreCostShare must be within [0, 1]");
+        if (c.RestoreWorkShare is <= 0 or > 1) errors.Add($"{ConditionFile}: restoreWorkShare must be within (0, 1]");
         foreach (var b in s.Buildings)
             if (b.WearDays is < 0) errors.Add($"building '{b.Id}': wearDays must not be negative");
         foreach (var season in s.Climate.Seasons)

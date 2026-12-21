@@ -60,6 +60,8 @@ public sealed class WorldData
 
     public List<BuildingData> Buildings { get; set; } = [];
     public List<RoadData> Roads { get; set; } = [];
+    /// <summary>Ruins (stage R9d); missing in older saves.</summary>
+    public List<RuinData> Ruins { get; set; } = [];
     public List<SettlerData> Settlers { get; set; } = [];
 
     public ClimateData Climate { get; set; } = new();
@@ -156,6 +158,18 @@ public sealed class BuildingData
     public int? StockLimit { get; set; }
     /// <summary>Missing in saves before stage R9c: normal.</summary>
     public Buildings.RepairPriority RepairPriority { get; set; } = Buildings.RepairPriority.Normal;
+}
+
+public sealed class RuinData
+{
+    public int Id { get; set; }
+    public string Def { get; set; } = "";
+    public int Level { get; set; }
+    public Vec2 Position { get; set; }
+    public double Rotation { get; set; }
+    public long Day { get; set; }
+    public string Cause { get; set; } = "";
+    public SiteData? Clearing { get; set; }
 }
 
 public sealed class RoadData

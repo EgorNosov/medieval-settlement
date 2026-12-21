@@ -406,6 +406,16 @@ public sealed record ConditionSettings
     public double RepairCostShare { get; init; } = 0.3;
     /// <summary>Repair work: this share × need × the building's build work up to its level.</summary>
     public double RepairWorkShare { get; init; } = 0.3;
+    /// <summary>Movement cost multiplier on a ruin's cells (stage R9d), for settlers and enemies alike.</summary>
+    public double RuinMoveCost { get; init; } = 2;
+    /// <summary>Clearing a ruin: this share × the building's build work up to its level.</summary>
+    public double ClearWorkShare { get; init; } = 0.3;
+    /// <summary>A cleared ruin gives back this share of the building's cost up to its level (rounded down).</summary>
+    public double ClearSalvageShare { get; init; } = 0.25;
+    /// <summary>Restoring a ruin: this share of the building's cost up to its level (rounded up).</summary>
+    public double RestoreCostShare { get; init; } = 0.5;
+    /// <summary>Restoring a ruin: this share of the building's build work up to its level.</summary>
+    public double RestoreWorkShare { get; init; } = 0.5;
 }
 
 /// <summary>Creative mode (creative.json, GDD §13).</summary>

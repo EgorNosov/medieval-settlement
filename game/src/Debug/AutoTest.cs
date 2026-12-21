@@ -239,7 +239,7 @@ public partial class AutoTest : Node
         await ClickWorld(At(2, 14));
         Check("all five test building types placed", world.BuildingCount == b0 + 6 && world.Buildings.Select(b => b.DefId).Distinct().Count() == 5,
             string.Join(",", world.Buildings.Select(b => b.DefId)));
-        Check("views match simulation", _main.WorldView.BuildingViewCount == world.BuildingCount);
+        Check("views match simulation", _main.WorldView.BuildingViewCount == world.BuildingCount + world.RuinCount);
 
         // ---------- Roads ----------
         await ClickButton("tool:road");
@@ -366,7 +366,7 @@ public partial class AutoTest : Node
         var oldSeed = world.Seed;
         await ClickButton("newmap");
         await Frames(3);
-        Check("new map generated", _main.Sim.World.Seed != oldSeed && _main.WorldView.BuildingViewCount == _main.Sim.World.BuildingCount,
+        Check("new map generated", _main.Sim.World.Seed != oldSeed && _main.WorldView.BuildingViewCount == _main.Sim.World.BuildingCount + _main.Sim.World.RuinCount,
             $"views {_main.WorldView.BuildingViewCount}, buildings {_main.Sim.World.BuildingCount}");
         CheckStartCamp(_main.Sim.World);
         await Shot("07_new_map");
@@ -1465,6 +1465,7 @@ public partial class AutoTest : Node
             await StepUntil(() => sim.World.Combos.Active.Count > 0, 6000);
         }
         Check("the saved game has a combination", sim.World.Combos.Active.Count > 0, string.Join(", ", sim.World.Combos.Active.Select(c => c.Combo)));
+        var clearing = await Ruins();
 
         // ---------- Save ----------
         await TapKey(Key.Escape);
@@ -1501,13 +1502,23 @@ public partial class AutoTest : Node
         Check("loaded game equals the saved one", loaded.Clock.CurrentTick == savedTick && StateJson(loaded) == savedJson);
         Check("combinations restored after loading", savedCombos.Count > 0 && loaded.World.Combos.Active.SequenceEqual(savedCombos),
             $"saved {savedCombos.Count}, loaded {loaded.World.Combos.Active.Count}");
-        Check("views rebuilt for the loaded game", _main.WorldView.BuildingViewCount == loaded.World.BuildingCount
+        Check("views rebuilt for the loaded game", _main.WorldView.BuildingViewCount == loaded.World.BuildingCount + loaded.World.RuinCount
             && _main.WorldView.SettlerViewCount == loaded.World.SettlerCount,
             $"buildings {_main.WorldView.BuildingViewCount}/{loaded.World.BuildingCount}, settlers {_main.WorldView.SettlerViewCount}/{loaded.World.SettlerCount}");
         var lookMismatch = loaded.World.Settlers.Count(x => !savedLooks.TryGetValue(x.Id, out var k) || k != LookKey(_main.WorldView.GetSettlerView(x.Id)!.Person));
         Check("people look the same after loading", savedLooks.Count == loaded.World.SettlerCount && lookMismatch == 0,
             $"{lookMismatch} of {savedLooks.Count} differ");
         await Shot("29_loaded");
+        if (clearing is { } ruinId)
+        {
+            var lw = loaded.World;
+            Check("a ruin being cleared is restored by loading", lw.GetRuin(ruinId) is { Clearing: not null }
+                && _main.WorldView.GetBuildingView(ruinId)?.Condition == BuildingCondition.Ruin);
+            var cleared = await StepUntil(() => lw.GetRuin(ruinId) is null, 20000);
+            await Frames(2);
+            Check("builders clear the ruin; its rubble goes", cleared && _main.WorldView.GetBuildingView(ruinId) is null
+                && _main.WorldView.BuildingViewCount == lw.BuildingCount + lw.RuinCount, Activities(lw));
+        }
 
         // ---------- A damaged save ----------
         var bytes = File.ReadAllBytes(_main.Saves.PathOf("slot1"));
@@ -1823,7 +1834,91 @@ public partial class AutoTest : Node
         if (hud.CreativePanel.Visible) await ClickButton("creative");
     }
 
-    /// <summary>A winter game (stage R7) saved and loaded: the same snow, ice, plants and clothes.</summary>
+    /// <summary>
+    /// Ruins (stage R9d), by clicks: the debug tool wrecks a building, its ruin is drawn and
+    /// selectable, "Restore" brings the same building back as a site, and on a second ruin "Clear"
+    /// starts the builders. Returns the ruin left being cleared (it goes through save and load).
+    /// </summary>
+    private async Task<BuildingId?> Ruins()
+    {
+        var sim = _main.Sim;
+        var world = sim.World;
+        var hud = _main.Hud;
+        var view = _main.WorldView;
+        // Two houses built by clicks, away from the well (no combination), to be wrecked.
+        string[] spared = ["storehouse", "farm", "field", "palisade", "stone_wall", "gate", "barracks"];
+        bool Spare(Building b) => !spared.Contains(b.DefId) && world.IsComplete(b.Id)
+            && !world.Combos.Active.Any(c => c.A == b.Id || c.B == b.Id);
+        var built = new List<BuildingId>();
+        for (var k = 0; k < 2 && world.Buildings.Count(Spare) + built.Count < 2; k++)
+            if (FindFreeSpot(world, "house", _s + new Vec2(-30 + 60 * k, -24)) is { } spot)
+            {
+                if (world.StockTotal("wood") < 40) world.Storages().First().Storage.Add("wood", 40);
+                _main.Camera.CenterOn(Bridge.Units.ToScreen(spot));
+                await Frames(2);
+                await ClickButton("cat:residential");
+                await ClickButton("build:house");
+                await ClickWorld(spot);
+                await CancelTool();
+                await Step(2);
+                if (world.FindBuildingAt(spot) is { } house) built.Add(house.Id);
+            }
+        await StepUntil(() => built.All(world.IsComplete), 20000);
+        // Houses first, then any finished building whose loss does not break the rest of the run
+        // (no stores, farms with their fields, walls or barracks).
+        var victims = world.Buildings.Where(Spare)
+            .OrderBy(b => b.DefId == "house" ? 0 : 1).ThenBy(b => b.Id.Value).Take(2).ToList();
+        Check("two buildings to wreck for the ruins", victims.Count == 2,
+            string.Join(", ", world.Buildings.Select(b => $"{b.DefId}{(world.IsComplete(b.Id) ? "" : "?")}")));
+        if (victims.Count < 2) return null;
+
+        async Task<bool> Wreck(Building b)
+        {
+            _main.Camera.CenterOn(Bridge.Units.ToScreen(b.Position));
+            await Frames(2);
+            await ClickWorld(b.Position);
+            await Frames(2);
+            if (_main.Tools.Selected != b.Id) return false;
+            await TapKey(Key.F9);
+            await ClickButton("event:wreck_selected");
+            await TapKey(Key.F9);
+            await Step(2);
+            return world.GetRuin(b.Id) is not null;
+        }
+
+        // ---- Restore ----
+        var first = victims[0];
+        Check("a wrecked building leaves a ruin", await Wreck(first) && world.GetBuilding(first.Id) is null);
+        var ruinView = view.GetBuildingView(first.Id);
+        Check("the ruin is drawn with the ruin look", ruinView is { Condition: BuildingCondition.Ruin } && view.BuildingViewCount == world.BuildingCount + world.RuinCount);
+        CheckConditionsMatch("a ruin");
+        await ClickWorld(first.Position);
+        await Frames(15);
+        Check("clicking a ruin shows its panel", _main.Tools.Selected == first.Id && hud.InfoPanel.Visible && hud.InfoTitle.Text.Contains("Руїна")
+            && hud.Buttons["ruin_clear"].Visible && hud.Buttons["ruin_restore"].Visible && !hud.Buttons["demolish_selected"].Visible, hud.InfoTitle.Text);
+        await Shot("26b_ruin");
+        await ClickButton("ruin_restore");
+        await Step(2);
+        await Frames(15);
+        var restored = world.GetBuilding(first.Id);
+        Check("restore: the same building comes back as a site on the same spot", restored is not null && restored.Position == first.Position
+            && restored.Rotation == first.Rotation && world.GetState(first.Id)?.Site is not null && world.GetRuin(first.Id) is null
+            && view.GetBuildingView(first.Id) is { Condition: not BuildingCondition.Ruin } && !hud.InfoTitle.Text.Contains("Руїна"), hud.InfoTitle.Text);
+
+        // ---- Clear ----
+        var second = victims[1];
+        Check("a second wrecked building leaves a ruin", await Wreck(second));
+        await ClickWorld(second.Position);
+        await Frames(2);
+        await ClickButton("ruin_clear");
+        await Step(2);
+        await Frames(15);
+        Check("clear: builders get the job", world.GetRuin(second.Id) is { Clearing: not null } && hud.Buttons["ruin_clear"].Text == "Не розчищати",
+            hud.Buttons["ruin_clear"].Text);
+        await CancelTool();
+        return second.Id;
+    }
+
     /// <summary>
     /// Stage R9: every building is drawn in the condition the simulation decides, and no condition
     /// is forced in the game (only the showcase and the bench force one).
@@ -1835,9 +1930,14 @@ public partial class AutoTest : Node
             .Where(b => _main.WorldView.GetBuildingView(b.Id) is not { } v || v.ConditionOverride is not null || v.Condition != world.ConditionOf(b.Id))
             .Select(b => $"{b.DefId}: {_main.WorldView.GetBuildingView(b.Id)?.Condition} vs {world.ConditionOf(b.Id)}")
             .ToList();
+        // Ruins (stage R9d) are drawn by building views with the ruin look.
+        wrong.AddRange(world.Ruins
+            .Where(r => _main.WorldView.GetBuildingView(r.Id) is not { } v || v.ConditionOverride is not null || v.Condition != BuildingCondition.Ruin)
+            .Select(r => $"ruin of {r.DefId}: {_main.WorldView.GetBuildingView(r.Id)?.Condition}"));
         Check($"buildings look as the simulation says ({when})", wrong.Count == 0, string.Join(", ", wrong.Take(5)));
     }
 
+    /// <summary>A winter game (stage R7) saved and loaded: the same snow, ice, plants and clothes.</summary>
     private async Task CheckWinterSave()
     {
         var sim = _main.Sim;

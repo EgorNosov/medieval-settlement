@@ -81,7 +81,7 @@ public class CombatTests
     public void AWolfKillsASettlerWhoCannotHide()
     {
         var f = new EconomyFixture(settlers: 0, wood: 0, stone: 0, forest: false);
-        f.World.DestroyBuilding(f.Store); // nowhere to hide
+        f.World.DestroyBuilding(f.Store, "test"); // nowhere to hide
         var victim = f.World.AddSettler("human", new Vec2(50, 90));
         var died = Collect<SettlerDied>(f);
         Spawn(f, "wolf", 2, new Vec2(80, 90));
@@ -364,7 +364,7 @@ public class CombatTests
     public void SettlersStrikeBackAndWolvesLeaveWithTheirPrey()
     {
         var f = new EconomyFixture(settlers: 0, wood: 0, stone: 0, forest: false);
-        f.World.DestroyBuilding(f.Store); // nowhere to hide
+        f.World.DestroyBuilding(f.Store, "test"); // nowhere to hide
         var victim = f.World.AddSettler("human", new Vec2(50, 90));
         var died = Collect<SettlerDied>(f);
         var raid = Spawn(f, "wolf", 1, new Vec2(56, 90));

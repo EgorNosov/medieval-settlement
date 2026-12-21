@@ -1,6 +1,7 @@
 using Settlement.Core.Randomness;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Threats;
+using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Systems;
 
@@ -58,9 +59,10 @@ public sealed class FireSystem : ISimulationSystem
 
         foreach (var b in destroyed)
         {
-            w.DestroyBuilding(b.Id);
+            var ruin = w.DestroyBuilding(b.Id, BuildingDestroyed.Fire);
             c.Events.Publish(new BuildingDestroyed(b.Id, b.DefId, BuildingDestroyed.Fire));
             c.Events.Publish(new BuildingRemoved(b.Id));
+            if (ruin is not null) c.Events.Publish(new RuinAppeared(b.Id));
         }
     }
 }

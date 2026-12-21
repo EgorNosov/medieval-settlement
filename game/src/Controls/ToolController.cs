@@ -135,8 +135,12 @@ public partial class ToolController : Node2D
 
     public void DemolishSelected()
     {
-        if (Selected is { } id) _sim.Enqueue(new DemolishBuildingCommand(id));
+        if (Selected is { } id) _sim.Enqueue(Demolish(id));
     }
+
+    /// <summary>Demolishing a ruin means clearing it (stage R9d); a building is demolished.</summary>
+    private IGameCommand Demolish(BuildingId id) =>
+        _sim.World.GetRuin(id) is not null ? new ClearRuinCommand(id) : new DemolishBuildingCommand(id);
 
     public void SetMode(ToolMode mode)
     {
@@ -245,7 +249,7 @@ public partial class ToolController : Node2D
                 else _sim.Enqueue(new PlaceRoadCommand(RoadDefId, start, point));
                 break;
             case ToolMode.Demolish:
-                if (BuildingAtScreen(screen) is { } b) _sim.Enqueue(new DemolishBuildingCommand(b.Id));
+                if (BuildingAtScreen(screen) is { } b) _sim.Enqueue(Demolish(b.Id));
                 else if (_sim.World.FindRoadAt(world) is { } r) _sim.Enqueue(new DemolishRoadCommand(r.Id));
                 break;
         }

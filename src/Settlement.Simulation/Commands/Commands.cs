@@ -113,6 +113,65 @@ public sealed record SetRepairPriorityCommand(BuildingId Id, RepairPriority Prio
     }
 }
 
+/// <summary>
+/// Clears a ruin (stage R9d): builders work on it, then it is gone and a share of the building's cost
+/// goes to storage. <paramref name="Clear"/> false stops the clearing (work done is lost).
+/// In creative mode the ruin is cleared at once.
+/// </summary>
+public sealed record ClearRuinCommand(BuildingId Id, bool Clear = true) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        var w = c.World;
+        if (w.GetRuin(Id) is not { } ruin) { c.Reject(this, PlacementError.NotFound); return; }
+        if (!Clear)
+        {
+            w.CancelClearing(Id);
+            c.Events.Publish(new RuinSettingsChanged(Id));
+            return;
+        }
+        w.StartClearing(Id);
+        if (w.Creative.Enabled)
+        {
+            ruin.Clearing!.AddWork(ruin.Clearing.WorkRequired);
+            w.CompleteClearing(Id);
+            c.Events.Publish(new RuinCleared(Id));
+            c.Events.Publish(new RuinRemoved(Id));
+            return;
+        }
+        c.Events.Publish(new RuinSettingsChanged(Id));
+    }
+}
+
+/// <summary>
+/// Restores the building of a ruin (stage R9d): it becomes a construction site of the same building —
+/// same id, place, rotation, level and look — that needs a share of its cost (condition.json).
+/// In creative mode the building is finished at once.
+/// </summary>
+public sealed record RestoreRuinCommand(BuildingId Id) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        var w = c.World;
+        if (w.GetRuin(Id) is null) { c.Reject(this, PlacementError.NotFound); return; }
+        var b = w.RestoreRuin(Id)!;
+        c.Events.Publish(new RuinRestoring(Id));
+        c.Events.Publish(new RuinRemoved(Id));
+        c.Events.Publish(new BuildingPlaced(b));
+        if (w.Creative.Enabled)
+        {
+            var site = w.GetState(Id)!.Site!;
+            foreach (var (res, n) in site.Required) site.Deliver(res, n);
+            site.AddWork(site.WorkRequired);
+            w.CompleteConstruction(Id);
+            c.Events.Publish(new BuildingCompleted(Id));
+        }
+    }
+}
+
+/// <summary>The player changed what happens to a ruin (clearing started or stopped).</summary>
+public sealed record RuinSettingsChanged(BuildingId Id) : IDomainEvent;
+
 /// <summary>Limits how many of the building's job slots are used (0…workers).</summary>
 public sealed record SetWorkerLimitCommand(BuildingId Id, int Limit) : IGameCommand
 {
@@ -341,6 +400,25 @@ public sealed record SquadOrderCommand(int Squad, Military.OrderKind Kind, Vec2 
         }
         squad.Order = new Military.SquadOrder(Kind) { Point = point, Enemy = Enemy, Building = Building };
         c.Events.Publish(new Military.SquadOrdered(squad.Id, Kind));
+    }
+}
+
+/// <summary>
+/// Debug tool (the events panel, like <see cref="TriggerEventCommand"/>): destroys a building as if
+/// by enemies, so it leaves a ruin (stage R9d). Cause "debug".
+/// </summary>
+public sealed record DebugWreckBuildingCommand(BuildingId Id) : IGameCommand
+{
+    public const string Cause = "debug";
+
+    public void Execute(CommandContext c)
+    {
+        var w = c.World;
+        if (w.GetBuilding(Id) is not { } b) { c.Reject(this, PlacementError.NotFound); return; }
+        var ruin = w.WreckBuilding(Id, Cause);
+        c.Events.Publish(new Threats.BuildingDestroyed(Id, b.DefId, Cause));
+        c.Events.Publish(new BuildingRemoved(Id));
+        if (ruin is not null) c.Events.Publish(new RuinAppeared(Id));
     }
 }
 

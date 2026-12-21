@@ -56,6 +56,11 @@ public static class Snapshot
             ReservedDeposits = w.Map.Deposits.ReservedCells.ToList(),
             Buildings = w.Buildings.Select(b => CaptureBuilding(b, w.GetState(b.Id)!)).ToList(),
             Roads = w.Roads.Select(r => new RoadData { Id = r.Id.Value, Def = r.DefId, Start = r.Start, End = r.End }).ToList(),
+            Ruins = w.Ruins.Select(r => new RuinData
+            {
+                Id = r.Id.Value, Def = r.DefId, Level = r.Level, Position = r.Position, Rotation = r.Rotation,
+                Day = r.Day, Cause = r.Cause, Clearing = CaptureSite(r.Clearing),
+            }).ToList(),
             Settlers = w.Settlers.Select(CaptureSettler).ToList(),
             Climate = new ClimateData
             {
@@ -310,6 +315,20 @@ public static class Snapshot
             w.RestoreBuilding(b.Def, new BuildingId(b.Id), b.Position, b.Rotation, state);
         }
         foreach (var r in d.Roads) w.RestoreRoad(r.Def, new RoadId(r.Id), r.Start, r.End);
+        foreach (var r in d.Ruins ?? [])
+        {
+            var def = w.Defs.Building(r.Def); // unknown building → KeyNotFoundException → DataMismatch
+            // A ruin's id is a destroyed building's: never a standing one, never a future one.
+            if (r.Id <= 0 || r.Id >= d.NextBuildingId || w.GetBuilding(new BuildingId(r.Id)) is not null || w.GetRuin(new BuildingId(r.Id)) is not null)
+                throw new InvalidDataException("Ruin id out of range or taken.");
+            if (r.Level < 1 || r.Level > def.Levels.Count + 1) throw new InvalidDataException("Ruin level out of range.");
+            w.AddRuinFromSave(new Ruin
+            {
+                Id = new BuildingId(r.Id), DefId = r.Def, Level = r.Level, Position = r.Position, Rotation = r.Rotation,
+                Footprint = w.BuildingFootprint(def, r.Position, r.Rotation), Day = r.Day, Cause = r.Cause,
+                Clearing = RestoreSite(r.Clearing),
+            });
+        }
 
         foreach (var x in d.Settlers)
         {
