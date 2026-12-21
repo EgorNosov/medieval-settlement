@@ -115,7 +115,9 @@ data/defs/
 * Міграції версій формату — явні функції `vN → vN+1` над JSON-деревом (`SaveFile.Migrate`). Формат 2
   (етап 7) додав дипломатію; файл формату 1 отримує фракції в стартовому стані. Формат 3 (етап 8)
   додав расу засновників (у файлі формату 2 — раса першого мешканця) і загони фракцій (у стані
-  дипломатії; у старому файлі їх немає). Новіші версії відхиляються.
+  дипломатії; у старому файлі їх немає). Формат 5 (Р7) — сніг і лід, формат 6 (Р8) — творча фаза
+  доби й вогнища домів (у файлі формату 5 час іде за годинником, вогнища холодні). Новіші версії
+  відхиляються.
 * SQLite — тільки якщо JSON стане вузьким місцем.
 
 ## 8. Модулі (ТЗ §15) → розміщення в коді
@@ -139,7 +141,7 @@ data/defs/
 | Diplomacy System   | Simulation/Diplomacy + Systems/DiplomacySystem, Commands/DiplomacyCommands, World/DiplomacyRules | 7 |
 | Save System        | Simulation/Persistence                    | 6    |
 | Creative Mode      | Simulation/Creative + Systems/CreativeSystem, Commands/CreativeCommands | 6 |
-| Presentation (вигляд без Godot) | Presentation/Iso, Presentation/Buildings, Presentation/People, Presentation/Seasons | Р1+ |
+| Presentation (вигляд без Godot) | Presentation/Iso, Presentation/Buildings, Presentation/People, Presentation/Seasons, Presentation/Light | Р1+ |
 | UI System          | game/ (Godot)                             | 1+   |
 
 ### Шари всередині Simulation (перевіряє `tests/Settlement.Tests/ArchitectureTests.cs`)
@@ -446,6 +448,22 @@ Persistence: Snapshot, SaveFile, SaveStore
   `SnowAt`/`IceAt` між ними), `ClimateSystem.Cover` (раз на день: сезон + погода з `climate.json`),
   `Replay` (для збережень формату 4), `GameWorld.YearPosition`, творча команда `SetSnowCommand`.
   Сніг і лід поки не впливають на гру (Р10).
+* `Presentation/Light` (Р8) — **одна модель світла сцени** (`data/visuals/light.json`; симуляція його
+  не читає):
+  * `SceneLight.SunHeight(dayPosition, sunrise, sunset)` — висота сонця −1..1 з часу доби й
+    сходу/заходу сезону; `At(sunHeight, grade, nightDarkness, weather)` → `LightState` (ambient для
+    `CanvasModulate`, сила тіней, контраст граней, сяйво джерел, небо, зорі, місяць). Ключі за висотою
+    сонця згладжуються smoothstep; налаштування «темрява ночі» масштабує лише затемнення (колір
+    зберігається, світанок і захід майже не змінюються), нижче `MinAmbient` = 0,2 не опускається;
+    грейд сезону й `WeatherLight` (Р10: `Dim`, `ShadowFactor`, `Flash`) — множники того самого світла;
+  * джерела (`LightKind`: вікно, пожежа, смолоскип) — колір, радіус плями, сила, мерехтіння;
+    `Pool(kind, at, amount, id)` → `LightPool` (фаза мерехтіння з id); `SmokeLook` — дим вогнища.
+  * `BuildingAssembly.ChimneyTops` — верхівки димарів (для диму).
+* Симуляція (Р8): `CalendarSettings.DayStart`, `SeasonDef.Daylight`, `DefDatabase.DayPosition` /
+  `Daylight` / `SunTimes` / `PhaseAt` (`DayPhase`), `GameWorld.DayPosition`; творча фаза доби
+  (`CreativeState.TimeOfDay`, `SetTimeOfDayCommand`); вогнище дому `BuildingState.HearthUntil` —
+  паливо з `ResourceDef.BurnDays`, спалене вдома (`ExecuteUseCargo`). Час доби й вогнище — **лише
+  вигляд**: жодна система їх не читає (тест `FuelUsedAtHomeKeepsItsHearthBurningAndNothingElseDependsOnIt`).
 
 **Godot (`game/src/View`):**
 * `TerrainView` — текстура від `TerrainPainter` з мипмапами й шейдером дрібного зерна
@@ -478,6 +496,35 @@ Persistence: Snapshot, SaveFile, SaveStore
   перевірки.
 * `ComboLinkView` (Р5) — у шарі землі: зв'язки вибраної будівлі з партнерами й контур їхніх footprint (золото —
   діє, пунктир сірий — поруч, але не діє) і зв'язки привида під час розміщення (пунктир зелений).
+* **Світло (Р8)** — одна система, без масових `PointLight2D`:
+  * `Atmosphere` (`CanvasModulate`) — єдине місце, що застосовує `LightState`: колір ambient, глобальні
+    uniform шейдерів (`scene_ambient`, `light_shadow`, `light_contrast`, `light_glow`, `light_moon`,
+    `light_stars`, `light_window`, оголошені в `project.godot`), колір неба навколо діорами й зорі
+    (`StarsView`: 420 маленьких квадів у сталих екранних позиціях, `stars.gdshader`, на шарі
+    `CanvasLayer` −1 — не затемнюється, видно лише в порожньому небі; повноекранний шейдер був дорожчим).
+  * Що не повинно темніти, малюється `Marks` — дочірнім вузлом із матеріалом `Marks.Unlit`
+    (`CanvasItemMaterial` Unshaded): виділення, смуги, імена, попередження, полум'я, сітка й привиди
+    (повністю unshaded). HUD — на власному `CanvasLayer`.
+  * Те, що світить саме (скло освітлених вікон у `building.gdshader`, відблиск біля диму, місячна
+    доріжка на воді), ділить свій колір на `scene_ambient` — після модуляції він такий, як задумано.
+  * `LightPoolsView` — плями світла одним викликом малювання в шарі землі (після доріг і footprint,
+    до оверлеїв): квад на пляму, `light_pool.gdshader` (`blend_add`, unshaded) додає «колір землі ×
+    світло», де колір землі береться із запеченої текстури землі (`TerrainView`) і змішується з кольором
+    снігу. Копії екрана немає — вона коштувала +8…17 % уночі. Будівлі й люди, що стоять ближче, пляму
+    перекривають, бо малюються пізніше. Без плям вузол прихований; перемальовується лише при зміні списку.
+    На дальньому масштабі (`WorldView.SimplifiedZoom`, коли люди спрощені) малих плям біля дверей і
+    смолоскипів немає — лишаються пожежі.
+  * `QuadBatch` — плями, дим і зорі малюються одним масивом трикутників на вузол
+    (`CanvasItemAddTriangleArray`): у compat-рендері кожен `DrawPolygon` — окремий виклик малювання, і
+    420 зір окремими полігонами коштували ~1 мс на llvmpipe.
+  * `SmokeView` — стовпи диму над `ChimneyTops` домів із `HearthBurns` (`smoke.gdshader`), над
+    об'єктами; уночі підніжжя теплішає.
+  * Хто світить, вирішує `WorldView` щокадру зі стану симуляції: вікна будівлі — коли всередині
+    поселенець (`PersonAnimator` → `Inside` на кроці в цій будівлі), гарнізон або горить вогнище
+    (`BuildingView.Lit` міняє лише UV вікон, без перебудови); пожежа — пляма `Fire`; смолоскипи — у
+    частини людей (`share` у `light.json`, 35 %, вибір за хешем ID — сталий), що вночі (сяйво > 0,5)
+    йдуть надворі, і біля веж із гарнізоном. Полум'я смолоскипа малюється в `_Draw` самої фігури, а
+    колір ділиться на ambient (`PeopleSprites.Ambient`) — окремого вузла на людину немає.
 * `WorldView.Ground` — вузол з `Units.GroundTransform` (та сама ізо-матриця). Його діти малюють у
   «пласких пікселях» (`Units.ToFlat`): земля, дороги, footprint, привиди, сітка.
 * `WorldView.Objects` — Y-сортований шар: усе, що стоїть на землі, у позиції `Units.ToScreen(world)`.

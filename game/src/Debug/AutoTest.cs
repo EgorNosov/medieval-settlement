@@ -1548,6 +1548,16 @@ public partial class AutoTest : Node
         Check("settings back to defaults", _main.Settings.AutosaveDays == 1 && Math.Abs(GetTree().Root.ContentScaleFactor - 1f) < 1e-3
             && Math.Abs(_main.Camera.PanSpeed - 600f) < 1e-3, $"{_main.Settings.AutosaveDays}, {GetTree().Root.ContentScaleFactor}, {_main.Camera.PanSpeed}");
         await ClickButton("set:camspeed");
+        // Night darkness (stage R8): 100% → 120%; the night gets darker, the noon stays as painted.
+        await ClickButton("set:night");
+        var visualsLight = _main.Visuals.Light;
+        Check("night darkness setting changes the night", Math.Abs(_main.Settings.NightDarkness - 1.2f) < 1e-3
+            && Math.Abs(_main.WorldView.NightDarkness - 1.2f) < 1e-3 && menus.SettingsBody.Text.Contains("Темрява ночі: 120%")
+            && visualsLight.At(-1, Settlement.Presentation.Colour.Rgb.White, 1.2).Ambient.Luma < visualsLight.At(-1, Settlement.Presentation.Colour.Rgb.White).Ambient.Luma
+            && visualsLight.At(1, Settlement.Presentation.Colour.Rgb.White, 1.2).Ambient == Settlement.Presentation.Colour.Rgb.White, menus.SettingsBody.Text);
+        for (var i = 0; i < 4; i++) await ClickButton("set:night");
+        Check("night darkness back to 100%", Math.Abs(_main.Settings.NightDarkness - 1f) < 1e-3 && Math.Abs(_main.WorldView.NightDarkness - 1f) < 1e-3,
+            $"{_main.Settings.NightDarkness}");
         await ClickButton("set:back");
         Check("settings return to the game menu", menus.Current == GameMenus.Screen.Game);
 
@@ -1642,6 +1652,7 @@ public partial class AutoTest : Node
         await Shot("32_creative");
         await ClickButton("creative");
         await CheckPeopleLife(world);
+        await CheckDayAndNight(world);
         await CheckWinterSave();
 
         // ---------- Load from the main menu ----------
@@ -1703,6 +1714,112 @@ public partial class AutoTest : Node
         await Shot("32a_creative_winter");
     }
 
+    /// <summary>
+    /// Stage R8: the creative time of day, the night light (darker but readable, marks not darkened),
+    /// windows lit only where the simulation says someone is in or the hearth burns, smoke over
+    /// burning hearths, pools of light, stars; on pause the light stands still.
+    /// </summary>
+    private async Task CheckDayAndNight(GameWorld world)
+    {
+        var view = _main.WorldView;
+        var atmosphere = view.Atmosphere;
+        var hud = _main.Hud;
+        if (!hud.CreativePanel.Visible) await ClickButton("creative");
+        async Task Phase(Settlement.Core.Defs.DayPhase? phase)
+        {
+            for (var i = 0; i < 6 && world.Creative.TimeOfDay != phase; i++)
+            {
+                await ClickButton("cr:time");
+                await Step();
+            }
+            await Frames(3);
+        }
+        await Phase(Settlement.Core.Defs.DayPhase.Day);
+        var day = atmosphere.Light;
+        Check("creative: day chosen", world.Creative.TimeOfDay == Settlement.Core.Defs.DayPhase.Day && view.SunHeight > 0.9
+            && day.Glow < 0.01 && !view.LightPools.Active && !atmosphere.StarsVisible, $"sun {view.SunHeight:0.00}, glow {day.Glow:0.00}");
+        await Frames(15);
+        Check("creative panel shows the time of day", _main.Hud.CreativeBody.Text.Contains("Час доби: день"), _main.Hud.CreativeBody.Text);
+
+        // Homes for the founders (built at once in the creative game); the village then lives until
+        // some hearth burns (winter: firewood is burnt at home for warmth).
+        for (var k = 0; k < 2; k++)
+            if (FindFreeSpot(world, "house", _s + new Vec2(-14 + 28 * k, 14)) is { } spot)
+            {
+                _main.Camera.CenterOn(Units.ToScreen(spot));
+                await Frames(2);
+                await ClickButton("build:house");
+                await ClickWorld(spot);
+                await Step();
+                await CancelTool();
+            }
+        var perDay = (int)(world.Defs.Calendar.SecondsPerDay * _main.Sim.Clock.TicksPerSecond);
+        bool AnyHearth() => world.Buildings.Any(b => world.HearthBurns(b.Id, _main.Sim.Clock.CurrentTick));
+        for (var i = 0; i < 2 * perDay && !AnyHearth(); i += 50) await Step(50);
+        await Phase(Settlement.Core.Defs.DayPhase.Night);
+        var night = atmosphere.Light;
+        Check("creative: night chosen", world.Creative.TimeOfDay == Settlement.Core.Defs.DayPhase.Night && view.SunHeight < -0.9);
+        Check("the night is darker but readable", night.Ambient.Luma < day.Ambient.Luma - 0.3 && night.Ambient.Luma > 0.35
+            && night.Ambient.B > night.Ambient.R && atmosphere.Color.IsEqualApprox(Units.ToColor(night.Ambient)),
+            $"day {day.Ambient.ToHex()}, night {night.Ambient.ToHex()}");
+        Check("stars and lights are out by night", night.Glow > 0.9 && atmosphere.StarsVisible && view.LightPools.Active, $"glow {night.Glow:0.00}");
+        // Marks are never darkened: everything drawn over the world is unshaded, the HUD is on its own layer.
+        var marked = view.Objects.FindChildren("Marks", "", true, false).OfType<Marks>().ToList();
+        Check("marks are not darkened by the night", marked.Count > 0 && marked.All(m => m.Material == Marks.Unlit)
+            && view.GroundOverlay.GetChildren().OfType<CanvasItem>().All(c => c.Material == Marks.Unlit)
+            && (_main.Hud is CanvasLayer || _main.Hud.GetParent() is CanvasLayer), $"{marked.Count} marks");
+
+        // Lit windows and smoke follow the simulation.
+        var tick = _main.Sim.Clock.CurrentTick;
+        var lit = 0;
+        var wrong = new List<string>();
+        foreach (var b in world.Buildings)
+        {
+            if (view.GetBuildingView(b.Id) is not { } bv || world.GetState(b.Id) is not { } st) continue;
+            var hearth = st.Site is null && world.HearthBurns(b.Id, tick);
+            var someoneIn = world.Settlers.Any(s => s.CurrentStep?.Building == b.Id) || st.Garrison.Count > 0;
+            if (bv.Lit) lit++;
+            if (bv.Lit && (st.Site is not null || st.Fire > 0 || !(hearth || someoneIn))) wrong.Add($"{b.DefId} lit");
+            if (hearth && st.Fire <= 0 && !bv.Lit) wrong.Add($"{b.DefId} with a hearth dark");
+        }
+        var hearths = world.Buildings.Count(b => world.HearthBurns(b.Id, tick));
+        var homes = world.Buildings.Count(b => world.GetState(b.Id)?.Residents.Count > 0);
+        Check("windows lit only where someone is in or the hearth burns", wrong.Count == 0 && lit > 0,
+            $"{lit} lit, {hearths} hearths, {homes} homes lived in, firewood {world.StockTotal("firewood")}; {string.Join(", ", wrong)}");
+        Check("smoke over burning hearths", hearths == 0 ? view.Smoke.Count == 0 : view.Smoke.Count > 0, $"{hearths} hearths, {view.Smoke.Count} columns");
+        Check("pools of light by lit buildings", view.LightPools.Count >= lit, $"{view.LightPools.Count} pools, {lit} lit");
+        var torches = world.Settlers.Count(s => view.GetSettlerView(s.Id)?.Torch == true);
+        Check("only people walking outdoors carry torches", world.Settlers.All(s => view.GetSettlerView(s.Id) is not { Torch: true } sv
+            || sv.Visible && s.Position.DistanceTo(s.PreviousPosition) > 1e-6), $"{torches} torches");
+        await Shot("32c_creative_night");
+
+        // Far away (simplified people) the small pools at doors and the torches are a few pixels: not drawn.
+        var cam = _main.Camera;
+        var zoomBefore = cam.Zoom;
+        var centre = GetViewport().GetVisibleRect().Size / 2;
+        for (var i = 0; i < 30 && cam.Zoom.X >= WorldView.SimplifiedZoom; i++) await Wheel(centre, MouseButton.WheelDown);
+        await Frames(3);
+        var fires = world.Buildings.Count(b => world.GetState(b.Id)?.Fire > 0);
+        Check("far away no small pools or torches", cam.Zoom.X < WorldView.SimplifiedZoom && view.LightPools.Count <= fires
+            && world.Settlers.All(s => view.GetSettlerView(s.Id)?.Torch != true) && view.Smoke.Count > 0 == hearths > 0,
+            $"zoom {cam.Zoom.X:0.00}, {view.LightPools.Count} pools, {fires} fires");
+        for (var i = 0; i < 30 && cam.Zoom.X < zoomBefore.X - 0.01f; i++) await Wheel(centre, MouseButton.WheelUp);
+        await Frames(2);
+
+        // The clock again: on pause the light stands still.
+        await Phase(null);
+        var wasPaused = _main.Sim.Clock.IsPaused;
+        if (!wasPaused) await TapKey(Key.Space);
+        await Frames(2);
+        var paused = (view.DayPosition, atmosphere.Light.Ambient);
+        await Frames(20);
+        Check("on pause the time of day stands still", _main.Sim.Clock.IsPaused && view.DayPosition == paused.DayPosition
+            && atmosphere.Light.Ambient == paused.Ambient, $"{paused.DayPosition:0.0000} -> {view.DayPosition:0.0000}");
+        if (!wasPaused) await TapKey(Key.Space);
+        await Frames(2);
+        if (hud.CreativePanel.Visible) await ClickButton("creative");
+    }
+
     /// <summary>A winter game (stage R7) saved and loaded: the same snow, ice, plants and clothes.</summary>
     private async Task CheckWinterSave()
     {
@@ -1713,6 +1830,7 @@ public partial class AutoTest : Node
         var season = _main.WorldView.Season;
         var table = _main.WorldView.Flora.PhenologyTable.ToArray();
         var dressed = sim.World.Settlers.Where(x => _main.WorldView.GetSettlerView(x.Id)?.Winter == true).Select(x => x.Id).ToList();
+        var light = _main.WorldView.Atmosphere.Light;
         await ClickButton("slot:slot3");
         await Frames(2);
         await ClickButton("slots:back");
@@ -1729,6 +1847,9 @@ public partial class AutoTest : Node
         Check("winter save: the same plants and clothes", _main.WorldView.Flora.PhenologyTable.SequenceEqual(table)
             && loaded.World.Settlers.Where(x => _main.WorldView.GetSettlerView(x.Id)?.Winter == true).Select(x => x.Id).SequenceEqual(dressed),
             $"{dressed.Count} dressed");
+        var lightNow = _main.WorldView.Atmosphere.Light;
+        Check("save loads with the same time of day and light", Math.Abs(lightNow.Ambient.Luma - light.Ambient.Luma) < 0.01
+            && Math.Abs(lightNow.Glow - light.Glow) < 0.02, $"{light.Ambient.ToHex()} -> {lightNow.Ambient.ToHex()}");
         await Shot("32b_winter_loaded");
     }
 

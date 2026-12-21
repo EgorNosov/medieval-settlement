@@ -80,7 +80,13 @@ public partial class Bench : Node
                 sim.StepOnce();
             }
         }
-        GD.Print($"BENCH season: {world.Season.Id}, snow {world.Climate.Snow:0.00}, ice {world.Climate.Ice:0.00}");
+        // --time=day|night (stage R8): the time of day of the scenes (day by default, comparable with
+        // the earlier stages); the night scenes are measured in every run as well.
+        var baseTime = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--time="))?["--time=".Length..] == "night"
+            ? Settlement.Core.Defs.DayPhase.Night : Settlement.Core.Defs.DayPhase.Day;
+        sim.Enqueue(new SetTimeOfDayCommand(baseTime));
+        sim.StepOnce();
+        GD.Print($"BENCH season: {world.Season.Id}, snow {world.Climate.Snow:0.00}, ice {world.Climate.Ice:0.00}, time {baseTime}");
         GD.Print($"BENCH scene: {world.BuildingCount} buildings, {world.SettlerCount} settlers, {world.RoadCount} roads");
         GD.Print($"BENCH terrain bake: {_main.WorldView.Terrain.BakeMilliseconds:0} ms for {_main.WorldView.Terrain.TextureSize} texels");
         var flora = _main.WorldView.Flora;
@@ -95,6 +101,84 @@ public partial class Bench : Node
         await Measure("close (zoom 1)");
 
         var wv = _main.WorldView;
+        // The night on the same scenes (stage R8): the scene light, lit windows, pools, smoke, torches, stars.
+        async Task MeasureNight(string name)
+        {
+            sim.Enqueue(new SetTimeOfDayCommand(Settlement.Core.Defs.DayPhase.Night));
+            sim.StepOnce();
+            await Frames(5);
+            await Measure(name);
+            var lit = world.Buildings.Count(b => wv.GetBuildingView(b.Id)?.Lit == true);
+            var torches = world.Settlers.Count(s => wv.GetSettlerView(s.Id)?.Torch == true);
+            GD.Print($"BENCH {name}: {lit} lit buildings, {wv.LightPools.Count} pools, {wv.Smoke.Count} smoke columns, {torches} torches");
+            sim.Enqueue(new SetTimeOfDayCommand(baseTime));
+            sim.StepOnce();
+            await Frames(5);
+        }
+        await MeasureNight("night close (zoom 1)");
+        // --night-only: day and night measured in turn, three times each, on the same scenes (the
+        // difference is a few per cent, about the noise of one measure), and what each light costs.
+        if (OS.GetCmdlineUserArgs().Contains("--night-only"))
+        {
+            async Task<double> At(Settlement.Core.Defs.DayPhase phase, string name)
+            {
+                sim.Enqueue(new SetTimeOfDayCommand(phase));
+                sim.StepOnce();
+                await Frames(5);
+                var ms = await Measure(name);
+                if (phase == Settlement.Core.Defs.DayPhase.Night)
+                    GD.Print($"BENCH {name}: {world.Buildings.Count(b => wv.GetBuildingView(b.Id)?.Lit == true)} lit buildings, {wv.LightPools.Count} pools, "
+                        + $"{wv.Smoke.Count} smoke columns, {world.Settlers.Count(s => wv.GetSettlerView(s.Id)?.Torch == true)} torches");
+                return ms;
+            }
+            var only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--night-scene="))?["--night-scene=".Length..];
+            async Task Compare(string scene, Action? off = null, Action? on = null)
+            {
+                if (only is not null && !only.Split('|').Any(scene.StartsWith)) return;
+                off?.Invoke();
+                double day = 0, night = 0;
+                for (var k = 0; k < 3; k++)
+                {
+                    day += await At(Settlement.Core.Defs.DayPhase.Day, $"{scene} day {k + 1}");
+                    night += await At(Settlement.Core.Defs.DayPhase.Night, $"{scene} night {k + 1}");
+                }
+                on?.Invoke();
+                GD.Print($"BENCH {scene}: day {day / 3:0.00} ms, night {night / 3:0.00} ms, night costs {(night - day) / day * 100:+0.0;-0.0} %");
+            }
+            // The village lives a day first: homes burn firewood (in winter), people go in and out.
+            var perDay = (int)(world.Defs.Calendar.SecondsPerDay * sim.Clock.TicksPerSecond);
+            for (var i = 0; i < perDay; i++) sim.StepOnce();
+            GD.Print($"BENCH after a day: {world.Buildings.Count(b => world.HearthBurns(b.Id, sim.Clock.CurrentTick))} hearths burning");
+            _main.Camera.Zoom = Vector2.One;
+            _main.Camera.CenterOn(Units.ToScreen(start));
+            await Compare("close (zoom 1)");
+            _main.Camera.Zoom = new Vector2(2.5f, 2.5f);
+            await Compare("near (zoom 2.5)");
+            await Compare("near without pools", () => wv.LightPoolsEnabled = false, () => wv.LightPoolsEnabled = true);
+            await Compare("near without torches", () => wv.TorchesEnabled = false, () => wv.TorchesEnabled = true);
+            await Compare("near without pools or torches", () => { wv.LightPoolsEnabled = false; wv.TorchesEnabled = false; },
+                () => { wv.LightPoolsEnabled = true; wv.TorchesEnabled = true; });
+            await Compare("near without lit windows", () => wv.WindowsEnabled = false, () => wv.WindowsEnabled = true);
+            await Compare("near without stars", () => wv.Atmosphere.StarsEnabled = false, () => wv.Atmosphere.StarsEnabled = true);
+            _main.Camera.Zoom = new Vector2(_main.Camera.MinZoom, _main.Camera.MinZoom);
+            _main.Camera.CenterOn(Units.ToScreen(new Vec2(world.Map.WorldWidth / 2, world.Map.WorldHeight / 2)));
+            await Compare("whole map (min zoom)");
+            await Compare("whole map without stars", () => wv.Atmosphere.StarsEnabled = false, () => wv.Atmosphere.StarsEnabled = true);
+            await Compare("whole map without pools or torches", () => { wv.LightPoolsEnabled = false; wv.TorchesEnabled = false; },
+                () => { wv.LightPoolsEnabled = true; wv.TorchesEnabled = true; });
+            await Compare("whole map without smoke", () => wv.SmokeEnabled = false, () => wv.SmokeEnabled = true);
+            await Compare("whole map without lit windows", () => wv.WindowsEnabled = false, () => wv.WindowsEnabled = true);
+            // A crowd (300 more people): many walk, so many torches.
+            foreach (var race in world.Defs.Races)
+                for (var k = 0; k < 100; k += world.Defs.Creative.MaxSettlersPerCommand)
+                    sim.Enqueue(new ChangePopulationCommand(Math.Min(world.Defs.Creative.MaxSettlersPerCommand, 100 - k), race.Id));
+            sim.StepOnce();
+            _main.Camera.Zoom = Vector2.One;
+            _main.Camera.CenterOn(Units.ToScreen(start));
+            await Compare("crowd close (zoom 1)");
+            GetTree().Quit(0);
+            return;
+        }
         // --crowd-only: just the stage R6 crowd scenes (quick comparisons of the people's cost).
         if (!OS.GetCmdlineUserArgs().Contains("--crowd-only"))
         {
@@ -138,6 +222,7 @@ public partial class Bench : Node
         // Closer still: grass and flowers are drawn, trees fill the screen.
         _main.Camera.Zoom = new Vector2(2.5f, 2.5f);
         await Measure("near (zoom 2.5)");
+        await MeasureNight("night near (zoom 2.5)");
         var forest = world.Defs.TerrainIndexOf("forest");
         var woods = Enumerable.Range(0, world.Map.Width * world.Map.Height)
             .Select(i => (X: i % world.Map.Width, Y: i / world.Map.Width))
@@ -150,6 +235,7 @@ public partial class Bench : Node
         _main.Camera.Zoom = new Vector2(_main.Camera.MinZoom, _main.Camera.MinZoom);
         _main.Camera.CenterOn(Units.ToScreen(new Vec2(world.Map.WorldWidth / 2, world.Map.WorldHeight / 2)));
         await Measure("whole map (min zoom)");
+        await MeasureNight("night whole map (min zoom)");
         wv.Flora.SetLayersVisible(standing: false, ground: false, shadows: false);
         await Measure("whole map without plants");
         wv.Flora.SetLayersVisible(standing: true, ground: true, shadows: true);
@@ -180,6 +266,14 @@ public partial class Bench : Node
         _main.Camera.Zoom = Vector2.One;
         _main.Camera.CenterOn(Units.ToScreen(start));
         await MeasureCrowd("crowd close (zoom 1)");
+        sim.Enqueue(new SetTimeOfDayCommand(Settlement.Core.Defs.DayPhase.Night));
+        sim.StepOnce();
+        await Frames(5);
+        await MeasureCrowd("night crowd close (zoom 1)");
+        GD.Print($"BENCH night crowd close (zoom 1): {world.Settlers.Count(s => wv.GetSettlerView(s.Id)?.Torch == true)} torches, {wv.LightPools.Count} pools");
+        sim.Enqueue(new SetTimeOfDayCommand(baseTime));
+        sim.StepOnce();
+        await Frames(5);
         _main.Camera.Zoom = new Vector2(2.5f, 2.5f);
         await MeasureCrowd("crowd near (zoom 2.5)");
         _main.Camera.Zoom = new Vector2(_main.Camera.MinZoom, _main.Camera.MinZoom);
@@ -188,7 +282,7 @@ public partial class Bench : Node
         GetTree().Quit(0);
     }
 
-    private async Task Measure(string name)
+    private async Task<double> Measure(string name)
     {
         await Frames(30); // warm-up
         var times = new List<double>();
@@ -210,6 +304,7 @@ public partial class Bench : Node
             GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, $"bench_{name.Split(' ')[0]}.png"));
         }
         GD.Print($"BENCH {name}: avg {1000 / avg:0.0} fps ({avg:0.00} ms), p95 {times[(int)(times.Count * 0.95)]:0.00} ms");
+        return avg;
     }
 
     private async Task Frames(int n)

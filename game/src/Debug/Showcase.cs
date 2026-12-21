@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
 using Settlement.Game.View;
@@ -60,6 +61,14 @@ public partial class Showcase : Node
         if (only == "people")
         {
             await People(world);
+            GD.Print("SHOWCASE done");
+            GetTree().Quit(0);
+            return;
+        }
+
+        if (only == "daynight")
+        {
+            await DayAndNight(world, map);
             GD.Print("SHOWCASE done");
             GetTree().Quit(0);
             return;
@@ -414,7 +423,68 @@ public partial class Showcase : Node
     /// the season; winter with a snow cover), then a walk through one year day by day with the
     /// climate's own snow and ice, every few days a frame of the forest edge and the village.
     /// </summary>
+    /// <summary>
+    /// Stage R8: the village (the seasons' one) at dawn, day, dusk and night in each season, then
+    /// a day hour by hour in summer and in winter.
+    /// </summary>
+    private async Task DayAndNight(GameWorld world, TerrainMap map)
+    {
+        var sim = _main.Sim;
+        var scenes = await Village(world, map);
+        var perDay = (long)(world.Defs.Calendar.SecondsPerDay * sim.Clock.TicksPerSecond);
+        foreach (var season in new[] { "spring", "summer", "autumn", "winter" })
+        {
+            var s = world.Defs.Seasons.Select((x, i) => (x, i)).First(x => x.x.Id == season).i;
+            sim.Enqueue(new SetSeasonCommand(s));
+            sim.Enqueue(new SetSnowCommand(season == "winter" ? 0.75 : null));
+            // The village lives a day in this season first: who is at home, whose hearth burns
+            // (firewood burnt for warmth) and so which windows are lit is the simulation's own.
+            for (var i = 0; i < perDay; i++) sim.StepOnce();
+            GD.Print($"SHOWCASE {season}: hearths {world.Buildings.Count(b => world.HearthBurns(b.Id, sim.Clock.CurrentTick))}");
+            foreach (var phase in Enum.GetValues<DayPhase>())
+            {
+                sim.Enqueue(new SetTimeOfDayCommand(phase));
+                sim.StepOnce();
+                var wv = _main.WorldView;
+                foreach (var (name, at, zoom) in scenes.Where(x => x.Name is "village" or "people" or "lake"))
+                {
+                    await Shot($"daynight_{s}_{season}_{(int)phase}{phase.ToString().ToLowerInvariant()}_{name}", at, zoom);
+                    GD.Print($"SHOWCASE {season} {phase}: day {wv.DayPosition:0.000}, sun {wv.SunHeight:0.00}, ambient {wv.Atmosphere.Light.Ambient.ToHex()}, glow {wv.Atmosphere.Light.Glow:0.00}, pools {wv.LightPools.Count}, smoke {wv.Smoke.Count}");
+                }
+            }
+        }
+        // A day hour by hour: the clock runs (the creative time follows it again).
+        sim.Enqueue(new SetTimeOfDayCommand(null));
+        sim.StepOnce();
+        foreach (var season in new[] { "summer", "winter" })
+        {
+            var s = world.Defs.Seasons.Select((x, i) => (x, i)).First(x => x.x.Id == season).i;
+            sim.Enqueue(new SetSeasonCommand(s));
+            sim.StepOnce();
+            var day = world.Day + 1;
+            for (var h = 0; h < 24; h += 2)
+            {
+                // The clock's day starts at calendar.dayStart; pick the tick that shows hour h.
+                var fraction = ((h / 24.0 - world.Defs.Calendar.DayStart) % 1 + 1) % 1;
+                sim.Clock.RestoreTick(day * perDay + (long)(fraction * perDay));
+                sim.StepOnce();
+                await Shot($"hours_{season}_{h:00}", world.Map.StartPosition, 1.7f);
+            }
+        }
+    }
+
     private async Task Seasons(GameWorld world, TerrainMap map)
+    {
+        var sim = _main.Sim;
+        // The seasons are compared by day (stage R8 adds the night: see DayAndNight).
+        sim.Enqueue(new SetTimeOfDayCommand(DayPhase.Day));
+        var scenes = await Village(world, map);
+        var start = map.StartPosition;
+        await SeasonShots(world, scenes, start);
+    }
+
+    /// <summary>The seasons' village by the start (roads, houses, a farm) and the scenes around it.</summary>
+    private async Task<List<(string Name, Vec2 At, float Zoom)>> Village(GameWorld world, TerrainMap map)
     {
         var sim = _main.Sim;
         // A small village by the start: houses, a well, a farm with its field, a woodcutter.
@@ -487,7 +557,13 @@ public partial class Showcase : Node
         Add("river", Mix("river", "grass"), 2.2f);
         Add("marsh", Mix("marsh", "grass"), 2.2f);
         Add("hills", Mix("grass", "rock"), 1.8f);
+        await Frames(1);
+        return scenes;
+    }
 
+    private async Task SeasonShots(GameWorld world, List<(string Name, Vec2 At, float Zoom)> scenes, Vec2 start)
+    {
+        var sim = _main.Sim;
         for (var s = 0; s < world.Defs.Seasons.Count; s++)
         {
             var id = world.Defs.Seasons[s].Id;
