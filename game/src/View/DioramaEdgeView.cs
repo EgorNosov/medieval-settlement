@@ -51,7 +51,6 @@ public partial class DioramaEdgeView : Node2D
             for (var i = 0; i < points.Length; i++) points[i] = Units.ToScreen(new Vec2(f.Points[i].X, f.Points[i].Y), f.Points[i].Z);
             Polygon(points, ToColour(f.Color));
         }
-        RenderingServer.SetDefaultClearColor(ToColour(look.Diorama.Background));
 
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);

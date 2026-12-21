@@ -11,6 +11,10 @@ uniform float detail = 0.0;
 // here costs one texture read instead of a transparent layer over the ground.
 uniform sampler2D plant_shadows : filter_linear_mipmap, repeat_disable;
 uniform float plant_shadow_strength = 0.0;
+// Scene light (stage R8): how strong the sun's shadows are now (faint by night).
+global uniform float light_shadow;
+// Moonlight (stage R8): snow keeps more light than the ground around it by night.
+global uniform float light_moon;
 // R: shadows all year; G: shadows of trees that lose their leaves, weighed by how leafy they are
 // now (bare branches still cast a thin one).
 uniform float leafy_shadow = 1.0;
@@ -94,6 +98,7 @@ void fragment() {
 			float depth = snow * 1.4 - n * 0.55 - crowns.g * 0.45 * (1.0 - snow * 0.6);
 			float cover = smoothstep(0.05, 0.3, depth);
 			vec3 white = mix(snow_shade.rgb, snow_colour.rgb, clamp(lum * 1.9, 0.0, 1.0));
+			white *= 1.0 + 0.16 * light_moon;
 			// Wind sweeps the ice, so it holds less snow than the land.
 			cover *= mix(1.0, frozen * smoothstep(0.2, 0.55, depth - 0.25), wa);
 			base = mix(base, white, cover);
@@ -103,7 +108,7 @@ void fragment() {
 	if (plant_shadow_strength > 0.0) {
 		vec2 sh = texture(plant_shadows, UV).rg;
 		float shade = 1.0 - (1.0 - sh.r) * (1.0 - sh.g * leafy_shadow);
-		COLOR.rgb *= 1.0 - shade * plant_shadow_strength;
+		COLOR.rgb *= 1.0 - shade * plant_shadow_strength * light_shadow;
 	}
 	if (detail > 0.0) {
 		vec2 t = UV * texels;

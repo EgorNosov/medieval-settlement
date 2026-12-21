@@ -77,7 +77,7 @@ public partial class ToolController : Node2D
         _sim = sim;
         _worldView = worldView;
         _grid?.QueueFree();
-        _grid = new BuildGridView { Name = "BuildGrid", Visible = false };
+        _grid = Marks.Unshaded(new BuildGridView { Name = "BuildGrid", Visible = false });
         _grid.SetCellSize(sim.World.Map.CellSize);
         worldView.GroundOverlay.AddChild(_grid);
         SetMode(ToolMode.Select);
@@ -364,13 +364,13 @@ public partial class ToolController : Node2D
         }
         else if (Mode == ToolMode.Road)
         {
-            _roadGhost = RoadView.Create(_sim.World.Defs.Road(RoadDefId));
+            _roadGhost = Marks.Unshaded(RoadView.Create(_sim.World.Defs.Road(RoadDefId)));
             _roadGhost.Name = "RoadGhost";
             _worldView.GroundOverlay.AddChild(_roadGhost);
         }
         else if (Mode == ToolMode.Wall)
         {
-            _wallGhost = WallGhostView.Create(_sim.World.Map.CellSize);
+            _wallGhost = Marks.Unshaded(WallGhostView.Create(_sim.World.Map.CellSize));
             _wallGhost.Name = "WallGhost";
             _worldView.GroundOverlay.AddChild(_wallGhost);
         }

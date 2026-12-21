@@ -7,19 +7,22 @@ namespace Settlement.Game.UI;
 
 /// <summary>
 /// Player preferences (presentation only, not part of saves): window, interface scale, camera speed
-/// and autosave interval. Stored as JSON in user://settings.json.
+/// autosave interval and how dark the night is. Stored as JSON in user://settings.json.
 /// </summary>
 public sealed class GameSettings
 {
     public static readonly int[] AutosaveChoices = [0, 1, 2, 5];
     public static readonly float[] UiScaleChoices = [1f, 1.25f, 1.5f];
     public static readonly float[] CameraSpeedChoices = [600f, 900f, 1400f];
+    /// <summary>How dark the night is compared with light.json (1 = as designed; dawn and dusk change in proportion, the colour stays).</summary>
+    public static readonly float[] NightDarknessChoices = [0.6f, 0.8f, 1f, 1.2f, 1.4f];
 
     public bool Fullscreen { get; set; }
     /// <summary>Autosave every N game days; 0 = off.</summary>
     public int AutosaveDays { get; set; } = 1;
     public float UiScale { get; set; } = 1f;
     public float CameraSpeed { get; set; } = 900f;
+    public float NightDarkness { get; set; } = 1f;
     /// <summary>Written to disk on change (false for the autotest, which must not touch the player's settings).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool Persistent { get; set; }
 
@@ -57,6 +60,7 @@ public sealed class GameSettings
         if (Array.IndexOf(AutosaveChoices, AutosaveDays) < 0) AutosaveDays = 1;
         if (Array.IndexOf(UiScaleChoices, UiScale) < 0) UiScale = 1f;
         if (Array.IndexOf(CameraSpeedChoices, CameraSpeed) < 0) CameraSpeed = 900f;
+        if (Array.IndexOf(NightDarknessChoices, NightDarkness) < 0) NightDarkness = 1f;
         Persistent = true;
         return this;
     }

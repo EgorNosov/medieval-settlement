@@ -75,6 +75,8 @@ public partial class BuildingView : Node2D
     private GhostState _ghost;
     private float? _siteProgress;
     private string _warning = "";
+    private Marks? _marks;
+    private bool _lit;
     private int _level = 1;
     private float? _upgradeProgress;
     private string _note = "";
@@ -304,6 +306,53 @@ public partial class BuildingView : Node2D
         return m;
     }
 
+    /// <summary>Light index added to the windows of a lit building (building.gdshader decodes it).</summary>
+    private const float LitWindow = 100;
+
+    /// <summary>
+    /// Windows lit (stage R8): someone is inside or the hearth burns, from the simulation. Only the
+    /// windows' coordinates change; the building is not rebuilt.
+    /// </summary>
+    public bool Lit
+    {
+        get => _lit;
+        set
+        {
+            if (_lit == value) return;
+            _lit = value;
+            if (_faces is null) return;
+            for (var i = 0; i < _faces.Count && i < _uvs.Length; i++)
+            {
+                if (_faces[i].Kind != FaceKind.Window) continue;
+                var shift = (value ? LitWindow : -LitWindow) * PatternStride;
+                for (var k = 0; k < _uvs[i].Length; k++) _uvs[i][k].Y += shift;
+            }
+            QueueRedraw();
+        }
+    }
+
+    /// <summary>Ground point in front of the door (or the front of the building), where its light falls.</summary>
+    public Vec2 Doorstep
+    {
+        get
+        {
+            var door = _faces?.FirstOrDefault(f => f.Kind == FaceKind.Door);
+            if (door is not null)
+            {
+                var c = new Vec2(door.Points.Average(p => p.X), door.Points.Average(p => p.Y));
+                return c + new Vec2(door.Normal.X, door.Normal.Y).Normalized() * 1.2;
+            }
+            return _footprint.ToWorld(new Vec2(0, _footprint.Depth / 2 + 1));
+        }
+    }
+
+    /// <summary>Tops of the chimneys (world space; none for a ruin), where the hearth's smoke rises.</summary>
+    public IReadOnlyList<Settlement.Presentation.Iso.Vec3> ChimneyTops =>
+        _look is null ? [] : BuildingAssembly.ChimneyTops(_footprint, Variant, Condition);
+
+    /// <summary>The building's footprint (world space).</summary>
+    public OrientedRect Footprint => _footprint;
+
     private void Rebuild()
     {
         if (_look is null) return;
@@ -325,7 +374,7 @@ public partial class BuildingView : Node2D
             var mat = _visuals.Style.Material(f.Material);
             var colour = new Color((float)mat.Color.R, (float)mat.Color.G, (float)mat.Color.B);
             if (ghost) colour = colour.Lerp(tint, 0.5f) with { A = 0.6f };
-            var light = Mathf.Round((float)f.Light * LightSteps);
+            var light = Mathf.Round((float)f.Light * LightSteps) + (_lit && f.Kind == FaceKind.Window ? LitWindow : 0);
             _points[i] = f.Points.Select(Local).ToArray();
             _colours[i] = Enumerable.Repeat(colour, f.Points.Length).ToArray();
             var code = (float)mat.Pattern + (f.Kind == FaceKind.Roof ? RoofCode : 0);
@@ -352,11 +401,25 @@ public partial class BuildingView : Node2D
             if (_faces[i].Kind is FaceKind.Wall or FaceKind.Gable or FaceKind.Roof)
                 DrawPolyline([.. _points[i], _points[i][0]], new Color(0.12f, 0.08f, 0.05f, _ghost == GhostState.None ? 0.28f : 0.18f), 1f);
         }
+        if (_marks is null)
+        {
+            _marks = new Marks(DrawMarks);
+            AddChild(_marks);
+        }
+        _marks.QueueRedraw();
+    }
+
+    /// <summary>
+    /// Selection, bars, hints, flames and warnings over the building: not darkened by the scene
+    /// light (the flames give light of their own).
+    /// </summary>
+    private void DrawMarks(Marks m)
+    {
 
         if (_selected && _hull.Length > 2)
         {
             var outline = _hull.Select(v => Units.ToGodot(v) - Position).ToArray();
-            DrawPolyline([.. outline, outline[0]], SelectionColour, 2.5f, true);
+            m.DrawPolyline([.. outline, outline[0]], SelectionColour, 2.5f, true);
         }
 
         var font = ThemeDB.FallbackFont;
@@ -367,17 +430,17 @@ public partial class BuildingView : Node2D
         var barY = top - 8;
         if (_siteProgress is { } progress && _ghost == GhostState.None)
         {
-            DrawBar(barY, barWidth, progress, new Color(0.95f, 0.8f, 0.3f));
+            DrawBar(m, barY, barWidth, progress, new Color(0.95f, 0.8f, 0.3f));
             barY -= 6;
         }
         if (_upgradeProgress is { } up && _ghost == GhostState.None)
         {
-            DrawBar(barY, barWidth, up, new Color(0.5f, 0.8f, 1f));
+            DrawBar(m, barY, barWidth, up, new Color(0.5f, 0.8f, 1f));
             barY -= 6;
         }
         if (_ghost == GhostState.None && _hp < 0.999f && _siteProgress is null)
         {
-            DrawBar(barY, barWidth, _hp, new Color(0.9f, 0.3f, 0.2f));
+            DrawBar(m, barY, barWidth, _hp, new Color(0.9f, 0.3f, 0.2f));
             barY -= 6;
         }
 
@@ -391,8 +454,8 @@ public partial class BuildingView : Node2D
                 var ns = font.GetStringSize(line, HorizontalAlignment.Left, -1, 14).X;
                 var at = new Vector2(-ns / 2, barY - 4 - (lines.Length - 1 - i) * 16);
                 var colour = line.StartsWith("+ ") ? new Color(0.55f, 1f, 0.55f) : Colors.White;
-                DrawString(font, at + new Vector2(1, 1), line, HorizontalAlignment.Left, -1, 14, Colors.Black with { A = 0.7f });
-                DrawString(font, at, line, HorizontalAlignment.Left, -1, 14, colour);
+                m.DrawString(font, at + new Vector2(1, 1), line, HorizontalAlignment.Left, -1, 14, Colors.Black with { A = 0.7f });
+                m.DrawString(font, at, line, HorizontalAlignment.Left, -1, 14, colour);
             }
         }
 
@@ -406,28 +469,28 @@ public partial class BuildingView : Node2D
             {
                 var x = -span + 2 * span * (i + 0.5f) / count;
                 var h = (10 + 18 * _fire) * (0.7f + 0.3f * ((i * 7) % 3) / 2f);
-                DrawColoredPolygon([new Vector2(x - 5, baseY), new Vector2(x + 5, baseY), new Vector2(x, baseY - h)], new Color(0.95f, 0.45f, 0.1f, 0.9f));
-                DrawColoredPolygon([new Vector2(x - 2, baseY), new Vector2(x + 2, baseY), new Vector2(x, baseY - h * 0.6f)], new Color(1f, 0.85f, 0.3f, 0.95f));
+                m.DrawColoredPolygon([new Vector2(x - 5, baseY), new Vector2(x + 5, baseY), new Vector2(x, baseY - h)], new Color(0.95f, 0.45f, 0.1f, 0.9f));
+                m.DrawColoredPolygon([new Vector2(x - 2, baseY), new Vector2(x + 2, baseY), new Vector2(x, baseY - h * 0.6f)], new Color(1f, 0.85f, 0.3f, 0.95f));
             }
         }
 
         if (_badge.Length > 0 && _ghost == GhostState.None)
-            DrawString(font, new Vector2(halfWidth + 2, top + 10), _badge, HorizontalAlignment.Left, -1, 11, new Color(0.8f, 0.9f, 1f));
+            m.DrawString(font, new Vector2(halfWidth + 2, top + 10), _badge, HorizontalAlignment.Left, -1, 11, new Color(0.8f, 0.9f, 1f));
 
         if (_warning.Length > 0 && _ghost == GhostState.None)
         {
             var ws = font.GetStringSize(_warning, HorizontalAlignment.Left, -1, 16).X;
             var pos = new Vector2(-ws / 2, barY - 6);
-            DrawCircle(pos + new Vector2(ws / 2, -5), 10, new Color(0.15f, 0.05f, 0.0f, 0.8f));
-            DrawString(font, pos, _warning, HorizontalAlignment.Left, -1, 16, new Color(1f, 0.45f, 0.2f));
+            m.DrawCircle(pos + new Vector2(ws / 2, -5), 10, new Color(0.15f, 0.05f, 0.0f, 0.8f));
+            m.DrawString(font, pos, _warning, HorizontalAlignment.Left, -1, 16, new Color(1f, 0.45f, 0.2f));
         }
     }
 
-    private void DrawBar(float y, float width, float share, Color colour)
+    private static void DrawBar(Marks m, float y, float width, float share, Color colour)
     {
         var bar = new Rect2(-width / 2, y, width, 4);
-        DrawRect(bar, new Color(0, 0, 0, 0.6f));
-        DrawRect(bar with { Size = new Vector2(width * Mathf.Clamp(share, 0, 1), 4) }, colour);
+        m.DrawRect(bar, new Color(0, 0, 0, 0.6f));
+        m.DrawRect(bar with { Size = new Vector2(width * Mathf.Clamp(share, 0, 1), 4) }, colour);
     }
 }
 
@@ -447,6 +510,7 @@ public partial class BuildingGroundView : Node2D
     private float _cropGrowth;
     private float _snow, _stubble;
     private Color _snowColour, _stubbleColour;
+    private Marks? _marks;
 
     public float Snow => _snow;
 
@@ -478,7 +542,8 @@ public partial class BuildingGroundView : Node2D
     public GhostState Ghost
     {
         get => _ghost;
-        set { _ghost = value; QueueRedraw(); }
+        // A placement ghost is a mark, not part of the world: the night does not darken it.
+        set { _ghost = value; Material = value == GhostState.None ? null : Marks.Unlit; QueueRedraw(); }
     }
 
     public float? SiteProgress
@@ -550,10 +615,24 @@ public partial class BuildingGroundView : Node2D
             DrawRect(rect.Grow(2f), new Color(0.35f, 0.3f, 0.22f, 0.45f));
         }
 
+        if (_marks is null)
+        {
+            _marks = new Marks(DrawMarks);
+            AddChild(_marks);
+        }
+        _marks.QueueRedraw();
+    }
+
+    /// <summary>Entrance mark and selection outline: not darkened by the scene light.</summary>
+    private void DrawMarks(Marks m)
+    {
+        var w = Units.ToPixels(_def.Width);
+        var d = Units.ToPixels(_def.Depth);
+        var rect = new Rect2(-w / 2, -d / 2, w, d);
         // Entrance mark on the +Y side (matches the simulation's access point).
         if (_ghost != GhostState.None || _selected)
-            DrawRect(new Rect2(-4, d / 2, 8, 5), new Color(0.2f, 0.12f, 0.05f));
+            m.DrawRect(new Rect2(-4, d / 2, 8, 5), new Color(0.2f, 0.12f, 0.05f));
 
-        if (_selected) DrawRect(rect.Grow(3f), BuildingView.SelectionColour, filled: false, width: 2f);
+        if (_selected) m.DrawRect(rect.Grow(3f), BuildingView.SelectionColour, filled: false, width: 2f);
     }
 }

@@ -16,6 +16,10 @@ uniform float ice = 0.0;
 uniform float ice_deep = 0.85;
 uniform float ice_current = 0.7;
 uniform float snow = 0.0;
+// Night (stage R8): the moon's path, a band of glitter down the screen (the moon is far away, so
+// its path follows the eye), and brighter glints; not dimmed by the scene light.
+global uniform float light_moon;
+global uniform vec4 scene_ambient;
 
 void fragment() {
 	vec4 d = texture(TEXTURE, UV);
@@ -56,6 +60,15 @@ void fragment() {
 		float sheen = (0.1 + 0.08 * r0 + crack * 0.12) * (1.0 - snow * 0.85);
 		colour = mix(highlight.rgb, vec3(0.9, 0.95, 0.98), frozen);
 		amount = mix(amount, sheen, frozen);
+	}
+	if (light_moon > 0.01 && frozen < 0.999) {
+		float band = exp(-pow((SCREEN_UV.x - 0.62) / 0.07, 2.0));
+		float sparkle = smoothstep(0.5, 0.78, r1 * 0.5 + r2 * 0.5);
+		float moon = light_moon * (1.0 - frozen) * (band * (0.08 + 0.55 * sparkle) + glint * 0.3);
+		vec3 moonlight = vec3(0.86, 0.91, 1.0) / max(scene_ambient.rgb, vec3(0.05));
+		float total = clamp(amount, 0.0, 1.0) + moon;
+		colour = mix(colour, moonlight, moon / max(total, 0.001));
+		amount = total;
 	}
 	COLOR = vec4(colour, clamp(amount, 0.0, 1.0) * d.a);
 }

@@ -33,6 +33,8 @@ uniform vec4 snow_shade : source_color = vec4(0.72, 0.78, 0.86, 1.0);
 uniform bool seasonal = true;
 // > 0: draw the sprites as soft ground shadows of this opacity.
 uniform float shadow = 0.0;
+// Scene light (stage R8): how strong the sun's shadows are now (faint by night).
+global uniform float light_shadow;
 // Level of detail: instances shorter than this many screen pixels are not drawn at all.
 uniform float min_pixels = 2.0;
 
@@ -117,7 +119,7 @@ void fragment() {
 		m = mix(mb, mf, w);
 	}
 	if (shadow > 0.0) {
-		COLOR = vec4(0.0, 0.0, 0.0, c.a * shadow * COLOR.a);
+		COLOR = vec4(0.0, 0.0, 0.0, c.a * shadow * light_shadow * COLOR.a);
 	} else {
 		vec3 rgb = c.rgb * COLOR.rgb;
 		if (tinted) {

@@ -1,7 +1,8 @@
 // Procedural building materials (graphics redesign, stage R4). Every surface of a building is one
 // polygon whose coordinates are metres on the surface (U along its horizontal, V up it), so a
 // pattern keeps its real size at any zoom and on any rotation.
-// Encoding (BuildingView): UV.x = u + 1000 * (pattern + 20 on roofs), UV.y = v + 1000 * round(light * 50);
+// Encoding (BuildingView): UV.x = u + 1000 * (pattern + 20 on roofs), UV.y = v + 1000 * (round(light * 50)
+// + 100 on the windows of a lit building: people inside or its hearth burning, stage R8);
 // COLOR = material base colour (alpha < 1 for the placement ghost). Patterns match
 // Settlement.Presentation.Buildings.MaterialPattern.
 // Condition (stage R9 groundwork): wear darkens and streaks, damage punches holes and char,
@@ -20,6 +21,16 @@ uniform float soot = 0.0;
 uniform float snow = 0.0;
 uniform vec4 snow_colour : source_color = vec4(0.93, 0.95, 0.98, 1.0);
 uniform vec4 snow_shade : source_color = vec4(0.72, 0.78, 0.86, 1.0);
+// Scene light (stage R8, Settlement.Presentation.Light.SceneLight): the ambient the world is
+// multiplied by, and how much brighter sunny faces are than shaded ones (low at night: no sun).
+global uniform vec4 scene_ambient;
+global uniform float light_contrast;
+// How strongly lights shine now (0 by day, 1 by night).
+global uniform float light_glow;
+// Moonlight: snow on the roofs keeps more light by night.
+global uniform float light_moon;
+// Light of a lit window (light.json "sources.window"): its colour, flicker in alpha.
+global uniform vec4 light_window;
 
 float hash(vec2 p) {
 	p = mod(p, 4096.0);
@@ -154,9 +165,13 @@ void fragment() {
 	int code = int(floor(UV.x / 1000.0 + 0.0005));
 	float lightIndex = floor(UV.y / 1000.0 + 0.0005);
 	vec2 uv = vec2(UV.x - float(code) * 1000.0, UV.y - lightIndex * 1000.0);
+	bool lit = lightIndex >= 100.0;
+	if (lit) lightIndex -= 100.0;
 	bool roof = code >= 20;
 	int p = roof ? code - 20 : code;
-	float light = lightIndex / 50.0;
+	float painted = lightIndex / 50.0;
+	// Without the sun the faces even out towards their mean brightness.
+	float light = mix(0.8, painted, light_contrast);
 	vec3 c = pattern(p, uv, COLOR.rgb);
 	bool opening = p == 12 || p == 13;
 
@@ -187,7 +202,22 @@ void fragment() {
 		float cover = smoothstep(0.1, 0.3, lie);
 		// Shaded slopes read blue-grey, lit ones white (the light below still shades them).
 		vec3 white = mix(snow_shade.rgb, snow_colour.rgb, clamp(light * 1.15 - 0.15, 0.0, 1.0)) * (0.94 + 0.08 * n);
-		c = mix(c, white / max(light, 0.35), cover);
+		c = mix(c, white * (1.0 + 0.16 * light_moon) / max(light, 0.35), cover);
 	}
-	COLOR = vec4(c * light, COLOR.a);
+	c *= light;
+	if (lit && p == 13 && light_glow > 0.001) {
+		// A lit window shines by itself: the glass between the frame and the cross, warm, with a slow
+		// flicker of the fire inside (each window its own). Divided by the ambient, so the scene light
+		// that darkens the world leaves it bright.
+		float bar = max(lines(uv.x - 0.31, 10.0, 0.06), lines(uv.y - 0.31, 10.0, 0.06));
+		float edge = 1.0 - smoothstep(0.05, 0.07, min(min(uv.x, uv.y), min(0.62 - uv.x, 0.62 - uv.y)));
+		float glass = 1.0 - clamp(bar + edge, 0.0, 1.0);
+		float seed = hash(floor(UV.xy / 7.0));
+		float flicker = 1.0 - light_window.a + light_window.a * sin(TIME * (2.3 + seed * 1.7) + seed * 40.0) * sin(TIME * 0.7 + seed * 9.0);
+		vec3 shine = light_window.rgb * (0.75 + 0.25 * (1.0 - uv.y / 0.62)) * flicker / max(scene_ambient.rgb, vec3(0.05));
+		c = mix(c, shine, glass * light_glow);
+	}
+	// The placement ghost (translucent) is a mark, not a building: the scene light leaves it as drawn.
+	if (COLOR.a < 0.99) c /= max(scene_ambient.rgb, vec3(0.05));
+	COLOR = vec4(c, COLOR.a);
 }

@@ -118,6 +118,7 @@ public partial class GameMenus : CanvasLayer
         AddButton(settings, "set:autosave", "Автозбереження", () => Change(p => p.AutosaveDays = GameSettings.Next(GameSettings.AutosaveChoices, p.AutosaveDays)));
         AddButton(settings, "set:uiscale", "Масштаб інтерфейсу", () => Change(p => p.UiScale = GameSettings.Next(GameSettings.UiScaleChoices, p.UiScale)));
         AddButton(settings, "set:camspeed", "Швидкість камери", () => Change(p => p.CameraSpeed = GameSettings.Next(GameSettings.CameraSpeedChoices, p.CameraSpeed)));
+        AddButton(settings, "set:night", "Темрява ночі", () => Change(p => p.NightDarkness = GameSettings.Next(GameSettings.NightDarknessChoices, p.NightDarkness)));
         AddButton(settings, "set:back", "Назад", () => Show(_back));
     }
 
@@ -211,7 +212,8 @@ public partial class GameMenus : CanvasLayer
             $"Повний екран: {(_prefs.Fullscreen ? "так" : "ні")}\n" +
             $"Автозбереження: {(_prefs.AutosaveDays == 0 ? "вимкнено" : _prefs.AutosaveDays == 1 ? "щодня" : $"кожні {_prefs.AutosaveDays} дні")}\n" +
             $"Масштаб інтерфейсу: {_prefs.UiScale * 100:0}%\n" +
-            $"Швидкість камери: {_prefs.CameraSpeed:0}";
+            $"Швидкість камери: {_prefs.CameraSpeed:0}\n" +
+            $"Темрява ночі: {_prefs.NightDarkness * 100:0}%";
     }
 
     private ulong? ParseSeed() => ulong.TryParse(_seed.Text.Trim(), out var s) && s > 0 ? s : null;

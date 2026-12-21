@@ -58,12 +58,21 @@ public static class PeopleSprites
         }
     }
 
+    /// <summary>How strong the sun's shadows are now (the scene light; faint by night).</summary>
+    public static float ShadowStrength { get; set; } = 1f;
+
+    /// <summary>
+    /// The scene's ambient light (stage R8, in steps): what shines by itself in a figure (a torch's
+    /// flame) is divided by it, so the scene light leaves it bright without a node of its own.
+    /// </summary>
+    public static Color Ambient { get; set; } = Colors.White;
+
     /// <summary>Soft shadow under the feet (on the ground, flattened like the iso ground).</summary>
     public static void Shadow(CanvasItem item, Vector2 foot, double radius, float alpha)
     {
         var w = Units.ToPixels(radius) * 1.1f;
         item.DrawSetTransform(foot, 0, new Vector2(1, 0.5f));
-        item.DrawCircle(Vector2.Zero, w, new Color(0, 0, 0, 0.22f * alpha));
+        item.DrawCircle(Vector2.Zero, w, new Color(0, 0, 0, 0.22f * alpha * ShadowStrength));
         item.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 

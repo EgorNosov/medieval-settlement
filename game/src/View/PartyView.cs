@@ -20,6 +20,7 @@ public partial class PartyView : Node2D
     private int _count;
     private float _hp = 1f;
     private bool _selected;
+    private Marks? _marks;
     private bool _fighting;
     private readonly List<PersonLook> _people = new();
     private Func<int, PersonLook> _makePerson = null!;
@@ -90,15 +91,28 @@ public partial class PartyView : Node2D
                 PeopleSprites.Draw(this, Slot(i), person, _layers.AsSpan(0, n), 1);
             }
         }
-        if (_selected) DrawArc(Vector2.Zero, (_count / 2 + 2) * spread, 0, Mathf.Tau, 28, SelectionColour, 2f);
-        if (_fighting) DrawArc(Vector2.Zero, (_count / 2 + 1.5f) * spread, 0, Mathf.Tau, 28, new Color(0.9f, 0.2f, 0.1f, 0.8f), 1.5f);
+        if (_marks is null)
+        {
+            _marks = new Marks(DrawMarks);
+            AddChild(_marks);
+        }
+        _marks.QueueRedraw();
+    }
+
+    /// <summary>Selection, fight ring, caption and strength bar: not darkened by the scene light.</summary>
+    private void DrawMarks(Marks m)
+    {
+        var s = Units.PixelsPerMetre;
+        var spread = 2f * s;
+        if (_selected) m.DrawArc(Vector2.Zero, (_count / 2 + 2) * spread, 0, Mathf.Tau, 28, SelectionColour, 2f);
+        if (_fighting) m.DrawArc(Vector2.Zero, (_count / 2 + 1.5f) * spread, 0, Mathf.Tau, 28, new Color(0.9f, 0.2f, 0.1f, 0.8f), 1.5f);
 
         var font = ThemeDB.FallbackFont;
         var width = font.GetStringSize(_caption, HorizontalAlignment.Left, -1, 12).X;
         var y = (_count + 1) / 2 * spread / 2 + 1.4f * s;
-        DrawString(font, new Vector2(-width / 2, y + 10), _caption, HorizontalAlignment.Left, -1, 12, Colors.White);
+        m.DrawString(font, new Vector2(-width / 2, y + 10), _caption, HorizontalAlignment.Left, -1, 12, Colors.White);
         var bar = new Rect2(-width / 4, y + 13, width / 2, 3);
-        DrawRect(bar, new Color(0.2f, 0.2f, 0.2f));
-        DrawRect(new Rect2(bar.Position, new Vector2(bar.Size.X * _hp, bar.Size.Y)), new Color(0.3f, 0.85f, 0.3f));
+        m.DrawRect(bar, new Color(0.2f, 0.2f, 0.2f));
+        m.DrawRect(new Rect2(bar.Position, new Vector2(bar.Size.X * _hp, bar.Size.Y)), new Color(0.3f, 0.85f, 0.3f));
     }
 }

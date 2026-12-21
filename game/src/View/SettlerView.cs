@@ -30,6 +30,7 @@ public partial class SettlerView : Node2D
     private string? _soldier;
     private bool _sick;
     private float _health = 1f;
+    private Marks? _marks;
 
     // Presentation-only state kept between frames (WorldView updates it).
     /// <summary>Metres walked so far (drives the walking frames).</summary>
@@ -67,6 +68,7 @@ public partial class SettlerView : Node2D
         GearUnit = gearUnit;
         _action = new PersonAction(-1, null, null, false);
         QueueRedraw();
+        _marks?.QueueRedraw();
     }
 
     /// <summary>Sets the pose; rebuilds the layers and redraws only when something visible changed.</summary>
@@ -84,32 +86,75 @@ public partial class SettlerView : Node2D
     public bool Selected
     {
         get => _selected;
-        set { if (_selected == value) return; _selected = value; QueueRedraw(); }
+        set { if (_selected == value) return; _selected = value; _marks?.QueueRedraw(); }
     }
 
     /// <summary>Letter of the soldier's unit, null for a civilian (the gear itself is in the figure).</summary>
     public string? Soldier
     {
         get => _soldier;
-        set { if (_soldier == value) return; _soldier = value; QueueRedraw(); }
+        set { if (_soldier == value) return; _soldier = value; _marks?.QueueRedraw(); }
     }
 
     public bool Sick
     {
         get => _sick;
-        set { if (_sick == value) return; _sick = value; QueueRedraw(); }
+        set { if (_sick == value) return; _sick = value; _marks?.QueueRedraw(); }
     }
 
     /// <summary>Health 0..1; a bar is drawn below full health.</summary>
     public float Health
     {
         get => _health;
-        set { if (Mathf.IsEqualApprox(_health, value, 0.01f)) return; _health = value; QueueRedraw(); }
+        set { if (Mathf.IsEqualApprox(_health, value, 0.01f)) return; _health = value; _marks?.QueueRedraw(); }
+    }
+
+    /// <summary>
+    /// Carries a torch (stage R8: walking outdoors by night). The flame is drawn with the figure, its
+    /// colour divided by the ambient so the scene light leaves it bright; its pool of light on the
+    /// ground is drawn with the others (LightPoolsView).
+    /// </summary>
+    public bool Torch
+    {
+        get => _torch;
+        set
+        {
+            if (_torch == value) return;
+            _torch = value;
+            QueueRedraw();
+        }
+    }
+
+    private bool _torch;
+    private static readonly Color TorchStick = new(0.22f, 0.15f, 0.09f);
+    private static readonly Color TorchFlame = new(1f, 0.62f, 0.25f, 0.9f);
+    private static readonly Color TorchCore = new(1f, 0.9f, 0.6f);
+
+    /// <summary>The torch held up at the side: a short stick and its flame.</summary>
+    private void DrawTorch()
+    {
+        var h = FigureHeight;
+        var side = Units.ToPixels(PeopleSprites.Look.RadiusOf(_person)) * 1.05f;
+        var hand = new Vector2(side, -h * 0.55f);
+        var tip = hand + new Vector2(side * 0.25f, -h * 0.28f);
+        DrawLine(hand, tip, TorchStick, Mathf.Max(1f, h * 0.05f));
+        var size = Mathf.Max(1.2f, h * 0.065f);
+        var a = PeopleSprites.Ambient;
+        Color Shine(Color c) => new(c.R / Mathf.Max(a.R, 0.05f), c.G / Mathf.Max(a.G, 0.05f), c.B / Mathf.Max(a.B, 0.05f), c.A * _alpha);
+        DrawCircle(tip + new Vector2(0, -size * 0.6f), size, Shine(TorchFlame), true, -1, true);
+        DrawCircle(tip + new Vector2(0, -size * 0.5f), size * 0.5f, Shine(TorchCore), true, -1, true);
     }
 
     /// <summary>Screen height of the figure (pixels at zoom 1), for marks above the head.</summary>
     public float FigureHeight => Units.ToPixels(PeopleSprites.Look.HeightOf(_person) * Units.Iso.HeightScale);
 
+    public override void _Ready()
+    {
+        _marks = new Marks(DrawMarks);
+        AddChild(_marks);
+    }
+
+    /// <summary>The figure and its shadow, lit by the scene light.</summary>
     public override void _Draw()
     {
         Redraws++;
@@ -118,31 +163,38 @@ public partial class SettlerView : Node2D
         {
             PeopleSprites.Shadow(this, Vector2.Zero, radius, _alpha);
             PeopleSprites.Draw(this, Vector2.Zero, _person, _layers.AsSpan(0, _layerCount), _alpha);
+            if (_torch) DrawTorch();
         }
+    }
+
+    /// <summary>Sickness, health bar, selection and name: drawn over the figure, never darkened by night.</summary>
+    private void DrawMarks(Marks m)
+    {
+        var radius = PeopleSprites.Look.RadiusOf(_person);
         var top = -FigureHeight;
         var font = ThemeDB.FallbackFont;
         if (_sick)
         {
             var c = new Vector2(-Units.ToPixels(0.6), top - 3);
-            DrawLine(c + new Vector2(-3, 0), c + new Vector2(3, 0), SickColour, 2f);
-            DrawLine(c + new Vector2(0, -3), c + new Vector2(0, 3), SickColour, 2f);
+            m.DrawLine(c + new Vector2(-3, 0), c + new Vector2(3, 0), SickColour, 2f);
+            m.DrawLine(c + new Vector2(0, -3), c + new Vector2(0, 3), SickColour, 2f);
         }
         var r = Units.ToPixels(radius) * 1.3f;
         if (_health < 0.999f)
         {
             var bar = new Rect2(-r, 3, 2 * r, 2.5f);
-            DrawRect(bar, new Color(0, 0, 0, 0.7f));
-            DrawRect(bar with { Size = new Vector2(2 * r * Mathf.Clamp(_health, 0, 1), 2.5f) },
+            m.DrawRect(bar, new Color(0, 0, 0, 0.7f));
+            m.DrawRect(bar with { Size = new Vector2(2 * r * Mathf.Clamp(_health, 0, 1), 2.5f) },
                 new Color(1 - _health, 0.3f + 0.6f * _health, 0.2f));
         }
         if (_selected)
         {
-            DrawSetTransform(Vector2.Zero, 0, new Vector2(1, 0.5f));
-            DrawArc(Vector2.Zero, r + 3, 0, Mathf.Tau, 24, SelectionColour, 2f);
-            DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+            m.DrawSetTransform(Vector2.Zero, 0, new Vector2(1, 0.5f));
+            m.DrawArc(Vector2.Zero, r + 3, 0, Mathf.Tau, 24, SelectionColour, 2f);
+            m.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
             var label = _soldier is { } letter ? $"{_name} [{letter}]" : _name;
             var width = font.GetStringSize(label, HorizontalAlignment.Left, -1, 12).X;
-            DrawString(font, new Vector2(-width / 2, top - 6), label, HorizontalAlignment.Left, -1, 12, Colors.White);
+            m.DrawString(font, new Vector2(-width / 2, top - 6), label, HorizontalAlignment.Left, -1, 12, Colors.White);
         }
     }
 }

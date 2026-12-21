@@ -390,6 +390,7 @@ public partial class Hud : CanvasLayer
         AddButton(crRow2, "cr:season", "Пора року", () => Creative(new SetSeasonCommand(NextIndex(_sim.World.Creative.Season, _sim.World.Defs.Seasons.Count))));
         AddButton(crRow2, "cr:weather", "Погода", () => Creative(new SetWeatherCommand(NextIndex(_sim.World.Creative.Weather, _sim.World.Defs.Weather.Count))));
         AddButton(crRow2, "cr:snow", "Сніг", () => Creative(new SetSnowCommand(NextStep(_sim.World.Creative.Snow, _sim.World.Defs.Creative.SnowSteps))));
+        AddButton(crRow2, "cr:time", "Час доби", () => Creative(new SetTimeOfDayCommand(NextPhase(_sim.World.Creative.TimeOfDay))));
         var crRow3 = new HBoxContainer();
         creativeCol.AddChild(crRow3);
         AddButton(crRow3, "cr:res_prev", "<", () => { StepCreativeResource(-1); RefreshCreative(); });
@@ -727,6 +728,18 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>Cycles null (automatic) → 0 → 1 → … → last → null.</summary>
+    /// <summary>Following the clock → dawn → day → dusk → night → following the clock.</summary>
+    private static DayPhase? NextPhase(DayPhase? current) =>
+        current is { } p ? (p == DayPhase.Night ? null : p + 1) : DayPhase.Dawn;
+
+    private static string PhaseName(DayPhase p) => p switch
+    {
+        DayPhase.Dawn => "світанок",
+        DayPhase.Day => "день",
+        DayPhase.Dusk => "вечір",
+        _ => "ніч",
+    };
+
     private static int? NextIndex(int? current, int count) => current is { } i ? (i + 1 < count ? i + 1 : null) : 0;
 
     /// <summary>Next value of a list of steps, then none (back to the climate's own), then the first again.</summary>
@@ -754,6 +767,7 @@ public partial class Hud : CanvasLayer
             $"Пора року: {(c.Season is { } s ? w.Defs.Seasons[s].Name : "за календарем")} ({w.Season.Name})\n" +
             $"Погода: {(c.Weather is { } x ? w.Defs.Weather[x].Name + (w.Defs.WeatherPossible(x, w.Climate.Season) ? "" : " — не в цю пору") : "випадкова")} ({w.Weather.Name})\n" +
             $"Сніг: {(c.Snow is { } sn ? $"{sn:P0}" + (w.Defs.SnowCanLie(w.Climate.Season) ? "" : " — не в цю пору") : "за погодою")} ({w.Climate.Snow:P0}), лід {w.Climate.Ice:P0}\n" +
+            $"Час доби: {(c.TimeOfDay is { } tod ? PhaseName(tod) : "за годинником")}\n" +
             $"Ресурс: {w.Defs.Resources[_creativeResource].Name} — на складах {w.StockTotal(CreativeResource)}\n" +
             $"Мешканців: {w.SettlerCount}";
     }

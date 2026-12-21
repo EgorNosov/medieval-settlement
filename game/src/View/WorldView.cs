@@ -6,6 +6,7 @@ using Settlement.Game.Bridge;
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Presentation.Buildings;
+using Settlement.Presentation.Light;
 using Settlement.Presentation.Seasons;
 using Settlement.Presentation.People;
 using Settlement.Simulation.Buildings;
@@ -57,6 +58,14 @@ public partial class WorldView : Node2D
     private Node2D _factionLayer = null!;
     private readonly Dictionary<string, FactionMarkerView> _factionMarkers = new();
     private Atmosphere _atmosphere = null!;
+    private LightPoolsView _lightPools = null!;
+    private SmokeView _smoke = null!;
+    /// <summary>Buildings with someone inside this frame (their windows are lit).</summary>
+    private readonly HashSet<BuildingId> _occupied = [];
+    /// <summary>Torches carried this frame (ground point, settler id), for their pools of light.</summary>
+    private readonly List<(Settlement.Core.Geometry.Vec2 At, ulong Id)> _torches = [];
+    /// <summary>How dark it must be for torches to be lit (share of the night's glow).</summary>
+    private const double TorchGlow = 0.5;
     private GameSimulation _sim = null!;
     private BuildingId? _selected;
     private SettlerId? _selectedSettler;
@@ -124,8 +133,10 @@ public partial class WorldView : Node2D
         _ground.AddChild(_water);
         _ground.AddChild(_roadLayer);
         _ground.AddChild(_footprintLayer);
+        _lightPools = new LightPoolsView { Name = "LightPools" };
+        _ground.AddChild(_lightPools);
         _ground.AddChild(_groundOverlay);
-        _comboLinks = new ComboLinkView { Name = "ComboLinks" };
+        _comboLinks = Marks.Unshaded(new ComboLinkView { Name = "ComboLinks" });
         _ground.AddChild(_comboLinks);
         AddChild(_ground);
 
@@ -139,6 +150,8 @@ public partial class WorldView : Node2D
         _factionLayer = new Node2D { Name = "Factions", YSortEnabled = true };
         foreach (var layer in new[] { _factionLayer, _buildingLayer, _settlerLayer, _caravanLayer, _enemyLayer }) _objects.AddChild(layer);
         AddChild(_objects);
+        _smoke = new SmokeView { Name = "Smoke" };
+        AddChild(_smoke);
 
         // Ground flora and shadows lie between the ground and the objects; trees stand among the objects.
         _flora = new FloraView { Name = "FloraView" };
@@ -190,6 +203,10 @@ public partial class WorldView : Node2D
         foreach (var r in sim.World.Defs.Resources) _resourceColours[r.Id] = Units.ParseColour(r.Color);
         _terrain.Build(sim.World.Map, sim.World.Defs, visuals.Terrain, sim.World.Seed);
         _edge.Build(sim.World.Map, sim.World.Defs, visuals.Terrain, _terrain.Painter, sim.World.Seed);
+        _atmosphere.SetBackground(Units.ToColor(visuals.Terrain.Diorama.Background));
+        Atmosphere.SetSources(visuals.Light);
+        _smoke.SetLook(visuals.Light.Smoke);
+        _lightPools.SetGround(_terrain.Texture, sim.World.Map.WorldWidth, sim.World.Map.WorldHeight);
         foreach (var b in sim.World.Buildings) AddBuilding(b);
         foreach (var r in sim.World.Roads) _roadIds.Add(r.Id.Value);
         _roadNetwork.Rebuild(sim.World, visuals);
@@ -249,9 +266,27 @@ public partial class WorldView : Node2D
         foreach (var f in world.Diplomacy.Factions)
             if (_factionMarkers.TryGetValue(f.Id, out var marker)) marker.SetWar(f.Stance == Settlement.Simulation.Diplomacy.Stance.War);
 
+        var tick = _sim.Clock.CurrentTick;
+        var glow = _atmosphere.Light.Glow > 0.01 && LightPoolsEnabled;
+        // Far away (simplified people) the small pools at doors and towers are a few pixels: not drawn.
+        var small = glow && (GetViewport()?.GetCamera2D()?.Zoom.X ?? 1f) >= SimplifiedZoom;
+        _lightPools.Begin();
+        _smoke.Begin();
         foreach (var b in world.Buildings)
         {
             if (!_buildings.TryGetValue(b.Id, out var view) || world.GetState(b.Id) is not { } state) continue;
+            // Lights of the night (stage R8), all from the simulation: windows of buildings with
+            // someone inside (or a garrison) or the hearth burning, smoke over a burning hearth,
+            // pools of light in front of lit doors and around fires.
+            var hearth = state.Site is null && world.HearthBurns(b.Id, tick);
+            view.Lit = WindowsEnabled && state.Site is null && state.Fire <= 0 && (hearth || state.Garrison.Count > 0 || _occupied.Contains(b.Id));
+            if (SmokeEnabled && hearth && state.Fire <= 0)
+                foreach (var top in view.ChimneyTops) _smoke.Add(top, (ulong)b.Id.Value);
+            if (small && view.Lit) _lightPools.Add(_visuals.Light.Pool(LightKind.Window, view.Doorstep, 1, (ulong)b.Id.Value));
+            // Towers with a garrison keep a torch burning at their foot.
+            if (small && state.Garrison.Count > 0 && state.Fire <= 0 && _atmosphere.Light.Glow > TorchGlow)
+                _lightPools.Add(_visuals.Light.Pool(LightKind.Torch, view.Doorstep, 1, (ulong)b.Id.Value + 7919));
+            if (glow && state.Fire > 0) _lightPools.Add(_visuals.Light.Pool(LightKind.Fire, b.Position, state.Fire, (ulong)b.Id.Value));
             view.SiteProgress = state.Site is { } site ? (float)site.Progress : null;
             view.Warning = !ShowWarnings ? ""
                 : state.Site is not null
@@ -276,6 +311,9 @@ public partial class WorldView : Node2D
             }
         }
 
+        if (glow) foreach (var (at, id) in _torches) _lightPools.Add(_visuals.Light.Pool(LightKind.Torch, at, 1, id));
+        _lightPools.End();
+        _smoke.End();
         UpdateDecor();
         UpdateComboLinks(world);
 
@@ -292,6 +330,15 @@ public partial class WorldView : Node2D
     public SeasonView Season { get; private set; }
 
     public Atmosphere Atmosphere => _atmosphere;
+    /// <summary>Pools of light, torches, lit windows and smoke may be switched off (the bench measures their cost).</summary>
+    public bool LightPoolsEnabled { get; set; } = true;
+    public bool TorchesEnabled { get; set; } = true;
+    public bool WindowsEnabled { get; set; } = true;
+    public bool SmokeEnabled { get; set; } = true;
+    /// <summary>Pools of light on the ground at night.</summary>
+    public LightPoolsView LightPools => _lightPools;
+    /// <summary>Smoke over burning hearths.</summary>
+    public SmokeView Smoke => _smoke;
 
     /// <summary>
     /// The seasons on the land: the position in the year and the snow and ice, a share of the way
@@ -313,8 +360,38 @@ public partial class WorldView : Node2D
         _water.SetSeason(Season.Ice, Season.Snow, _visuals.Seasons.Ice);
         _roadNetwork.SetSeason(Season.Snow, ground.Wet, _visuals.Seasons);
         BuildingView.SetSnow(Season.Snow, Units.ToColor(_visuals.Seasons.Snow), Units.ToColor(_visuals.Seasons.SnowShade));
-        _atmosphere.SetSeasonGrade(Units.ToColor(SeasonGrade.At(_visuals.Seasons, world.Defs, year)));
+        _lightPools.SetSnow(Season.Snow, Units.ToColor(_visuals.Seasons.Snow));
+        // The scene light (stage R8): time of day and the season's sunrise and sunset give the sun's
+        // height; the light model multiplies the season's grade into it. One light for everything.
+        DayPosition = world.DayPosition(seconds);
+        var (rise, set) = world.Defs.SunTimes(year);
+        SunHeight = SceneLight.SunHeight(DayPosition, rise, set);
+        var light = _visuals.Light.At(SunHeight, SeasonGrade.At(_visuals.Seasons, world.Defs, year), NightDarkness);
+        _atmosphere.SetLight(light);
+        // People's soft shadows fade with the sun's (redrawn in a few steps, not every frame).
+        var shadow = Mathf.Snapped((float)light.Shadow, 0.1f);
+        var ambient = Units.ToColor(light.Ambient);
+        ambient = new Color(Mathf.Snapped(ambient.R, 0.02f), Mathf.Snapped(ambient.G, 0.02f), Mathf.Snapped(ambient.B, 0.02f));
+        if (ambient != PeopleSprites.Ambient)
+        {
+            // Torch flames are divided by the ambient: their bearers are redrawn when it moves a step.
+            PeopleSprites.Ambient = ambient;
+            foreach (var v in _settlers.Values)
+                if (v.Torch) v.QueueRedraw();
+        }
+        if (shadow != PeopleSprites.ShadowStrength)
+        {
+            PeopleSprites.ShadowStrength = shadow;
+            foreach (var v in _settlers.Values) v.QueueRedraw();
+        }
     }
+
+    /// <summary>Time of day now, 0..1 (0 = midnight); a creative phase stands still.</summary>
+    public double DayPosition { get; private set; }
+    /// <summary>Height of the sun now, −1 (middle of the night) .. 1 (noon).</summary>
+    public double SunHeight { get; private set; }
+    /// <summary>The player's night darkness setting (1 = as in light.json).</summary>
+    public float NightDarkness { get; set; } = 1f;
 
     /// <summary>
     /// Plants keep clear of every building (fields too) with its yard, and of the drawn roads; the
@@ -712,6 +789,9 @@ public partial class WorldView : Node2D
         }
 
         var visible = 0;
+        _occupied.Clear();
+        _torches.Clear();
+        var torches = TorchesEnabled && _atmosphere.Light.Glow > TorchGlow;
         foreach (var s in world.Settlers)
         {
             if (!_settlers.TryGetValue(s.Id, out var view)) continue;
@@ -741,6 +821,7 @@ public partial class WorldView : Node2D
 
             // Going in: fade out at the door; coming out: fade in there and walk off.
             var target = action.Inside ? 0.0 : 1.0;
+            if (action.Inside && step?.Building is { } inside) _occupied.Add(inside);
             view.Presence = view.Presence < target ? Math.Min(target, view.Presence + dt / DoorFade) : Math.Max(target, view.Presence - dt / DoorFade);
 
             if (moving) view.TargetOffset = default;
@@ -754,6 +835,9 @@ public partial class WorldView : Node2D
 
             // Settlers hiding in buildings and soldiers in towers are not on the map.
             view.Visible = !s.Sheltered && view.Presence > 0;
+            // By night people walking outdoors carry a torch (stage R8); soldiers on watch too.
+            view.Torch = view.Visible && torches && !simplified && moving && view.Presence > 0.99 && _visuals.Light.Carries(LightKind.Torch, (ulong)s.Id.Value);
+            if (view.Torch) _torches.Add((p, (ulong)s.Id.Value));
             if (view.Visible) visible++;
             view.Soldier = s.Soldier is { } soldier ? world.Defs.Unit(soldier.Unit) is { Label.Length: > 0 } unit ? unit.Label : soldier.Unit[..1] : null;
             view.Sick = s.Disease is not null;

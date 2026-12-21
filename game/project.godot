@@ -20,6 +20,40 @@ window/size/viewport_height=900
 project/assembly_name="MedievalSettlement"
 project/solution_directory="../"
 
+[shader_globals]
+
+; The scene light (stage R8, set by Atmosphere from Settlement.Presentation.Light.SceneLight; one
+; model for every light): the ambient the world is multiplied by (CanvasModulate), and what the
+; shaders read from it.
+light_stars={
+"type": "float",
+"value": 0.0
+}
+light_window={
+"type": "vec4",
+"value": Vector4(1, 0.72, 0.4, 0.08)
+}
+scene_ambient={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+light_shadow={
+"type": "float",
+"value": 1.0
+}
+light_contrast={
+"type": "float",
+"value": 1.0
+}
+light_glow={
+"type": "float",
+"value": 0.0
+}
+light_moon={
+"type": "float",
+"value": 0.0
+}
+
 [rendering]
 
 environment/defaults/default_clear_color=Color(0.12, 0.12, 0.14, 1)

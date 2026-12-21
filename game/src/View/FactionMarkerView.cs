@@ -11,6 +11,7 @@ namespace Settlement.Game.View;
 /// </summary>
 public partial class FactionMarkerView : Node2D
 {
+    private Marks? _marks;
     private Color _colour = Colors.White;
     private string _label = "";
     private float _size = 14;
@@ -62,9 +63,22 @@ public partial class FactionMarkerView : Node2D
         var s = Units.PixelsPerMetre;
         DrawRect(new Rect2(pole, new Vector2(2.4f * s, 1.5f * s)), _colour);
         DrawRect(new Rect2(pole, new Vector2(2.4f * s, 1.5f * s)), Colors.Black, filled: false, width: 1f);
+        if (_marks is null)
+        {
+            _marks = new Marks(DrawMarks);
+            AddChild(_marks);
+        }
+        _marks.QueueRedraw();
+    }
+
+    /// <summary>The camp's name: not darkened by the scene light.</summary>
+    private void DrawMarks(Marks m)
+    {
+        var half = _size / 2.0;
+        Vector2 At(double x, double y, double z = 0) => Units.ScreenOffset(new Vec2(x, y), z);
         var font = ThemeDB.FallbackFont;
         var text = _war ? _label + " (війна)" : _label;
         var width = font.GetStringSize(text, HorizontalAlignment.Left, -1, 13).X;
-        DrawString(font, new Vector2(-width / 2, At(half, half).Y + 14), text, HorizontalAlignment.Left, -1, 13, _war ? new Color(1f, 0.5f, 0.4f) : Colors.White);
+        m.DrawString(font, new Vector2(-width / 2, At(half, half).Y + 14), text, HorizontalAlignment.Left, -1, 13, _war ? new Color(1f, 0.5f, 0.4f) : Colors.White);
     }
 }

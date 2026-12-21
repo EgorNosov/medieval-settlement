@@ -16,6 +16,7 @@ public partial class EnemyView : Node2D
     private float _hp = 1f;
     private Color? _loot;
     private bool _selected;
+    private Marks? _marks;
 
     /// <summary>Bigger enemies (more hit points) are drawn bigger.</summary>
     public static EnemyView Create(Color colour, string label, string name, double maxHp) =>
@@ -59,18 +60,31 @@ public partial class EnemyView : Node2D
             DrawRect(sack, loot.Darkened(0.5f), filled: false, width: 1f);
         }
 
+        if (_marks is null)
+        {
+            _marks = new Marks(DrawMarks);
+            AddChild(_marks);
+        }
+        _marks.QueueRedraw();
+    }
+
+    /// <summary>Health bar, selection and name: not darkened by the scene light.</summary>
+    private void DrawMarks(Marks m)
+    {
+        var r = _radius;
+        var font = ThemeDB.FallbackFont;
         if (_hp < 0.999f)
         {
             var bar = new Rect2(-r, -r - 6, 2 * r, 3);
-            DrawRect(bar, new Color(0, 0, 0, 0.7f));
-            DrawRect(bar with { Size = new Vector2(2 * r * Mathf.Clamp(_hp, 0, 1), 3) }, new Color(0.9f, 0.2f, 0.15f));
+            m.DrawRect(bar, new Color(0, 0, 0, 0.7f));
+            m.DrawRect(bar with { Size = new Vector2(2 * r * Mathf.Clamp(_hp, 0, 1), 3) }, new Color(0.9f, 0.2f, 0.15f));
         }
 
         if (_selected)
         {
-            DrawArc(Vector2.Zero, r + 3, 0, Mathf.Tau, 24, SelectionColour, 2f);
+            m.DrawArc(Vector2.Zero, r + 3, 0, Mathf.Tau, 24, SelectionColour, 2f);
             var nw = font.GetStringSize(_name, HorizontalAlignment.Left, -1, 12).X;
-            DrawString(font, new Vector2(-nw / 2, -r - 10), _name, HorizontalAlignment.Left, -1, 12, Colors.White);
+            m.DrawString(font, new Vector2(-nw / 2, -r - 10), _name, HorizontalAlignment.Left, -1, 12, Colors.White);
         }
     }
 }
