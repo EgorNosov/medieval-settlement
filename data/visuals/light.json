@@ -1,0 +1,37 @@
+{
+  // The light of the day (stage R8; the simulation never reads this file). Keyframes over the height
+  // of the sun: -1 the middle of the night, 0 sunrise and sunset, 1 noon; values ease between keys.
+  // The sun's height comes from the time of day and the season's sunrise and sunset (climate.json
+  // "daylight"), so summer nights are short and winter ones long.
+  //   ambient:  the light the whole world is multiplied by (with the season's grade); never darker
+  //             than 0.2 (the night must stay readable; the player's "night darkness" setting scales
+  //             how far below full day it goes);
+  //   shadow:   strength of the baked shadows (the sun's direction never changes, only how much);
+  //   contrast: how much brighter the sunny walls and roofs are than the shaded ones (1 = as painted);
+  //   glow:     how strongly windows, hearths, fires and torches shine;
+  //   sky:      multiplies the colour around the diorama; stars: how many show there; moon: moonlight
+  //             on water and snow.
+  "keys": [
+    { "sun": -1.0,  "ambient": "#62749f", "shadow": 0.12, "contrast": 0.35, "glow": 1.0, "sky": "#383f63", "stars": 1.0, "moon": 1.0 },
+    { "sun": -0.3,  "ambient": "#63729f", "shadow": 0.12, "contrast": 0.4,  "glow": 1.0, "sky": "#40456a", "stars": 0.9, "moon": 0.9 },
+    { "sun": -0.1,  "ambient": "#857ea2", "shadow": 0.2,  "contrast": 0.55, "glow": 0.85, "sky": "#6a5878", "stars": 0.3, "moon": 0.4 },
+    { "sun": 0.0,   "ambient": "#d8ad97", "shadow": 0.4,  "contrast": 0.8,  "glow": 0.5, "sky": "#a8786c", "stars": 0.0, "moon": 0.0 },
+    { "sun": 0.12,  "ambient": "#f5e0ca", "shadow": 0.8,  "contrast": 0.95, "glow": 0.1, "sky": "#d6c2b4", "stars": 0.0, "moon": 0.0 },
+    { "sun": 0.35,  "ambient": "#fff8ee", "shadow": 1.0,  "contrast": 1.0,  "glow": 0.0, "sky": "#ffffff", "stars": 0.0, "moon": 0.0 },
+    { "sun": 1.0,   "ambient": "#ffffff", "shadow": 1.0,  "contrast": 1.0,  "glow": 0.0, "sky": "#ffffff", "stars": 0.0, "moon": 0.0 }
+  ],
+  // What gives light of its own, each tied to something real: windows of a building with people
+  // inside or its hearth burning, a burning building, a torch carried by night. The pool on the
+  // ground (radius in metres) lights what is under it (it multiplies the ground's own colour); the
+  // windows and flames themselves shine. Their strength follows "glow" above (none by day).
+  // share: of those who could carry the light, how many do (torches: a third of the people walking
+  // by night, always the same ones).
+  "sources": {
+    "window": { "colour": "#ffb766", "radius": 3.2, "strength": 0.7, "flicker": 0.08 },
+    "fire":   { "colour": "#ff8a3a", "radius": 9.0, "strength": 1.4, "flicker": 0.35 },
+    "torch":  { "colour": "#ffa24d", "radius": 2.2, "strength": 0.8, "flicker": 0.25, "share": 0.35 }
+  },
+  // Smoke of a burning hearth (a home where fuel was used lately: the simulation's hearth), rising
+  // this many metres above the chimney; ember: the warm light at its foot by night.
+  "smoke": { "colour": "#8e8a85", "ember": "#ff9a4a", "height": 7.0 }
+}

@@ -95,6 +95,23 @@ public static class BuildingAssembly
         return result;
     }
 
+    /// <summary>
+    /// Tops of the chimneys of a finished building (where its hearth's smoke rises, stage R8), in
+    /// world space; none for a ruin or a building without chimneys.
+    /// </summary>
+    public static IReadOnlyList<Vec3> ChimneyTops(OrientedRect footprint, ArchitectureVariant variant, BuildingCondition condition = BuildingCondition.New)
+    {
+        if (condition == BuildingCondition.Ruin) return [];
+        var tops = new List<Vec3>();
+        foreach (var p in variant.Parts)
+        {
+            if (p.Kind != PartKind.Chimney) continue;
+            var c = footprint.ToWorld(new Vec2(p.X * footprint.Width, p.Y * footprint.Depth));
+            tops.Add(new Vec3(c.X, c.Y, p.Base + p.WallHeight));
+        }
+        return tops;
+    }
+
     /// <summary>Outward normal of a box's front wall (+Y local).</summary>
     private static Vec3 FrontNormal(OrientedRect box)
     {

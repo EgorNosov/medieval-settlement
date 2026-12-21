@@ -145,4 +145,27 @@ public class BuildingAssemblyTests
         public bool Equals(double a, double b) => Math.Abs(a - b) < 1e-6;
         public int GetHashCode(double v) => 0;
     }
+
+    [Fact]
+    public void SmokeRisesFromTheTopOfEachChimneyButNotFromARuin()
+    {
+        var withChimney = 0;
+        foreach (var (id, rect, v) in AllVariants())
+        {
+            var tops = BuildingAssembly.ChimneyTops(rect, v);
+            Assert.Equal(v.Parts.Count(p => p.Kind == PartKind.Chimney), tops.Count);
+            Assert.Empty(BuildingAssembly.ChimneyTops(rect, v, BuildingCondition.Ruin));
+            if (tops.Count == 0) continue;
+            withChimney++;
+            // The top is where the drawn chimney ends: the highest point of its faces, above its footprint.
+            var faces = BuildingAssembly.Build(rect, v, Catalog.Value.Style, Iso, 1, BuildingCondition.New, 0, 7);
+            var highest = faces.Max(f => f.Points.Max(p => p.Z));
+            foreach (var top in tops)
+            {
+                Assert.True(top.Z <= highest + 1e-6 && top.Z > 2, id);
+                Assert.True(rect with { Width = rect.Width + 1, Depth = rect.Depth + 1 } is var grown && grown.Contains(top.Ground), id);
+            }
+        }
+        Assert.True(withChimney > 0, "houses have chimneys");
+    }
 }
