@@ -8,9 +8,11 @@
   // "wear" (climate.json). A building's own "wearDays" (buildings.json) overrides the default; 0 =
   // it never wears (fields). A building worn out completely decays: it loses decayPerDay of its
   // hit points a day (not while burning), so a neglected one becomes damaged and later a ruin.
+  // Finishing an upgrade renews the building: its wear goes back to 0.
   "wornAt": 0.5,
   "damagedBelow": 0.6,
   "damagedWorkPenalty": 0.15, // workers of a damaged building work this much slower
   "wearDays": 96,             // two years from new to worn out (worn after one)
-  "decayPerDay": 0.02         // a worn-out building: damaged after 20 days, a ruin after 50
+  "decayPerDay": 0.02,        // a worn-out building: damaged after 20 days, a ruin after 50
+  "wearSpread": 0.15          // each building wears up to 15 % faster or slower (fixed per building)
 }

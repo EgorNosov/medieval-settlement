@@ -266,7 +266,8 @@ Persistence: Snapshot, SaveFile, SaveStore
   (`Buildings/BuildingCondition.cs`). `GameWorld.ConditionOf` читають робота (`WorkSpeedOf`: штраф
   `damagedWorkPenalty` пошкодженій), комбінації й вигляд. `ConditionSystem` (після `FireSystem`, до
   `ComboSystem`) щодня додає знос `1 / wearDays` × сезонний `wear` (`climate.json`; `wearDays` будівлі
-  в `buildings.json`, 0 — не зношується) лише добудованим будівлям; цілком зношена (знос 1) втрачає
+  в `buildings.json`, 0 — не зношується) × власна швидкість будівлі (`WearRate`: ±`wearSpread` від
+  seed світу й ID, без збереженого стану) лише добудованим будівлям; завершене покращення обнуляє знос; цілком зношена (знос 1) втрачає
   `decayPerDay` міцності на добу, поки не горить, і за 0 руйнується (причина `decay`). `FireSystem`
   лишає кіптяву (`Scorch`, найсильніший вогонь від останнього ремонту). Presentation власних порогів
   не має (`ArchitectureTests.ThePresentationNeverDecidesABuildingsCondition`).

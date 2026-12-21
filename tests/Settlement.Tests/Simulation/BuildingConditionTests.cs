@@ -64,7 +64,7 @@ public class BuildingConditionTests
         var house = House(sim);
         var state = sim.World.GetState(house.Id)!;
         Days(sim, 4);
-        var expected = 4 * sim.World.Season.Wear / D.WearDaysOf(D.Building("house"));
+        var expected = 4 * sim.World.Season.Wear * BuildingConditionRules.WearRate(sim.World.Seed, house.Id, C) / D.WearDaysOf(D.Building("house"));
         Assert.Equal(expected, state.Wear, 3);
         Assert.Equal(BuildingCondition.Intact, sim.World.ConditionOf(house.Id));
     }
@@ -79,10 +79,38 @@ public class BuildingConditionTests
         Days(sim, 3);
         var w = sim.World;
         Assert.True(w.GetState(house.Id)!.Wear > 0);
-        Assert.Equal(w.GetState(house.Id)!.Wear * D.WearDaysOf(D.Building("house")) / D.WearDaysOf(D.Building("stone_wall")),
+        double Rate(BuildingId id) => BuildingConditionRules.WearRate(w.Seed, id, C);
+        Assert.Equal(w.GetState(house.Id)!.Wear / Rate(house.Id) * D.WearDaysOf(D.Building("house")) / D.WearDaysOf(D.Building("stone_wall")) * Rate(wall.Id),
             w.GetState(wall.Id)!.Wear, 6);
         Assert.True(w.GetState(wall.Id)!.Wear < w.GetState(house.Id)!.Wear);
         Assert.Equal(0, w.GetState(field.Id)!.Wear);
+    }
+
+    [Fact]
+    public void EachBuildingWearsAtItsOwnFixedRateWithinTheSpread()
+    {
+        var rates = Enumerable.Range(1, 400).Select(i => BuildingConditionRules.WearRate(777, new BuildingId(i), C)).ToList();
+        Assert.All(rates, r => Assert.InRange(r, 1 - C.WearSpread, 1 + C.WearSpread));
+        Assert.True(rates.Max() - rates.Min() > C.WearSpread, "rates spread over the range");
+        Assert.InRange(rates.Average(), 0.98, 1.02);
+        Assert.Equal(rates[5], BuildingConditionRules.WearRate(777, new BuildingId(6), C));
+        Assert.NotEqual(BuildingConditionRules.WearRate(777, new BuildingId(6), C), BuildingConditionRules.WearRate(778, new BuildingId(6), C));
+        Assert.Equal(1, BuildingConditionRules.WearRate(777, new BuildingId(6), C with { WearSpread = 0 }));
+    }
+
+    [Fact]
+    public void FinishingAnUpgradeRenewsTheBuilding()
+    {
+        var sim = Sim();
+        var house = House(sim);
+        var state = sim.World.GetState(house.Id)!;
+        state.Wear = 0.8;
+        sim.World.StartUpgrade(house.Id);
+        Assert.Equal(0.8, state.Wear, 2);
+        Assert.True(sim.World.FinishUpgradeNow(house.Id));
+        Assert.Equal(2, state.Level);
+        Assert.Equal(0, state.Wear);
+        Assert.Equal(BuildingCondition.Intact, sim.World.ConditionOf(house.Id));
     }
 
     [Fact]

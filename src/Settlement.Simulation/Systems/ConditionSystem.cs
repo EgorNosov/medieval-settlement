@@ -6,7 +6,7 @@ namespace Settlement.Simulation.Systems;
 
 /// <summary>
 /// Buildings age (redesign stage R9): every finished building gains wear — 1 / wearDays a day, times
-/// the season's wear (condition.json, buildings.json, climate.json). A building worn out
+/// the season's wear and the building's own rate (± wearSpread; condition.json, buildings.json, climate.json). A building worn out
 /// completely decays: it loses decayPerDay of its hit points a day while not burning, so a
 /// neglected building becomes damaged and at 0 hit points is destroyed ("decay"). Time is the
 /// tick's: nothing happens on pause, everything faster on speed-up.
@@ -29,7 +29,8 @@ public sealed class ConditionSystem : ISimulationSystem
             var def = w.Defs.Building(b.DefId);
             var wearDays = w.Defs.WearDaysOf(def);
             if (wearDays <= 0) continue;
-            state.Wear = Math.Min(1, state.Wear + days * season / wearDays);
+            var rate = BuildingConditionRules.WearRate(w.Seed, b.Id, settings);
+            state.Wear = Math.Min(1, state.Wear + days * season * rate / wearDays);
             if (state.Wear < 1 || state.Burning || settings.DecayPerDay <= 0) continue;
             if (w.DamageBuilding(b.Id, settings.DecayPerDay * def.Hp * days)) destroyed.Add(b);
         }

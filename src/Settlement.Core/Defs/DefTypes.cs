@@ -393,6 +393,11 @@ public sealed record ConditionSettings
     public double WearDays { get; init; } = 96;
     /// <summary>Share of its hit points a completely worn building loses per day (not while burning).</summary>
     public double DecayPerDay { get; init; } = 0.02;
+    /// <summary>
+    /// Each building wears up to this share faster or slower than its type (fixed for the building:
+    /// from its id and the world seed), so buildings put up together do not wear out on one day.
+    /// </summary>
+    public double WearSpread { get; init; } = 0.15;
 }
 
 /// <summary>Creative mode (creative.json, GDD §13).</summary>

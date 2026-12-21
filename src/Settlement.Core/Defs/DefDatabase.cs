@@ -814,6 +814,7 @@ public sealed partial class DefDatabase
         if (c.DamagedWorkPenalty is < 0 or >= 1) errors.Add($"{ConditionFile}: damagedWorkPenalty must be within [0, 1)");
         if (c.WearDays <= 0) errors.Add($"{ConditionFile}: wearDays must be positive");
         if (c.DecayPerDay < 0) errors.Add($"{ConditionFile}: decayPerDay must not be negative");
+        if (c.WearSpread is < 0 or >= 1) errors.Add($"{ConditionFile}: wearSpread must be within [0, 1)");
         foreach (var b in s.Buildings)
             if (b.WearDays is < 0) errors.Add($"building '{b.Id}': wearDays must not be negative");
         foreach (var season in s.Climate.Seasons)

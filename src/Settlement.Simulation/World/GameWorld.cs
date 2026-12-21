@@ -395,6 +395,7 @@ public sealed class GameWorld
         var oldWorkers = WorkersOf(id);
         state.Upgrade = null;
         state.Level++;
+        state.Wear = 0; // an upgrade renews the building (stage R9)
         if (state.WorkerLimit >= oldWorkers) state.WorkerLimit = WorkersOf(id); // a full limit stays full
         if (state.Storage is { } storage) storage.Resize(StorageCapacityOf(def, state.Level));
         return true;
