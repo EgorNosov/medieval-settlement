@@ -9,10 +9,21 @@
   // it never wears (fields). A building worn out completely decays: it loses decayPerDay of its
   // hit points a day (not while burning), so a neglected one becomes damaged and later a ruin.
   // Finishing an upgrade renews the building: its wear goes back to 0.
+  // Repair (stage R9c): once a finished building is worn (wear at least repairAtWear) or has lost
+  // hit points (below repairBelowHp), a repair site opens on it unless its repair priority is "off".
+  // Builders bring materials and work like on any site; the building keeps working meanwhile.
+  // "need" = the larger of its wear and its lost share of hit points, fixed when the site opens:
+  //   materials = ceil(repairCostShare × need × what the building cost up to its level), each resource;
+  //   work      = repairWorkShare × need × build work up to its level.
+  // A finished repair renews it completely: wear 0, full hit points, no soot.
   "wornAt": 0.5,
   "damagedBelow": 0.6,
   "damagedWorkPenalty": 0.15, // workers of a damaged building work this much slower
   "wearDays": 96,             // two years from new to worn out (worn after one)
   "decayPerDay": 0.02,        // a worn-out building: damaged after 20 days, a ruin after 50
-  "wearSpread": 0.15          // each building wears up to 15 % faster or slower (fixed per building)
+  "wearSpread": 0.15,         // each building wears up to 15 % faster or slower (fixed per building)
+  "repairAtWear": 0.5,        // a repair is called for from this wear (= worn)
+  "repairBelowHp": 0.9,       // … or below this share of hit points (fire, enemies, decay)
+  "repairCostShare": 0.3,     // a worn building (need 0.5) costs 15 % of its materials to repair
+  "repairWorkShare": 0.3      // … and 15 % of its build work
 }

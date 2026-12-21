@@ -290,13 +290,15 @@ public class ThreatTests
     }
 
     [Fact]
-    public void DamagedBuildingsRepairWhenSafe()
+    public void DamagedBuildingsDoNotHealThemselvesButCallForBuilders()
     {
+        // Stage R9c: lost hit points come back only by repair (RepairTests); with nobody to build, none.
         var f = new EconomyFixture(settlers: 0, wood: 0, stone: 0, forest: false);
         var state = f.World.GetState(f.Store)!;
         var full = state.Hp;
         state.Hp = full / 2;
         f.Run(SecondsPerDay / 2);
-        Assert.Equal(full / 2 + full * TestData.Defs.Threats.RepairPerDay / 2, state.Hp, 0);
+        Assert.Equal(full / 2, state.Hp, 9);
+        Assert.NotNull(state.Repair);
     }
 }

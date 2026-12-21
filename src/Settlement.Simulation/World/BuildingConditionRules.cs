@@ -34,6 +34,22 @@ public static class BuildingConditionRules
         return 1 + settings.WearSpread * (2 * unit - 1);
     }
 
+    /// <summary>
+    /// How much a repair has to make good (stage R9c), 0..1: the larger of the building's wear and
+    /// the share of hit points it has lost.
+    /// </summary>
+    public static double RepairNeed(BuildingDef def, BuildingState state) =>
+        Math.Clamp(Math.Max(state.Wear, def.Hp > 0 ? 1 - state.Hp / def.Hp : 0), 0, 1);
+
+    /// <summary>
+    /// Whether a repair site should open now: a finished building with nothing else being built on
+    /// it, not burning, repairs not switched off, and worn (repairAtWear) or low on hit points (repairBelowHp).
+    /// </summary>
+    public static bool CallsForRepair(BuildingDef def, BuildingState state, ConditionSettings settings) =>
+        state.IsComplete && state.Upgrade is null && state.Repair is null && !state.Burning
+        && state.RepairPriority != RepairPriority.Off
+        && (state.Wear >= settings.RepairAtWear - 1e-12 || (def.Hp > 0 && state.Hp < def.Hp * settings.RepairBelowHp - 1e-9));
+
     /// <summary>Whether the building works fully: neither damaged nor a ruin.</summary>
     public static bool Works(BuildingCondition condition) => condition is BuildingCondition.Intact or BuildingCondition.Worn;
 }

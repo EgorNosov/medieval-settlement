@@ -767,8 +767,8 @@ public sealed partial class DefDatabase
             || f.SpreadRadius < 0 || f.AlarmRadius <= 0 || f.Firefighters <= 0 || f.WaterRadius <= 0 || f.FetchTime < 0 || f.ExtinguishPerTrip <= 0)
             errors.Add("threats: fire values out of range");
         if (t5.DailyChance is < 0 or > 1) errors.Add("threats: dailyChance must be in 0..1");
-        if (t5.MinDaysBetween < 0 || t5.AlarmRadius <= 0 || t5.MaxStaySeconds <= 0 || t5.StealTime < 0 || t5.RepairPerDay < 0 || t5.LogSize <= 0)
-            errors.Add("threats: minDaysBetween, alarmRadius, maxStaySeconds, stealTime, repairPerDay or logSize out of range");
+        if (t5.MinDaysBetween < 0 || t5.AlarmRadius <= 0 || t5.MaxStaySeconds <= 0 || t5.StealTime < 0 || t5.LogSize <= 0)
+            errors.Add("threats: minDaysBetween, alarmRadius, maxStaySeconds, stealTime or logSize out of range");
 
         CheckUniqueIds(t5.Events.Select(e => e.Id), "event", errors);
         foreach (var e in t5.Events)
@@ -815,6 +815,10 @@ public sealed partial class DefDatabase
         if (c.WearDays <= 0) errors.Add($"{ConditionFile}: wearDays must be positive");
         if (c.DecayPerDay < 0) errors.Add($"{ConditionFile}: decayPerDay must not be negative");
         if (c.WearSpread is < 0 or >= 1) errors.Add($"{ConditionFile}: wearSpread must be within [0, 1)");
+        if (c.RepairAtWear is <= 0 or > 1) errors.Add($"{ConditionFile}: repairAtWear must be within (0, 1]");
+        if (c.RepairBelowHp is <= 0 or > 1) errors.Add($"{ConditionFile}: repairBelowHp must be within (0, 1]");
+        if (c.RepairCostShare is < 0 or > 1) errors.Add($"{ConditionFile}: repairCostShare must be within [0, 1]");
+        if (c.RepairWorkShare is <= 0 or > 1) errors.Add($"{ConditionFile}: repairWorkShare must be within (0, 1]");
         foreach (var b in s.Buildings)
             if (b.WearDays is < 0) errors.Add($"building '{b.Id}': wearDays must not be negative");
         foreach (var season in s.Climate.Seasons)

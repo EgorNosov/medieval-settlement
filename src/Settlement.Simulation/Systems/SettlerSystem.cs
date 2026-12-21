@@ -498,12 +498,15 @@ public sealed class SettlerSystem : ISimulationSystem
     {
         var w = c.World;
         var pop = w.Defs.Population;
+        // Urgent and high repairs first (stage R9c), then the nearest site.
         var sites = w.ConstructionSites()
-            .OrderBy(x => x.Building.Position.DistanceTo(s.Position)).ThenBy(x => x.Building.Id.Value)
+            .OrderByDescending(x => GameWorld.SiteRank(w.GetState(x.Building.Id)!))
+            .ThenBy(x => x.Building.Position.DistanceTo(s.Position)).ThenBy(x => x.Building.Id.Value)
             .ToList();
 
         foreach (var (b, site) in sites)
         {
+            if (w.GetState(b.Id)!.Burning && site == w.GetState(b.Id)!.Repair) continue; // put the fire out first
             var reachable = ReachableAccess(w, s, b.Id);
             w.GetState(b.Id)!.Unreachable = reachable is null;
             if (reachable is not { } siteAccess) continue;
@@ -941,10 +944,15 @@ public sealed class SettlerSystem : ISimulationSystem
                 w.CompleteConstruction(id);
                 c.Events.Publish(new BuildingCompleted(id));
             }
-            else
+            else if (state.Upgrade is not null)
             {
                 w.CompleteUpgrade(id);
                 c.Events.Publish(new BuildingUpgraded(id, state.Level));
+            }
+            else
+            {
+                w.CompleteRepair(id);
+                c.Events.Publish(new BuildingRepaired(id));
             }
             Consume(w, s, ReservationKind.SiteBuilder, id, null);
             return Advance(s);

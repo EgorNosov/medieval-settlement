@@ -43,6 +43,8 @@ public sealed class BuildingState
     public ConstructionSite? Site { get; set; }
     /// <summary>Non-null while an upgrade to the next level is being built (the building keeps working).</summary>
     public ConstructionSite? Upgrade { get; set; }
+    /// <summary>Non-null while builders repair the finished building (stage R9c); it keeps working.</summary>
+    public ConstructionSite? Repair { get; set; }
     /// <summary>1-based upgrade level.</summary>
     public int Level { get; set; } = 1;
     /// <summary>Crop state of a field building.</summary>
@@ -81,10 +83,12 @@ public sealed class BuildingState
     public bool Paused { get; set; }
     /// <summary>Workers stop when the settlement holds this much of the product. Null = no limit.</summary>
     public int? StockLimit { get; set; }
+    /// <summary>Whether and how urgently the building is repaired (stage R9c).</summary>
+    public RepairPriority RepairPriority { get; set; } = RepairPriority.Normal;
 
     public bool IsComplete => Site is null;
-    /// <summary>The site builders work on: construction or upgrade.</summary>
-    public ConstructionSite? ActiveSite => Site ?? Upgrade;
+    /// <summary>The site builders work on: construction, upgrade or repair (never two at once).</summary>
+    public ConstructionSite? ActiveSite => Site ?? Upgrade ?? Repair;
 
     public Stockpile? Buffer(BufferKind kind) => kind switch
     {
@@ -97,5 +101,10 @@ public sealed class BuildingState
 
 public sealed record BuildingCompleted(BuildingId Id) : IDomainEvent;
 public sealed record BuildingUpgraded(BuildingId Id, int Level) : IDomainEvent;
+/// <summary>A repair site opened on a building (stage R9c).</summary>
+public sealed record RepairStarted(BuildingId Id) : IDomainEvent;
+/// <summary>Builders finished a repair: the building is as new.</summary>
+public sealed record BuildingRepaired(BuildingId Id) : IDomainEvent;
 
-public enum UpgradeError { None, NotFound, NotFinished, InProgress, MaxLevel, Locked }
+/// <summary>Repairing: a repair is under way; it is finished (or switched off) first.</summary>
+public enum UpgradeError { None, NotFound, NotFinished, InProgress, MaxLevel, Locked, Repairing }

@@ -6,7 +6,6 @@
   "alarmRadius": 25,         // settlers hide when an enemy is this close
   "maxStaySeconds": 300,     // enemies leave after this long (one day)
   "stealTime": 4,            // seconds a raider spends filling its sack
-  "repairPerDay": 0.5,       // share of hit points a damaged building recovers per day
   "salvageShare": 0.5,       // goods saved to other storages when enemies wreck a storehouse (fire burns all)
   "logSize": 30,
   // behavior: raider (steals from storages, runs with loot), predator (hunts settlers), monster (smashes buildings).

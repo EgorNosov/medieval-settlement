@@ -159,6 +159,7 @@ public static class Snapshot
         Rotation = b.Rotation,
         Site = CaptureSite(s.Site),
         Upgrade = CaptureSite(s.Upgrade),
+        Repair = CaptureSite(s.Repair),
         Level = s.Level,
         Field = s.Field is { } f ? new FieldData
         {
@@ -183,6 +184,7 @@ public static class Snapshot
         WorkerLimit = s.WorkerLimit,
         Paused = s.Paused,
         StockLimit = s.StockLimit,
+        RepairPriority = s.RepairPriority,
     };
 
     private static SiteData? CaptureSite(ConstructionSite? site) => site is null ? null : new SiteData
@@ -276,6 +278,7 @@ public static class Snapshot
             {
                 Site = RestoreSite(b.Site),
                 Upgrade = RestoreSite(b.Upgrade),
+                Repair = RestoreSite(b.Repair),
                 Level = b.Level,
                 Field = b.Field is { } f ? new FieldState
                 {
@@ -297,7 +300,10 @@ public static class Snapshot
                 WorkerLimit = b.WorkerLimit,
                 Paused = b.Paused,
                 StockLimit = b.StockLimit,
+                RepairPriority = Enum.IsDefined(b.RepairPriority) ? b.RepairPriority : throw new InvalidDataException("Repair priority out of range."),
             };
+            if ((state.Site is null ? 0 : 1) + (state.Upgrade is null ? 0 : 1) + (state.Repair is null ? 0 : 1) > 1)
+                throw new InvalidDataException("A building has more than one site.");
             state.Workers.AddRange(b.Workers.Select(x => new SettlerId(x)));
             state.Residents.AddRange(b.Residents.Select(x => new SettlerId(x)));
             state.Garrison.AddRange(b.Garrison.Select(x => new SettlerId(x)));

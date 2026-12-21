@@ -398,6 +398,14 @@ public sealed record ConditionSettings
     /// from its id and the world seed), so buildings put up together do not wear out on one day.
     /// </summary>
     public double WearSpread { get; init; } = 0.15;
+    /// <summary>Wear from which a repair is called for (stage R9c).</summary>
+    public double RepairAtWear { get; init; } = 0.5;
+    /// <summary>A building below this share of its hit points calls for a repair.</summary>
+    public double RepairBelowHp { get; init; } = 0.9;
+    /// <summary>Repair materials: this share × need × the building's cost up to its level (rounded up).</summary>
+    public double RepairCostShare { get; init; } = 0.3;
+    /// <summary>Repair work: this share × need × the building's build work up to its level.</summary>
+    public double RepairWorkShare { get; init; } = 0.3;
 }
 
 /// <summary>Creative mode (creative.json, GDD §13).</summary>
@@ -802,8 +810,6 @@ public sealed record ThreatSettings
     public double MaxStaySeconds { get; init; }
     /// <summary>Seconds a raider spends filling its sack.</summary>
     public double StealTime { get; init; }
-    /// <summary>Share of hit points a damaged building recovers per day (no fire, no enemies).</summary>
-    public double RepairPerDay { get; init; }
     /// <summary>Share of the goods in a storage wrecked by enemies that settlers save to other storages (fire burns all).</summary>
     public double SalvageShare { get; init; }
     public int LogSize { get; init; } = 30;

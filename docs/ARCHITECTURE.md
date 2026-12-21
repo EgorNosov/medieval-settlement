@@ -271,6 +271,18 @@ Persistence: Snapshot, SaveFile, SaveStore
   `decayPerDay` міцності на добу, поки не горить, і за 0 руйнується (причина `decay`). `FireSystem`
   лишає кіптяву (`Scorch`, найсильніший вогонь від останнього ремонту). Presentation власних порогів
   не має (`ArchitectureTests.ThePresentationNeverDecidesABuildingsCondition`).
+* **Ремонт** (редизайн Р9c, `condition.json`): `ConditionSystem` відкриває `BuildingState.Repair` —
+  звичайний `ConstructionSite` — на добудованій будівлі без покращення, що не горить і не має
+  пріоритету `RepairPriority.Off`, коли знос ≥ `repairAtWear` або міцність < `repairBelowHp`
+  (`BuildingConditionRules.CallsForRepair`). Вартість (`GameWorld.RepairCostOf`) — частки
+  `repairCostShare`/`repairWorkShare` від вартості й роботи будівлі до її рівня × потреба (більше із
+  зносу й втраченої частки міцності), фіксується при відкритті. `ActiveSite = Site ?? Upgrade ?? Repair`,
+  тож доставку й роботу виконує той самий `PlanConstruction`/`ExecuteBuild`; майданчики впорядковано за
+  `GameWorld.SiteRank` (терміновий, високий, решта), потім за відстанню; на ремонті палаючої будівлі
+  не працюють. `CompleteRepair`: знос 0, повна міцність, без кіптяви (`BuildingRepaired`).
+  `LaborSystem` тримає резерв `minBuilders`, лише коли є будови, покращення або високий/терміновий
+  ремонт (`NeedsBuilderReserve`). `SetRepairPriorityCommand(Off)` закриває майданчик (`CancelRepair`:
+  плани будівельників перериваються, доставлене повертається на склади). Самовідновлення міцності немає.
 * **Військо** (`military.json`, `Military/`): юніт — мешканець з `Soldier` (юніт і загін).
   Навчання в казармі списує спорядження зі складу (`GameWorld.Enlist`), розпуск повертає жителя до
   праці (`Discharge`). `MilitarySystem` виконує накази загону (`SquadOrderCommand`: рух, охорона,

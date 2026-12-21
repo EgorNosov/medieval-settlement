@@ -416,6 +416,7 @@ public sealed class GameWorld
         if (GetBuilding(id) is not { } b || GetState(id) is not { } state) return UpgradeError.NotFound;
         if (!state.IsComplete) return UpgradeError.NotFinished;
         if (state.Upgrade is not null) return UpgradeError.InProgress;
+        if (state.Repair is not null) return UpgradeError.Repairing;
         if (NextLevel(b.DefId, state.Level) is not { } next) return UpgradeError.MaxLevel;
         return Research.IsDone(next.RequiresTech) ? UpgradeError.None : UpgradeError.Locked;
     }
@@ -433,6 +434,87 @@ public sealed class GameWorld
         var next = NextLevel(_buildings[id.Value].DefId, state.Level)!;
         state.Upgrade = new ConstructionSite(next.Cost, next.BuildWork);
     }
+
+    // ----- Repair (stage R9c) -----
+
+    /// <summary>Materials and work of a repair: shares of what the building cost up to its level, times the need (condition.json).</summary>
+    public (SortedDictionary<string, int> Cost, double Work) RepairCostOf(BuildingId id)
+    {
+        var b = _buildings[id.Value];
+        var state = _states[id.Value];
+        var def = Defs.Building(b.DefId);
+        var settings = Defs.Condition;
+        var need = BuildingConditionRules.RepairNeed(def, state);
+        var total = new SortedDictionary<string, int>(def.Cost, StringComparer.Ordinal);
+        var work = def.BuildWork;
+        for (var i = 0; i < state.Level - 1 && i < def.Levels.Count; i++)
+        {
+            foreach (var (res, n) in def.Levels[i].Cost) total[res] = total.GetValueOrDefault(res) + n;
+            work += def.Levels[i].BuildWork;
+        }
+        var cost = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (res, n) in total)
+        {
+            // Rounded up (with a little slack for floating error): any real repair uses some of each material.
+            var amount = (int)Math.Ceiling(n * settings.RepairCostShare * need - 1e-9);
+            if (amount > 0) cost[res] = amount;
+        }
+        return (cost, settings.RepairWorkShare * need * work);
+    }
+
+    /// <summary>Opens a repair site on a finished building (callers check <see cref="BuildingConditionRules.CallsForRepair"/>).</summary>
+    internal void StartRepair(BuildingId id)
+    {
+        var (cost, work) = RepairCostOf(id);
+        _states[id.Value].Repair = new ConstructionSite(cost, work);
+    }
+
+    /// <summary>Finishes a repair: the building is as new — no wear, full hit points, no soot.</summary>
+    internal bool CompleteRepair(BuildingId id)
+    {
+        var state = GetState(id);
+        if (state?.Repair is not { IsComplete: true }) return false;
+        state.Repair = null;
+        state.Wear = 0;
+        state.Hp = Defs.Building(_buildings[id.Value].DefId).Hp;
+        state.Scorch = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Closes a repair site that is not finished: settlers bringing or building drop the job (carried
+    /// goods go back to storage as usual) and delivered materials return to the nearest storages.
+    /// </summary>
+    internal bool CancelRepair(BuildingId id)
+    {
+        if (GetState(id) is not { Repair: { } site } state) return false;
+        foreach (var s in _settlers.Values)
+            if (s.Reservations.Any(r => r.Building == id && r.Kind is ReservationKind.SiteDelivery or ReservationKind.SiteBuilder))
+                AbortPlan(s);
+        state.Repair = null;
+        var at = _buildings[id.Value].Position;
+        foreach (var (res, amount) in site.Delivered) AddToStorages(res, amount, at);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the builder reserve (<c>minBuilders</c>) is held: new buildings, upgrades, and repairs
+    /// of high or urgent priority. Normal repairs are left to whoever is free.
+    /// </summary>
+    public bool NeedsBuilderReserve()
+    {
+        foreach (var (_, state) in _states)
+            if (state.Site is not null || state.Upgrade is not null
+                || (state.Repair is not null && state.RepairPriority >= RepairPriority.High))
+                return true;
+        return false;
+    }
+
+    /// <summary>Order in which builders take sites, higher first: urgent and high repairs, then everything else.</summary>
+    public static int SiteRank(BuildingState state) =>
+        state.Site is null && state.Upgrade is null && state.Repair is not null
+            ? state.RepairPriority switch { RepairPriority.Urgent => 2, RepairPriority.High => 1, _ => 0 }
+            : 0;
 
     // ----- Values that depend on the building level -----
 
@@ -532,9 +614,13 @@ public sealed class GameWorld
             var goods = state.Site is { } site
                 ? site.Delivered.ToDictionary(kv => kv.Key, kv => kv.Value)
                 : def.Cost.ToDictionary(kv => kv.Key, kv => (int)Math.Floor(kv.Value * Defs.Population.DemolishRefund));
-            // Materials already delivered to an unfinished upgrade come back in full.
+            // Materials already delivered to an unfinished upgrade come back in full …
             if (state.Upgrade is { } upgrade)
                 foreach (var (res, amount) in upgrade.Delivered)
+                    goods[res] = goods.GetValueOrDefault(res) + amount;
+            // … and so do those delivered to an unfinished repair.
+            if (state.Repair is { } repair)
+                foreach (var (res, amount) in repair.Delivered)
                     goods[res] = goods.GetValueOrDefault(res) + amount;
             foreach (var buffer in new[] { state.Input, state.Output })
                 if (buffer is not null)

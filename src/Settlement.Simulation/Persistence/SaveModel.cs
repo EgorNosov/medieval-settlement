@@ -133,6 +133,7 @@ public sealed class BuildingData
     public double Rotation { get; set; }
     public SiteData? Site { get; set; }
     public SiteData? Upgrade { get; set; }
+    public SiteData? Repair { get; set; }
     public int Level { get; set; }
     public FieldData? Field { get; set; }
     public StockData? Storage { get; set; }
@@ -153,6 +154,8 @@ public sealed class BuildingData
     public int WorkerLimit { get; set; }
     public bool Paused { get; set; }
     public int? StockLimit { get; set; }
+    /// <summary>Missing in saves before stage R9c: normal.</summary>
+    public Buildings.RepairPriority RepairPriority { get; set; } = Buildings.RepairPriority.Normal;
 }
 
 public sealed class RoadData

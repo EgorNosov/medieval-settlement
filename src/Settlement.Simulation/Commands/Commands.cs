@@ -97,6 +97,22 @@ public sealed record SetBuildingPriorityCommand(BuildingId Id, int Priority) : I
     }
 }
 
+/// <summary>
+/// How a building is repaired (stage R9c). "Off" closes an open repair site: settlers drop the job
+/// and the materials already delivered return to storage; the building wears on and may decay.
+/// Any other priority lets ConditionSystem open a site when the building needs one.
+/// </summary>
+public sealed record SetRepairPriorityCommand(BuildingId Id, RepairPriority Priority) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (c.World.GetState(Id) is not { } state || !Enum.IsDefined(Priority)) { c.Reject(this, PlacementError.NotFound); return; }
+        state.RepairPriority = Priority;
+        if (Priority == RepairPriority.Off) c.World.CancelRepair(Id);
+        c.Events.Publish(new BuildingSettingsChanged(Id));
+    }
+}
+
 /// <summary>Limits how many of the building's job slots are used (0…workers).</summary>
 public sealed record SetWorkerLimitCommand(BuildingId Id, int Limit) : IGameCommand
 {

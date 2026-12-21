@@ -9,7 +9,7 @@ namespace Settlement.Simulation.Systems;
 /// <list type="number">
 /// <item>Each finished workplace wants <c>min(workerLimit, workers)</c> people, or none while it is
 /// paused or its stock limit is reached; surplus workers are released.</item>
-/// <item>While construction sites exist, <c>minBuilders</c> settlers stay free for building
+/// <item>While construction or upgrade sites, or high or urgent repairs (stage R9c), exist, <c>minBuilders</c> settlers stay free for building
 /// (lowest-priority workers give up their jobs first).</item>
 /// <item>Free settlers fill workplaces in priority order (5 → 1, then oldest building); if a
 /// higher-priority job is still empty, a worker is moved from a lower-priority building.</item>
@@ -50,7 +50,7 @@ public sealed class LaborSystem : ISimulationSystem
             : a.Building.Id.Value.CompareTo(b.Building.Id.Value));
 
         // ----- 2. Builder reserve -----
-        var reserve = w.ConstructionSites().Any() ? w.Defs.Population.MinBuilders : 0;
+        var reserve = w.NeedsBuilderReserve() ? w.Defs.Population.MinBuilders : 0;
         var free = w.Settlers.Count(s => s.Workplace is null && !s.IsSoldier);
         for (var i = demand.Count - 1; i >= 0 && free < reserve; i--)
         {

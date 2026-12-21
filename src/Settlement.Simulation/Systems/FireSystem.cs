@@ -7,14 +7,11 @@ namespace Settlement.Simulation.Systems;
 /// <summary>
 /// Fires grow, burn hit points away and jump to flammable buildings nearby; rain damps them and
 /// firefighters (see <see cref="SettlerSystem"/>) put them out. A building at 0 hit points is
-/// destroyed with everything in it. Damaged buildings that are not burning and have no enemies
-/// near slowly recover hit points (simplified repair, no materials).
+/// destroyed with everything in it. Lost hit points are not regained here: builders repair the
+/// building (stage R9c, <see cref="ConditionSystem"/>).
 /// </summary>
 public sealed class FireSystem : ISimulationSystem
 {
-    /// <summary>No repair while an enemy is this close.</summary>
-    private const double RepairSafeRadius = 30;
-
     public int Interval => 5;
 
     public void Tick(SimContext c)
@@ -30,14 +27,8 @@ public sealed class FireSystem : ISimulationSystem
         {
             var state = w.GetState(b.Id)!;
             var def = w.Defs.Building(b.DefId);
-            if (!state.Burning)
-            {
-                // TEMP: free repair, a share of the hit points per day while safe; builders take it
-                // over in stage R9c (docs/STATUS.md). A building worn out completely decays instead.
-                if (state.Hp < def.Hp && state.Wear < 1 && !w.Enemies.Any(e => e.Position.DistanceTo(b.Position) < RepairSafeRadius))
-                    state.Hp = Math.Min(def.Hp, state.Hp + w.Defs.Threats.RepairPerDay * def.Hp * dt / w.Defs.Calendar.SecondsPerDay);
-                continue;
-            }
+            // Lost hit points come back only by repair (builders, stage R9c: ConditionSystem opens the site).
+            if (!state.Burning) continue;
 
             state.Fire = Math.Min(1, state.Fire + (fire.GrowthPerSecond - damp) * dt);
             // Soot stays after the fire (stage R9): the strongest fire seen since the last repair.
