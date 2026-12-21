@@ -278,6 +278,13 @@ public partial class Showcase : Node
             wear, soot, cs.WearStages.Count, cs.SootStages.Count);
         rows.Add(("wear_stages_house", Enumerable.Range(0, cs.WearStages.Count + 1).Select(k => ("house", (ArchitectureVariant?)house, (ConditionStages?)Stage(k, 0), 0.0)).ToList(), 5));
         rows.Add(("soot_stages_house", Enumerable.Range(0, cs.SootStages.Count + 1).Select(k => ("house", (ArchitectureVariant?)house, (ConditionStages?)Stage(0, k), 0.0)).ToList(), 5));
+        // Stage R9f: repairs under way (scaffolding on damaged buildings) and real ruins left by
+        // the creative damage tool, with their rubble, debris and weeds.
+        var damaged = (ConditionStages?)ConditionLook.Typical(BuildingCondition.Damaged);
+        rows.Add(("repair_scaffolding", new[] { "house", "tavern", "barn" }.Where(d => world.Defs.Buildings.Any(b => b.Id == d))
+            .Select(d => (d, (ArchitectureVariant?)null, damaged, 0.0)).ToList(), 5));
+        rows.Add(("ruins", new[] { "house", "tavern", "barn" }.Where(d => world.Defs.Buildings.Any(b => b.Id == d))
+            .Select(d => (d, (ArchitectureVariant?)null, (ConditionStages?)null, 0.0)).ToList(), 5));
         rows.Add(("rotations_house", new[] { 0.0, 15, 30, 45, 60 }.Select(a => ("house", (ArchitectureVariant?)null, (ConditionStages?)null, a * Math.PI / 180)).ToList(), 6));
         // Stage R5: every building combination, its pair standing close (the gap between the rows'
         // boxes is under every rule's reach).
@@ -344,7 +351,15 @@ public partial class Showcase : Node
                 if (b is null || _main.WorldView.GetBuildingView(b.Id) is not { } view) continue;
                 if (items[i].Variant is { } v) view.VariantOverride = v;
                 if (items[i].Condition is { } c) _main.WorldView.SetStagesOverride(b.Id, c);
+                if (name == "repair_scaffolding") _main.WorldView.ForcedScaffold.Add(b.Id);
+                if (name == "ruins")
+                    for (var hit = 0; hit < 20 && world.Buildings.Any(x => x.Id == b.Id); hit++)
+                    {
+                        sim.Enqueue(new ChangeConditionCommand(b.Id, ConditionTool.Damage));
+                        sim.StepOnce();
+                    }
             }
+            if (name == "ruins") GD.Print($"SHOWCASE ruins: {world.Ruins.Count()} ruins");
             await Frames(2);
             var depth = defs.Max(d => d.Depth);
             // Screen width of the row: |along| projects to about √2·PixelsPerMetre per metre.

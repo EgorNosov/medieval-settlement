@@ -137,6 +137,48 @@ public partial class Bench : Node
             GetTree().Quit(0);
             return;
         }
+        // --condition-mix (stage R9f): every finished building in another condition, wear and soot
+        // stage, a third under scaffolding, against the same village as new; in turn, three times.
+        if (OS.GetCmdlineUserArgs().Contains("--condition-mix"))
+        {
+            var ids = world.Buildings.Where(b => world.IsComplete(b.Id) && !world.Defs.Building(b.DefId).Field).Select(b => b.Id).ToList();
+            BuildingCondition[] conditions = [BuildingCondition.Intact, BuildingCondition.Worn, BuildingCondition.Damaged, BuildingCondition.Ruin];
+            async Task Mix(bool on)
+            {
+                for (var k = 0; k < ids.Count; k++)
+                {
+                    wv.SetStagesOverride(ids[k], on ? new ConditionStages(conditions[k % 4], k % 4, k / 4 % 4, 3, 3) : null);
+                    if (on && k % 3 == 0 && k % 4 != 3) wv.ForcedScaffold.Add(ids[k]); else wv.ForcedScaffold.Remove(ids[k]);
+                }
+                await Frames(5);
+                flora.Flush();
+                await Frames(5);
+            }
+            var scenes = new (string Name, float Zoom, Vec2 At)[]
+            {
+                ("close (zoom 1)", 1f, start),
+                ("near (zoom 2.5)", 2.5f, start),
+                ("whole map (min zoom)", _main.Camera.MinZoom, new Vec2(world.Map.WorldWidth / 2, world.Map.WorldHeight / 2)),
+            };
+            var results = scenes.ToDictionary(s => s.Name, _ => (New: new List<double>(), Mixed: new List<double>()));
+            for (var round = 0; round < 3; round++)
+                foreach (var (name, zoom, at) in scenes)
+                {
+                    _main.Camera.Zoom = new Vector2(zoom, zoom);
+                    _main.Camera.CenterOn(Units.ToScreen(at));
+                    await Mix(false);
+                    results[name].New.Add(await Measure($"{name} new"));
+                    await Mix(true);
+                    results[name].Mixed.Add(await Measure($"{name} mixed"));
+                    var scaffolds = ids.Sum(id => wv.GetBuildingView(id)?.ScaffoldPieces > 0 ? 1 : 0);
+                    GD.Print($"BENCH condition mix {name}: {ids.Count} buildings, {scaffolds} with scaffolding, {Settlement.Game.View.BuildingView.MaterialCount} building materials");
+                }
+            foreach (var (name, (fresh, mixed)) in results)
+                GD.Print($"BENCH condition mix {name}: new {fresh.Average():0.00} ms, mixed {mixed.Average():0.00} ms ({(mixed.Average() / fresh.Average() - 1) * 100:+0.0;-0.0} %)");
+            await Mix(false);
+            GetTree().Quit(0);
+            return;
+        }
         // The night on the same scenes (stage R8): the scene light, lit windows, pools, smoke, torches, stars.
         async Task MeasureNight(string name)
         {

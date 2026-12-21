@@ -309,7 +309,7 @@ public partial class WorldView : Node2D
             // Repairs and upgrades (stage R9e): scaffolding goes up once builders have brought
             // something or begun the work, and a bar shows the repair's progress.
             view.RepairProgress = state.Repair is { } repair ? (float)repair.Progress : null;
-            view.Scaffold = state.Upgrade is { } u && Started(u) || state.Repair is { } r && Started(r);
+            view.Scaffold = ForcedScaffold.Contains(b.Id) || state.Upgrade is { } u && Started(u) || state.Repair is { } r && Started(r);
             if (state.Field is { } field)
             {
                 var crop = field.Growing is { } c ? _resourceColours.GetValueOrDefault(world.Defs.Crop(c).Resource, Colors.Green) : (Color?)null;
@@ -653,6 +653,9 @@ public partial class WorldView : Node2D
         _selectedSettler = id;
         if (id is { } now && _settlers.TryGetValue(now, out var view)) view.Selected = true;
     }
+
+    /// <summary>Buildings shown with scaffolding whatever the simulation says (the bench only).</summary>
+    public HashSet<BuildingId> ForcedScaffold { get; } = [];
 
     /// <summary>Whether builders have begun on a site: something delivered or some work done.</summary>
     private static bool Started(Settlement.Simulation.Construction.ConstructionSite site) =>
