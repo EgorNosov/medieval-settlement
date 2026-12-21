@@ -36,6 +36,8 @@ public sealed record ResourceDef
     public Dictionary<string, double> Needs { get; init; } = new();
     /// <summary>Base trade value in the currency resource (0 = merchants do not trade it).</summary>
     public double Price { get; init; }
+    /// <summary>Days a home's hearth burns after one unit is used there (fuel; 0 = not burnt).</summary>
+    public double BurnDays { get; init; }
 }
 
 public sealed record BuildingCategoryDef
@@ -468,9 +470,14 @@ public sealed record CalendarSettings
     public int DaysPerYear { get; init; }
     /// <summary>Days of economy statistics kept.</summary>
     public int StatsDays { get; init; }
+    /// <summary>Time of day (0..1, 0 = midnight, 0.5 = noon) at which the game starts.</summary>
+    public double DayStart { get; init; } = 0.3;
 }
 
 // ----- Stage 4: climate, farming, technologies, trade -----
+
+/// <summary>A fixed time of day in creative mode.</summary>
+public enum DayPhase { Dawn, Day, Dusk, Night }
 
 public sealed record SeasonDef
 {
@@ -489,6 +496,8 @@ public sealed record SeasonDef
     public double Snow { get; init; }
     /// <summary>Change of the ice on still water per day in this season (negative thaws).</summary>
     public double Ice { get; init; }
+    /// <summary>Share of the day the sun is up in the middle of this season (sunrise to sunset).</summary>
+    public double Daylight { get; init; } = 0.6;
 }
 
 public sealed record WeatherDef

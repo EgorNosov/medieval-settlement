@@ -17,7 +17,7 @@
     { "id": "grain",    "name": "Зерно",       "category": "food",      "color": "#d8b65a", "price": 1.5 },
     { "id": "flour",    "name": "Борошно",     "category": "food",      "color": "#ece3cf", "price": 2.5 },
     { "id": "bread",    "name": "Хліб",        "category": "food",      "color": "#c48a3f", "price": 3, "needs": { "food": 0.5 } },
-    { "id": "firewood", "name": "Дрова",       "category": "household", "color": "#7a5230", "price": 1.5, "needs": { "warmth": 0.5 } },
+    { "id": "firewood", "name": "Дрова",       "category": "household", "color": "#7a5230", "price": 1.5, "needs": { "warmth": 0.5 }, "burnDays": 0.5 },
     { "id": "flax",     "name": "Льон",        "category": "materials", "color": "#8fa7c9", "price": 1.5 },
     { "id": "clothes",  "name": "Одяг",        "category": "household", "color": "#5f7fb3", "price": 8, "needs": { "clothing": 1.0 } },
     { "id": "iron_ore", "name": "Залізна руда", "category": "materials", "color": "#8a5a4a", "price": 2 },

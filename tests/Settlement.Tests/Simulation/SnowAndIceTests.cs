@@ -184,9 +184,9 @@ public class SnowAndIceTests
         var c = sim.World.Climate;
         Assert.True(c.Snow > 0 || c.Ice > 0, $"snow {c.Snow}, ice {c.Ice}");
 
-        // Format 5: saved and loaded as is, and again after a second save.
+        // The current format: saved and loaded as is, and again after a second save.
         var file = SaveFile.Write(sim);
-        Assert.Equal(5, SaveFile.ReadHeader(file).Version);
+        Assert.Equal(SaveFile.FormatVersion, SaveFile.ReadHeader(file).Version);
         var loaded = SaveFile.Load(TestData.Defs, file);
         AssertSameClimate(c, loaded.World.Climate);
         var again = SaveFile.Load(TestData.Defs, SaveFile.Write(loaded));
@@ -197,13 +197,15 @@ public class SnowAndIceTests
         {
             foreach (var k in new[] { "CoverDay", "SnowBefore", "Snow", "IceBefore", "Ice" }) w["Climate"]!.AsObject().Remove(k);
             w["Creative"]!.AsObject().Remove("Snow");
+            w["Creative"]!.AsObject().Remove("TimeOfDay");
+            foreach (var b in w["Buildings"]!.AsArray()) b!.AsObject().Remove("HearthUntil");
         });
         Assert.Equal(4, SaveFile.ReadHeader(v4).Version);
         var migrated = SaveFile.Load(TestData.Defs, v4);
         AssertSameClimate(c, migrated.World.Climate);
-        // …and it saves as format 5 and loads back the same.
+        // …and it saves in the current format and loads back the same.
         var resaved = SaveFile.Write(migrated);
-        Assert.Equal(5, SaveFile.ReadHeader(resaved).Version);
+        Assert.Equal(SaveFile.FormatVersion, SaveFile.ReadHeader(resaved).Version);
         AssertSameClimate(c, SaveFile.Load(TestData.Defs, resaved).World.Climate);
         // The migrated game goes on exactly like the original.
         LiveToDay(sim, sim.World.Day + 3);
@@ -235,7 +237,7 @@ public class SnowAndIceTests
     }
 
     /// <summary>Rewrites a save as an older format would have it.</summary>
-    private static byte[] Downgrade(byte[] file, int version, Action<JsonObject> changeWorld)
+    internal static byte[] Downgrade(byte[] file, int version, Action<JsonObject> changeWorld)
     {
         var header = SaveFile.ReadHeader(file);
         var model = JsonNode.Parse(SaveFile.ToJson(SaveFile.ReadModel(file)))!.AsObject();

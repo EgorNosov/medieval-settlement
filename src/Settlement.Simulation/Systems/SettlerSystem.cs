@@ -973,7 +973,13 @@ public sealed class SettlerSystem : ISimulationSystem
         s.Timer -= c.Dt;
         if (s.Timer > 1e-9) return false;
         c.World.Stats.Consumed(s.CargoResource!, 1);
+        var used = s.CargoResource!;
         DropCargo(s, 1);
+        // Fuel used at home keeps its hearth burning for a while (smoke and glow; no effect on the game).
+        if (c.World.Defs.TryGetResource(used, out var fuel) && fuel.BurnDays > 0
+            && step.Building is { } hearth && c.World.GetState(hearth) is { } home)
+            home.HearthUntil = Math.Max(home.HearthUntil,
+                c.Tick + (long)Math.Ceiling(fuel.BurnDays * c.World.Defs.Calendar.SecondsPerDay / c.Dt));
         Satisfy(c.World, s, step.Need!, step.Value);
         return Advance(s);
     }

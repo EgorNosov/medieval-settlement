@@ -41,6 +41,7 @@ public static class Snapshot
                 Season = w.Creative.Season,
                 Weather = w.Creative.Weather,
                 Snow = w.Creative.Snow,
+                TimeOfDay = w.Creative.TimeOfDay,
             },
             NextBuildingId = ids.Building,
             NextRoadId = ids.Road,
@@ -174,6 +175,7 @@ public static class Snapshot
         Unreachable = s.Unreachable,
         Hp = s.Hp,
         Fire = s.Fire,
+        HearthUntil = s.HearthUntil,
         DefenseCooldown = s.DefenseCooldown,
         Priority = s.Priority,
         WorkerLimit = s.WorkerLimit,
@@ -257,6 +259,8 @@ public static class Snapshot
         w.Creative.Weather = d.Creative.Weather;
         if (d.Creative.Snow is { } snow && (snow < 0 || snow > 1)) throw new InvalidDataException("Creative snow cover out of range.");
         w.Creative.Snow = d.Creative.Snow;
+        if (d.Creative.TimeOfDay is { } phase && !Enum.IsDefined(phase)) throw new InvalidDataException("Creative time of day unknown.");
+        w.Creative.TimeOfDay = d.Creative.TimeOfDay;
         w.NextIds = (d.NextBuildingId, d.NextRoadId, d.NextSettlerId);
         w.NextCaravanId = d.NextCaravanId;
         w.NextEnemyId = d.NextEnemyId;
@@ -283,6 +287,7 @@ public static class Snapshot
                 Unreachable = b.Unreachable,
                 Hp = b.Hp,
                 Fire = b.Fire,
+                HearthUntil = b.HearthUntil < 0 ? throw new InvalidDataException("Hearth time out of range.") : b.HearthUntil,
                 DefenseCooldown = b.DefenseCooldown,
                 Priority = b.Priority,
                 WorkerLimit = b.WorkerLimit,

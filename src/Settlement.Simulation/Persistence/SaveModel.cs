@@ -92,6 +92,7 @@ public sealed class CreativeData
     public int? Season { get; set; }
     public int? Weather { get; set; }
     public double? Snow { get; set; }
+    public Settlement.Core.Defs.DayPhase? TimeOfDay { get; set; }
 }
 
 public sealed class SiteData
@@ -144,6 +145,7 @@ public sealed class BuildingData
     public bool Unreachable { get; set; }
     public double Hp { get; set; }
     public double Fire { get; set; }
+    public long HearthUntil { get; set; }
     public double DefenseCooldown { get; set; }
     public int Priority { get; set; }
     public int WorkerLimit { get; set; }

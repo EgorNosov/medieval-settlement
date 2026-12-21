@@ -649,6 +649,11 @@ public sealed class GameWorld
     public SeasonDef Season => Defs.Seasons[Climate.Season];
     /// <summary>Position in the year, 0..1 (a creative season stands at its middle); see DefDatabase.YearPosition.</summary>
     public double YearPosition(double dayFraction) => Defs.YearPosition(Day, dayFraction, Creative.Season);
+    /// <summary>Time of day 0..1 (0 = midnight) at a game time in seconds; a creative phase stands still. See DefDatabase.DayPosition.</summary>
+    public double DayPosition(double gameSeconds) =>
+        Defs.DayPosition(gameSeconds, YearPosition(gameSeconds / Defs.Calendar.SecondsPerDay - Day), Creative.TimeOfDay);
+    /// <summary>Whether a building's hearth burns at a tick (fuel was used there lately).</summary>
+    public bool HearthBurns(BuildingId id, long tick) => GetState(id) is { } s && s.HearthUntil > tick;
     public WeatherDef Weather => Defs.Weather[Climate.Weather];
     /// <summary>How much faster than normal a need decays today (season × weather).</summary>
     public double NeedDecayFactor(string needId) =>

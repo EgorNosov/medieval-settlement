@@ -82,6 +82,21 @@ public sealed record SetSnowCommand(double? Cover) : IGameCommand
     }
 }
 
+/// <summary>
+/// Fixes the time of day at a phase (dawn, day, dusk, night of the current season) or lets it follow
+/// the clock again (null). Only the look of the world: nothing in the game depends on the hour.
+/// </summary>
+public sealed record SetTimeOfDayCommand(Settlement.Core.Defs.DayPhase? Phase) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        if (Phase is { } p && !Enum.IsDefined(p)) { c.Reject(this, PlacementError.UnknownDefinition); return; }
+        c.World.Creative.TimeOfDay = Phase;
+        CreativeGuard.Changed(c);
+    }
+}
+
 /// <summary>Random events and raids on or off.</summary>
 public sealed record SetThreatsCommand(bool On) : IGameCommand
 {

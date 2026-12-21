@@ -18,6 +18,8 @@ public sealed class CreativeState
     public int? Weather { get; internal set; }
     /// <summary>Snow cover fixed by the player (0..1, where snow can lie in the season); null follows the climate.</summary>
     public double? Snow { get; internal set; }
+    /// <summary>Time of day fixed by the player (stage R8, shown only); null follows the clock.</summary>
+    public Settlement.Core.Defs.DayPhase? TimeOfDay { get; internal set; }
 }
 
 public sealed record CreativeChanged : IDomainEvent;

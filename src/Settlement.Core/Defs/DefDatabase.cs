@@ -201,6 +201,61 @@ public sealed partial class DefDatabase
         return d / Calendar.DaysPerYear % 1.0;
     }
 
+    /// <summary>
+    /// Time of day, 0..1 (0 = midnight, 0.5 = noon), of a game time in seconds: the calendar's
+    /// day starts at <see cref="CalendarSettings.DayStart"/>. A creative phase stands still at its
+    /// moment of the season's day (<see cref="PhaseAt"/>).
+    /// </summary>
+    public double DayPosition(double gameSeconds, double yearPosition, DayPhase? fixedPhase = null) =>
+        fixedPhase is { } phase
+            ? PhaseAt(phase, yearPosition)
+            : ((Calendar.DayStart + gameSeconds / Calendar.SecondsPerDay) % 1.0 + 1.0) % 1.0;
+
+    /// <summary>
+    /// Share of the day the sun is up at a position in the year: each season's daylight holds at its
+    /// middle and eases (cosine) into the next one's, so the days lengthen and shorten smoothly.
+    /// </summary>
+    public double Daylight(double yearPosition)
+    {
+        var day = ((yearPosition % 1.0) + 1.0) % 1.0 * Calendar.DaysPerYear;
+        var n = Seasons.Count;
+        double Middle(int i) => SeasonStartDay(i) + Seasons[i].Days / 2.0;
+        for (var i = 0; i < n; i++)
+        {
+            var from = Middle(i);
+            var j = (i + 1) % n;
+            var to = Middle(j) + (j == 0 ? Calendar.DaysPerYear : 0);
+            var d = day < from ? day + Calendar.DaysPerYear : day;
+            if (d >= from && d < to)
+            {
+                var t = (d - from) / (to - from);
+                var ease = 0.5 - 0.5 * Math.Cos(Math.PI * t);
+                return Seasons[i].Daylight + (Seasons[j].Daylight - Seasons[i].Daylight) * ease;
+            }
+        }
+        return Seasons[0].Daylight;
+    }
+
+    /// <summary>Sunrise and sunset (times of day, 0..1) at a position in the year, around noon.</summary>
+    public (double Sunrise, double Sunset) SunTimes(double yearPosition)
+    {
+        var half = Daylight(yearPosition) / 2;
+        return (0.5 - half, 0.5 + half);
+    }
+
+    /// <summary>The moment of the day a creative phase shows: just after sunrise, late morning, just before sunset, midnight.</summary>
+    public double PhaseAt(DayPhase phase, double yearPosition)
+    {
+        var (rise, set) = SunTimes(yearPosition);
+        return phase switch
+        {
+            DayPhase.Dawn => rise + 0.015,
+            DayPhase.Day => 0.45,
+            DayPhase.Dusk => set - 0.015,
+            _ => 0.0,
+        };
+    }
+
     /// <summary>Whether a weather can happen in a season (its chance there is above zero).</summary>
     public bool WeatherPossible(int weather, int season) => Weather[weather].Chance.GetValueOrDefault(Seasons[season].Id) > 0;
 
@@ -252,6 +307,7 @@ public sealed partial class DefDatabase
         {
             if (!resourceCategoryIds.Contains(r.Category)) errors.Add($"resource '{r.Id}': unknown category '{r.Category}'");
             if (!colour.IsMatch(r.Color)) errors.Add($"resource '{r.Id}': colour '{r.Color}' is not #RRGGBB");
+            if (r.BurnDays is < 0 or > 10) errors.Add($"resource '{r.Id}': burnDays must be within 0..10");
         }
         var resourceIds = s.Resources.Select(r => r.Id).ToHashSet();
 
@@ -467,6 +523,7 @@ public sealed partial class DefDatabase
         CheckUniqueIds(c.Weather.Select(x => x.Id), "weather", errors);
         var seasonIds = c.Seasons.Select(x => x.Id).ToHashSet();
         if (c.Seasons.Count == 0) errors.Add("climate: at least one season is required");
+        if (s.Calendar.DayStart is < 0 or >= 1) errors.Add("calendar: dayStart must be within 0..1");
         if (c.Seasons.Sum(x => x.Days) != s.Calendar.DaysPerYear)
             errors.Add($"climate: season days add up to {c.Seasons.Sum(x => x.Days)}, but calendar.daysPerYear is {s.Calendar.DaysPerYear}");
         foreach (var season in c.Seasons)
@@ -475,6 +532,7 @@ public sealed partial class DefDatabase
             if (season.Growth < 0 || season.CropDamage < 0) errors.Add($"season '{season.Id}': growth and cropDamage must not be negative");
             CheckNeedFactors($"season '{season.Id}'", season.NeedDecay, needIds, errors);
             if (Math.Abs(season.Snow) > 1 || Math.Abs(season.Ice) > 1) errors.Add($"season '{season.Id}': snow and ice change per day must be within -1..1");
+            if (season.Daylight is < 0.1 or > 0.9) errors.Add($"season '{season.Id}': daylight must be within 0.1..0.9");
             foreach (var r in season.BlockedHarvest)
                 if (!resourceIds.Contains(r)) errors.Add($"season '{season.Id}': blockedHarvest uses unknown resource '{r}'");
         }

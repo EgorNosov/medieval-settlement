@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 5;
+    public const int FormatVersion = 6;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -121,6 +121,10 @@ public static class SaveFile
             case 4:
                 // v5 (redesign R7) keeps the snow cover and the ice. A v4 body has neither; the
                 // loader replays the last year's climate (Snapshot.Restore), so nothing changes here.
+                break;
+            case 5:
+                // v6 (redesign R8) keeps the creative time of day and each home's hearth. A v5 game
+                // follows the clock and its hearths are cold until fuel is used again: no change here.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");
