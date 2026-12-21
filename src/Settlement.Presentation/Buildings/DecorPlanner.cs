@@ -89,12 +89,22 @@ public static class DecorPlanner
             var hw = fp.Width / 2;
             var hd = fp.Depth / 2;
             var doorX = DoorOffset(look.VariantFor(site.Level, VariantPick(site.Id, seed))) * fp.Width;
-            var rules = site.Condition == BuildingCondition.Ruin && flora.Find("rubble") is { } rubble
-                ? [new DecorRule(rubble.Index, DecorPlace.Around, 2, 3)]
-                : look.Decor;
-            foreach (var rule in rules)
+            // The condition thins the yard out and adds its own clutter (stage R9e, "conditions");
+            // a ruin without an entry keeps the rubble of stage R9d.
+            var change = catalog.DecorOf(site.Condition);
+            if (site.Condition == BuildingCondition.Ruin && change == ConditionDecor.None && flora.Find("rubble") is { } rubble)
+                change = new ConditionDecor(0, [new DecorRule(rubble.Index, DecorPlace.Around, 2, 3)]);
+            var rules = look.Decor.Select(r => (Rule: r, Keep: change.Keep)).Concat(change.Add.Select(r => (Rule: r, Keep: 1.0)));
+            foreach (var (rule, keep) in rules)
             {
                 var count = rng.NextInt(rule.MinCount, rule.MaxCount + 1);
+                if (keep < 1)
+                {
+                    // Each item of the building's own decor stays with the "keep" chance.
+                    var kept = 0;
+                    for (var k = 0; k < count; k++) if (rng.NextDouble() < keep) kept++;
+                    count = kept;
+                }
                 var sp = flora.Species[rule.Prop];
                 var r = sp.Width.Max / 2 * 0.85;
                 for (var n = 0; n < count; n++)

@@ -5,8 +5,9 @@
 // + 100 on the windows of a lit building: people inside or its hearth burning, stage R8);
 // COLOR = material base colour (alpha < 1 for the placement ghost). Patterns match
 // Settlement.Presentation.Buildings.MaterialPattern.
-// Condition (stage R9 groundwork): wear darkens and streaks, damage punches holes and char,
-// soot blackens upward; one material per condition, shared by all buildings.
+// Condition (stage R9): wear darkens, streaks and fades, and at its last stages leaves odd boards
+// and bare spots; damage punches holes and char; soot blackens upward. Wear and soot come in the
+// simulation's few fixed stages, so one material per condition and stage pair is shared by all.
 shader_type canvas_item;
 
 uniform vec4 beam_colour : source_color = vec4(0.30, 0.20, 0.13, 1.0);
@@ -182,6 +183,16 @@ void fragment() {
 		float moss = smoothstep(0.62, 0.8, noise(uv * 1.3 + 11.0));
 		c *= 1.0 - wear * (grime + streaks + 0.06);
 		c = mix(c, vec3(0.32, 0.38, 0.2) * (0.8 + 0.2 * noise(uv * 7.0)), moss * wear * 0.45);
+		// Colours fade with age (stage R9e).
+		c = mix(c, vec3(dot(c, vec3(0.3, 0.45, 0.25))), wear * 0.3);
+		if (wear > 0.5 && !opening) {
+			// The last stages: odd boards and bare spots (dark gaps on roofs, pale patches on walls).
+			float t = clamp((wear - 0.5) / 0.4, 0.0, 1.0);
+			vec2 cell = floor(uv * (roof ? vec2(1.4, 2.4) : vec2(0.9, 1.3)));
+			float patch_ = step(0.86 - 0.14 * t, hash(cell + 17.0)) * detail(uv, 0.4);
+			vec3 odd = roof ? c * 0.45 : c * 1.18 + vec3(0.03, 0.025, 0.0);
+			c = mix(c, odd, patch_ * t * 0.85);
+		}
 	}
 	if (damage > 0.0 && !opening) {
 		// Holes and char: big noise blobs over the threshold go dark like the inside.
@@ -192,8 +203,12 @@ void fragment() {
 		c *= 1.0 - rim * 0.45;
 	}
 	if (soot > 0.0) {
-		float s = smoothstep(0.5, 3.0, uv.y) * (0.6 + 0.4 * noise(uv * 2.0));
-		c = mix(c, vec3(0.08, 0.07, 0.06), clamp(s * soot * 0.7, 0.0, 0.85));
+		// Soot rises up the walls in tongues and settles over the roof (stage R9e: a few stages,
+		// smudged to charred); the strongest stage also leaves charred blotches.
+		float tongues = noise(vec2(uv.x * 1.7, uv.y * 0.35)) * 0.6 + noise(uv * 2.0) * 0.4;
+		float s = roof ? 0.55 + 0.45 * tongues : smoothstep(0.1, 2.0, uv.y + tongues * 0.8) * (0.45 + 0.55 * tongues);
+		float char_ = smoothstep(0.7, 0.85, noise(uv * 1.1 + 31.0)) * smoothstep(0.6, 1.0, soot);
+		c = mix(c, vec3(0.08, 0.07, 0.06), clamp(s * soot * 1.05 + char_ * 0.6, 0.0, 0.9));
 	}
 	if (roof && snow > 0.0) {
 		float n = noise(uv * 0.8 + 3.0) * 0.6 + noise(uv * 3.3) * 0.4;

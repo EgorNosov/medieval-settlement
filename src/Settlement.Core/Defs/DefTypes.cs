@@ -416,6 +416,13 @@ public sealed record ConditionSettings
     public double RestoreCostShare { get; init; } = 0.5;
     /// <summary>Restoring a ruin: this share of the building's build work up to its level.</summary>
     public double RestoreWorkShare { get; init; } = 0.5;
+    /// <summary>
+    /// Wear at which the look steps up (stage R9e): the stage is how many of these the building's
+    /// wear has reached. The look has a few fixed steps, not a smooth ramp.
+    /// </summary>
+    public List<double> WearStages { get; init; } = [0.25, 0.5, 0.75];
+    /// <summary>Soot (strongest fire since the last repair) at which the soot look steps up.</summary>
+    public List<double> SootStages { get; init; } = [0.05, 0.35, 0.7];
 }
 
 /// <summary>Creative mode (creative.json, GDD §13).</summary>
@@ -433,6 +440,8 @@ public sealed record CreativeSettings
     public List<string> NotInfinite { get; init; } = [];
     /// <summary>Snow covers the creative "snow" button steps through (then back to the climate's own).</summary>
     public List<double> SnowSteps { get; init; } = [0, 0.35, 0.7, 1];
+    /// <summary>Share of its hit points the creative "damage" tool takes from a building (stage R9e).</summary>
+    public double DamageStep { get; init; } = 0.25;
 }
 
 /// <summary>A production recipe: workers turn inputs (from the building's input buffer) into outputs.</summary>

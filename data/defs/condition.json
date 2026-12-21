@@ -38,5 +38,9 @@
   "clearWorkShare": 0.3,
   "clearSalvageShare": 0.25,
   "restoreCostShare": 0.5,    // restoring costs half of building anew
-  "restoreWorkShare": 0.5
+  "restoreWorkShare": 0.5,
+  // The look (stage R9e) shows wear and soot in a few fixed steps: the stage is how many of these
+  // values the building's wear (or soot) has reached. Stages are decided here, not by the look.
+  "wearStages": [0.25, 0.5, 0.75], // weathered, worn (= wornAt), shabby
+  "sootStages": [0.05, 0.35, 0.7]  // smudged, sooty, charred
 }

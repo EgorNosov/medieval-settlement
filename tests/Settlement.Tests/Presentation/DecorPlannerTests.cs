@@ -45,7 +45,8 @@ public class DecorPlannerTests
     {
         var sites = Village();
         var props = Plan(sites);
-        Assert.All(props, p => Assert.True(Catalog.Value.Flora.Species[p.Species].Prop));
+        // Props only, but for the weeds growing on a ruin (stage R9e).
+        Assert.All(props, p => Assert.True(Catalog.Value.Flora.Species[p.Species].Prop || Name(p) is "grass" or "bush", Name(p)));
         foreach (var p in props)
         {
             var at = new Vec2(p.X, p.Y);
@@ -71,8 +72,8 @@ public class DecorPlannerTests
         List<string> Near(DecorSite s) => props.Where(p => s.Footprint.Center.DistanceTo(new Vec2(p.X, p.Y)) < Math.Max(s.Footprint.Width, s.Footprint.Depth)).Select(Name).ToList();
         Assert.Contains("chopping_block", Near(sites[1]));
         Assert.Contains("anvil", Near(sites[3]));
-        // A ruin is surrounded by rubble only; a site still being built has no yard yet.
-        Assert.All(Near(sites[4]).Where(n => n != "log_cart"), n => Assert.True(n is "rubble" || Near(sites[3]).Contains(n) || Near(sites[1]).Contains(n), n));
+        // A ruin is surrounded by rubble, boards and weeds only; a site still being built has no yard yet.
+        Assert.All(Near(sites[4]).Where(n => n != "log_cart"), n => Assert.True(n is "rubble" or "debris" or "grass" or "bush" || Near(sites[3]).Contains(n) || Near(sites[1]).Contains(n), n));
         Assert.Contains("rubble", Near(sites[4]));
         Assert.DoesNotContain(props, p => sites[5].Footprint.Center.DistanceTo(new Vec2(p.X, p.Y)) < 9);
     }
@@ -131,5 +132,53 @@ public class DecorPlannerTests
         Assert.Equal(woodpile.VariantFacing(0.1), woodpile.VariantFacing(Math.PI + 0.1));
         for (var v = 0; v < woodpile.Variants; v++)
             Assert.Equal(v, woodpile.VariantFacing(woodpile.VariantYaw(v)));
+    }
+
+    /// <summary>Stage R9e: the yard follows the condition as the data says ("conditions").</summary>
+    [Fact]
+    public void AYardThinsOutWithWearAndCollectsDebrisAndWeeds()
+    {
+        var catalog = Catalog.Value;
+        Assert.True(catalog.DecorOf(BuildingCondition.Worn).Keep < 1);
+        Assert.Equal(0, catalog.DecorOf(BuildingCondition.Ruin).Keep);
+        Assert.Same(ConditionDecor.None, catalog.DecorOf(BuildingCondition.Intact));
+
+        // Many houses in each condition, far apart, so every yard has room.
+        List<DecorSite> Row(BuildingCondition condition) => Enumerable.Range(0, 30)
+            .Select(i => new DecorSite((ulong)(100 + i), "house", new OrientedRect(new Vec2(20 + 25 * i, 20), 6, 5, 0), 1, condition, true)).ToList();
+        Dictionary<string, int> Count(BuildingCondition condition)
+        {
+            var sites = Row(condition);
+            return DecorPlanner.Plan(sites, catalog, new FloraObstacles(sites.Select(s => s.Footprint), null), _ => true, 777)
+                .GroupBy(Name).ToDictionary(g => g.Key, g => g.Count());
+        }
+        var own = catalog.Building("house").Decor.Select(r => catalog.Flora.Species[r.Prop].Id).ToHashSet();
+        int Own(Dictionary<string, int> c) => c.Where(kv => own.Contains(kv.Key)).Sum(kv => kv.Value);
+        var intact = Count(BuildingCondition.Intact);
+        var worn = Count(BuildingCondition.Worn);
+        var damaged = Count(BuildingCondition.Damaged);
+        var ruin = Count(BuildingCondition.Ruin);
+        Assert.True(Own(worn) < Own(intact) && Own(damaged) < Own(worn), $"{Own(intact)} {Own(worn)} {Own(damaged)}");
+        Assert.False(intact.ContainsKey("debris"));
+        Assert.True(damaged.GetValueOrDefault("debris") >= 30);
+        Assert.Equal(0, Own(ruin));
+        Assert.True(ruin.GetValueOrDefault("rubble") >= 60 && ruin.GetValueOrDefault("grass") > 0, string.Join(", ", ruin));
+    }
+
+    [Fact]
+    public void ConditionYardsAreValidated()
+    {
+        var dir = Directory.CreateTempSubdirectory("visuals");
+        try
+        {
+            foreach (var f in Directory.GetFiles(Path.Combine(TestData.RepoRoot, "data", "visuals")))
+                File.Copy(f, Path.Combine(dir.FullName, Path.GetFileName(f)));
+            var path = Path.Combine(dir.FullName, VisualCatalog.BuildingsFile);
+            var text = File.ReadAllText(path).Replace("\"worn\":    { \"keep\": 0.75", "\"mouldy\":  { \"keep\": 1.5");
+            File.WriteAllText(path, text);
+            var error = Assert.Throws<InvalidDataException>(() => VisualCatalog.LoadFromDirectory(dir.FullName, TestData.Defs));
+            Assert.Contains("unknown condition", error.Message);
+        }
+        finally { dir.Delete(true); }
     }
 }

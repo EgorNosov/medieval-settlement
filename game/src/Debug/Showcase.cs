@@ -259,20 +259,26 @@ public partial class Showcase : Node
         var along = new Vec2(1, -1) * (1 / Math.Sqrt(2));
         var forest = world.Defs.Terrains.Select((t, i) => (t.Id, i)).First(t => t.Id == "forest").i;
         _main.WorldView.ShowWarnings = false;
-        var rows = new List<(string Name, List<(string Def, ArchitectureVariant? Variant, BuildingCondition? Condition, double Rotation)> Items, double Gap)>();
+        var rows = new List<(string Name, List<(string Def, ArchitectureVariant? Variant, ConditionStages? Condition, double Rotation)> Items, double Gap)>();
         foreach (var def in world.Defs.Buildings.Where(d => !d.Wall && !d.Gate))
         {
             var look = visuals.Building(def.Id);
-            var items = look.Variants.Select(v => (def.Id, (ArchitectureVariant?)v, (BuildingCondition?)null, 0.0)).ToList();
+            var items = look.Variants.Select(v => (def.Id, (ArchitectureVariant?)v, (ConditionStages?)null, 0.0)).ToList();
             foreach (var (_, list) in look.Levels.OrderBy(l => l.Key))
-                items.AddRange(list.Select(v => (def.Id, (ArchitectureVariant?)v, (BuildingCondition?)null, 0.0)));
+                items.AddRange(list.Select(v => (def.Id, (ArchitectureVariant?)v, (ConditionStages?)null, 0.0)));
             rows.Add(("building_" + def.Id, items, 7));
         }
         var house = visuals.Building("house").Variants[0];
-        rows.Add(("conditions_house", Enum.GetValues<BuildingCondition>().Select(c => ("house", (ArchitectureVariant?)house, (BuildingCondition?)c, 0.0)).ToList(), 5));
+        rows.Add(("conditions_house", Enum.GetValues<BuildingCondition>().Select(c => ("house", (ArchitectureVariant?)house, (ConditionStages?)ConditionLook.Typical(c), 0.0)).ToList(), 5));
         var tavern = visuals.Building("tavern").Variants[0];
-        rows.Add(("conditions_tavern", Enum.GetValues<BuildingCondition>().Select(c => ("tavern", (ArchitectureVariant?)tavern, (BuildingCondition?)c, 0.0)).ToList(), 5));
-        rows.Add(("rotations_house", new[] { 0.0, 15, 30, 45, 60 }.Select(a => ("house", (ArchitectureVariant?)null, (BuildingCondition?)null, a * Math.PI / 180)).ToList(), 6));
+        rows.Add(("conditions_tavern", Enum.GetValues<BuildingCondition>().Select(c => ("tavern", (ArchitectureVariant?)tavern, (ConditionStages?)ConditionLook.Typical(c), 0.0)).ToList(), 5));
+        // Stage R9e: the wear stages and the soot stages the simulation decides (condition.json).
+        var cs = world.Defs.Condition;
+        ConditionStages Stage(int wear, int soot) => new(wear * 2 >= cs.WearStages.Count + 1 ? BuildingCondition.Worn : BuildingCondition.Intact,
+            wear, soot, cs.WearStages.Count, cs.SootStages.Count);
+        rows.Add(("wear_stages_house", Enumerable.Range(0, cs.WearStages.Count + 1).Select(k => ("house", (ArchitectureVariant?)house, (ConditionStages?)Stage(k, 0), 0.0)).ToList(), 5));
+        rows.Add(("soot_stages_house", Enumerable.Range(0, cs.SootStages.Count + 1).Select(k => ("house", (ArchitectureVariant?)house, (ConditionStages?)Stage(0, k), 0.0)).ToList(), 5));
+        rows.Add(("rotations_house", new[] { 0.0, 15, 30, 45, 60 }.Select(a => ("house", (ArchitectureVariant?)null, (ConditionStages?)null, a * Math.PI / 180)).ToList(), 6));
         // Stage R5: every building combination, its pair standing close (the gap between the rows'
         // boxes is under every rule's reach).
         foreach (var rule in world.Defs.Combos)
@@ -337,7 +343,7 @@ public partial class Showcase : Node
                 var b = world.Buildings.FirstOrDefault(x => x.Position.DistanceTo(p) < 0.01);
                 if (b is null || _main.WorldView.GetBuildingView(b.Id) is not { } view) continue;
                 if (items[i].Variant is { } v) view.VariantOverride = v;
-                if (items[i].Condition is { } c) _main.WorldView.SetConditionOverride(b.Id, c);
+                if (items[i].Condition is { } c) _main.WorldView.SetStagesOverride(b.Id, c);
             }
             await Frames(2);
             var depth = defs.Max(d => d.Depth);

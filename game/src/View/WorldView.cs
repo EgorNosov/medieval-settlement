@@ -302,10 +302,14 @@ public partial class WorldView : Node2D
             if (view.HasSails) view.SailAngle = (_sim.Clock.CurrentTick + _sim.Clock.Alpha) * _sim.Clock.TickDuration * SailSpeed + b.Id.Value * 0.7;
             var def = world.Defs.Building(b.DefId);
             view.Fire = (float)state.Fire;
-            view.SimCondition = world.ConditionOf(b.Id);
+            view.SimStages = world.StagesOf(b.Id);
             view.HpShare = def.Hp > 0 ? (float)(state.Hp / def.Hp) : 1f;
             view.Badge = def.Defense is { } defense && state.Site is null ? $"{state.Garrison.Count}/{defense.Garrison}" : "";
             view.UpgradeProgress = state.Upgrade is { } up ? (float)up.Progress : null;
+            // Repairs and upgrades (stage R9e): scaffolding goes up once builders have brought
+            // something or begun the work, and a bar shows the repair's progress.
+            view.RepairProgress = state.Repair is { } repair ? (float)repair.Progress : null;
+            view.Scaffold = state.Upgrade is { } u && Started(u) || state.Repair is { } r && Started(r);
             if (state.Field is { } field)
             {
                 var crop = field.Growing is { } c ? _resourceColours.GetValueOrDefault(world.Defs.Crop(c).Resource, Colors.Green) : (Color?)null;
@@ -316,6 +320,11 @@ public partial class WorldView : Node2D
                     Units.ToColor(_visuals.Seasons.Snow), Units.ToColor(_visuals.Seasons.Ground.TurnLight));
             }
         }
+
+        // A ruin being cleared shows how far the builders have got (stage R9e).
+        foreach (var r in world.Ruins)
+            if (_buildings.TryGetValue(r.Id, out var ruinView))
+                ruinView.RepairProgress = r.Clearing is { } clearing ? (float)Math.Min(1, clearing.WorkDone / Math.Max(1e-9, clearing.WorkRequired)) : null;
 
         if (glow) foreach (var (at, id) in _torches) _lightPools.Add(_visuals.Light.Pool(LightKind.Torch, at, 1, id));
         _lightPools.End();
@@ -459,7 +468,7 @@ public partial class WorldView : Node2D
             var t = defs.Terrains[map.TerrainAtWorld(p)];
             return t.Walkable && !t.Water && t.Buildable;
         }
-        var obstacles = new Settlement.Presentation.Flora.FloraObstacles(world.Buildings.Select(b => b.Footprint), _roadNetwork.Shape);
+        var obstacles = new Settlement.Presentation.Flora.FloraObstacles(world.Buildings.Select(b => b.Footprint).Concat(world.Ruins.Select(r => r.Footprint)), _roadNetwork.Shape);
         var decor = DecorPlanner.Plan(sites, _visuals, obstacles, Ground, world.Seed, pairs);
         _flora.SetDecor(decor);
         DecorUpdates++;
@@ -515,6 +524,12 @@ public partial class WorldView : Node2D
     public void SetConditionOverride(BuildingId id, BuildingCondition? condition)
     {
         if (_buildings.TryGetValue(id, out var view)) view.ConditionOverride = condition;
+    }
+
+    /// <summary>Forces a condition with its wear and soot stages (showcase only).</summary>
+    public void SetStagesOverride(BuildingId id, ConditionStages? stages)
+    {
+        if (_buildings.TryGetValue(id, out var view)) view.StagesOverride = stages;
     }
 
     public void SetSelected(BuildingId? id)
@@ -639,6 +654,10 @@ public partial class WorldView : Node2D
         if (id is { } now && _settlers.TryGetValue(now, out var view)) view.Selected = true;
     }
 
+    /// <summary>Whether builders have begun on a site: something delivered or some work done.</summary>
+    private static bool Started(Settlement.Simulation.Construction.ConstructionSite site) =>
+        site.WorkDone > 0 || site.Delivered.Values.Any(v => v > 0);
+
     public void SetDimmed(BuildingId id, bool dimmed)
     {
         if (_buildings.TryGetValue(id, out var view)) view.Dimmed = dimmed;
@@ -652,6 +671,7 @@ public partial class WorldView : Node2D
         view.Place(b.Position, b.Rotation);
         if (_sim.World.GetState(b.Id)?.Site is { } site) view.SiteProgress = (float)site.Progress;
         _buildingLayer.AddChild(view);
+        view.Selected = _selected == b.Id; // a restored ruin keeps its selection
         _buildings[b.Id] = view;
     }
 
@@ -663,7 +683,8 @@ public partial class WorldView : Node2D
         view.SetIdentity((ulong)r.Id.Value, _sim.World.Seed); // the building's own look, ruined
         view.Place(r.Position, r.Rotation);
         view.Level = r.Level;
-        view.SimCondition = _sim.World.ConditionOf(r.Id);
+        view.SimStages = _sim.World.StagesOf(r.Id);
+        view.Selected = _selected == r.Id; // a selected building stays selected as its ruin
         _buildingLayer.AddChild(view);
         _buildings[r.Id] = view;
     }
@@ -742,7 +763,8 @@ public partial class WorldView : Node2D
     {
         if (!_buildings.Remove(id, out var view)) return;
         view.QueueFree();
-        if (_selected == id) _selected = null;
+        // The selection itself is the tool controller's: a building replaced by its ruin (or a
+        // ruin by the restored building) keeps it under the same id.
     }
 
     private void RemoveSettler(SettlerId id)

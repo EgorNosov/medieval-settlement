@@ -298,6 +298,16 @@ Persistence: Snapshot, SaveFile, SaveStore
   вартістю `restoreCostShare` і роботою `restoreWorkShare`; нових ID не витрачає. Події `RuinAppeared`,
   `RuinRemoved`, `RuinCleared`, `RuinRestoring`. Godot-шар малює руїну тим самим `BuildingView` зі
   станом `Ruin` (шейдер Р4 + декор rubble).
+* **Вигляд стану** (редизайн Р9e): `BuildingConditionRules.StagesOf` / `GameWorld.StagesOf` дає
+  `ConditionStages` — стан і скільки порогів `wearStages`/`sootStages` (`condition.json`) досягнуто;
+  у руїни — останній ступінь зносу й кіптява, лише якщо причина — пожежа. Presentation порогів не має:
+  `ConditionLook.Of(stages, burning)` лише перетворює ступінь на інтенсивність шейдера, тож матеріалів
+  мало й вони спільні (`BuildingView` кешує по ключу стану й ступенів). `Scaffolding.Build` — риштування
+  біля стін, повернутих до глядача (`ScaffoldView`, звичайний дочірній вузол, ніч його темнить); `WorldView`
+  показує його, коли будівельники почали ремонт чи покращення. `DecorPlanner` бере з
+  `VisualCatalog.DecorOf(condition)` частку власного декору, що лишається, і що додати (у т. ч. рослини).
+  Творчий інструмент — `ChangeConditionCommand` (`ConditionTool.Age/Damage/Soot/Renew`, крок
+  пошкодження `creative.json` `damageStep`).
 * **Військо** (`military.json`, `Military/`): юніт — мешканець з `Soldier` (юніт і загін).
   Навчання в казармі списує спорядження зі складу (`GameWorld.Enlist`), розпуск повертає жителя до
   праці (`Discharge`). `MilitarySystem` виконує накази загону (`SquadOrderCommand`: рух, охорона,

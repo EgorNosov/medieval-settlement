@@ -1,4 +1,5 @@
 using Settlement.Simulation.Buildings;
+using ConditionStages = Settlement.Simulation.World.ConditionStages;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -55,8 +56,9 @@ public partial class BuildingView : Node2D
         m.SetShaderParameter("snow_shade", _snowShade);
     }
 
-    // One material per condition (plus burning), shared by all buildings.
-    private static readonly Dictionary<(BuildingCondition, bool), ShaderMaterial> Materials = new();
+    // One material per condition and wear and soot stage (plus burning), shared by all buildings:
+    // the stages are few (stage R9e), so the materials stay few.
+    private static readonly Dictionary<(ConditionStages, bool), ShaderMaterial> Materials = new();
     private static Shader? _shader;
 
     private BuildingDef _def = null!;
@@ -80,19 +82,24 @@ public partial class BuildingView : Node2D
     private bool _lit;
     private int _level = 1;
     private float? _upgradeProgress;
+    private float? _repairProgress;
+    private bool _scaffold;
+    private ScaffoldView? _scaffoldView;
     private string _note = "";
     private float _fire;
     private float _hp = 1f;
     private string _badge = "";
     private bool _dimmed;
-    private BuildingCondition _condition;
-    private BuildingCondition? _conditionOverride;
+    private ConditionStages _stages;
+    private ConditionStages? _stagesOverride;
     private ArchitectureVariant? _variantOverride;
 
     /// <param name="groundLayer">Ground layer node (with the isometric transform) that gets the footprint drawing.</param>
     public static BuildingView Create(BuildingDef def, VisualCatalog visuals, Node2D groundLayer)
     {
         var view = new BuildingView { _visuals = visuals };
+        view._scaffoldView = new ScaffoldView { Visible = false };
+        view.AddChild(view._scaffoldView);
         view._ground = new BuildingGroundView();
         groundLayer.AddChild(view._ground);
         view.SetDef(def);
@@ -124,20 +131,38 @@ public partial class BuildingView : Node2D
     }
 
     /// <summary>Condition drawn: the simulation's (stage R9), unless overridden (showcase only).</summary>
-    public BuildingCondition Condition => _conditionOverride ?? _condition;
+    public BuildingCondition Condition => Stages.Condition;
 
-    /// <summary>The building's condition as the simulation decides it (set every frame by the world view).</summary>
-    public BuildingCondition SimCondition
+    /// <summary>Condition with its wear and soot stages drawn (stage R9e).</summary>
+    public ConditionStages Stages => _stagesOverride ?? _stages;
+
+    /// <summary>The building's condition and stages as the simulation decides them (set every frame by the world view).</summary>
+    public ConditionStages SimStages
     {
-        get => _condition;
-        set { if (_condition == value) return; _condition = value; if (_conditionOverride is null) Rebuild(); }
+        get => _stages;
+        set
+        {
+            if (_stages == value) return;
+            var reshape = _stages.Condition != value.Condition;
+            _stages = value;
+            if (_stagesOverride is not null) return;
+            if (reshape) Rebuild();
+            else Material = MaterialFor(value, _ghost == GhostState.None && _fire > 0);
+        }
     }
 
     /// <summary>Forces a condition: only the showcase and the bench do (the automated test checks that the game never does).</summary>
     public BuildingCondition? ConditionOverride
     {
-        get => _conditionOverride;
-        set { if (_conditionOverride == value) return; _conditionOverride = value; Rebuild(); }
+        get => _stagesOverride?.Condition;
+        set => StagesOverride = value is { } c ? ConditionLook.Typical(c) : null;
+    }
+
+    /// <summary>Forces a condition with its stages (showcase and bench only).</summary>
+    public ConditionStages? StagesOverride
+    {
+        get => _stagesOverride;
+        set { if (_stagesOverride == value) return; _stagesOverride = value; Rebuild(); }
     }
 
     /// <summary>Drawing-order key: larger is nearer the viewer.</summary>
@@ -222,6 +247,30 @@ public partial class BuildingView : Node2D
         set { if (_upgradeProgress == value) return; _upgradeProgress = value; QueueRedraw(); }
     }
 
+    /// <summary>Repair progress 0..1 (stage R9e), null when no repair is open; a bar is drawn while builders work.</summary>
+    public float? RepairProgress
+    {
+        get => _repairProgress;
+        set { if (_repairProgress == value) return; _repairProgress = value; QueueRedraw(); }
+    }
+
+    /// <summary>Scaffolding up (stage R9e): builders have started a repair or an upgrade.</summary>
+    public bool Scaffold
+    {
+        get => _scaffold;
+        set { if (_scaffold == value) return; _scaffold = value; UpdateScaffold(); }
+    }
+
+    /// <summary>Scaffolding pieces drawn (0 when none is up).</summary>
+    public int ScaffoldPieces => _scaffoldView is { Visible: true } s ? s.PieceCount : 0;
+
+    private void UpdateScaffold()
+    {
+        if (_scaffoldView is null) return;
+        var up = _scaffold && _ghost == GhostState.None && _siteProgress is null && Condition != BuildingCondition.Ruin;
+        _scaffoldView.Set(up ? Scaffolding.Build(_footprint, Variant, Units.Iso) : [], Position);
+    }
+
     /// <summary>Text drawn above the building (placement hints such as soil fertility).</summary>
     public string Note
     {
@@ -236,7 +285,9 @@ public partial class BuildingView : Node2D
         set
         {
             if (Mathf.IsEqualApprox(_fire, value, 0.01f)) return;
+            var flip = _fire > 0 != value > 0;
             _fire = value;
+            if (flip) Material = MaterialFor(_ghost == GhostState.None ? Stages : default, _ghost == GhostState.None && value > 0);
             QueueRedraw();
         }
     }
@@ -290,17 +341,20 @@ public partial class BuildingView : Node2D
         if (IsInstanceValid(_ground)) _ground.QueueFree();
     }
 
-    private static ShaderMaterial MaterialFor(BuildingCondition condition, bool burning)
+    /// <summary>Shader materials made so far (one per condition, stage pair and burning).</summary>
+    public static int MaterialCount => Materials.Count;
+
+    private static ShaderMaterial MaterialFor(ConditionStages stages, bool burning)
     {
-        if (Materials.TryGetValue((condition, burning), out var m)) return m;
+        if (Materials.TryGetValue((stages, burning), out var m)) return m;
         _shader ??= GD.Load<Shader>("res://shaders/building.gdshader");
-        var look = ConditionLook.Of(condition, burning ? 0.5 : 0);
+        var look = ConditionLook.Of(stages, burning);
         m = new ShaderMaterial { Shader = _shader };
         m.SetShaderParameter("wear", (float)look.Wear);
         m.SetShaderParameter("damage", (float)look.Damage);
         m.SetShaderParameter("soot", (float)look.Soot);
         ApplySnow(m);
-        Materials[(condition, burning)] = m;
+        Materials[(stages, burning)] = m;
         return m;
     }
 
@@ -356,9 +410,9 @@ public partial class BuildingView : Node2D
         if (_look is null) return;
         var ghost = _ghost != GhostState.None;
         var built = !ghost && _siteProgress is { } p ? p : 1.0;
-        var condition = ghost ? BuildingCondition.Intact : Condition;
-        _faces = BuildingAssembly.Build(_footprint, Variant, _visuals.Style, Units.Iso, built, condition, _sailAngle, _id);
-        Material = MaterialFor(condition, !ghost && _fire > 0);
+        var stages = ghost ? default : Stages;
+        _faces = BuildingAssembly.Build(_footprint, Variant, _visuals.Style, Units.Iso, built, stages.Condition, _sailAngle, _id);
+        Material = MaterialFor(stages, !ghost && _fire > 0);
 
         // Polygons in this node's space; materials packed for the shader (pattern in U, light in V).
         var shift = (float)(_id % 97) * 0.37f; // each building starts its patterns elsewhere
@@ -379,6 +433,7 @@ public partial class BuildingView : Node2D
             var u0 = code * PatternStride + (f.Kind is FaceKind.Door or FaceKind.Window ? 0 : shift);
             _uvs[i] = f.Uv.Select(uv => new Vector2(u0 + (float)uv.X, light * PatternStride + (float)uv.Y)).ToArray();
         }
+        UpdateScaffold();
         _hull = _faces.Count > 0
             ? ScreenGeometry.ConvexHull(_faces.SelectMany(f => f.Points).Select(Units.Iso.Project).ToList())
             : _footprint.Corners().Select(c => Units.Iso.Project(c)).ToArray();
@@ -436,6 +491,11 @@ public partial class BuildingView : Node2D
             DrawBar(m, barY, barWidth, up, new Color(0.5f, 0.8f, 1f));
             barY -= 6;
         }
+        if (_repairProgress is { } repair && _ghost == GhostState.None && (_scaffold || repair > 0))
+        {
+            DrawBar(m, barY, barWidth, repair, RepairColour);
+            barY -= 6;
+        }
         if (_ghost == GhostState.None && _hp < 0.999f && _siteProgress is null)
         {
             DrawBar(m, barY, barWidth, _hp, new Color(0.9f, 0.3f, 0.2f));
@@ -483,6 +543,9 @@ public partial class BuildingView : Node2D
             m.DrawString(font, pos, _warning, HorizontalAlignment.Left, -1, 16, new Color(1f, 0.45f, 0.2f));
         }
     }
+
+    /// <summary>Colour of the repair bar (and of a ruin's clearing).</summary>
+    public static readonly Color RepairColour = new(0.55f, 0.9f, 0.45f);
 
     private static void DrawBar(Marks m, float y, float width, float share, Color colour)
     {

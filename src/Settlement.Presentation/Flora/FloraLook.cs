@@ -12,7 +12,7 @@ public enum FloraShape
     // Placed objects (props) that decorate the yards of buildings.
     Woodpile, LogPile, Barrel, Crate, Sacks, HayBale, Haystack, Anvil, Cart, LogCart, HayCart, Stump,
     StoneBlocks, OrePile, Basket, Trough, Bench, Sign, Target, WeaponRack, Garden, Flowerbed, Rubble,
-    Oven, Beehive, Dummy, Banner, Millstones, Fence,
+    Oven, Beehive, Dummy, Banner, Millstones, Fence, Debris,
 }
 
 /// <summary>Standing objects sort in depth with buildings and people; ground ones lie flat under them.</summary>

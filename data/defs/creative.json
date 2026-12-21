@@ -9,5 +9,8 @@
   "maxResourcePerCommand": 1000,
   "notInfinite": [],
   // Snow covers the creative "snow" button steps through (0..1), then back to the climate's own.
-  "snowSteps": [0, 0.35, 0.7, 1]
+  "snowSteps": [0, 0.35, 0.7, 1],
+  // The condition tool (stage R9e) on a selected building: "age" and "soot" step to the next wear or
+  // soot stage of condition.json; "damage" takes this share of the hit points (at 0 it is a ruin).
+  "damageStep": 0.25
 }

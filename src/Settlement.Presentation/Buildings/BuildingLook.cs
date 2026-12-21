@@ -112,6 +112,15 @@ public enum DecorPlace
 public sealed record DecorRule(int Prop, DecorPlace Place, int MinCount, int MaxCount);
 
 /// <summary>
+/// How a condition changes a yard (stage R9e, buildings.json "conditions"): the share of the
+/// building's own decor that stays, and what is added (debris, rubble, weeds).
+/// </summary>
+public sealed record ConditionDecor(double Keep, IReadOnlyList<DecorRule> Add)
+{
+    public static readonly ConditionDecor None = new(1, []);
+}
+
+/// <summary>
 /// How a building type looks, from data/visuals/buildings.json. Pure visual data: the simulation
 /// never reads it. Variants are picked per building (stable for its id); levels replace the
 /// variant list from that level up.

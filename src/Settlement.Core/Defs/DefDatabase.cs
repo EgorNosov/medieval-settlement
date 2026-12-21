@@ -555,6 +555,7 @@ public sealed partial class DefDatabase
             if (Math.Abs(w.Snow) > 1 || Math.Abs(w.Ice) > 1) errors.Add($"weather '{w.Id}': snow and ice change per day must be within -1..1");
         }
         if (s.Creative.SnowSteps.Any(x => x < 0 || x > 1)) errors.Add("creative: snowSteps must be within 0..1");
+        if (s.Creative.DamageStep is <= 0 or > 1) errors.Add("creative: damageStep must be within (0, 1]");
         foreach (var season in c.Seasons)
             if (c.Weather.Sum(w => w.Chance.GetValueOrDefault(season.Id)) <= 0)
                 errors.Add($"climate: season '{season.Id}' has no weather");
@@ -824,6 +825,13 @@ public sealed partial class DefDatabase
         if (c.ClearSalvageShare is < 0 or > 1) errors.Add($"{ConditionFile}: clearSalvageShare must be within [0, 1]");
         if (c.RestoreCostShare is < 0 or > 1) errors.Add($"{ConditionFile}: restoreCostShare must be within [0, 1]");
         if (c.RestoreWorkShare is <= 0 or > 1) errors.Add($"{ConditionFile}: restoreWorkShare must be within (0, 1]");
+        CheckStages("wearStages", c.WearStages);
+        CheckStages("sootStages", c.SootStages);
+        void CheckStages(string name, List<double> stages)
+        {
+            if (stages.Count == 0 || stages.Any(x => x is <= 0 or > 1) || stages.Zip(stages.Skip(1)).Any(p => p.Second <= p.First))
+                errors.Add($"{ConditionFile}: {name} must be one or more rising values within (0, 1]");
+        }
         foreach (var b in s.Buildings)
             if (b.WearDays is < 0) errors.Add($"building '{b.Id}': wearDays must not be negative");
         foreach (var season in s.Climate.Seasons)

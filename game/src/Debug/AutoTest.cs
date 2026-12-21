@@ -1616,6 +1616,7 @@ public partial class AutoTest : Node
             await CancelTool();
         }
         else Fail("creative building", "no room for a barracks");
+        await CheckConditionTools(world);
 
         await ClickButton("creative");
         Check("creative panel opens", hud.CreativePanel.Visible);
@@ -1832,6 +1833,87 @@ public partial class AutoTest : Node
         if (!wasPaused) await TapKey(Key.Space);
         await Frames(2);
         if (hud.CreativePanel.Visible) await ClickButton("creative");
+    }
+
+    /// <summary>
+    /// Stage R9e, by clicks in the creative game: the building panel shows the condition and the
+    /// repair priority; the creative tool ages a house stage by stage and soots it, the look follows
+    /// the simulation's stages; urgent repair brings builders, scaffolding goes up and comes down;
+    /// damage makes a ruin.
+    /// </summary>
+    private async Task CheckConditionTools(GameWorld world)
+    {
+        var hud = _main.Hud;
+        var view = _main.WorldView;
+        if (FindFreeSpot(world, "house", _s + new Vec2(0, -26)) is not { } spot) { Fail("condition tools", "no room for a house"); return; }
+        _main.Camera.CenterOn(Bridge.Units.ToScreen(spot));
+        await Frames(2);
+        await ClickButton("cat:residential");
+        await ClickButton("build:house");
+        await ClickWorld(spot);
+        await Step();
+        await CancelTool();
+        if (world.FindBuildingAt(spot) is not { } house || world.GetState(house.Id) is not { } state) { Fail("condition tools", "the house was not built"); return; }
+        await SelectBuilding(world, house);
+        await Frames(15);
+        Check("panel shows the condition and the repair priority", hud.InfoBody.Text.Contains("Стан: ціла") && hud.Buttons["repair:normal"].IsVisibleInTree()
+            && hud.Buttons["repair:normal"].ButtonPressed && !hud.Buttons["repair:urgent"].ButtonPressed && hud.Buttons["cr:age"].IsVisibleInTree(), hud.InfoBody.Text);
+
+        // No repairs while the look is tried, so the house keeps its wear.
+        await ClickButton("repair:off");
+        await Step();
+        await Frames(15);
+        Check("repair priority set by its button", state.RepairPriority == RepairPriority.Off && hud.Buttons["repair:off"].ButtonPressed
+            && !hud.Buttons["repair:normal"].ButtonPressed && hud.InfoBody.Text.Contains("Ремонт вимкнено"), hud.InfoBody.Text);
+        var bv = view.GetBuildingView(house.Id)!;
+        var steps = new List<int>();
+        for (var k = 0; k < world.Defs.Condition.WearStages.Count; k++)
+        {
+            await ClickButton("cr:age");
+            await Step();
+            await Frames(2);
+            steps.Add(bv.Stages.Wear);
+        }
+        await Frames(15);
+        Check("creative tool ages a house stage by stage; the look follows", steps.SequenceEqual(Enumerable.Range(1, steps.Count))
+            && bv.Stages == world.StagesOf(house.Id) && bv.Condition == BuildingCondition.Worn && hud.InfoBody.Text.Contains("Стан: зношена"),
+            string.Join(",", steps) + " / " + hud.InfoBody.Text);
+        await ClickButton("cr:soot");
+        await Step();
+        await Frames(2);
+        Check("creative tool soots it", bv.Stages.Soot == 1 && state.Scorch > 0, $"{bv.Stages}, scorch {state.Scorch}, hp {state.Hp}, wear {state.Wear}");
+        await Shot("26c_worn_sooty");
+
+        // Urgent repair: builders bring materials, put up scaffolding, and the house is as new.
+        await ClickButton("repair:urgent");
+        await Step();
+        // Small steps: a house's repair is short, and the view looks at it once a frame.
+        for (var t = 0; t < 20000 && !(bv.ScaffoldPieces > 0 || state.Repair is null && state.Wear < 0.01); t += 5)
+        {
+            for (var i = 0; i < 5; i++) _main.Sim.StepOnce();
+            await Frames(1);
+        }
+        await Frames(2);
+        var scaffold = bv.ScaffoldPieces;
+        Check("urgent repair: builders come and scaffolding goes up", state.RepairPriority == RepairPriority.Urgent && scaffold > 0, $"{scaffold} pieces");
+        if (scaffold > 0) await Shot("26d_repair_scaffolding");
+        await StepUntil(() => state.Repair is null && state.Wear < 0.01, 30000);
+        await Frames(3);
+        Check("repaired: as new, scaffolding down", state.Wear < 0.01 && state.Scorch == 0 && bv.Stages.Wear == 0 && bv.Stages.Soot == 0
+            && bv.ScaffoldPieces == 0 && bv.RepairProgress is null, $"wear {state.Wear:0.00}, {bv.Stages}, {bv.ScaffoldPieces} pieces");
+
+        // Damage it down to a ruin.
+        for (var k = 0; k < 8 && world.GetBuilding(house.Id) is not null; k++)
+        {
+            await ClickButton("cr:damage");
+            await Step();
+        }
+        await Frames(15);
+        Check("creative damage leaves a ruin; it stays selected", world.GetRuin(house.Id) is { Cause: Settlement.Simulation.Commands.ChangeConditionCommand.Cause }
+            && view.GetBuildingView(house.Id) is { Condition: BuildingCondition.Ruin, Selected: true } && _main.Tools.Selected == house.Id
+            && hud.InfoTitle.Text.Contains("Руїна"), hud.InfoTitle.Text);
+        await Shot("26e_creative_ruin");
+        await CancelTool();
     }
 
     /// <summary>
@@ -2496,6 +2578,8 @@ public partial class AutoTest : Node
             if (!fired) await Frames(2);
         }
         if (IsInstanceValid(button)) button.Pressed -= OnPressed;
+        if (!fired && IsInstanceValid(button) && !button.Disabled)
+            GD.Print($"  note: button '{key}' did not fire (at {button.GetGlobalRect()}, under the mouse: {GetViewport().GuiGetHoveredControl()?.GetPath()})");
     }
 
     private async Task Wheel(Vector2 screen, MouseButton wheel)

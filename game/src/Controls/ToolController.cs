@@ -91,7 +91,13 @@ public partial class ToolController : Node2D
         }));
         _subscriptions.Add(sim.Events.Subscribe<BuildingRemoved>(e =>
         {
-            if (e.Id == Selected) Select(null);
+            // A building that leaves a ruin keeps its id: the selection stays, on the ruin (stage R9e).
+            if (e.Id == Selected && _sim.World.GetRuin(e.Id) is null) Select(null);
+        }));
+        _subscriptions.Add(sim.Events.Subscribe<RuinRemoved>(e =>
+        {
+            // Cleared: nothing left to select. Restored: the same id is a building site again.
+            if (e.Id == Selected && _sim.World.GetBuilding(e.Id) is null) Select(null);
         }));
         _subscriptions.Add(sim.Events.Subscribe<RoadPlaced>(e =>
         {

@@ -1,5 +1,6 @@
 using Settlement.Core.Defs;
 using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Threats;
 
 namespace Settlement.Simulation.World;
 
@@ -8,6 +9,19 @@ namespace Settlement.Simulation.World;
 /// condition.json. Everything that depends on the condition — work speed, combinations, the look —
 /// asks here, so none of them can disagree.
 /// </summary>
+/// <summary>
+/// What the look of a building shows (stage R9e): its condition, and the wear and soot stages it
+/// has reached out of how many there are (condition.json).
+/// </summary>
+public readonly record struct ConditionStages(BuildingCondition Condition, int Wear, int Soot, int WearSteps, int SootSteps)
+{
+    /// <summary>Wear stage as a share 0..1 of the last one.</summary>
+    public double WearLevel => WearSteps > 0 ? (double)Wear / WearSteps : 0;
+
+    /// <summary>Soot stage as a share 0..1 of the last one.</summary>
+    public double SootLevel => SootSteps > 0 ? (double)Soot / SootSteps : 0;
+}
+
 public static class BuildingConditionRules
 {
     /// <summary>Condition of a standing building: damaged first (burning or low hit points), then worn.</summary>
@@ -49,6 +63,27 @@ public static class BuildingConditionRules
         state.IsComplete && state.Upgrade is null && state.Repair is null && !state.Burning
         && state.RepairPriority != RepairPriority.Off
         && (state.Wear >= settings.RepairAtWear - 1e-12 || (def.Hp > 0 && state.Hp < def.Hp * settings.RepairBelowHp - 1e-9));
+
+    /// <summary>
+    /// Steps of the look (stage R9e): the condition plus how many of the wear and soot stages of
+    /// condition.json the building has reached (0 = none). A ruin shows the last wear stage, and the
+    /// last soot stage when fire made it.
+    /// </summary>
+    public static ConditionStages StagesOf(BuildingDef def, BuildingState state, ConditionSettings settings) =>
+        new(Of(def, state, settings), Stage(state.Wear, settings.WearStages), Stage(state.Scorch, settings.SootStages),
+            settings.WearStages.Count, settings.SootStages.Count);
+
+    public static ConditionStages StagesOf(Ruin ruin, ConditionSettings settings) =>
+        new(BuildingCondition.Ruin, settings.WearStages.Count, ruin.Cause == BuildingDestroyed.Fire ? settings.SootStages.Count : 0,
+            settings.WearStages.Count, settings.SootStages.Count);
+
+    /// <summary>How many of the rising thresholds the value has reached.</summary>
+    public static int Stage(double value, IReadOnlyList<double> thresholds)
+    {
+        var n = 0;
+        while (n < thresholds.Count && value >= thresholds[n] - 1e-12) n++;
+        return n;
+    }
 
     /// <summary>Whether the building works fully: neither damaged nor a ruin.</summary>
     public static bool Works(BuildingCondition condition) => condition is BuildingCondition.Intact or BuildingCondition.Worn;

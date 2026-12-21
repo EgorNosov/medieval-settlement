@@ -1,3 +1,4 @@
+using Settlement.Simulation.Buildings;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Creative;
 using Settlement.Simulation.Population;
@@ -210,4 +211,71 @@ public sealed record FinishAllConstructionCommand : IGameCommand
         }
         CreativeGuard.Changed(c);
     }
+}
+
+/// <summary>What the creative condition tool does to a building (stage R9e).</summary>
+public enum ConditionTool
+{
+    /// <summary>Wear up to the next wear stage of condition.json.</summary>
+    Age,
+    /// <summary>Takes creative.json damageStep of the hit points; at none left the building is a ruin.</summary>
+    Damage,
+    /// <summary>Soot up to the next soot stage of condition.json.</summary>
+    Soot,
+    /// <summary>As new: no wear, full hit points, no soot, no repair open.</summary>
+    Renew,
+}
+
+/// <summary>
+/// Creative tool (stage R9e): ages, damages, soots or renews a finished building, so every
+/// condition, its look and its repair can be tried by hand. The usual rules then take over (a
+/// repair site opens on the next tick as it would for any worn building).
+/// </summary>
+public sealed record ChangeConditionCommand(BuildingId Id, ConditionTool Tool) : IGameCommand
+{
+    public const string Cause = "creative";
+
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        var w = c.World;
+        if (w.GetBuilding(Id) is not { } b || w.GetState(Id) is not { IsComplete: true } state || !Enum.IsDefined(Tool))
+        {
+            c.Reject(this, PlacementError.NotFound);
+            return;
+        }
+        var def = w.Defs.Building(b.DefId);
+        var settings = w.Defs.Condition;
+        switch (Tool)
+        {
+            case ConditionTool.Age:
+                state.Wear = NextStage(state.Wear, settings.WearStages);
+                break;
+            case ConditionTool.Soot:
+                state.Scorch = NextStage(state.Scorch, settings.SootStages);
+                break;
+            case ConditionTool.Damage:
+                state.Hp = Math.Max(0, state.Hp - def.Hp * w.Defs.Creative.DamageStep);
+                if (state.Hp <= 1e-9)
+                {
+                    var ruin = w.DestroyBuilding(Id, Cause);
+                    c.Events.Publish(new Threats.BuildingDestroyed(Id, b.DefId, Cause));
+                    c.Events.Publish(new BuildingRemoved(Id));
+                    if (ruin is not null) c.Events.Publish(new RuinAppeared(Id));
+                    return;
+                }
+                break;
+            case ConditionTool.Renew:
+                w.CancelRepair(Id);
+                state.Wear = 0;
+                state.Hp = def.Hp;
+                state.Scorch = 0;
+                break;
+        }
+        c.Events.Publish(new BuildingSettingsChanged(Id));
+    }
+
+    /// <summary>The first stage above the value (the last one when it is past them all).</summary>
+    private static double NextStage(double value, IReadOnlyList<double> stages) =>
+        stages.FirstOrDefault(s => s > value + 1e-9, stages[^1]);
 }

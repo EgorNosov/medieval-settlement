@@ -577,6 +577,12 @@ public sealed class GameWorld
             ? BuildingConditionRules.Of(Defs.Building(b.DefId), state, Defs.Condition)
             : _ruins.ContainsKey(id.Value) ? BuildingCondition.Ruin : BuildingCondition.Intact;
 
+    /// <summary>Condition and wear and soot stages of a building or a ruin (stage R9e), for the look.</summary>
+    public ConditionStages StagesOf(BuildingId id) =>
+        GetBuilding(id) is { } b && GetState(id) is { } state
+            ? BuildingConditionRules.StagesOf(Defs.Building(b.DefId), state, Defs.Condition)
+            : _ruins.TryGetValue(id.Value, out var ruin) ? BuildingConditionRules.StagesOf(ruin, Defs.Condition) : default;
+
     /// <summary>Units a worker of this building carries per trip: the base plus its combinations' bonus.</summary>
     public int CarryCapacityOf(BuildingId? workplace) =>
         Defs.Population.CarryCapacity + (workplace is { } id ? Combos.BonusOf(id).Carry : 0);

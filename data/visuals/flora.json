@@ -74,6 +74,7 @@
     "chopping_block": { "shape": "stump",    "height": [0.5, 0.6], "width": [0.65, 0.75], "trunk": "#5b4632", "colors": ["#7a5536", "#b08455", "#d9b47e"], "accent": "#8d9096", "variants": 4, "layer": "standing" },
     "stone_blocks":{ "shape": "stone_blocks","height": [0.9, 1.2], "width": [1.6, 2.2], "trunk": "#5c574f", "colors": ["#7a756b", "#a39d90", "#cfc8b8"], "variants": 4, "layer": "standing" },
     "ore_pile":    { "shape": "ore_pile",    "height": [0.6, 0.8], "width": [1.4, 1.8], "trunk": "#4a3a30", "colors": ["#3e3430", "#5e5048", "#857266"], "accent": "#9a4a2a", "variants": 3, "layer": "standing" },
+    "debris":      { "shape": "debris",      "height": [0.2, 0.3], "width": [1.4, 1.9], "trunk": "#4a3626", "colors": ["#3e2e20", "#6e5238", "#9c7c58"], "variants": 4, "layer": "standing" },
     "rubble":      { "shape": "rubble",      "height": [0.4, 0.6], "width": [1.6, 2.4], "trunk": "#4a3626", "colors": ["#6d675d", "#8f887b", "#b8b0a0"], "variants": 4, "layer": "standing" },
     "basket":      { "shape": "basket",      "height": [0.4, 0.5], "width": [0.5, 0.6], "trunk": "#5a4330", "colors": ["#7a6038", "#a88a58", "#cfb27e"], "accent": "#8e2a3a", "variants": 2, "layer": "standing" },
     "trough":      { "shape": "trough",      "height": [0.5, 0.6], "width": [1.6, 2.0], "trunk": "#5a4330", "colors": ["#4e3a26", "#7e5e3c", "#a8845a"], "accent": "#4b7484", "variants": 6, "layer": "standing" },

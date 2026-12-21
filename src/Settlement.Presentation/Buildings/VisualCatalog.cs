@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Settlement.Core.Defs;
+using Settlement.Simulation.Buildings;
 using Settlement.Presentation.Colour;
 using Settlement.Presentation.Flora;
 using Settlement.Presentation.Roads;
@@ -28,10 +29,15 @@ public sealed class VisualCatalog
     };
 
     private readonly Dictionary<string, BuildingLook> _buildings;
+    private readonly IReadOnlyDictionary<BuildingCondition, ConditionDecor> _conditions;
+
+    /// <summary>How a condition changes a building's yard (none for a condition without an entry).</summary>
+    public ConditionDecor DecorOf(BuildingCondition condition) => _conditions.GetValueOrDefault(condition, ConditionDecor.None);
 
     private VisualCatalog(Dictionary<string, BuildingLook> buildings, BuildingStyle style, IReadOnlyDictionary<string, int> comboProps,
-        TerrainLook terrain, RoadLook roads, FloraLook flora, SeasonLook seasons)
+        TerrainLook terrain, RoadLook roads, FloraLook flora, SeasonLook seasons, IReadOnlyDictionary<BuildingCondition, ConditionDecor> conditions)
     {
+        _conditions = conditions;
         Flora = flora;
         Seasons = seasons;
         FloraSeasons = new FloraSeasons(flora, seasons);
@@ -218,10 +224,29 @@ public sealed class VisualCatalog
             comboProps[id] = Prop(prop, where);
         }
 
+        // Yards by condition (stage R9e): props, and plants too (weeds on a ruin).
+        var conditions = new Dictionary<BuildingCondition, ConditionDecor>();
+        foreach (var (key, data) in file.Conditions ?? [])
+        {
+            var where = $"{BuildingsFile}: conditions '{key}'";
+            if (!Enum.TryParse<BuildingCondition>(key, ignoreCase: true, out var condition)) { errors.Add($"{where}: unknown condition"); continue; }
+            var keep = data.Keep ?? 1;
+            if (keep is < 0 or > 1) errors.Add($"{where}: keep must be within 0..1");
+            var add = (data.Add ?? []).Select((d, i) =>
+            {
+                var count = d.Count ?? [1, 1];
+                if (count.Length != 2 || count[0] < 0 || count[1] < count[0]) errors.Add($"{where} add {i}: count must be [min, max]");
+                var sp = d.Prop is null ? null : flora.Find(d.Prop);
+                if (sp is null) errors.Add($"{where} add {i}: unknown prop or plant '{d.Prop}'");
+                return new DecorRule(sp?.Index ?? 0, d.At ?? DecorPlace.Around, count.Length == 2 ? count[0] : 1, count.Length == 2 ? count[1] : 1);
+            }).ToList();
+            conditions[condition] = new ConditionDecor(keep, add);
+        }
+
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
         var terrain = terrainJson is null ? TerrainLook.FromDefs(defs) : TerrainLook.Parse(terrainJson, defs);
         var roads = roadsJson is null ? RoadLook.Default : RoadLook.Parse(roadsJson);
-        return new VisualCatalog(looks, style, comboProps, terrain, roads, flora, seasons) { Light = light };
+        return new VisualCatalog(looks, style, comboProps, terrain, roads, flora, seasons, conditions) { Light = light };
     }
 
     private sealed class BuildingsFileData
@@ -231,6 +256,13 @@ public sealed class VisualCatalog
         public PartData? Defaults { get; set; }
         public Dictionary<string, BuildingData>? Buildings { get; set; }
         public Dictionary<string, string>? Combos { get; set; }
+        public Dictionary<string, ConditionDecorData>? Conditions { get; set; }
+    }
+
+    private sealed class ConditionDecorData
+    {
+        public double? Keep { get; set; }
+        public DecorData[]? Add { get; set; }
     }
 
     private sealed class MaterialData

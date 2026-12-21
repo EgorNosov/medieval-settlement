@@ -40,6 +40,8 @@ public partial class Hud : CanvasLayer
     private Label _mode = null!;
     private Label _status = null!;
     private PanelContainer _infoPanel = null!;
+    /// <summary>Width of the selection panel's text, pixels.</summary>
+    private const float InfoWidth = 420;
     private PanelContainer _confirmPanel = null!;
     private Label _confirmText = null!;
     private (int Squad, int Party)? _pendingAttack;
@@ -68,6 +70,8 @@ public partial class Hud : CanvasLayer
     private VBoxContainer _debugButtons = null!;
     private HBoxContainer _trainButtons = null!;
     private HBoxContainer _ruinButtons = null!;
+    private HBoxContainer _repairButtons = null!;
+    private HBoxContainer _conditionButtons = null!;
     private HBoxContainer _soldierButtons = null!;
     private int _squadIndex;
     private readonly List<IDisposable> _subscriptions = [];
@@ -257,6 +261,10 @@ public partial class Hud : CanvasLayer
         _infoTitle.AddThemeFontSizeOverride("font_size", 18);
         _infoBody = AddLabel(info, "", 0);
         _infoBody.AddThemeFontSizeOverride("font_size", 14);
+        // A fixed width with wrapped lines: the panel no longer jumps sideways (and moves its
+        // buttons) when a longer line appears.
+        _infoBody.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _infoBody.CustomMinimumSize = new Vector2(InfoWidth, 0);
         _labourButtons = new HBoxContainer();
         info.AddChild(_labourButtons);
         AddButton(_labourButtons, "prio_down", "Пріор −", () => Labour((id, s) => new SetBuildingPriorityCommand(id, s.Priority - 1)));
@@ -290,6 +298,30 @@ public partial class Hud : CanvasLayer
         {
             if (_tools.Selected is { } id) { _sim.Enqueue(new RestoreRuinCommand(id)); _infoRefresh = 0; }
         });
+        // Repair priority (stage R9e): off, normal, high, urgent; the chosen one is pressed.
+        _repairButtons = new HBoxContainer { Name = "RepairButtons" };
+        info.AddChild(_repairButtons);
+        AddLabel(_repairButtons, "Ремонт:", 0);
+        foreach (var priority in Enum.GetValues<RepairPriority>())
+        {
+            var p = priority;
+            var label = p switch { RepairPriority.Off => "Ні", RepairPriority.Normal => "Звич.", RepairPriority.High => "Висок.", _ => "Термін." };
+            var key = "repair:" + p.ToString().ToLowerInvariant();
+            AddButton(_repairButtons, key, label, () =>
+            {
+                if (_tools.Selected is { } id) { _sim.Enqueue(new SetRepairPriorityCommand(id, p)); _infoRefresh = 0; }
+            });
+            var button = Buttons[key];
+            button.ToggleMode = true;
+            button.TooltipText = "Пріоритет ремонту: " + Units.Describe(p);
+        }
+        // Creative condition tool (stage R9e): age, damage, soot or renew the selected building.
+        _conditionButtons = new HBoxContainer { Name = "ConditionButtons" };
+        info.AddChild(_conditionButtons);
+        AddButton(_conditionButtons, "cr:age", "Постарити", () => Condition(ConditionTool.Age));
+        AddButton(_conditionButtons, "cr:damage", "Пошкодити", () => Condition(ConditionTool.Damage));
+        AddButton(_conditionButtons, "cr:soot", "Закоптити", () => Condition(ConditionTool.Soot));
+        AddButton(_conditionButtons, "cr:renew", "Як нова", () => Condition(ConditionTool.Renew));
         _trainButtons = new HBoxContainer { Name = "TrainButtons" };
         info.AddChild(_trainButtons);
         _soldierButtons = new HBoxContainer();
@@ -739,6 +771,11 @@ public partial class Hud : CanvasLayer
 
     // ---------- Creative mode ----------
 
+    private void Condition(ConditionTool tool)
+    {
+        if (_tools.Selected is { } id) Creative(new ChangeConditionCommand(id, tool));
+    }
+
     private void Creative(IGameCommand command)
     {
         _sim.Enqueue(command);
@@ -1112,6 +1149,7 @@ public partial class Hud : CanvasLayer
         if (cause == BuildingDestroyed.Fire) return "пожежа";
         if (cause == BuildingDestroyed.Decay) return "занепад";
         if (cause == DebugWreckBuildingCommand.Cause) return "налагодження";
+        if (cause == ChangeConditionCommand.Cause) return "творчий інструмент";
         if (defs.Threats.Enemies.FirstOrDefault(e => e.Id == cause) is { } enemy) return enemy.Name.ToLowerInvariant();
         if (defs.Threats.Diseases.FirstOrDefault(d => d.Id == cause) is { } disease) return disease.Name.ToLowerInvariant();
         if (defs.TryGetNeedIndex(cause, out var need)) return "брак: " + defs.Needs[need].Name.ToLowerInvariant();
@@ -1253,10 +1291,22 @@ public partial class Hud : CanvasLayer
         _statsBody.Text = text.ToString().Replace("\r\n", "\n").TrimEnd();
     }
 
+    // Rows shown by the last refresh: decided first, applied once at the end, so a row is never
+    // hidden and shown again within a refresh (hiding a button drops a click being made on it).
+    private bool _showRuinRow, _showRepairRow, _showConditionRow;
+
     private void RefreshInfo()
     {
+        _showRuinRow = _showRepairRow = _showConditionRow = false;
+        RefreshInfoPanel();
+        _ruinButtons.Visible = _showRuinRow;
+        _repairButtons.Visible = _showRepairRow;
+        _conditionButtons.Visible = _showConditionRow;
+    }
+
+    private void RefreshInfoPanel()
+    {
         var w = _sim.World;
-        _ruinButtons.Visible = false;
         var defs = w.Defs;
         if (_tools.SelectedSettler is { } sid && w.GetSettler(sid) is { } s)
         {
@@ -1368,6 +1418,7 @@ public partial class Hud : CanvasLayer
                 if (def.Research is { } research)
                     text.AppendLine($"Дослідження: {(w.Research.Current is { } t ? defs.Tech(t).Name : "не вибрано")} · {research.PointsPerCycle:0.#} оч. за {research.WorkTime:0} с роботи");
                 if (def.TradePost) text.AppendLine("Сюди приходять каравани (панель «Торгівля»).");
+                DescribeCondition(text, def, id, state);
                 DescribeThreats(text, def, id, state);
                 DescribeCombos(text, b, id);
                 if (w.BedsOf(id) > 0)
@@ -1396,6 +1447,11 @@ public partial class Hud : CanvasLayer
             Buttons["pause_building"].Text = state.Paused ? "Відновити" : "Пауза";
             _soldierButtons.Visible = false;
             _trainButtons.Visible = def.Barracks is not null && state.Site is null;
+            var ages = state.Site is null && (defs.WearDaysOf(def) > 0 || def.Hp > 0);
+            _showRepairRow = ages;
+            foreach (var p in Enum.GetValues<RepairPriority>())
+                Buttons["repair:" + p.ToString().ToLowerInvariant()].SetPressedNoSignal(state.RepairPriority == p);
+            _showConditionRow = ages && w.Creative.Enabled;
             if (def.Barracks is { } barracksDef)
                 foreach (var unit in defs.Units)
                 {
@@ -1438,9 +1494,39 @@ public partial class Hud : CanvasLayer
         foreach (var key in new[] { "upgrade", "crop_next" }) Buttons[key].Visible = false;
         _trainButtons.Visible = false;
         _soldierButtons.Visible = false;
-        _ruinButtons.Visible = true;
+        _showRuinRow = true;
         Buttons["ruin_clear"].Text = ruin.Clearing is null ? "Розчистити" : "Не розчищати";
         _infoPanel.Visible = true;
+    }
+
+    /// <summary>Condition, wear, soot and repair (stage R9e), all as the simulation has them.</summary>
+    private void DescribeCondition(StringBuilder text, BuildingDef def, BuildingId id, BuildingState state)
+    {
+        var w = _sim.World;
+        var settings = w.Defs.Condition;
+        var condition = w.ConditionOf(id);
+        var wears = w.Defs.WearDaysOf(def) > 0;
+        var line = $"Стан: {Units.Describe(condition)}";
+        if (wears) line += $", знос {state.Wear * 100:0}%";
+        if (state.Scorch > 0) line += $", кіптява {state.Scorch * 100:0}%";
+        text.AppendLine(line);
+        if (condition == BuildingCondition.Damaged)
+            text.AppendLine($"  Працює на {settings.DamagedWorkPenalty * 100:0}% повільніше й не бере участі в комбінаціях");
+        if (wears && state.Wear >= 1 - 1e-9)
+            text.AppendLine($"  Цілком зношена: занепадає ({settings.DecayPerDay * 100:0.#}% міцності на добу)");
+        if (state.Repair is { } repair)
+        {
+            var started = repair.WorkDone > 0 || repair.Delivered.Values.Any(v => v > 0);
+            text.AppendLine($"Ремонт ({Units.Describe(state.RepairPriority)}): {repair.Progress * 100:0}%" + (started ? "" : " — чекає будівельників"));
+            foreach (var (res, need) in repair.Required)
+                text.AppendLine($"  {w.Defs.Resource(res).Name}: {repair.DeliveredAmount(res)}/{need}");
+            text.AppendLine($"  Робота: {repair.WorkDone:0}/{repair.WorkRequired:0} с");
+        }
+        else if (state.RepairPriority == RepairPriority.Off)
+            text.AppendLine("Ремонт вимкнено: будівля старітиме й зрештою стане руїною");
+        else if (wears || def.Hp > 0)
+            text.AppendLine($"Ремонт ({Units.Describe(state.RepairPriority)}) почнеться при зносі {settings.RepairAtWear * 100:0}%"
+                + (def.Hp > 0 ? $" або міцності нижче {settings.RepairBelowHp * 100:0}%" : ""));
     }
 
     private void DescribeThreats(StringBuilder text, BuildingDef def, BuildingId id, BuildingState state)

@@ -245,6 +245,31 @@ public static partial class FloraSprites
                     }
                 break;
             }
+            case FloraShape.Debris:
+            {
+                // Fallen boards and broken shingles (stage R9e: a damaged building's yard): boards
+                // lying crossed at odd angles, one leaning up on the others, chips between them.
+                var prng = new DeterministicRng(seed);
+                var boards = 4 + (int)(seed % 3);
+                for (var k = 0; k < boards; k++)
+                {
+                    var a = yaw + (prng.NextDouble() - 0.5) * 2.2;
+                    var off = along * ((prng.NextDouble() - 0.5) * w * 0.5) + across * ((prng.NextDouble() - 0.5) * w * 0.35);
+                    var lean = k == boards - 1 ? 0.35 : 0.04 * k;
+                    var at = off + new Vec3(0, 0, 0.03 * k + lean * 0.5);
+                    var length = w * (0.45 + 0.3 * prng.NextDouble());
+                    var tone = prng.NextDouble();
+                    Part(at, () => c.Box(at, length, 0.2, 0.05, a, (f, u, v, l) =>
+                        Lit((f == 4 ? sp.Light : sp.Base).Lerp(sp.Dark, 0.5 * tone + 0.3 * SpriteCanvas.Value(u * 6, v * 2, seed)), l)));
+                }
+                for (var k = 0; k < 5; k++)
+                {
+                    var at = along * ((prng.NextDouble() - 0.5) * w * 0.7) + across * ((prng.NextDouble() - 0.5) * w * 0.45);
+                    var size = 0.08 + 0.05 * prng.NextDouble();
+                    Part(at, () => c.Box(at, size, size * 0.7, 0.04, yaw + k, (f, u, v, l) => Lit(sp.Dark, l)));
+                }
+                break;
+            }
             case FloraShape.Basket:
             {
                 c.Cylinder(new Vec3(0, 0, 0), new Vec3(0, 0, 1), h, w / 2, (cap, around, v, l) =>

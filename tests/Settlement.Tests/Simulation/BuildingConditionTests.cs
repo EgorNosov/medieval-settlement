@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Commands;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Persistence;
 using Settlement.Simulation.Threats;
@@ -299,5 +300,96 @@ public class BuildingConditionTests
         Assert.Contains(bad.Errors, e => e.Contains("damagedWorkPenalty"));
         Assert.Contains(bad.Errors, e => e.Contains("wearDays"));
         Assert.Contains(bad.Errors, e => e.Contains("decayPerDay"));
+    }
+
+    [Theory]
+    [InlineData(0.0, 0)]
+    [InlineData(0.24, 0)]
+    [InlineData(0.25, 1)]
+    [InlineData(0.5, 2)]
+    [InlineData(0.74, 2)]
+    [InlineData(1.0, 3)]
+    public void TheLookShowsWearInTheStagesOfTheData(double wear, int stage)
+    {
+        var sim = Sim();
+        var b = House(sim);
+        sim.World.GetState(b.Id)!.Wear = wear;
+        var stages = sim.World.StagesOf(b.Id);
+        Assert.Equal(stage, stages.Wear);
+        Assert.Equal(C.WearStages.Count, stages.WearSteps);
+        Assert.Equal(sim.World.ConditionOf(b.Id), stages.Condition);
+        Assert.Equal(0, stages.Soot);
+    }
+
+    [Fact]
+    public void SootStagesFollowTheStrongestFireAndARepairWipesThem()
+    {
+        var sim = Sim();
+        var b = House(sim);
+        var state = sim.World.GetState(b.Id)!;
+        state.Scorch = C.SootStages[1];
+        Assert.Equal(2, sim.World.StagesOf(b.Id).Soot);
+        state.Scorch = 1;
+        Assert.Equal(C.SootStages.Count, sim.World.StagesOf(b.Id).Soot);
+        sim.World.StartRepair(b.Id);
+        sim.World.CompleteRepair(b.Id);
+        Assert.Equal(new ConditionStages(BuildingCondition.Intact, 0, 0, C.WearStages.Count, C.SootStages.Count), sim.World.StagesOf(b.Id));
+    }
+
+    [Fact]
+    public void ARuinShowsTheLastWearStageAndSootOnlyAfterAFire()
+    {
+        var sim = Sim();
+        var burnt = House(sim);
+        var decayed = House(sim, new Vec2(80, 50));
+        sim.World.DestroyBuilding(burnt.Id, BuildingDestroyed.Fire);
+        sim.World.DestroyBuilding(decayed.Id, BuildingDestroyed.Decay);
+        Assert.Equal(new ConditionStages(BuildingCondition.Ruin, 3, 3, 3, 3), sim.World.StagesOf(burnt.Id));
+        Assert.Equal(new ConditionStages(BuildingCondition.Ruin, 3, 0, 3, 3), sim.World.StagesOf(decayed.Id));
+        Assert.Equal(default, sim.World.StagesOf(new BuildingId(999)));
+    }
+
+    [Fact]
+    public void StagesMustRise()
+    {
+        var bad = Assert.Throws<DefValidationException>(() =>
+            TestData.With(s => s with { Condition = s.Condition with { WearStages = [0.5, 0.3], SootStages = [] } }));
+        Assert.Contains(bad.Errors, e => e.Contains("wearStages"));
+        Assert.Contains(bad.Errors, e => e.Contains("sootStages"));
+    }
+
+    [Fact]
+    public void TheCreativeToolStepsThroughTheStagesAndCanMakeARuin()
+    {
+        var sim = new GameSimulation(D, 777, creative: true);
+        var b = House(sim, sim.World.Map.StartPosition + new Vec2(20, 20));
+        var state = sim.World.GetState(b.Id)!;
+        state.RepairPriority = RepairPriority.Off; // no repair site in the way
+        void Use(ConditionTool tool) { sim.Enqueue(new ChangeConditionCommand(b.Id, tool)); sim.StepOnce(); }
+
+        foreach (var stage in C.WearStages) { Use(ConditionTool.Age); Assert.Equal(stage, state.Wear, 6); }
+        Use(ConditionTool.Age);
+        Assert.Equal(C.WearStages[^1], state.Wear, 6); // stays at the last stage
+        Assert.Equal(BuildingCondition.Worn, sim.World.ConditionOf(b.Id));
+        Use(ConditionTool.Soot);
+        Assert.Equal(1, sim.World.StagesOf(b.Id).Soot);
+        Use(ConditionTool.Renew);
+        Assert.Equal((0.0, 0.0), (state.Wear, state.Scorch));
+
+        var hp = D.Building("house").Hp;
+        Use(ConditionTool.Damage);
+        Assert.Equal(hp * (1 - D.Creative.DamageStep), state.Hp, 6);
+        for (var k = 0; k < 10 && sim.World.GetBuilding(b.Id) is not null; k++) Use(ConditionTool.Damage);
+        Assert.Equal(ChangeConditionCommand.Cause, sim.World.GetRuin(b.Id)?.Cause);
+    }
+
+    [Fact]
+    public void TheCreativeToolIsOnlyForCreativeGames()
+    {
+        var sim = Sim();
+        var b = House(sim);
+        sim.Enqueue(new ChangeConditionCommand(b.Id, ConditionTool.Age));
+        sim.StepOnce();
+        Assert.Equal(0, sim.World.GetState(b.Id)!.Wear, 3);
     }
 }

@@ -457,6 +457,19 @@
       ]
     }
   },
+  // conditions (stage R9e): how the simulation's condition of a building changes its yard — keep is
+  // the share of its own decor that stays, add are props (or plants) put around it as well.
+  // worn: a little less order; damaged: fallen boards; ruin: rubble, boards and weeds, nothing else.
+  "conditions": {
+    "worn":    { "keep": 0.75, "add": [ { "prop": "debris", "at": "around", "count": [0, 1] } ] },
+    "damaged": { "keep": 0.5,  "add": [ { "prop": "debris", "at": "around", "count": [1, 2] } ] },
+    "ruin":    { "keep": 0,    "add": [
+      { "prop": "rubble", "at": "around", "count": [2, 3] },
+      { "prop": "debris", "at": "around", "count": [1, 2] },
+      { "prop": "grass",  "at": "around", "count": [2, 4] },
+      { "prop": "bush",   "at": "back",   "count": [0, 1] }
+    ] }
+  },
   "combos": {
     "timber_yard":  "log_cart",
     "farmstead":    "hay_cart",

@@ -117,6 +117,24 @@ public static class Units
         _ => stage.ToString(),
     };
 
+    public static string Describe(Settlement.Simulation.Buildings.BuildingCondition condition) => condition switch
+    {
+        Settlement.Simulation.Buildings.BuildingCondition.Intact => "ціла",
+        Settlement.Simulation.Buildings.BuildingCondition.Worn => "зношена",
+        Settlement.Simulation.Buildings.BuildingCondition.Damaged => "пошкоджена",
+        Settlement.Simulation.Buildings.BuildingCondition.Ruin => "руїна",
+        _ => condition.ToString(),
+    };
+
+    public static string Describe(Settlement.Simulation.Buildings.RepairPriority priority) => priority switch
+    {
+        Settlement.Simulation.Buildings.RepairPriority.Off => "не ремонтувати",
+        Settlement.Simulation.Buildings.RepairPriority.Normal => "звичайний",
+        Settlement.Simulation.Buildings.RepairPriority.High => "високий",
+        Settlement.Simulation.Buildings.RepairPriority.Urgent => "терміновий",
+        _ => priority.ToString(),
+    };
+
     /// <summary>Statuses that are normal pauses rather than problems (no warning mark).</summary>
     public static bool IsQuiet(WorkStatus status) => status is WorkStatus.Ok or WorkStatus.OutOfSeason or WorkStatus.NoFieldWork;
 
