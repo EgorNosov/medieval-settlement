@@ -7,11 +7,12 @@
   // snow / ice: change per day of the snow cover and of the ice on still water (0..1 of full),
   // added to the day's weather's own. Stage R7: shown on the map only, no effect on the game yet
   // (walking in snow and the like come with the weather stage R10).
+  // wear: how fast buildings wear in the season (stage R9, condition.json; 1 = normal).
   "seasons": [
-    { "id": "spring", "name": "Весна", "days": 12, "growth": 1.0, "snow": -0.25, "ice": -0.3, "daylight": 0.58, "needDecay": { "warmth": 1.0 } },
-    { "id": "summer", "name": "Літо",  "days": 12, "growth": 1.2, "snow": -1, "ice": -1, "daylight": 0.68, "needDecay": { "warmth": 0.3, "water": 1.3 } },
-    { "id": "autumn", "name": "Осінь", "days": 12, "growth": 0.6, "snow": -0.3, "ice": -0.12, "daylight": 0.55, "needDecay": { "warmth": 1.3 } },
-    { "id": "winter", "name": "Зима",  "days": 12, "growth": 0.0, "cropDamage": 1.0, "snow": -0.02, "ice": 0.06, "daylight": 0.48,
+    { "id": "spring", "name": "Весна", "days": 12, "growth": 1.0, "snow": -0.25, "ice": -0.3, "daylight": 0.58, "wear": 1.0, "needDecay": { "warmth": 1.0 } },
+    { "id": "summer", "name": "Літо",  "days": 12, "growth": 1.2, "snow": -1, "ice": -1, "daylight": 0.68, "wear": 0.9, "needDecay": { "warmth": 0.3, "water": 1.3 } },
+    { "id": "autumn", "name": "Осінь", "days": 12, "growth": 0.6, "snow": -0.3, "ice": -0.12, "daylight": 0.55, "wear": 1.1, "needDecay": { "warmth": 1.3 } },
+    { "id": "winter", "name": "Зима",  "days": 12, "growth": 0.0, "cropDamage": 1.0, "snow": -0.02, "ice": 0.06, "daylight": 0.48, "wear": 1.2,
       "needDecay": { "warmth": 2.0 }, "blockedHarvest": [ "berries" ] }
   ],
   // One weather per day, drawn from the chances of the current season.

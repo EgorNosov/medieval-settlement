@@ -1,3 +1,4 @@
+using Settlement.Simulation.Buildings;
 using Settlement.Core.Geometry;
 using Settlement.Presentation.Buildings;
 using Settlement.Presentation.Iso;
@@ -133,13 +134,6 @@ public class BuildingAssemblyTests
         Assert.Contains(look.VariantFor(2, 0), look.Levels[2]);
     }
 
-    [Theory]
-    [InlineData(1.0, false, BuildingCondition.New)]
-    [InlineData(0.5, false, BuildingCondition.Damaged)]
-    [InlineData(0.9, true, BuildingCondition.Damaged)]
-    public void ConditionFollowsHitPointsAndFire(double hp, bool burning, BuildingCondition expected) =>
-        Assert.Equal(expected, ConditionLook.FromState(hp, burning));
-
     private sealed class NearComparer : IEqualityComparer<double>
     {
         public bool Equals(double a, double b) => Math.Abs(a - b) < 1e-6;
@@ -158,7 +152,7 @@ public class BuildingAssemblyTests
             if (tops.Count == 0) continue;
             withChimney++;
             // The top is where the drawn chimney ends: the highest point of its faces, above its footprint.
-            var faces = BuildingAssembly.Build(rect, v, Catalog.Value.Style, Iso, 1, BuildingCondition.New, 0, 7);
+            var faces = BuildingAssembly.Build(rect, v, Catalog.Value.Style, Iso, 1, BuildingCondition.Intact, 0, 7);
             var highest = faces.Max(f => f.Points.Max(p => p.Z));
             foreach (var top in tops)
             {

@@ -146,6 +146,8 @@ public sealed class BuildingData
     public double Hp { get; set; }
     public double Fire { get; set; }
     public long HearthUntil { get; set; }
+    public double Wear { get; set; }
+    public double Scorch { get; set; }
     public double DefenseCooldown { get; set; }
     public int Priority { get; set; }
     public int WorkerLimit { get; set; }

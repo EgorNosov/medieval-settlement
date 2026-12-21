@@ -1,3 +1,4 @@
+using Settlement.Simulation.Buildings;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -122,10 +123,17 @@ public partial class BuildingView : Node2D
         set { _variantOverride = value; Rebuild(); }
     }
 
-    /// <summary>Condition drawn: from hit points and fire, unless overridden (showcase, stage R9).</summary>
+    /// <summary>Condition drawn: the simulation's (stage R9), unless overridden (showcase only).</summary>
     public BuildingCondition Condition => _conditionOverride ?? _condition;
 
-    /// <summary>Forces a condition (worn and ruined looks are not driven by the game before stage R9).</summary>
+    /// <summary>The building's condition as the simulation decides it (set every frame by the world view).</summary>
+    public BuildingCondition SimCondition
+    {
+        get => _condition;
+        set { if (_condition == value) return; _condition = value; if (_conditionOverride is null) Rebuild(); }
+    }
+
+    /// <summary>Forces a condition: only the showcase and the bench do (the automated test checks that the game never does).</summary>
     public BuildingCondition? ConditionOverride
     {
         get => _conditionOverride;
@@ -228,9 +236,7 @@ public partial class BuildingView : Node2D
         set
         {
             if (Mathf.IsEqualApprox(_fire, value, 0.01f)) return;
-            var was = _fire > 0;
             _fire = value;
-            if (was != value > 0) UpdateCondition();
             QueueRedraw();
         }
     }
@@ -239,7 +245,7 @@ public partial class BuildingView : Node2D
     public float HpShare
     {
         get => _hp;
-        set { if (Mathf.IsEqualApprox(_hp, value, 0.005f)) return; _hp = value; UpdateCondition(); QueueRedraw(); }
+        set { if (Mathf.IsEqualApprox(_hp, value, 0.005f)) return; _hp = value; QueueRedraw(); }
     }
 
     /// <summary>Small text at the corner (soldiers in a tower: "2/3").</summary>
@@ -282,14 +288,6 @@ public partial class BuildingView : Node2D
     public override void _ExitTree()
     {
         if (IsInstanceValid(_ground)) _ground.QueueFree();
-    }
-
-    private void UpdateCondition()
-    {
-        var c = ConditionLook.FromState(_hp, _fire > 0);
-        if (c == _condition) return;
-        _condition = c;
-        Rebuild();
     }
 
     private static ShaderMaterial MaterialFor(BuildingCondition condition, bool burning)
@@ -358,7 +356,7 @@ public partial class BuildingView : Node2D
         if (_look is null) return;
         var ghost = _ghost != GhostState.None;
         var built = !ghost && _siteProgress is { } p ? p : 1.0;
-        var condition = ghost ? BuildingCondition.New : Condition;
+        var condition = ghost ? BuildingCondition.Intact : Condition;
         _faces = BuildingAssembly.Build(_footprint, Variant, _visuals.Style, Units.Iso, built, condition, _sailAngle, _id);
         Material = MaterialFor(condition, !ghost && _fire > 0);
 

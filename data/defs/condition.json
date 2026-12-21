@@ -1,0 +1,16 @@
+{
+  // Condition of buildings (redesign stage R9). The simulation alone decides it; the look follows.
+  //   intact  — wear below wornAt and hit points at least damagedBelow;
+  //   worn    — wear at least wornAt: works as usual (no penalty), a sign that it needs care;
+  //   damaged — hit points below damagedBelow, or burning: works slower, no combinations;
+  //   ruin    — hit points 0 (fire, enemies, decay): what is left of the building.
+  // Wear (0..1) grows every day a finished building stands: 1 / wearDays a day, times the season's
+  // "wear" (climate.json). A building's own "wearDays" (buildings.json) overrides the default; 0 =
+  // it never wears (fields). A building worn out completely decays: it loses decayPerDay of its
+  // hit points a day (not while burning), so a neglected one becomes damaged and later a ruin.
+  "wornAt": 0.5,
+  "damagedBelow": 0.6,
+  "damagedWorkPenalty": 0.15, // workers of a damaged building work this much slower
+  "wearDays": 96,             // two years from new to worn out (worn after one)
+  "decayPerDay": 0.02         // a worn-out building: damaged after 20 days, a ruin after 50
+}

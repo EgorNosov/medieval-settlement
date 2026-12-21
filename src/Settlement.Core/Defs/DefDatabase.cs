@@ -34,6 +34,7 @@ public sealed partial class DefDatabase
     public const string CreativeFile = "creative.json";
     public const string DiplomacyFile = "diplomacy.json";
     public const string CombosFile = "combos.json";
+    public const string ConditionFile = "condition.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -110,6 +111,9 @@ public sealed partial class DefDatabase
     public DiplomacySettings Diplomacy => Set.Diplomacy;
     public IReadOnlyList<FactionDef> Factions => Set.Diplomacy.Factions;
     public CombosSettings CombosSettings => Set.Combos;
+    public ConditionSettings Condition => Set.Condition;
+    /// <summary>Days the building takes to wear out completely; 0 = it never wears.</summary>
+    public double WearDaysOf(BuildingDef def) => def.WearDays ?? Set.Condition.WearDays;
     /// <summary>Building combinations (empty when disabled).</summary>
     public IReadOnlyList<ComboDef> Combos => Set.Combos.Enabled ? Set.Combos.Combos : [];
     public ComboDef Combo(string id) => Set.Combos.Combos.First(c => c.Id == id);
@@ -144,6 +148,7 @@ public sealed partial class DefDatabase
             Creative = Read<CreativeSettings>(directory, CreativeFile),
             Diplomacy = Read<DiplomacySettings>(directory, DiplomacyFile),
             Combos = Read<CombosSettings>(directory, CombosFile),
+            Condition = Read<ConditionSettings>(directory, ConditionFile),
         });
     }
 
@@ -510,6 +515,7 @@ public sealed partial class DefDatabase
         ValidateStage5(s, errors, colour, resourceIds);
         ValidateDiplomacy(s, errors, colour, resourceIds);
         ValidateCombos(s, errors);
+        ValidateCondition(s, errors);
 
         return errors;
     }
@@ -800,6 +806,20 @@ public sealed partial class DefDatabase
         }
     }
 
+    private static void ValidateCondition(DefSet s, List<string> errors)
+    {
+        var c = s.Condition;
+        if (c.WornAt is <= 0 or > 1) errors.Add($"{ConditionFile}: wornAt must be within (0, 1]");
+        if (c.DamagedBelow is <= 0 or > 1) errors.Add($"{ConditionFile}: damagedBelow must be within (0, 1]");
+        if (c.DamagedWorkPenalty is < 0 or >= 1) errors.Add($"{ConditionFile}: damagedWorkPenalty must be within [0, 1)");
+        if (c.WearDays <= 0) errors.Add($"{ConditionFile}: wearDays must be positive");
+        if (c.DecayPerDay < 0) errors.Add($"{ConditionFile}: decayPerDay must not be negative");
+        foreach (var b in s.Buildings)
+            if (b.WearDays is < 0) errors.Add($"building '{b.Id}': wearDays must not be negative");
+        foreach (var season in s.Climate.Seasons)
+            if (season.Wear < 0) errors.Add($"season '{season.Id}': wear must not be negative");
+    }
+
     private static void ValidateCombos(DefSet s, List<string> errors)
     {
         var c = s.Combos;
@@ -815,7 +835,6 @@ public sealed partial class DefDatabase
             if (!buildings.ContainsKey(x.A) || !buildings.ContainsKey(x.B)) errors.Add($"{where}: unknown building '{(buildings.ContainsKey(x.A) ? x.B : x.A)}'");
             if (x.Within < 0 || x.Within > 50) errors.Add($"{where}: within must be 0..50 m");
             if (x.MaxPerA < 1 || x.MaxPerB < 1) errors.Add($"{where}: maxPerA and maxPerB must be at least 1");
-            if (x.MinHpShare is < 0 or > 1) errors.Add($"{where}: minHpShare must be within 0..1");
             if (x.Bonuses.Count == 0) errors.Add($"{where}: needs at least one bonus");
             foreach (var bonus in x.Bonuses)
             {

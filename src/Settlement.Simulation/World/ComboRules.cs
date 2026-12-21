@@ -54,13 +54,14 @@ public sealed class ComboState
 /// </summary>
 public static class ComboRules
 {
-    /// <summary>Whether a building can take part in a combination now (finished, not burning, whole enough).</summary>
-    public static bool Eligible(GameWorld w, BuildingId id, double minHpShare)
+    /// <summary>
+    /// Whether a building can take part in a combination now: finished and working (neither damaged
+    /// nor burning), by the one condition rule of the simulation (stage R9).
+    /// </summary>
+    public static bool Eligible(GameWorld w, BuildingId id)
     {
-        if (w.GetBuilding(id) is not { } b || w.GetState(id) is not { } s) return false;
-        if (!s.IsComplete || s.Burning) return false;
-        var maxHp = w.Defs.Building(b.DefId).Hp;
-        return maxHp <= 0 || s.Hp >= maxHp * minHpShare - 1e-9;
+        if (w.GetBuilding(id) is null || w.GetState(id) is not { } s) return false;
+        return s.IsComplete && BuildingConditionRules.Works(w.ConditionOf(id));
     }
 
     /// <summary>Active pairs and capped bonuses for the world as it is.</summary>
@@ -109,7 +110,7 @@ public static class ComboRules
     /// </summary>
     private static List<ActiveCombo> Match(GameWorld w, ComboDef rule, List<Building> buildings, Building? extra)
     {
-        bool Ok(Building b) => extra is not null && b.Id == extra.Id || Eligible(w, b.Id, rule.MinHpShare);
+        bool Ok(Building b) => extra is not null && b.Id == extra.Id || Eligible(w, b.Id);
         var all = extra is null ? buildings : [.. buildings, extra];
         var aSide = all.Where(b => b.DefId == rule.A && Ok(b)).ToList();
         var bSide = all.Where(b => b.DefId == rule.B && Ok(b)).ToList();
@@ -225,7 +226,7 @@ public static class ComboRules
                 var pairs = me.DefId == rule.A && other.DefId == rule.B || me.DefId == rule.B && other.DefId == rule.A;
                 if (!pairs || me.Footprint.GapTo(other.Footprint) > rule.Within + 1e-9) continue;
                 if (w.Combos.Active.Any(c => c.Combo == rule.Id && (c.A == id && c.B == other.Id || c.B == id && c.A == other.Id))) continue;
-                var reason = Why(w, id, rule.MinHpShare, "ця будівля") ?? Why(w, other.Id, rule.MinHpShare, $"«{w.Defs.Building(other.DefId).Name}»");
+                var reason = Why(w, id, "ця будівля") ?? Why(w, other.Id, $"«{w.Defs.Building(other.DefId).Name}»");
                 if (reason is null)
                 {
                     // Both are fine: one of them already has as many partners as the rule allows.
@@ -240,13 +241,16 @@ public static class ComboRules
     }
 
     /// <summary>Why a building cannot take part in a combination now, or null if it can.</summary>
-    private static string? Why(GameWorld w, BuildingId id, double minHpShare, string who)
+    private static string? Why(GameWorld w, BuildingId id, string who)
     {
         if (w.GetBuilding(id) is not { } b || w.GetState(id) is not { } s) return $"{who} зникла";
         if (!s.IsComplete) return $"{who} ще будується";
         if (s.Burning) return $"{who} горить";
-        var maxHp = w.Defs.Building(b.DefId).Hp;
-        if (maxHp > 0 && s.Hp < maxHp * minHpShare - 1e-9) return $"{who} пошкоджена ({s.Hp / maxHp * 100:0} % міцності, треба {minHpShare * 100:0} %)";
+        if (w.ConditionOf(id) == BuildingCondition.Damaged)
+        {
+            var maxHp = w.Defs.Building(b.DefId).Hp;
+            return $"{who} пошкоджена ({s.Hp / maxHp * 100:0} % міцності, треба {w.Defs.Condition.DamagedBelow * 100:0} %)";
+        }
         return null;
     }
 
@@ -278,6 +282,6 @@ public static class ComboRules
         var a = defs.Building(rule.A).Name;
         var b = defs.Building(rule.B).Name;
         var limits = (rule.MaxPerA > 1 ? $"; один «{a}» — до {rule.MaxPerA} пар" : "") + (rule.MaxPerB > 1 ? $"; один «{b}» — до {rule.MaxPerB} пар" : "");
-        return $"«{a}» і «{b}» не далі {rule.Within:0.#} м одна від одної; обидві добудовані, не горять, міцність ≥ {rule.MinHpShare * 100:0} %{limits}";
+        return $"«{a}» і «{b}» не далі {rule.Within:0.#} м одна від одної; обидві добудовані, не горять і не пошкоджені (міцність ≥ {defs.Condition.DamagedBelow * 100:0} %){limits}";
     }
 }

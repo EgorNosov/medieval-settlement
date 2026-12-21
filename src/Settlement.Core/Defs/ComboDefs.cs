@@ -23,8 +23,7 @@ public sealed record ComboBonusDef
 
 /// <summary>
 /// A building combination: two building types standing close give their own bonuses. Active when
-/// both buildings are finished, not burning and at least <see cref="MinHpShare"/> whole, and the
-/// gap between their footprints is at most <see cref="Within"/> metres.
+/// both buildings work (finished, neither damaged nor burning: condition.json) and the gap between their footprints is at most <see cref="Within"/> metres.
 /// </summary>
 public sealed record ComboDef
 {
@@ -38,8 +37,6 @@ public sealed record ComboDef
     /// <summary>How many partners one building of type A (B) may pair with in this combination.</summary>
     public int MaxPerA { get; init; } = 1;
     public int MaxPerB { get; init; } = 1;
-    /// <summary>Both buildings need at least this share of their hit points.</summary>
-    public double MinHpShare { get; init; } = 0.6;
     public List<ComboBonusDef> Bonuses { get; init; } = [];
 }
 

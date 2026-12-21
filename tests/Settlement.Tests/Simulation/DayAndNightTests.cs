@@ -155,7 +155,7 @@ public class DayAndNightTests
         sim.World.GetState(house.Id)!.HearthUntil = 4321;
 
         var file = SaveFile.Write(sim);
-        Assert.Equal(6, SaveFile.ReadHeader(file).Version);
+        Assert.Equal(SaveFile.FormatVersion, SaveFile.ReadHeader(file).Version);
         var loaded = SaveFile.Load(D, file);
         Assert.Equal(DayPhase.Dusk, loaded.World.Creative.TimeOfDay);
         Assert.Equal(4321, loaded.World.GetState(house.Id)!.HearthUntil);

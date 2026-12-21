@@ -1091,7 +1091,8 @@ public partial class Hud : CanvasLayer
     private string CauseName(string cause)
     {
         var defs = _sim.World.Defs;
-        if (cause == "fire") return "пожежа";
+        if (cause == BuildingDestroyed.Fire) return "пожежа";
+        if (cause == BuildingDestroyed.Decay) return "занепад";
         if (defs.Threats.Enemies.FirstOrDefault(e => e.Id == cause) is { } enemy) return enemy.Name.ToLowerInvariant();
         if (defs.Threats.Diseases.FirstOrDefault(d => d.Id == cause) is { } disease) return disease.Name.ToLowerInvariant();
         if (defs.TryGetNeedIndex(cause, out var need)) return "брак: " + defs.Needs[need].Name.ToLowerInvariant();

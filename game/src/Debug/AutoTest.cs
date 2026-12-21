@@ -1,3 +1,4 @@
+using Settlement.Simulation.Buildings;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -1056,7 +1057,8 @@ public partial class AutoTest : Node
             cam.CenterOn(Bridge.Units.ToScreen(burning.Position));
             await Frames(15);
             Check("fire drawn and announced", view.GetBuildingView(burning.Id)!.Fire > 0 && hud.AlertLabel.Text.Contains("Пожежі"), hud.AlertLabel.Text);
-            Check("burning building looks damaged", view.GetBuildingView(burning.Id)!.Condition == Settlement.Presentation.Buildings.BuildingCondition.Damaged);
+            Check("burning building looks damaged", view.GetBuildingView(burning.Id)!.Condition == Settlement.Simulation.Buildings.BuildingCondition.Damaged);
+            CheckConditionsMatch("a fire");
             await Shot("22_fire");
             var settled = await StepUntil(() => world.Buildings.All(b => !world.GetState(b.Id)!.Burning), 20000);
             Check("fire is put out or burns down", settled);
@@ -1653,6 +1655,7 @@ public partial class AutoTest : Node
         await ClickButton("creative");
         await CheckPeopleLife(world);
         await CheckDayAndNight(world);
+        CheckConditionsMatch("the night");
         await CheckWinterSave();
 
         // ---------- Load from the main menu ----------
@@ -1821,6 +1824,20 @@ public partial class AutoTest : Node
     }
 
     /// <summary>A winter game (stage R7) saved and loaded: the same snow, ice, plants and clothes.</summary>
+    /// <summary>
+    /// Stage R9: every building is drawn in the condition the simulation decides, and no condition
+    /// is forced in the game (only the showcase and the bench force one).
+    /// </summary>
+    private void CheckConditionsMatch(string when)
+    {
+        var world = _main.Sim.World;
+        var wrong = world.Buildings
+            .Where(b => _main.WorldView.GetBuildingView(b.Id) is not { } v || v.ConditionOverride is not null || v.Condition != world.ConditionOf(b.Id))
+            .Select(b => $"{b.DefId}: {_main.WorldView.GetBuildingView(b.Id)?.Condition} vs {world.ConditionOf(b.Id)}")
+            .ToList();
+        Check($"buildings look as the simulation says ({when})", wrong.Count == 0, string.Join(", ", wrong.Take(5)));
+    }
+
     private async Task CheckWinterSave()
     {
         var sim = _main.Sim;
@@ -1850,6 +1867,7 @@ public partial class AutoTest : Node
         var lightNow = _main.WorldView.Atmosphere.Light;
         Check("save loads with the same time of day and light", Math.Abs(lightNow.Ambient.Luma - light.Ambient.Luma) < 0.01
             && Math.Abs(lightNow.Glow - light.Glow) < 0.02, $"{light.Ambient.ToHex()} -> {lightNow.Ambient.ToHex()}");
+        CheckConditionsMatch("after loading");
         await Shot("32b_winter_loaded");
     }
 

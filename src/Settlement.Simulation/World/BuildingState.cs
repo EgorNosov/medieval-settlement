@@ -63,6 +63,10 @@ public sealed class BuildingState
     /// <summary>Fire intensity 0..1; 0 = not burning.</summary>
     public double Fire { get; set; }
     public bool Burning => Fire > 0;
+    /// <summary>Wear 0..1 (stage R9): grows while the building stands; see condition.json.</summary>
+    public double Wear { get; set; }
+    /// <summary>Soot left by fire 0..1 (stage R9): the strongest fire it has seen since its last repair.</summary>
+    public double Scorch { get; set; }
     /// <summary>Tick until which the hearth burns (fuel used at home, stage R8: smoke and glow only); 0 = cold.</summary>
     public long HearthUntil { get; set; }
     /// <summary>Soldiers inside a tower.</summary>

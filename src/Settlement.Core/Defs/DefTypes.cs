@@ -117,6 +117,11 @@ public sealed record BuildingDef
     public BarracksDef? Barracks { get; init; }
     /// <summary>Sick settlers are treated here while a worker is present.</summary>
     public HealingDef? Healing { get; init; }
+    /// <summary>
+    /// Days a finished building takes to wear out completely (stage R9); null = condition.json's
+    /// <see cref="ConditionSettings.WearDays"/>, 0 = it never wears (fields).
+    /// </summary>
+    public double? WearDays { get; init; }
 }
 
 public sealed record FarmingDef
@@ -369,6 +374,25 @@ public sealed record DefSet
     public CreativeSettings Creative { get; init; } = new();
     public DiplomacySettings Diplomacy { get; init; } = new() { Enabled = false };
     public CombosSettings Combos { get; init; } = new();
+    public ConditionSettings Condition { get; init; } = new();
+}
+
+/// <summary>
+/// Condition of buildings (condition.json, redesign stage R9): wear with time, damage, decay of a
+/// building worn out completely. The simulation alone decides a building's condition from these.
+/// </summary>
+public sealed record ConditionSettings
+{
+    /// <summary>Wear (0..1) from which a building is worn.</summary>
+    public double WornAt { get; init; } = 0.5;
+    /// <summary>A building below this share of its hit points (or burning) is damaged.</summary>
+    public double DamagedBelow { get; init; } = 0.6;
+    /// <summary>Workers of a damaged building work slower by this share.</summary>
+    public double DamagedWorkPenalty { get; init; } = 0.15;
+    /// <summary>Days a building takes to wear out completely, unless its definition says otherwise.</summary>
+    public double WearDays { get; init; } = 96;
+    /// <summary>Share of its hit points a completely worn building loses per day (not while burning).</summary>
+    public double DecayPerDay { get; init; } = 0.02;
 }
 
 /// <summary>Creative mode (creative.json, GDD §13).</summary>
@@ -498,6 +522,8 @@ public sealed record SeasonDef
     public double Ice { get; init; }
     /// <summary>Share of the day the sun is up in the middle of this season (sunrise to sunset).</summary>
     public double Daylight { get; init; } = 0.6;
+    /// <summary>How fast buildings wear in this season (1 = the normal rate, stage R9).</summary>
+    public double Wear { get; init; } = 1;
 }
 
 public sealed record WeatherDef

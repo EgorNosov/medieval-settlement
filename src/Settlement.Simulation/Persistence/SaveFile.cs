@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 6;
+    public const int FormatVersion = 7;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -125,6 +125,10 @@ public static class SaveFile
             case 5:
                 // v6 (redesign R8) keeps the creative time of day and each home's hearth. A v5 game
                 // follows the clock and its hearths are cold until fuel is used again: no change here.
+                break;
+            case 6:
+                // v7 (redesign R9) keeps each building's wear and soot. A v6 building is as good as
+                // new and clean (0, the loader's default), so nothing changes here.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

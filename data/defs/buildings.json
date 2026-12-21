@@ -4,6 +4,7 @@
   // Production recipes live in recipes.json; services/coverage satisfy needs from needs.json.
   // levels: upgrades (level 2, 3…); a missing value keeps the previous level's one.
   // requiresTech: cannot be built (or upgraded to the level) before the technology is researched.
+  // wearDays: days from new to worn out (stage R9, condition.json; 0 = never wears, default there).
   "categories": [
     { "id": "residential",  "name": "Житлові" },
     { "id": "utility",      "name": "Господарські" },
@@ -52,7 +53,7 @@
     { "id": "farm", "name": "Ферма", "category": "agricultural", "width": 10, "depth": 8, "color": "#c9a94f", "label": "Ф",
       "cost": { "wood": 25 }, "buildWork": 15, "workers": 3, "stockLimit": 300, "farming": { "radius": 40 },
       "levels": [ { "cost": { "wood": 20, "tools": 4 }, "buildWork": 15, "requiresTech": "crop_rotation", "workers": 5, "workSpeed": 1.25 } ] },
-    { "id": "field", "name": "Поле", "category": "agricultural", "width": 12, "depth": 12, "color": "#b7a35e", "label": "",
+    { "id": "field", "wearDays": 0, "name": "Поле", "category": "agricultural", "width": 12, "depth": 12, "color": "#b7a35e", "label": "",
       "cost": { "wood": 4 }, "buildWork": 6, "walkable": true, "field": true },
     { "id": "gatherer", "name": "Хатина збирача", "category": "agricultural", "width": 5, "depth": 5, "color": "#9b5a6e", "label": "З",
       "cost": { "wood": 12 }, "buildWork": 10, "workers": 2, "stockLimit": 60,
@@ -63,7 +64,7 @@
     { "id": "trading_post", "name": "Торговий пункт", "category": "trade", "width": 9, "depth": 7, "color": "#c08040", "label": "Тп",
       "cost": { "wood": 40, "stone": 20 }, "buildWork": 30, "tradePost": true, "requiresTech": "commerce" },
 
-    { "id": "well", "name": "Колодязь", "category": "public", "width": 3, "depth": 3, "color": "#6f8fa8", "label": "О",
+    { "id": "well", "wearDays": 192, "name": "Колодязь", "category": "public", "width": 3, "depth": 3, "color": "#6f8fa8", "label": "О",
       "cost": { "stone": 15 }, "buildWork": 15, "services": { "water": 1.0 }, "serviceTime": 3, "waterSource": true, "flammable": false },
     { "id": "tavern", "name": "Таверна", "category": "public", "width": 8, "depth": 6, "color": "#9c5b2e", "label": "Т",
       "cost": { "wood": 35, "stone": 10 }, "buildWork": 30, "services": { "leisure": 0.6 }, "serviceTime": 6 },
@@ -72,12 +73,12 @@
       "cost": { "wood": 20, "stone": 20 }, "buildWork": 30, "coverageNeed": "safety", "coverageRadius": 45, "hp": 300,
       "defense": { "range": 30, "damage": 8, "cooldown": 2, "garrison": 3 } },
     // Walls are placed along a line, one 2×2 m segment per map cell; enemies must break through them.
-    { "id": "palisade", "name": "Частокіл", "category": "defensive", "width": 2, "depth": 2, "color": "#8a6a44", "label": "",
+    { "id": "palisade", "wearDays": 192, "name": "Частокіл", "category": "defensive", "width": 2, "depth": 2, "color": "#8a6a44", "label": "",
       "cost": { "wood": 2 }, "buildWork": 2, "hp": 150, "wall": true },
-    { "id": "stone_wall", "name": "Кам'яна стіна", "category": "defensive", "width": 2, "depth": 2, "color": "#9a958c", "label": "",
+    { "id": "stone_wall", "wearDays": 384, "name": "Кам'яна стіна", "category": "defensive", "width": 2, "depth": 2, "color": "#9a958c", "label": "",
       "cost": { "stone": 3 }, "buildWork": 4, "hp": 500, "wall": true, "flammable": false, "requiresTech": "masonry" },
     // Settlers pass through gates, enemies do not.
-    { "id": "gate", "name": "Ворота", "category": "defensive", "width": 2, "depth": 2, "color": "#6b4f2e", "label": "Г",
+    { "id": "gate", "wearDays": 192, "name": "Ворота", "category": "defensive", "width": 2, "depth": 2, "color": "#6b4f2e", "label": "Г",
       "cost": { "wood": 6 }, "buildWork": 6, "hp": 250, "gate": true },
     { "id": "barracks", "name": "Казарма", "category": "military", "width": 10, "depth": 8, "color": "#7a4b4b", "label": "К",
       "cost": { "wood": 40, "stone": 20 }, "buildWork": 40, "hp": 300,

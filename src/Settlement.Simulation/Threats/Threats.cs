@@ -11,7 +11,12 @@ public sealed record LogEntry(long Day, string EventId, string Text);
 public sealed record ThreatStarted(string EventId, string Text) : IDomainEvent;
 /// <summary>A forced event found nothing to act on and did not happen.</summary>
 public sealed record ThreatImpossible(string EventId) : IDomainEvent;
-public sealed record BuildingDestroyed(BuildingId Id, string DefId, string Cause) : IDomainEvent;
+/// <summary>A building was destroyed: cause "fire", an enemy's id, or <see cref="Decay"/> (stage R9).</summary>
+public sealed record BuildingDestroyed(BuildingId Id, string DefId, string Cause) : IDomainEvent
+{
+    public const string Fire = "fire";
+    public const string Decay = "decay";
+}
 public sealed record FireStarted(BuildingId Id) : IDomainEvent;
 public sealed record FireOut(BuildingId Id) : IDomainEvent;
 public sealed record SettlerFellSick(SettlerId Id, string Disease) : IDomainEvent;

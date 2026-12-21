@@ -447,15 +447,22 @@ public sealed class GameWorld
     public static int WorkersOf(BuildingDef def, int level) => AtLevel(def, level, def.Workers, l => l.Workers);
     public int BedsOf(BuildingId id) => GetBuilding(id) is { } b ? AtLevel(Defs.Building(b.DefId), GetState(id)!.Level, Defs.Building(b.DefId).Beds, l => l.Beds) : 0;
     public static int StorageCapacityOf(BuildingDef def, int level) => AtLevel(def, level, def.StorageCapacity, l => l.StorageCapacity);
-    /// <summary>Work speed multiplier of the building's current level.</summary>
+    /// <summary>Work speed multiplier: the building's level, its combinations, and the damaged penalty (stage R9).</summary>
     public double WorkSpeedOf(BuildingId id)
     {
         if (GetBuilding(id) is not { } b) return 1;
         var def = Defs.Building(b.DefId);
         var level = GetState(id)!.Level;
         var speed = level >= 2 && level - 2 < def.Levels.Count ? def.Levels[level - 2].WorkSpeed : 1;
-        return speed * (1 + Combos.BonusOf(id).WorkSpeed);
+        var damaged = ConditionOf(id) == BuildingCondition.Damaged ? 1 - Defs.Condition.DamagedWorkPenalty : 1;
+        return speed * (1 + Combos.BonusOf(id).WorkSpeed) * damaged;
     }
+
+    /// <summary>Condition of a building (stage R9); <see cref="BuildingCondition.Intact"/> for an unknown id.</summary>
+    public BuildingCondition ConditionOf(BuildingId id) =>
+        GetBuilding(id) is { } b && GetState(id) is { } state
+            ? BuildingConditionRules.Of(Defs.Building(b.DefId), state, Defs.Condition)
+            : BuildingCondition.Intact;
 
     /// <summary>Units a worker of this building carries per trip: the base plus its combinations' bonus.</summary>
     public int CarryCapacityOf(BuildingId? workplace) =>

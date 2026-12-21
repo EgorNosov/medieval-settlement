@@ -1,8 +1,7 @@
 {
   // Building combinations (redesign stage R5). Two building types standing close give bonuses.
-  // A combination is active while both buildings are finished, not burning, have at least
-  // minHpShare of their hit points, and the gap between their footprints is at most `within`
-  // metres. Pairs are matched nearest first: one building of type A takes part in at most maxPerA
+  // A combination is active while both buildings work (finished, neither damaged nor burning:
+  // see condition.json) and the gap between their footprints is at most `within` metres. Pairs are matched nearest first: one building of type A takes part in at most maxPerA
   // pairs of this combination (B: maxPerB), and gets each combination's bonus only once however
   // many partners it has. On top of that the caps below limit the sum over all combinations.
   // Bonus kinds:

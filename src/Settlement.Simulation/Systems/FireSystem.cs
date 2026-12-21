@@ -32,13 +32,16 @@ public sealed class FireSystem : ISimulationSystem
             var def = w.Defs.Building(b.DefId);
             if (!state.Burning)
             {
-                // Repair: a share of the hit points per day while safe.
-                if (state.Hp < def.Hp && !w.Enemies.Any(e => e.Position.DistanceTo(b.Position) < RepairSafeRadius))
+                // TEMP: free repair, a share of the hit points per day while safe; builders take it
+                // over in stage R9c (docs/STATUS.md). A building worn out completely decays instead.
+                if (state.Hp < def.Hp && state.Wear < 1 && !w.Enemies.Any(e => e.Position.DistanceTo(b.Position) < RepairSafeRadius))
                     state.Hp = Math.Min(def.Hp, state.Hp + w.Defs.Threats.RepairPerDay * def.Hp * dt / w.Defs.Calendar.SecondsPerDay);
                 continue;
             }
 
             state.Fire = Math.Min(1, state.Fire + (fire.GrowthPerSecond - damp) * dt);
+            // Soot stays after the fire (stage R9): the strongest fire seen since the last repair.
+            state.Scorch = Math.Max(state.Scorch, Math.Clamp(state.Fire, 0, 1));
             if (state.Fire <= 0)
             {
                 state.Fire = 0;
@@ -65,7 +68,7 @@ public sealed class FireSystem : ISimulationSystem
         foreach (var b in destroyed)
         {
             w.DestroyBuilding(b.Id);
-            c.Events.Publish(new BuildingDestroyed(b.Id, b.DefId, "fire"));
+            c.Events.Publish(new BuildingDestroyed(b.Id, b.DefId, BuildingDestroyed.Fire));
             c.Events.Publish(new BuildingRemoved(b.Id));
         }
     }

@@ -1,3 +1,4 @@
+using Settlement.Simulation.Buildings;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -108,7 +109,7 @@ public partial class Bench : Node
             static double Ms(long t0) => (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             var ids = world.Buildings.Where(b => world.IsComplete(b.Id)).Select(b => b.Id).ToList();
             var t = System.Diagnostics.Stopwatch.GetTimestamp();
-            foreach (var id in ids) wv.SetConditionOverride(id, Settlement.Presentation.Buildings.BuildingCondition.Worn);
+            foreach (var id in ids) wv.SetConditionOverride(id, Settlement.Simulation.Buildings.BuildingCondition.Worn);
             var rebuild = Ms(t);
             await Frames(3);
             t = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -125,7 +126,7 @@ public partial class Bench : Node
             {
                 var id = ids[k * 7 % ids.Count];
                 var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                wv.SetConditionOverride(id, k % 2 == 0 ? Settlement.Presentation.Buildings.BuildingCondition.Damaged : null);
+                wv.SetConditionOverride(id, k % 2 == 0 ? Settlement.Simulation.Buildings.BuildingCondition.Damaged : null);
                 await Frames(1);
                 await Frames(1);
                 frames.Add(Ms(t0));

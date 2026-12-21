@@ -1,0 +1,43 @@
+using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Threats;
+using Settlement.Simulation.World;
+
+namespace Settlement.Simulation.Systems;
+
+/// <summary>
+/// Buildings age (redesign stage R9): every finished building gains wear — 1 / wearDays a day, times
+/// the season's wear (condition.json, buildings.json, climate.json). A building worn out
+/// completely decays: it loses decayPerDay of its hit points a day while not burning, so a
+/// neglected building becomes damaged and at 0 hit points is destroyed ("decay"). Time is the
+/// tick's: nothing happens on pause, everything faster on speed-up.
+/// </summary>
+public sealed class ConditionSystem : ISimulationSystem
+{
+    public int Interval => 10;
+
+    public void Tick(SimContext c)
+    {
+        var w = c.World;
+        var settings = w.Defs.Condition;
+        var days = c.Dt * Interval / w.Defs.Calendar.SecondsPerDay;
+        var season = w.Season.Wear;
+        var destroyed = new List<Building>();
+        foreach (var b in w.Buildings)
+        {
+            var state = w.GetState(b.Id)!;
+            if (!state.IsComplete) continue;
+            var def = w.Defs.Building(b.DefId);
+            var wearDays = w.Defs.WearDaysOf(def);
+            if (wearDays <= 0) continue;
+            state.Wear = Math.Min(1, state.Wear + days * season / wearDays);
+            if (state.Wear < 1 || state.Burning || settings.DecayPerDay <= 0) continue;
+            if (w.DamageBuilding(b.Id, settings.DecayPerDay * def.Hp * days)) destroyed.Add(b);
+        }
+        foreach (var b in destroyed)
+        {
+            w.DestroyBuilding(b.Id);
+            c.Events.Publish(new BuildingDestroyed(b.Id, b.DefId, BuildingDestroyed.Decay));
+            c.Events.Publish(new BuildingRemoved(b.Id));
+        }
+    }
+}

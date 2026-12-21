@@ -95,4 +95,23 @@ public partial class ArchitectureTests
     [InlineData("Settlement.Simulation")]
     public void GameRulesDoNotKnowHowTheyAreDrawn(string project) =>
         Assert.DoesNotContain(Usings(project), u => u.Namespace.StartsWith("Settlement.Presentation"));
+
+    /// <summary>
+    /// Stage R9: the simulation alone decides a building's condition. The look has no condition
+    /// type of its own and nothing in it computes one (no method returns a condition).
+    /// </summary>
+    [Fact]
+    public void ThePresentationNeverDecidesABuildingsCondition()
+    {
+        var presentation = typeof(Settlement.Presentation.Buildings.ConditionLook).Assembly;
+        var condition = typeof(Settlement.Simulation.Buildings.BuildingCondition);
+        Assert.DoesNotContain(presentation.GetTypes(), t => t.Name == condition.Name);
+        var deciders = presentation.GetTypes()
+            .SelectMany(t => t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+                | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
+            .Where(m => m.ReturnType == condition && !m.IsSpecialName)
+            .Select(m => $"{m.DeclaringType!.Name}.{m.Name}")
+            .ToList();
+        Assert.True(deciders.Count == 0, "the look decides a condition in: " + string.Join(", ", deciders));
+    }
 }

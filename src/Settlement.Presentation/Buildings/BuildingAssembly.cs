@@ -1,3 +1,4 @@
+using Settlement.Simulation.Buildings;
 using Settlement.Core.Geometry;
 using Settlement.Presentation.Iso;
 using Settlement.Presentation.Noise;
@@ -32,7 +33,7 @@ public static class BuildingAssembly
     /// <param name="sailAngle">Windmill sails rotation, radians.</param>
     /// <param name="seed">Seeds the uneven ruin walls.</param>
     public static List<DrawFace> Build(OrientedRect footprint, ArchitectureVariant variant, BuildingStyle style, IsoProjection projection,
-        double built = 1, BuildingCondition condition = BuildingCondition.New, double sailAngle = 0, ulong seed = 0)
+        double built = 1, BuildingCondition condition = BuildingCondition.Intact, double sailAngle = 0, ulong seed = 0)
     {
         var sun = SunLight.Default;
         var ruin = condition == BuildingCondition.Ruin && built >= 1;
@@ -99,7 +100,7 @@ public static class BuildingAssembly
     /// Tops of the chimneys of a finished building (where its hearth's smoke rises, stage R8), in
     /// world space; none for a ruin or a building without chimneys.
     /// </summary>
-    public static IReadOnlyList<Vec3> ChimneyTops(OrientedRect footprint, ArchitectureVariant variant, BuildingCondition condition = BuildingCondition.New)
+    public static IReadOnlyList<Vec3> ChimneyTops(OrientedRect footprint, ArchitectureVariant variant, BuildingCondition condition = BuildingCondition.Intact)
     {
         if (condition == BuildingCondition.Ruin) return [];
         var tops = new List<Vec3>();

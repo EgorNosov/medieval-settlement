@@ -1,3 +1,4 @@
+using Settlement.Simulation.Buildings;
 using Settlement.Core.Geometry;
 using Settlement.Presentation.Buildings;
 using Settlement.Presentation.Flora;
@@ -11,12 +12,12 @@ public class DecorPlannerTests
 
     private static List<DecorSite> Village() =>
     [
-        new(1, "house", new OrientedRect(new Vec2(20, 20), 6, 5, 0.3), 1, BuildingCondition.New, true),
-        new(2, "woodcutter", new OrientedRect(new Vec2(40, 20), 6, 6, 0), 1, BuildingCondition.New, true),
-        new(3, "woodshed", new OrientedRect(new Vec2(48, 22), 5, 4, 0), 1, BuildingCondition.New, true),
-        new(4, "smithy", new OrientedRect(new Vec2(20, 40), 6, 5, -0.5), 1, BuildingCondition.New, true),
+        new(1, "house", new OrientedRect(new Vec2(20, 20), 6, 5, 0.3), 1, BuildingCondition.Intact, true),
+        new(2, "woodcutter", new OrientedRect(new Vec2(40, 20), 6, 6, 0), 1, BuildingCondition.Intact, true),
+        new(3, "woodshed", new OrientedRect(new Vec2(48, 22), 5, 4, 0), 1, BuildingCondition.Intact, true),
+        new(4, "smithy", new OrientedRect(new Vec2(20, 40), 6, 5, -0.5), 1, BuildingCondition.Intact, true),
         new(5, "house", new OrientedRect(new Vec2(40, 40), 6, 5, 1.1), 1, BuildingCondition.Ruin, true),
-        new(6, "barracks", new OrientedRect(new Vec2(70, 40), 10, 8, 0.2), 1, BuildingCondition.New, false),
+        new(6, "barracks", new OrientedRect(new Vec2(70, 40), 10, 8, 0.2), 1, BuildingCondition.Intact, false),
     ];
 
     /// <summary>The woodcutter (2) and the woodshed (3) form an active timber yard.</summary>

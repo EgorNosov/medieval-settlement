@@ -159,12 +159,13 @@ public class ComboTests
         Step(sim);
         var state = sim.World.GetState(shed.Id)!;
         var maxHp = TestData.Defs.Building("woodshed").Hp;
-        var share = TestData.Defs.Combo("timber_yard").MinHpShare;
+        var share = TestData.Defs.Condition.DamagedBelow;
 
         state.Hp = maxHp * share - 1;
         ComboRules.Refresh(sim.World);
         Assert.Empty(sim.World.Combos.Active);
-        Assert.Equal(1, sim.World.WorkSpeedOf(shed.Id));
+        // Damaged (stage R9): no combination bonus, and the damaged penalty instead.
+        Assert.Equal(1 - TestData.Defs.Condition.DamagedWorkPenalty, sim.World.WorkSpeedOf(shed.Id), 9);
 
         state.Hp = maxHp * share;
         ComboRules.Refresh(sim.World);

@@ -297,6 +297,7 @@ public partial class WorldView : Node2D
             if (view.HasSails) view.SailAngle = (_sim.Clock.CurrentTick + _sim.Clock.Alpha) * _sim.Clock.TickDuration * SailSpeed + b.Id.Value * 0.7;
             var def = world.Defs.Building(b.DefId);
             view.Fire = (float)state.Fire;
+            view.SimCondition = world.ConditionOf(b.Id);
             view.HpShare = def.Hp > 0 ? (float)(state.Hp / def.Hp) : 1f;
             view.Badge = def.Defense is { } defense && state.Site is null ? $"{state.Garrison.Count}/{defense.Garrison}" : "";
             view.UpgradeProgress = state.Upgrade is { } up ? (float)up.Progress : null;
@@ -424,7 +425,7 @@ public partial class WorldView : Node2D
             var state = world.GetState(b.Id);
             var finished = state is not null && state.Site is null;
             var level = state?.Level ?? 1;
-            var condition = _buildings.TryGetValue(b.Id, out var view) ? view.Condition : BuildingCondition.New;
+            var condition = _buildings.TryGetValue(b.Id, out var view) ? view.Condition : BuildingCondition.Intact;
             sites.Add(new DecorSite((ulong)b.Id.Value, b.DefId, b.Footprint, level, condition, finished));
             signature = signature * 31 + HashCode.Combine(b.Id.Value, b.DefId, b.Position.X, b.Position.Y, b.Rotation, level, finished, condition);
         }
