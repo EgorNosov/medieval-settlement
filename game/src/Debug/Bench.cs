@@ -101,6 +101,41 @@ public partial class Bench : Node
         await Measure("close (zoom 1)");
 
         var wv = _main.WorldView;
+        // --condition-only (stage R9a): what a change of a building's condition costs: the
+        // building's own rebuild, the decor plan of the whole map and the flora flush after it.
+        if (OS.GetCmdlineUserArgs().Contains("--condition-only"))
+        {
+            static double Ms(long t0) => (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            var ids = world.Buildings.Where(b => world.IsComplete(b.Id)).Select(b => b.Id).ToList();
+            var t = System.Diagnostics.Stopwatch.GetTimestamp();
+            foreach (var id in ids) wv.SetConditionOverride(id, Settlement.Presentation.Buildings.BuildingCondition.Worn);
+            var rebuild = Ms(t);
+            await Frames(3);
+            t = System.Diagnostics.Stopwatch.GetTimestamp();
+            flora.Flush();
+            GD.Print($"BENCH condition: {ids.Count} buildings rebuilt in {rebuild:0.0} ms ({rebuild / Math.Max(1, ids.Count):0.00} ms each), "
+                + $"decor plan {wv.DecorMilliseconds:0.0} ms, flora flush {Ms(t):0.0} ms");
+            foreach (var id in ids) wv.SetConditionOverride(id, null);
+            await Frames(3);
+            flora.Flush();
+            await Measure("condition steady (zoom 1)");
+            // One building changes every 10 frames: the frames around the change.
+            var frames = new List<double>();
+            for (var k = 0; k < 12; k++)
+            {
+                var id = ids[k * 7 % ids.Count];
+                var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                wv.SetConditionOverride(id, k % 2 == 0 ? Settlement.Presentation.Buildings.BuildingCondition.Damaged : null);
+                await Frames(1);
+                await Frames(1);
+                frames.Add(Ms(t0));
+                GD.Print($"BENCH condition change {k}: rebuild + two frames {Ms(t0):0.0} ms, decor plan {wv.DecorMilliseconds:0.0} ms");
+                await Frames(8);
+            }
+            GD.Print($"BENCH condition change: two frames after a change avg {frames.Average():0.0} ms, max {frames.Max():0.0} ms");
+            GetTree().Quit(0);
+            return;
+        }
         // The night on the same scenes (stage R8): the scene light, lit windows, pools, smoke, torches, stars.
         async Task MeasureNight(string name)
         {

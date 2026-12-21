@@ -437,6 +437,7 @@ public partial class WorldView : Node2D
         }
         if (signature == _decorSignature) return;
         _decorSignature = signature;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var map = world.Map;
         var defs = world.Defs;
         bool Ground(Settlement.Core.Geometry.Vec2 p)
@@ -449,6 +450,7 @@ public partial class WorldView : Node2D
         var decor = DecorPlanner.Plan(sites, _visuals, obstacles, Ground, world.Seed, pairs);
         _flora.SetDecor(decor);
         DecorUpdates++;
+        DecorMilliseconds = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
     }
 
     /// <summary>
@@ -493,6 +495,8 @@ public partial class WorldView : Node2D
 
     /// <summary>How many times the yard decorations were planned (for the automated test).</summary>
     public int DecorUpdates { get; private set; }
+    /// <summary>How long the last decor plan took (the bench measures what a change of condition costs).</summary>
+    public double DecorMilliseconds { get; private set; }
 
     /// <summary>Overrides the drawn condition of a building (showcase; null = from its state).</summary>
     public void SetConditionOverride(BuildingId id, BuildingCondition? condition)
