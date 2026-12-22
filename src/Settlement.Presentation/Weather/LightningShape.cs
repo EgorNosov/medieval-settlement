@@ -31,6 +31,14 @@ public static class LightningShape
         return minGap + spare * Math.Min(4, -Math.Log(1 - 0.999 * Hash(seed, n, 1)));
     }
 
+    /// <summary>
+    /// How much of the wait for strike number <paramref name="n"/> goes by in this time at the storm's
+    /// strength now (1 = all of it). Added up frame by frame, so that a storm coming in slowly does not
+    /// keep the long wait of its weak beginning.
+    /// </summary>
+    public static double Share(ulong seed, int n, double perMinute, double minGap, double passed) =>
+        perMinute <= 0 ? 0 : passed / Gap(seed, n, perMinute, minGap);
+
     /// <summary>A number 0..1 for a strike, one per salt.</summary>
     public static double Hash(ulong seed, int n, int salt)
     {

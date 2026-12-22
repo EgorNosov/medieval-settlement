@@ -32,7 +32,7 @@ public partial class WeatherView : Node2D
     private Vec2 _heading = new(1, 0);
 
     private int _strikes;
-    private double _next = double.PositiveInfinity;
+    private double _waited; // share of the wait for the next strike gone by
     private double _age = double.PositiveInfinity;
     private double _power;
     private bool _bolt;
@@ -87,7 +87,8 @@ public partial class WeatherView : Node2D
         _seed = seed;
         _rain.SetLook(look.Rain);
         _snow.SetLook(look.Snow);
-        _age = _next = double.PositiveInfinity;
+        _age = double.PositiveInfinity;
+        _waited = 0;
         _camera = null;
         QueueRedraw();
     }
@@ -149,12 +150,11 @@ public partial class WeatherView : Node2D
         }
         if (_scene.Lightning <= 0.2)
         {
-            _next = double.PositiveInfinity;
+            _waited = 0;
             return;
         }
-        if (double.IsPositiveInfinity(_next)) _next = LightningShape.Gap(_seed, _strikes, _scene.Lightning, look.MinGap);
-        _next -= passed;
-        if (_next > 0) return;
+        _waited += LightningShape.Share(_seed, _strikes, _scene.Lightning, look.MinGap, passed);
+        if (_waited < 1) return;
         // Somewhere in view, on the lower two thirds of the screen (the bolt comes from above it).
         var n = _strikes;
         var offset = new Vector2((float)LightningShape.Hash(_seed, n, 2) - 0.5f, (float)LightningShape.Hash(_seed, n, 3) * 0.6f - 0.15f) * screen / zoom;
@@ -176,7 +176,7 @@ public partial class WeatherView : Node2D
         _bolt = bolt;
         _power = bolt ? 1 : 0.45;
         if (!fading) _age = 0.03;
-        _next = double.PositiveInfinity;
+        _waited = 0;
         _lines.Clear();
         if (bolt)
         {

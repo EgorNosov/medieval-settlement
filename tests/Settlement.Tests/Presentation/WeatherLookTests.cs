@@ -102,6 +102,23 @@ public class WeatherLookTests
     }
 
     [Fact]
+    public void AStormComingInSlowlyDoesNotKeepTheLongWaitOfItsWeakBeginning()
+    {
+        // The strength grows from almost nothing to a full storm within 10 s, frame by frame.
+        const double frame = 1 / 30.0;
+        for (ulong seed = 1; seed <= 200; seed++)
+        {
+            double waited = 0, seconds = 0;
+            while (waited < 1 && seconds < 600)
+            {
+                waited += LightningShape.Share(seed, 0, 7 * Math.Clamp(seconds / 10, 0.03, 1), Look.Lightning.MinGap, frame);
+                seconds += frame;
+            }
+            Assert.InRange(seconds, Look.Lightning.MinGap, 10 + LightningShape.Gap(seed, 0, 7, Look.Lightning.MinGap));
+        }
+    }
+
+    [Fact]
     public void ABoltRunsFromTheSkyToWhereItStrikesAndIsTheSameEveryTime()
     {
         for (var n = 0; n < 20; n++)
