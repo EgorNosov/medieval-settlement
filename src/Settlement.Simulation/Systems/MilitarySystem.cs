@@ -90,7 +90,7 @@ public sealed class MilitarySystem : ISimulationSystem
         if (target is not null)
         {
             s.Activity = SettlerActivity.Fighting;
-            if (target.Position.DistanceTo(s.Position) <= unit.Range) Hit(c, s, unit, target);
+            if (target.Position.DistanceTo(s.Position) <= w.InSight(unit.Range)) Hit(c, s, unit, target);
             else if (order.Kind != OrderKind.Hold) MoveTo(c, s, unit, target.Position);
             return;
         }
@@ -169,7 +169,7 @@ public sealed class MilitarySystem : ISimulationSystem
         var ring = 1 + (index - 1) / 6;
         var angle = (index - 1) % 6 * Math.PI / 3 + ring * 0.5;
         var p = point + new Vec2(Math.Cos(angle), Math.Sin(angle)) * (SlotSpacing * ring);
-        return w.Map.InWorldBounds(p) && w.Nav.IsWalkable(p) ? p : point;
+        return w.Map.InWorldBounds(p) && w.Nav.IsGround(p) ? p : point;
     }
 
     private static Enemy? ChooseTarget(GameWorld w, Settler s, UnitDef unit, SquadOrder order)
@@ -183,13 +183,13 @@ public sealed class MilitarySystem : ISimulationSystem
             case OrderKind.Attack:
                 return order.Enemy is { } id ? w.GetEnemy(id) : null;
         }
-        var reach = order.Kind == OrderKind.Hold ? unit.Range : w.Defs.Military.AggroRadius;
+        var reach = w.InSight(order.Kind == OrderKind.Hold ? unit.Range : w.Defs.Military.AggroRadius);
         var region = w.Nav.RegionOf(s.Position);
         return w.Enemies
             .Where(e => e.Position.DistanceTo(s.Position) <= reach)
             .Where(e => order.Kind != OrderKind.Guard || e.Position.DistanceTo(order.Point) <= w.Defs.Military.GuardRadius)
             // Archers shoot over obstacles; others must be able to walk there.
-            .Where(e => unit.Range > 3 || w.Nav.RegionOf(e.Position) == region)
+            .Where(e => unit.Range > w.Defs.Military.MeleeRange || w.Nav.RegionOf(e.Position) == region)
             .OrderBy(e => e.Position.DistanceTo(s.Position)).ThenBy(e => e.Id)
             .FirstOrDefault();
     }
@@ -209,6 +209,7 @@ public sealed class MilitarySystem : ISimulationSystem
     {
         var w = c.World;
         if (w.EnemyCount == 0) return;
+        var visibility = w.Visibility;
         foreach (var b in w.Buildings)
         {
             if (w.Defs.Building(b.DefId).Defense is not { } defense) continue;
@@ -216,7 +217,7 @@ public sealed class MilitarySystem : ISimulationSystem
             state.DefenseCooldown = Math.Max(0, state.DefenseCooldown - c.Dt);
             if (state.Garrison.Count == 0 || state.DefenseCooldown > 0 || !w.IsComplete(b.Id)) continue;
             var target = w.Enemies
-                .Where(e => e.Position.DistanceTo(b.Position) <= defense.Range)
+                .Where(e => e.Position.DistanceTo(b.Position) <= defense.Range * visibility)
                 .OrderBy(e => e.Position.DistanceTo(b.Position)).ThenBy(e => e.Id)
                 .FirstOrDefault();
             if (target is null) continue;

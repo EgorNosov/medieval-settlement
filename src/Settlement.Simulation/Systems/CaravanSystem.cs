@@ -105,7 +105,7 @@ public sealed class CaravanSystem : ISimulationSystem
         var bestDistance = double.MaxValue;
         void Try(int x, int y)
         {
-            if (!w.Nav.IsWalkable(x, y) || w.Nav.RegionOf(x, y) != region) return;
+            if (!w.Nav.IsGround(x, y) || w.Nav.RegionOf(x, y) != region) return;
             var p = w.Map.CellCenter(x, y);
             var d = p.DistanceTo(target);
             if (d < bestDistance) { bestDistance = d; best = p; }
@@ -149,6 +149,23 @@ public sealed class CaravanSystem : ISimulationSystem
         caravan.Phase = CaravanPhase.Leaving;
         caravan.Path = Pathfinder.FindPath(w.Nav, caravan.Position, caravan.Exit);
         caravan.PathIndex = 0;
+    }
+
+    /// <summary>
+    /// A new way from where the caravan is (its old one led over ice that broke up, stage R10c); if
+    /// there is none to the post, it turns back, and if there is none home either, it leaves the map.
+    /// </summary>
+    internal static void FindWay(GameWorld w, Caravan caravan)
+    {
+        if (caravan.Phase == CaravanPhase.Trading) return;
+        if (caravan.Phase == CaravanPhase.Arriving && w.AccessPoint(caravan.Post) is { } access
+            && Pathfinder.FindPath(w.Nav, caravan.Position, access) is { } path)
+        {
+            caravan.Path = path;
+            caravan.PathIndex = 0;
+            return;
+        }
+        StartLeaving(w, caravan);
     }
 
     /// <summary>Walks along the path (terrain and roads change the speed); true at the end.</summary>

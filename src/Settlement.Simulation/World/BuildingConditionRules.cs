@@ -40,12 +40,28 @@ public static class BuildingConditionRules
     /// </summary>
     public static double WearRate(ulong worldSeed, BuildingId id, ConditionSettings settings)
     {
-        var x = worldSeed ^ ((ulong)id.Value * 0x9E3779B97F4A7C15UL) ^ 0x5745415253505244UL;
+        var unit = Unit(worldSeed ^ ((ulong)id.Value * 0x9E3779B97F4A7C15UL) ^ 0x5745415253505244UL);
+        return 1 + settings.WearSpread * (2 * unit - 1);
+    }
+
+    /// <summary>
+    /// How hard a day's storm hits a building compared with a new one of an average type (stage
+    /// R10c): its stormFactor, more the more it is worn, and the luck of the day (1 ± stormSpread,
+    /// from the world seed, the day and the building's id).
+    /// </summary>
+    public static double StormExposure(ulong worldSeed, long day, BuildingId id, BuildingDef def, BuildingState state, ConditionSettings settings)
+    {
+        var luck = Unit(worldSeed ^ ((ulong)id.Value * 0x9E3779B97F4A7C15UL) ^ ((ulong)(day + 1) * 0xD6E8FEB86659FD93UL) ^ 0x53544F524DUL);
+        return def.StormFactor * (1 + settings.StormWearFactor * state.Wear) * (1 + settings.StormSpread * (2 * luck - 1));
+    }
+
+    /// <summary>A number 0..1 from a hash.</summary>
+    private static double Unit(ulong x)
+    {
         x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9UL;
         x = (x ^ (x >> 27)) * 0x94D049BB133111EBUL;
         x ^= x >> 31;
-        var unit = (x >> 11) * (1.0 / (1UL << 53)); // 0..1
-        return 1 + settings.WearSpread * (2 * unit - 1);
+        return (x >> 11) * (1.0 / (1UL << 53));
     }
 
     /// <summary>

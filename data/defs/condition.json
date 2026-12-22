@@ -30,6 +30,10 @@
   "wearDays": 96,             // two years from new to worn out (worn after one)
   "decayPerDay": 0.02,        // a worn-out building: damaged after 20 days, a ruin after 50
   "wearSpread": 0.15,         // each building wears up to 15 % faster or slower (fixed per building)
+  // Storms (stage R10c): a day of a weather's buildingDamage (climate.json) × the building's stormFactor
+  // × (1 + stormWearFactor × wear) × the luck of the day (1 ± stormSpread, per building).
+  "stormWearFactor": 3,
+  "stormSpread": 0.8,
   "repairAtWear": 0.5,        // a repair is called for from this wear (= worn)
   "repairBelowHp": 0.9,       // … or below this share of hit points (fire, enemies, decay)
   "repairCostShare": 0.3,     // a worn building (need 0.5) costs 15 % of its materials to repair

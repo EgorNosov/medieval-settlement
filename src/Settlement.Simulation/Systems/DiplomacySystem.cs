@@ -252,7 +252,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             var heart = w.SettlementHeart();
             var region = w.Nav.RegionOf(heart);
             var camp = PartyRules.Camp(w, f);
-            var entry = w.EnemyNav.IsWalkable(camp) && (region < 0 || w.Nav.RegionOf(camp) == region) ? camp : w.EdgeEntry(heart);
+            var entry = w.EnemyNav.IsGround(camp) && (region < 0 || w.Nav.RegionOf(camp) == region) ? camp : w.EdgeEntry(heart);
             if (entry is not { } at) continue;
             f.LastWarRaidDay = w.Day;
             var raid = w.StartRaid("war_" + f.Id, d.WarEnemy, at, count, c.Tick * c.Dt, f.Id);

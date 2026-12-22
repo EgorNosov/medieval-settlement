@@ -1,3 +1,4 @@
+using Settlement.Core.Geometry;
 using Settlement.Core.Randomness;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Threats;
@@ -9,7 +10,8 @@ namespace Settlement.Simulation.Systems;
 /// Fires grow, burn hit points away and jump to flammable buildings nearby; rain damps them and
 /// firefighters (see <see cref="SettlerSystem"/>) put them out. A building at 0 hit points is
 /// destroyed with everything in it. Lost hit points are not regained here: builders repair the
-/// building (stage R9c, <see cref="ConditionSystem"/>).
+/// building (stage R9c, <see cref="ConditionSystem"/>). Wind (stage R10c) makes a fire jump more often,
+/// further downwind and less far upwind.
 /// </summary>
 public sealed class FireSystem : ISimulationSystem
 {
@@ -21,6 +23,8 @@ public sealed class FireSystem : ISimulationSystem
         var fire = w.Defs.Threats.Fire;
         var dt = c.Dt * Interval;
         var damp = w.FireDamp;
+        var windVector = w.Climate.WindVector;
+        var wind = Math.Min(1, windVector.Length);
         var rng = new DeterministicRng(w.Seed ^ (0xBF58476D1CE4E5B9UL * (ulong)(c.Tick + 1)) ^ 0xF12EUL);
         var destroyed = new List<Building>();
 
@@ -42,16 +46,17 @@ public sealed class FireSystem : ISimulationSystem
             }
             if (w.DamageBuilding(b.Id, fire.DamagePerSecond * state.Fire * dt)) { destroyed.Add(b); continue; }
 
-            if (rng.NextDouble() < fire.SpreadChancePerSecond * state.Fire * dt)
+            if (rng.NextDouble() < fire.SpreadChancePerSecond * (1 + fire.WindChance * wind) * state.Fire * dt)
             {
                 var near = w.Buildings
-                    .Where(o => o.Id != b.Id && w.DistanceToBuilding(o, b.Position) <= fire.SpreadRadius + Math.Max(b.Footprint.Width, b.Footprint.Depth) / 2)
+                    .Where(o => o.Id != b.Id && w.DistanceToBuilding(o, b.Position)
+                        <= fire.SpreadRadius * (1 + fire.WindReach * Downwind(b, o, windVector)) + Math.Max(b.Footprint.Width, b.Footprint.Depth) / 2)
                     .Where(o => w.Defs.Building(o.DefId).Flammable && !w.GetState(o.Id)!.Burning)
                     .OrderBy(o => o.Id.Value)
                     .ToList();
                 if (near.Count > 0)
                 {
-                    var target = near[rng.NextInt(0, near.Count)];
+                    var target = Pick(near, o => 1 + fire.WindBias * Downwind(b, o, windVector), rng);
                     if (w.Ignite(target.Id)) c.Events.Publish(new FireStarted(target.Id));
                 }
             }
@@ -64,5 +69,25 @@ public sealed class FireSystem : ISimulationSystem
             c.Events.Publish(new BuildingRemoved(b.Id));
             if (ruin is not null) c.Events.Publish(new RuinAppeared(b.Id));
         }
+    }
+
+    /// <summary>Where a building lies in the wind blowing over the fire: −wind (straight upwind) .. +wind (straight downwind).</summary>
+    internal static double Downwind(Building from, Building to, Vec2 wind)
+    {
+        var d = to.Position - from.Position;
+        var length = d.Length;
+        return length < 1e-9 ? 0 : Math.Clamp((d.X * wind.X + d.Y * wind.Y) / length, -1, 1);
+    }
+
+    private static Building Pick(List<Building> from, Func<Building, double> weight, DeterministicRng rng)
+    {
+        var total = from.Sum(weight);
+        var roll = rng.NextDouble() * total;
+        foreach (var b in from)
+        {
+            roll -= weight(b);
+            if (roll < 0) return b;
+        }
+        return from[^1];
     }
 }

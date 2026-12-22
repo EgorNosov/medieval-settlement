@@ -30,6 +30,9 @@
   "fire": {
     "startIntensity": 0.1, "growthPerSecond": 0.01, "damagePerSecond": 1.0,
     "spreadChancePerSecond": 0.01, "spreadRadius": 10,
+    // Wind at full strength (stage R10c): jumps 1 + windChance times as often; the radius grows downwind
+    // and shrinks upwind by windReach; downwind buildings are likelier targets by windBias.
+    "windChance": 0.8, "windReach": 0.6, "windBias": 0.8,
     "alarmRadius": 100, "firefighters": 6, "waterRadius": 80, "fetchTime": 3, "extinguishPerTrip": 0.12
   },
   // kind: raid (enemy, count + 1 per countPerSettlers), disease, fire (lightning), hail (crop damage), migrants.

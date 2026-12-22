@@ -14,6 +14,16 @@ public readonly record struct WeatherSpell(int Weather, double Intensity, double
     public Vec2 WindVector => new Vec2(Math.Cos(WindAngle), Math.Sin(WindAngle)) * Wind;
 }
 
+/// <summary>The ice on still water as something to walk on (stage R10c).</summary>
+public enum IceState
+{
+    /// <summary>Open water, or ice too thin to step on.</summary>
+    None,
+    /// <summary>It held and is melting: still walkable, but paths avoid it.</summary>
+    Thin,
+    Firm,
+}
+
 /// <summary>
 /// Current season and weather, and what they leave on the land: the snow cover and the ice on
 /// still water, 0..1 of full.
@@ -91,6 +101,10 @@ public sealed class ClimateState
     public double Snow { get; internal set; }
     public double IceBefore { get; internal set; }
     public double Ice { get; internal set; }
+
+    /// <summary>How many of climate.json's ground.snowStages the snow has reached: walking off the roads is slower at each.</summary>
+    public int SnowStage { get; internal set; }
+    public IceState IceState { get; internal set; }
 
     /// <summary>Snow cover a share of the way through the day (the change is spread over it).</summary>
     public double SnowAt(double dayFraction) => SnowBefore + (Snow - SnowBefore) * Math.Clamp(dayFraction, 0, 1);

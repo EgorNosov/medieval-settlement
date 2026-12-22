@@ -86,8 +86,9 @@ public sealed class EnemySystem : ISimulationSystem
 
         // 1. Fight whoever is close.
         var region = w.EnemyNav.RegionOf(e.Position);
+        var sight = w.InSight(def.AggroRadius); // fog hides people from them too
         var victim = w.Settlers
-            .Where(s => !s.Sheltered && s.Position.DistanceTo(e.Position) <= def.AggroRadius && w.EnemyNav.RegionOf(s.Position) == region)
+            .Where(s => !s.Sheltered && s.Position.DistanceTo(e.Position) <= sight && w.EnemyNav.RegionOf(s.Position) == region)
             .OrderBy(s => s.Position.DistanceTo(e.Position)).ThenBy(s => s.Id.Value)
             .FirstOrDefault();
         // Predators hunt anyone they can reach, however far.
@@ -100,7 +101,7 @@ public sealed class EnemySystem : ISimulationSystem
         {
             e.TargetSettler = victim.Id;
             e.Stealing = 0;
-            if (victim.Position.DistanceTo(e.Position) <= def.Range) HitSettler(c, e, def, victim);
+            if (victim.Position.DistanceTo(e.Position) <= w.InSight(def.Range)) HitSettler(c, e, def, victim);
             else MoveTo(c, e, def, victim.Position);
             return;
         }

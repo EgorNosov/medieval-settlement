@@ -153,31 +153,6 @@ public class SnowAndIceTests
     }
 
     [Fact]
-    public void SnowAndIceDoNotChangeTheGame()
-    {
-        // Same seed, one game with deep snow and thick ice forced in: everything else stays the same.
-        var plain = new GameSimulation(TestData.Defs, 777);
-        var snowy = new GameSimulation(TestData.Defs, 777);
-        var ticks = (int)(TestData.Defs.Calendar.SecondsPerDay * plain.Clock.TicksPerSecond * 1.5);
-        for (var i = 0; i < ticks; i++)
-        {
-            var c = snowy.World.Climate;
-            c.SnowBefore = c.Snow = 1;
-            c.IceBefore = c.Ice = 1;
-            plain.StepOnce();
-            snowy.StepOnce();
-        }
-        static string WithoutClimate(GameSimulation sim)
-        {
-            var model = JsonNode.Parse(SaveFile.ToJson(Snapshot.Capture(sim)))!.AsObject();
-            model["World"]!.AsObject().Remove("Climate");
-            return model.ToJsonString();
-        }
-        Assert.Equal(WithoutClimate(plain), WithoutClimate(snowy));
-        Assert.NotEqual(plain.World.Climate.Snow, snowy.World.Climate.Snow);
-    }
-
-    [Fact]
     public void SnowAndIceAreSavedAndAFormat4SaveGetsTheSnowItWouldHaveHad()
     {
         var sim = new GameSimulation(TestData.Defs, 777);

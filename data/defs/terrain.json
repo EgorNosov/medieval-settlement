@@ -1,10 +1,11 @@
 {
   // Terrain types. Order matters only for save compatibility: the map stores the index.
   // moveCost: walking cost multiplier (1 = plain ground). Non-walkable cells block settlers.
+  // freezes: still water; thick ice on it can be crossed (climate.json "ground").
   // fertility: how well crops grow (0..1); the map multiplies it by local soil quality.
   "terrains": [
-    { "id": "deep_water",    "name": "Глибока вода", "color": "#24507a", "buildable": false, "water": true,  "walkable": false, "moveCost": 1 },
-    { "id": "shallow_water", "name": "Мілководдя",   "color": "#3a78a8", "buildable": false, "water": true,  "walkable": true,  "moveCost": 4 },
+    { "id": "deep_water",    "name": "Глибока вода", "color": "#24507a", "buildable": false, "water": true,  "walkable": false, "moveCost": 1, "freezes": true },
+    { "id": "shallow_water", "name": "Мілководдя",   "color": "#3a78a8", "buildable": false, "water": true,  "walkable": true,  "moveCost": 4, "freezes": true },
     { "id": "sand",          "name": "Пісок",        "color": "#d8c88e", "buildable": true,  "water": false, "walkable": true,  "moveCost": 1.15, "fertility": 0.3 },
     { "id": "grass",         "name": "Рівнина",      "color": "#7aa457", "buildable": true,  "water": false, "walkable": true,  "moveCost": 1, "fertility": 1.0 },
     { "id": "forest",        "name": "Ліс",          "color": "#3f6b32", "buildable": false, "water": false, "walkable": true,  "moveCost": 1.6, "fertility": 0.8, "cover": 0.75 },

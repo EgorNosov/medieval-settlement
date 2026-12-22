@@ -99,7 +99,7 @@ public sealed class PartySystem : ISimulationSystem
 
         var unit = PartyRules.Unit(w);
         // Close in to striking distance, then each member strikes when ready (the foe's first standing member).
-        if (foe.Position.DistanceTo(p.Position) > unit.Range + 0.5)
+        if (foe.Position.DistanceTo(p.Position) > w.InSight(unit.Range) + 0.5)
         {
             MoveTo(c, p, foe.Position);
             return true;
@@ -143,7 +143,7 @@ public sealed class PartySystem : ISimulationSystem
             return false;
         }
         var unit = PartyRules.Unit(w);
-        if (target.Position.DistanceTo(p.Position) > unit.Range + 0.5)
+        if (target.Position.DistanceTo(p.Position) > w.InSight(unit.Range) + 0.5)
         {
             MoveTo(c, p, target.Position);
             return true;

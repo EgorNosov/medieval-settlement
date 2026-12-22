@@ -572,6 +572,17 @@ public sealed partial class DefDatabase
                     if (!c.Weather.Any(x => x.Until is null && x.Chance.GetValueOrDefault(season.Id) * w.Next.GetValueOrDefault(x.Id, 1) > 0))
                         errors.Add($"weather '{w.Id}': nothing to follow it in season '{season.Id}'");
         }
+        foreach (var w in c.Weather)
+            if (w.BuildingDamage is < 0 or > 1) errors.Add($"weather '{w.Id}': buildingDamage must be within 0..1");
+        var ground = c.Ground;
+        if (ground.SnowStages.Count != ground.SnowMoveCost.Count || ground.SnowStages.Any(x => x is <= 0 or > 1)
+            || ground.SnowStages.Zip(ground.SnowStages.Skip(1)).Any(p => p.Second <= p.First))
+            errors.Add("climate: ground snowStages must rise within (0, 1], with one snowMoveCost each");
+        if (ground.SnowMoveCost.Any(x => x < 1)) errors.Add("climate: ground snowMoveCost must be at least 1");
+        if (ground.IceBreaks <= 0 || ground.IceHolds > 1 || ground.IceBreaks >= ground.IceHolds)
+            errors.Add("climate: ground iceBreaks must be below iceHolds, both within (0, 1]");
+        if (ground.IceMoveCost < 1 || ground.ThinIceMoveCost < ground.IceMoveCost)
+            errors.Add("climate: ground iceMoveCost must be at least 1 and thinIceMoveCost not below it");
         var fronts = c.Fronts;
         if (fronts.TransitionDays is <= 0 or > 0.5 || fronts.FormDays is <= 0 or > 0.5) errors.Add("climate: fronts transitionDays and formDays must be within (0, 0.5]");
         if (fronts.ChangeWindow.Count != 2 || fronts.ChangeWindow[0] < 0 || fronts.ChangeWindow[1] + fronts.TransitionDays > 1 || fronts.ChangeWindow[0] > fronts.ChangeWindow[1])
@@ -791,6 +802,9 @@ public sealed partial class DefDatabase
         if (f.StartIntensity is <= 0 or > 1 || f.GrowthPerSecond < 0 || f.DamagePerSecond <= 0 || f.SpreadChancePerSecond is < 0 or > 1
             || f.SpreadRadius < 0 || f.AlarmRadius <= 0 || f.Firefighters <= 0 || f.WaterRadius <= 0 || f.FetchTime < 0 || f.ExtinguishPerTrip <= 0)
             errors.Add("threats: fire values out of range");
+        if (f.WindChance < 0 || f.WindReach is < 0 or > 1 || f.WindBias is < 0 or > 1)
+            errors.Add("threats: fire windChance must not be negative, windReach and windBias must be within 0..1");
+        if (s.Military.MeleeRange <= 0) errors.Add("military: meleeRange must be positive");
         if (t5.DailyChance is < 0 or > 1) errors.Add("threats: dailyChance must be in 0..1");
         if (t5.MinDaysBetween < 0 || t5.AlarmRadius <= 0 || t5.MaxStaySeconds <= 0 || t5.StealTime < 0 || t5.LogSize <= 0)
             errors.Add("threats: minDaysBetween, alarmRadius, maxStaySeconds, stealTime or logSize out of range");
@@ -857,7 +871,12 @@ public sealed partial class DefDatabase
                 errors.Add($"{ConditionFile}: {name} must be one or more rising values within (0, 1]");
         }
         foreach (var b in s.Buildings)
+        {
             if (b.WearDays is < 0) errors.Add($"building '{b.Id}': wearDays must not be negative");
+            if (b.StormFactor < 0) errors.Add($"building '{b.Id}': stormFactor must not be negative");
+        }
+        if (c.StormWearFactor < 0 || c.StormSpread is < 0 or > 1)
+            errors.Add($"{ConditionFile}: stormWearFactor must not be negative and stormSpread must be within 0..1");
         foreach (var season in s.Climate.Seasons)
             if (season.Wear < 0) errors.Add($"season '{season.Id}': wear must not be negative");
     }

@@ -69,6 +69,8 @@ public sealed class GameWorld
         Seed = seed;
         Nav = new NavGrid(map.Width, map.Height, map.CellSize);
         EnemyNav = new NavGrid(map.Width, map.Height, map.CellSize);
+        _groundCost = new float[map.Width * map.Height];
+        _groundKind = new GroundKind[map.Width * map.Height];
         ThreatsEnabled = defs.Threats.Enabled;
         PlayerRace = defs.Start.Race;
         var cheapestTerrain = defs.Terrains.Where(t => t.Walkable).Select(t => t.MoveCost).DefaultIfEmpty(1).Min();
@@ -144,7 +146,7 @@ public sealed class GameWorld
         };
         var middle = side is "north" or "south" ? Map.Width / 2.0 : Map.Height / 2.0;
         var best = cells
-            .Where(c => EnemyNav.IsWalkable(c.x, c.y) && (region < 0 || Nav.RegionOf(c.x, c.y) == region))
+            .Where(c => EnemyNav.IsGround(c.x, c.y) && (region < 0 || Nav.RegionOf(c.x, c.y) == region))
             .OrderBy(c => Math.Abs((side is "north" or "south" ? c.x : c.y) - middle)).ThenBy(c => c.x).ThenBy(c => c.y)
             .Select(c => (Vec2?)Map.CellCenter(c.x, c.y))
             .FirstOrDefault();
@@ -337,9 +339,9 @@ public sealed class GameWorld
     {
         var b = GetBuilding(id);
         // A ruin is walked onto: builders clear it standing on it.
-        if (b is null) return GetRuin(id) is { } ruin && Nav.IsWalkable(ruin.Position) ? ruin.Position : null;
+        if (b is null) return GetRuin(id) is { } ruin && Nav.IsGround(ruin.Position) ? ruin.Position : null;
         // Fields and other walkable buildings are worked from inside.
-        if (Defs.Building(b.DefId).Walkable) return Nav.IsWalkable(b.Position) ? b.Position : null;
+        if (Defs.Building(b.DefId).Walkable) return Nav.IsGround(b.Position) ? b.Position : null;
         var f = b.Footprint;
         var gap = Map.CellSize * 0.75 + 0.1;
         Span<Vec2> candidates =
@@ -350,7 +352,7 @@ public sealed class GameWorld
         foreach (var local in candidates)
         {
             var p = f.ToWorld(local);
-            if (Map.InWorldBounds(p) && Nav.IsWalkable(p)) return p;
+            if (Map.InWorldBounds(p) && Nav.IsGround(p)) return p;
         }
         return null;
     }
@@ -812,6 +814,13 @@ public sealed class GameWorld
     public double FireDamp => WeatherAmount(x => x.FireDamp);
     /// <summary>How far one can see now, 0..1 of a clear day (fog, blizzard; stage R10).</summary>
     public double Visibility => WeatherFactor(x => x.Visibility);
+    /// <summary>
+    /// How far an attack or a look of <paramref name="range"/> metres on a clear day reaches now
+    /// (stage R10c). What is within arm's reach (military.json meleeRange) is always seen.
+    /// </summary>
+    public double InSight(double range) => Math.Max(Math.Min(range, Defs.Military.MeleeRange), range * Visibility);
+    /// <summary>Share of its hit points a new building loses per day to the weather now (storms, blizzards).</summary>
+    public double StormDamagePerDay => WeatherAmount(x => x.BuildingDamage);
     public bool IsHarvestBlocked(string resource) => Season.BlockedHarvest.Contains(resource);
 
     /// <summary>Average crop fertility (terrain × soil) of the cells under a footprint.</summary>
@@ -1120,7 +1129,7 @@ public sealed class GameWorld
             // Overlapping is fine.
             var angle = i * 2.4;
             var p = entry + new Vec2(Math.Cos(angle), Math.Sin(angle)) * (1 + i * 0.4);
-            if (!Map.InWorldBounds(p) || !EnemyNav.IsWalkable(p)) p = entry;
+            if (!Map.InWorldBounds(p) || !EnemyNav.IsGround(p)) p = entry;
             raid.Members.Add(AddEnemy(enemy, raid.Id, p).Id);
         }
         return raid;
@@ -1155,7 +1164,7 @@ public sealed class GameWorld
         {
             var angle = i * Math.PI / 8;
             var p = b.Position + new Vec2(Math.Cos(angle), Math.Sin(angle)) * reach;
-            if (!Map.InWorldBounds(p) || !EnemyNav.IsWalkable(p) || EnemyNav.RegionOf(p) != region) continue;
+            if (!Map.InWorldBounds(p) || !EnemyNav.IsGround(p) || EnemyNav.RegionOf(p) != region) continue;
             var d = p.DistanceTo(from);
             if (d < bestDistance) { bestDistance = d; best = p; }
         }
@@ -1183,7 +1192,7 @@ public sealed class GameWorld
         var bestDistance = double.MaxValue;
         void Try(int x, int y)
         {
-            if (!EnemyNav.IsWalkable(x, y) || Nav.RegionOf(x, y) != region) return;
+            if (!EnemyNav.IsGround(x, y) || Nav.RegionOf(x, y) != region) return;
             var p = Map.CellCenter(x, y);
             var d = p.DistanceTo(target);
             if (d < bestDistance) { bestDistance = d; best = p; }
@@ -1317,10 +1326,18 @@ public sealed class GameWorld
         for (var x = x0; x <= x1; x++)
         {
             var terrain = Defs.Terrain(Map.TerrainAt(x, y));
-            if (!terrain.Walkable) { Nav.SetCost(x, y, NavGrid.Blocked); EnemyNav.SetCost(x, y, NavGrid.Blocked); continue; }
+            var i = y * Map.Width + x;
+            if (!terrain.Walkable)
+            {
+                _groundCost[i] = NavGrid.Blocked;
+                _groundKind[i] = terrain.Freezes ? GroundKind.StillWater : GroundKind.Blocked;
+                ApplyCover(x, y);
+                continue;
+            }
 
             var centre = Map.CellCenter(x, y);
             var cost = (float)terrain.MoveCost;
+            var kind = terrain.Freezes ? GroundKind.StillWater : terrain.Water ? GroundKind.Road : GroundKind.Open;
             var blocked = false;
             var gate = false;
             foreach (var b in _buildings.Values)
@@ -1338,6 +1355,7 @@ public sealed class GameWorld
                 {
                     if (!r.Footprint.Bounds().Contains(centre) || !r.Footprint.Contains(centre)) continue;
                     cost = (float)(terrain.MoveCost / Defs.Road(r.DefId).SpeedMultiplier);
+                    kind = GroundKind.Road;
                     break;
                 }
                 // Ruins are walked through, slowly (stage R9d): path costs and the walking speed both use this.
@@ -1348,8 +1366,53 @@ public sealed class GameWorld
                     break;
                 }
             }
-            Nav.SetCost(x, y, blocked ? NavGrid.Blocked : cost);
-            EnemyNav.SetCost(x, y, blocked || gate ? NavGrid.Blocked : cost);
+            _groundCost[i] = cost;
+            _groundKind[i] = blocked ? GroundKind.Blocked : gate ? GroundKind.Gate : kind;
+            ApplyCover(x, y);
         }
+    }
+
+    // Stage R10c: snow and ice change what the ground costs to walk. The cost without them is kept
+    // per cell, so a change of the cover need not look at every building and road again.
+    private enum GroundKind : byte
+    {
+        Blocked,
+        /// <summary>Snow makes it slower.</summary>
+        Open,
+        /// <summary>Trodden or flowing: neither snow nor ice changes it.</summary>
+        Road,
+        /// <summary>As a road for settlers, closed to enemies.</summary>
+        Gate,
+        /// <summary>Can be walked on while its ice holds.</summary>
+        StillWater,
+    }
+
+    private readonly float[] _groundCost;
+    private readonly GroundKind[] _groundKind;
+
+    private void ApplyCover(int x, int y)
+    {
+        var i = y * Map.Width + x;
+        var kind = _groundKind[i];
+        var cost = kind == GroundKind.Blocked ? NavGrid.Blocked : _groundCost[i];
+        var seasonal = false;
+        var ground = Defs.Climate.Ground;
+        if (kind == GroundKind.Open && Climate.SnowStage > 0) cost = (float)(cost * ground.SnowMoveCost[Climate.SnowStage - 1]);
+        else if (kind == GroundKind.StillWater && Climate.IceState != IceState.None)
+        {
+            seasonal = float.IsInfinity(cost); // shallows are waded through all year
+            var ice = (float)(Climate.IceState == IceState.Firm ? ground.IceMoveCost : ground.ThinIceMoveCost);
+            cost = seasonal ? ice : Math.Min(cost, ice);
+        }
+        Nav.SetCost(x, y, cost, seasonal);
+        EnemyNav.SetCost(x, y, kind == GroundKind.Gate ? NavGrid.Blocked : cost, seasonal);
+    }
+
+    /// <summary>The snow stage or the ice has changed: walking costs follow everywhere.</summary>
+    internal void RefreshCover()
+    {
+        for (var y = 0; y < Map.Height; y++)
+        for (var x = 0; x < Map.Width; x++)
+            ApplyCover(x, y);
     }
 }

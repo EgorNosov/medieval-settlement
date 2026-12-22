@@ -20,9 +20,10 @@ internal sealed class SettlementFixture
     private readonly List<Vec2> _slots = [];
     private readonly HashSet<int> _used = [];
 
-    public SettlementFixture(int settlers, int houses, Dictionary<string, int> stock, Action<SettlementFixture>? extra = null)
+    public SettlementFixture(int settlers, int houses, Dictionary<string, int> stock, Action<SettlementFixture>? extra = null,
+        Settlement.Core.Defs.DefDatabase? defs = null)
     {
-        var world = TestData.FlatWorld(80);
+        var world = TestData.FlatWorld(defs ?? TestData.Defs, 80);
         TestData.Paint(world, "forest", 62, 0, 79, 79);
         var wood = world.Defs.Resources.Select((r, i) => (r, i)).First(x => x.r.Id == "wood").i;
         for (var y = 0; y < 80; y++)

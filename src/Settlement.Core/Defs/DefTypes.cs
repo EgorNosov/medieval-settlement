@@ -18,6 +18,8 @@ public sealed record TerrainDef
     public double Fertility { get; init; }
     /// <summary>Damage taken by someone standing here is multiplied by this (forest gives cover).</summary>
     public double Cover { get; init; } = 1;
+    /// <summary>Still water: thick ice on it can be walked on (stage R10c, climate.json "ground").</summary>
+    public bool Freezes { get; init; }
 }
 
 public sealed record ResourceCategoryDef
@@ -122,6 +124,8 @@ public sealed record BuildingDef
     /// <see cref="ConditionSettings.WearDays"/>, 0 = it never wears (fields).
     /// </summary>
     public double? WearDays { get; init; }
+    /// <summary>How much storms harm the building (stage R10c): 1 = normal, 0 = not at all.</summary>
+    public double StormFactor { get; init; } = 1;
 }
 
 public sealed record FarmingDef
@@ -398,6 +402,10 @@ public sealed record ConditionSettings
     /// from its id and the world seed), so buildings put up together do not wear out on one day.
     /// </summary>
     public double WearSpread { get; init; } = 0.15;
+    /// <summary>A storm (a weather's buildingDamage) harms a building 1 + this × its wear times as much (stage R10c).</summary>
+    public double StormWearFactor { get; init; } = 3;
+    /// <summary>Each day's storm hits each building up to this share harder or softer than the average.</summary>
+    public double StormSpread { get; init; } = 0.8;
     /// <summary>Wear from which a repair is called for (stage R9c).</summary>
     public double RepairAtWear { get; init; } = 0.5;
     /// <summary>A building below this share of its hit points calls for a repair.</summary>
@@ -591,8 +599,30 @@ public sealed record WeatherDef
     /// next weather at this share of the day. Null: it lasts until the front changes.
     /// </summary>
     public double? Until { get; init; }
-    /// <summary>How far one can see (1 = clear; fog and blizzards less). Used by stage R10c.</summary>
+    /// <summary>
+    /// How far one can see (1 = clear; fog and blizzards less): multiplies how far soldiers, enemies
+    /// and civilians notice each other and how far towers and archers shoot (stage R10c).
+    /// </summary>
     public double Visibility { get; init; } = 1;
+    /// <summary>Share of its hit points a new building loses in a day of this weather (condition.json: stormWearFactor, stormSpread).</summary>
+    public double BuildingDamage { get; init; }
+}
+
+/// <summary>What snow and ice do to walking (stage R10c, climate.json "ground").</summary>
+public sealed record GroundCoverSettings
+{
+    /// <summary>Snow covers (0..1, rising) at which walking off the roads gets harder.</summary>
+    public List<double> SnowStages { get; init; } = [];
+    /// <summary>Walking cost multiplier off the roads at each of <see cref="SnowStages"/>.</summary>
+    public List<double> SnowMoveCost { get; init; } = [];
+    /// <summary>Ice (0..1) from which still water can be walked on.</summary>
+    public double IceHolds { get; init; } = 0.86;
+    /// <summary>Ice that held breaks up below this; between the two it is thin and paths avoid it.</summary>
+    public double IceBreaks { get; init; } = 0.78;
+    /// <summary>Walking cost on firm ice (1 = plain ground).</summary>
+    public double IceMoveCost { get; init; } = 1.3;
+    /// <summary>Walking cost on thin ice.</summary>
+    public double ThinIceMoveCost { get; init; } = 4;
 }
 
 /// <summary>How weather fronts change (stage R10, climate.json "fronts").</summary>
@@ -619,6 +649,7 @@ public sealed record ClimateSettings
     public List<SeasonDef> Seasons { get; init; } = [];
     public List<WeatherDef> Weather { get; init; } = [];
     public WeatherFrontSettings Fronts { get; init; } = new();
+    public GroundCoverSettings Ground { get; init; } = new();
 }
 
 public sealed record CropDef
@@ -742,6 +773,8 @@ public sealed record MilitarySettings
     public string LevyUnit { get; init; } = "";
     /// <summary>Idle and guarding soldiers engage enemies this close.</summary>
     public double AggroRadius { get; init; }
+    /// <summary>Attacks up to this far are hand to hand: fog does not shorten them, and they need a way to the target.</summary>
+    public double MeleeRange { get; init; } = 3;
     /// <summary>Guarding soldiers do not chase enemies further than this from their post.</summary>
     public double GuardRadius { get; init; }
     /// <summary>Every hit does at least this much damage.</summary>
@@ -814,6 +847,12 @@ public sealed record FireSettings
     /// <summary>Chance per second, at full intensity, to set a building within the radius alight.</summary>
     public double SpreadChancePerSecond { get; init; }
     public double SpreadRadius { get; init; }
+    /// <summary>Stage R10c: in the strongest wind a fire jumps 1 + this times as often.</summary>
+    public double WindChance { get; init; }
+    /// <summary>Stage R10c: the spread radius grows downwind and shrinks upwind by up to this share (0..1).</summary>
+    public double WindReach { get; init; }
+    /// <summary>Stage R10c: buildings downwind are likelier targets, upwind less, by up to this share (0..1).</summary>
+    public double WindBias { get; init; }
     /// <summary>Settlers this close come to help.</summary>
     public double AlarmRadius { get; init; }
     /// <summary>Most firefighters per fire.</summary>

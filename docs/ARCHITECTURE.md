@@ -232,6 +232,17 @@ Persistence: Snapshot, SaveFile, SaveStore
   Від чого залежать розіграші: епізоди — від seed, дня й стану на ранок; творчі зміни — ще й від
   тіку. Тож погода однакова за будь-якої швидкості, а на паузі стоїть.
 
+  Наслідки погоди (Р10c):
+  * **Буря** — `ConditionSystem` через `GameWorld.StormDamagePerDay` і
+    `BuildingConditionRules.StormExposure` (удача дня — хеш seed, дня й ID, без RNG).
+  * **Вітер** — `FireSystem.Downwind`: косинус між вітром і напрямом на сусіда × сила.
+  * **Огляд** — `GameWorld.InSight(range)`: усі дальності помічання й стрільби проходять через нього.
+  * **Сніг і лід під ногами** — `GroundCoverSystem` раз на секунду переводить `Snow`/`Ice` у ступінь
+    снігу й `IceState` (з гістерезисом). `GameWorld` пам'ятає вартість і вид кожної клітинки без
+    покриву, тож зміна ступеня — один прохід масивом (`RefreshCover`). Замерзла глибока вода в
+    `NavGrid` — сезонна: прохідна, але не належить областям. `IsWalkable` — чи можна пройти зараз,
+    `IsGround` — чи можна тут зупинитись, стояти чи починати шлях.
+
   Творчі команди (`SetWeatherCommand`, `SetWeatherStrengthCommand`, `SetWindCommand`) ставлять
   прапорець `Replan`; зміна приходить за `fronts.creativeTransitionSeconds`. Формат збереження 8.
 * **Ґрунти**: `TerrainMap` має шар родючості 0..1 = генерація × `fertility` типу місцевості.
@@ -514,7 +525,7 @@ Persistence: Snapshot, SaveFile, SaveStore
 * Симуляція (Р7): `ClimateState` — сніговий покрив і лід (значення на початок і кінець дня,
   `SnowAt`/`IceAt` між ними), `ClimateSystem.Cover` (раз на день: сезон + погода з `climate.json`),
   `Replay` (для збережень формату 4), `GameWorld.YearPosition`, творча команда `SetSnowCommand`.
-  Сніг і лід поки не впливають на гру (Р10).
+  На ходьбу вони впливають через `GroundCoverSystem` (Р10c).
 * `Presentation/Light` (Р8) — **одна модель світла сцени** (`data/visuals/light.json`; симуляція його
   не читає):
   * `SceneLight.SunHeight(dayPosition, sunrise, sunset)` — висота сонця −1..1 з часу доби й

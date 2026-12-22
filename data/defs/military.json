@@ -4,6 +4,8 @@
   // metres (melee ≈ 1.5); cooldown in seconds between hits; speed multiplies the walking speed.
   // Damage of a hit = max(minDamage, attack − defense) × cover of the target's terrain.
   // Cavalry rides horses from the stable: fast, strong in a charge, but weaker armour than heavy infantry.
+  // meleeRange: up to this far is hand to hand; fog (climate.json visibility) shortens only longer ranges.
+  "meleeRange": 3,
   "units": [
     { "id": "militia",        "name": "Ополченець", "label": "О",    "hp": 60,  "attack": 6,  "defense": 1, "range": 1.5, "cooldown": 1.2, "speed": 1.0 },
     { "id": "infantry",       "name": "Піхотинець", "label": "П",    "hp": 100, "attack": 12, "defense": 4, "range": 1.5, "cooldown": 1.2, "speed": 1.0,

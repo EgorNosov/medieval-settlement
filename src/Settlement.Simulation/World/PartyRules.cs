@@ -30,7 +30,7 @@ public static class PartyRules
         if (!w.Outposts.TryGetValue(f.Id, out var camp)) return f.Home;
         var region = w.Nav.RegionOf(w.Map.StartPosition);
         var at = camp.Center;
-        return w.Map.InWorldBounds(at) && w.Nav.IsWalkable(at) && (region < 0 || w.Nav.RegionOf(at) == region) ? at : f.Home;
+        return w.Map.InWorldBounds(at) && w.Nav.IsGround(at) && (region < 0 || w.Nav.RegionOf(at) == region) ? at : f.Home;
     }
 
     /// <summary>Sends a party of <paramref name="count"/> people out of the faction's camp.</summary>

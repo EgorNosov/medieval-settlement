@@ -576,7 +576,7 @@ public sealed class SettlerSystem : ISimulationSystem
     {
         var w = c.World;
         if (IsHiding(s)) return;
-        var alarm = w.Defs.Threats.AlarmRadius;
+        var alarm = w.InSight(w.Defs.Threats.AlarmRadius);
         if (w.EnemyCount > 0 && w.Enemies.Any(e => e.Position.DistanceTo(s.Position) <= alarm))
         {
             w.AbortPlan(s);
@@ -643,7 +643,7 @@ public sealed class SettlerSystem : ISimulationSystem
     private static void PlanHide(SimContext c, Settler s)
     {
         var w = c.World;
-        var alarm = w.Defs.Threats.AlarmRadius;
+        var alarm = w.InSight(w.Defs.Threats.AlarmRadius);
         bool Safe(Buildings.Building b) => !w.Enemies.Any(e => e.Position.DistanceTo(b.Position) <= alarm);
         var shelters = w.Buildings
             .Where(b => w.IsComplete(b.Id) && (w.BedsOf(b.Id) > 0 || w.GetState(b.Id)!.Storage is not null))
@@ -668,7 +668,7 @@ public sealed class SettlerSystem : ISimulationSystem
         s.Timer -= c.Dt;
         if (s.Timer > 1e-9) return false;
         // Come out only when no enemy is around any more.
-        var clear = w.Defs.Threats.AlarmRadius * 1.5;
+        var clear = w.InSight(w.Defs.Threats.AlarmRadius) * 1.5;
         if (w.Enemies.Any(e => e.Position.DistanceTo(s.Position) <= clear)) { s.Timer = step.Duration; return false; }
         s.Hiding = false;
         return Advance(s);
@@ -736,7 +736,7 @@ public sealed class SettlerSystem : ISimulationSystem
             for (var y = cy - r; y <= cy + r; y++)
             for (var x = cx - r; x <= cx + r; x++)
             {
-                if (Math.Max(Math.Abs(x - cx), Math.Abs(y - cy)) != r || !nav.IsWalkable(x, y)) continue;
+                if (Math.Max(Math.Abs(x - cx), Math.Abs(y - cy)) != r || !nav.IsGround(x, y)) continue;
                 var p = w.Map.CellCenter(x, y);
                 var d = p.DistanceTo(from);
                 if (d < bestD) (best, bestD) = (p, d);

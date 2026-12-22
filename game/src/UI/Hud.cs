@@ -1148,6 +1148,7 @@ public partial class Hud : CanvasLayer
         var defs = _sim.World.Defs;
         if (cause == BuildingDestroyed.Fire) return "пожежа";
         if (cause == BuildingDestroyed.Decay) return "занепад";
+        if (cause == BuildingDestroyed.Storm) return "буря";
         if (cause == DebugWreckBuildingCommand.Cause) return "налагодження";
         if (cause == ChangeConditionCommand.Cause) return "творчий інструмент";
         if (defs.Threats.Enemies.FirstOrDefault(e => e.Id == cause) is { } enemy) return enemy.Name.ToLowerInvariant();

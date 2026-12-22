@@ -16,6 +16,7 @@ public sealed record BuildingDestroyed(BuildingId Id, string DefId, string Cause
 {
     public const string Fire = "fire";
     public const string Decay = "decay";
+    public const string Storm = "storm";
 }
 public sealed record FireStarted(BuildingId Id) : IDomainEvent;
 public sealed record FireOut(BuildingId Id) : IDomainEvent;

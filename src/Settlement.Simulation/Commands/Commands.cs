@@ -394,7 +394,7 @@ public sealed record SquadOrderCommand(int Squad, Military.OrderKind Kind, Vec2 
                 if (members.Count > 0) point = new Vec2(members.Average(s => s.Position.X), members.Average(s => s.Position.Y));
                 break;
             }
-            case Military.OrderKind.Move or Military.OrderKind.Guard when !w.Map.InWorldBounds(Point) || !w.Nav.IsWalkable(Point):
+            case Military.OrderKind.Move or Military.OrderKind.Guard when !w.Map.InWorldBounds(Point) || !w.Nav.IsGround(Point):
                 c.Reject(this, PlacementError.BlockedTerrain);
                 return;
         }

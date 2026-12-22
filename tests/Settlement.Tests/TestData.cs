@@ -39,6 +39,10 @@ internal static class TestData
     }
 
     /// <summary>The shipped definitions with a change (e.g. a deterministic spread chance).</summary>
+    /// <summary>The game's data with weather that harms no buildings: for tests of wear, decay and repair alone.</summary>
+    public static DefDatabase NoStorms { get; } =
+        With(s => s with { Climate = s.Climate with { Weather = [.. s.Climate.Weather.Select(w => w with { BuildingDamage = 0 })] } });
+
     public static DefDatabase With(Func<DefSet, DefSet> change) => new(change(Defs.Set));
 
     public static void Paint(GameWorld world, string terrainId, int x0, int y0, int x1, int y1)

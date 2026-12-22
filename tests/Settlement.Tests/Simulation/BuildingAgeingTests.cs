@@ -15,10 +15,13 @@ namespace Settlement.Tests.Simulation;
 /// </summary>
 public class BuildingAgeingTests(ITestOutputHelper output)
 {
-    [Fact]
-    public void WithoutRepairAVillageWearsOnScheduleAndNothingFallsBeforeItsTime()
+    /// <summary>With storms (stage R10c) neglect costs buildings sooner, but not in the first year.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithoutRepairAVillageWearsOnScheduleAndNothingFallsBeforeItsTime(bool storms)
     {
-        var f = new SettlementFixture(settlers: 24, houses: 8, SettlementYearTests.StartStock);
+        var f = new SettlementFixture(settlers: 24, houses: 8, SettlementYearTests.StartStock, defs: storms ? null : TestData.NoStorms);
         var w = f.World;
         var defs = w.Defs;
         foreach (var b in w.Buildings) w.GetState(b.Id)!.RepairPriority = RepairPriority.Off;
@@ -44,6 +47,13 @@ public class BuildingAgeingTests(ITestOutputHelper output)
 
         // Worn no sooner than the data allows (wornAt of the fastest-wearing type at the fastest season).
         Assert.True(firstWorn >= defs.Condition.WornAt * shortest / fastest - 1, $"first worn on day {firstWorn}");
+        if (storms)
+        {
+            Assert.DoesNotContain(destroyed, d => d.Day <= defs.Calendar.DaysPerYear);
+            // Storms harm worn buildings well before decay alone would (about day 100).
+            Assert.InRange(firstDamaged, firstWorn + 1, 2 * defs.Calendar.DaysPerYear);
+            return;
+        }
         // Nothing falls to decay before it is worn out and then decays to nothing.
         var earliestFall = shortest / fastest + 1 / defs.Condition.DecayPerDay;
         Assert.All(destroyed.Where(d => d.Cause == BuildingDestroyed.Decay), d => Assert.True(d.Day >= earliestFall - 1, $"{d.Def} fell on day {d.Day}"));

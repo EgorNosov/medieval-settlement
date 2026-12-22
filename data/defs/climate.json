@@ -5,8 +5,7 @@
   // daylight: share of the day the sun is up in the middle of the season (days lengthen and shorten
   // smoothly between the middles; stage R8: shown on the map only, nights change nothing in the game).
   // snow / ice: change per day of the snow cover and of the ice on still water (0..1 of full),
-  // added to the day's weather's own. Stage R7: shown on the map only, no effect on the game yet
-  // (walking in snow and the like come with the weather stage R10).
+  // added to the day's weather's own; what they do to walking is in "ground" below.
   // wear: how fast buildings wear in the season (stage R9, condition.json; 1 = normal).
   "seasons": [
     { "id": "spring", "name": "Весна", "days": 12, "growth": 1.0, "snow": -0.25, "ice": -0.3, "daylight": 0.58, "wear": 1.0, "needDecay": { "warmth": 1.0 } },
@@ -22,10 +21,20 @@
   //   (multipliers scale towards 1, amounts towards 0 with a weaker spell).
   // wind: [min, max] wind strength 0..1 of a spell; its direction drifts from front to front.
   // until: a morning weather (fog) that forms at dawn and gives way at this share of the day.
-  // visibility: how far one can see, 1 = clear (used by towers and soldiers, stage R10c).
+  // visibility: how far one can see, 1 = clear (how far people, soldiers, enemies, towers and archers see, stage R10c).
+  // buildingDamage: share of its hit points a new building loses in a day of it (stage R10c; worn
+  //   buildings lose more, see condition.json stormWearFactor).
   "fronts": {
     "transitionDays": 0.1, "formDays": 0.03, "changeWindow": [0.05, 0.75], "creativeTransitionSeconds": 8,
     "prevailingWind": 30, "windReturn": 0.3, "windDrift": 50
+  },
+  // Snow and ice underfoot (stage R10c). Off the roads walking costs snowMoveCost times more once the
+  // snow cover reaches each of snowStages. Still water (terrain.json "freezes") can be crossed once
+  // the ice reaches iceHolds; melting below that it is thin and paths avoid it; below iceBreaks it
+  // is open water again. Ice is a shortcut only: nobody is sent where nothing but ice leads.
+  "ground": {
+    "snowStages": [0.35, 0.7], "snowMoveCost": [1.15, 1.35],
+    "iceHolds": 0.86, "iceBreaks": 0.78, "iceMoveCost": 1.3, "thinIceMoveCost": 4
   },
   "weather": [
     { "id": "clear", "name": "Ясно",  "chance": { "spring": 0.42, "summer": 0.45, "autumn": 0.32, "winter": 0.28 },
@@ -37,7 +46,7 @@
       "persist": 0.6, "intensity": [0.6, 1], "wind": [0, 0.2], "next": { "thunder": 2.5 },
       "growth": 0.6, "needDecay": { "water": 1.6 }, "snow": -0.5, "ice": -0.3 },
     { "id": "storm", "name": "Буря",  "chance": { "spring": 0.04, "summer": 0.06, "autumn": 0.12, "winter": 0.04 },
-      "persist": 0.25, "intensity": [0.6, 1], "wind": [0.7, 1], "next": { "rain": 2 },
+      "persist": 0.25, "intensity": [0.6, 1], "wind": [0.7, 1], "next": { "rain": 2 }, "buildingDamage": 0.05,
       "growth": 0.8, "cropDamage": 0.05, "walkSpeed": 0.7, "needDecay": { "warmth": 1.2 }, "fireDamp": 0.01 },
     { "id": "thunder", "name": "Гроза", "chance": { "spring": 0.04, "summer": 0.1, "autumn": 0.03 },
       "persist": 0.2, "intensity": [0.55, 1], "wind": [0.35, 0.75], "next": { "clear": 1.5 },
@@ -49,7 +58,7 @@
       "persist": 0.5, "intensity": [0.4, 1], "wind": [0.05, 0.4], "visibility": 0.8,
       "walkSpeed": 0.75, "needDecay": { "warmth": 1.15 }, "fireDamp": 0.015, "snow": 0.3 },
     { "id": "blizzard", "name": "Завірюха", "chance": { "winter": 0.07 },
-      "persist": 0.3, "intensity": [0.65, 1], "wind": [0.65, 1], "visibility": 0.4, "next": { "snow": 2 },
+      "persist": 0.3, "intensity": [0.65, 1], "wind": [0.65, 1], "visibility": 0.4, "next": { "snow": 2 }, "buildingDamage": 0.025,
       "walkSpeed": 0.55, "needDecay": { "warmth": 1.4 }, "fireDamp": 0.015, "snow": 0.45 },
     { "id": "frost", "name": "Мороз", "chance": { "spring": 0.1, "autumn": 0.1, "winter": 0.28 },
       "persist": 0.55, "intensity": [0.5, 1], "wind": [0, 0.3],

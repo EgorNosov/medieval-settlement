@@ -20,7 +20,7 @@ public class BuildingConditionTests
     /// <summary>A flat world with no random events (fire and raids would disturb the measures).</summary>
     private static GameSimulation Sim(DefDatabase? defs = null)
     {
-        defs ??= TestData.With(s => s with { Threats = s.Threats with { Enabled = false } });
+        defs ??= new DefDatabase(TestData.NoStorms.Set with { Threats = TestData.Defs.Threats with { Enabled = false } });
         return new GameSimulation(TestData.FlatWorld(defs));
     }
 
