@@ -3,6 +3,8 @@
 // pattern keeps its real size at any zoom and on any rotation.
 // Encoding (BuildingView): UV.x = u + 1000 * (pattern + 20 on roofs), UV.y = v + 1000 * (round(light * 50)
 // + 100 on the windows of a lit building: people inside or its hearth burning, stage R8);
+// Added to the pattern (stage R11b): 40 = inside an opened building (out of the weather; + 100 on its
+// light = lit from inside), 80 = the roof being taken off (translucent, but part of the world).
 // COLOR = material base colour (alpha < 1 for the placement ghost). Patterns match
 // Settlement.Presentation.Buildings.MaterialPattern.
 // Condition (stage R9): wear darkens, streaks and fades, and at its last stages leaves odd boards
@@ -35,6 +37,18 @@ global uniform float light_moon;
 global uniform vec4 weather;
 // Light of a lit window (light.json "sources.window"): its colour, flicker in alpha.
 global uniform vec4 light_window;
+// The opened building (stage R11b): centre and half size of its room on the canvas; x = how far it is
+// open, y = the canvas Y of its ground point: what stands nearer to the viewer is see-through there.
+global uniform vec4 cutaway;
+global uniform vec4 cutaway_state;
+
+varying vec2 v_canvas;
+varying flat float v_foot;
+
+void vertex() {
+	v_canvas = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	v_foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).y;
+}
 
 float hash(vec2 p) {
 	p = mod(p, 4096.0);
@@ -168,9 +182,13 @@ vec3 pattern(int p, vec2 uv, vec3 base) {
 void fragment() {
 	int code = int(floor(UV.x / 1000.0 + 0.0005));
 	float lightIndex = floor(UV.y / 1000.0 + 0.0005);
-	vec2 uv = vec2(UV.x - float(code) * 1000.0, UV.y - lightIndex * 1000.0);
+	vec2 uv = vec2(UV.x - floor(UV.x / 1000.0 + 0.0005) * 1000.0, UV.y - lightIndex * 1000.0);
 	bool lit = lightIndex >= 100.0;
 	if (lit) lightIndex -= 100.0;
+	bool fading = code >= 80;
+	if (fading) code -= 80;
+	bool indoors = code >= 40;
+	if (indoors) code -= 40;
 	bool roof = code >= 20;
 	int p = roof ? code - 20 : code;
 	float painted = lightIndex / 50.0;
@@ -213,7 +231,7 @@ void fragment() {
 		float char_ = smoothstep(0.7, 0.85, noise(uv * 1.1 + 31.0)) * smoothstep(0.6, 1.0, soot);
 		c = mix(c, vec3(0.08, 0.07, 0.06), clamp(s * soot * 1.05 + char_ * 0.6, 0.0, 0.9));
 	}
-	if (weather.x > 0.001 && !opening) {
+	if (weather.x > 0.001 && !opening && !indoors) {
 		// Wet roofs darken, wet walls less; while it rains, water runs down the slopes.
 		c *= 1.0 - weather.x * (roof ? 0.24 : 0.1);
 		if (roof && weather.y > 0.02) {
@@ -231,7 +249,10 @@ void fragment() {
 		c = mix(c, white * (1.0 + 0.16 * light_moon) / max(light, 0.35), cover);
 	}
 	c *= light;
-	if (lit && p == 13 && light_glow > 0.001) {
+	if (lit && indoors && light_glow > 0.001) {
+		// The room by the light of its hearth and candles.
+		c = mix(c, c * mix(light_window.rgb, vec3(1.0), 0.45) * 0.95 / max(scene_ambient.rgb, vec3(0.05)), light_glow * 0.75);
+	} else if (lit && p == 13 && light_glow > 0.001) {
 		// A lit window shines by itself: the glass between the frame and the cross, warm, with a slow
 		// flicker of the fire inside (each window its own). Divided by the ambient, so the scene light
 		// that darkens the world leaves it bright.
@@ -244,6 +265,11 @@ void fragment() {
 		c = mix(c, shine, glass * light_glow);
 	}
 	// The placement ghost (translucent) is a mark, not a building: the scene light leaves it as drawn.
-	if (COLOR.a < 0.99) c /= max(scene_ambient.rgb, vec3(0.05));
-	COLOR = vec4(c, COLOR.a);
+	if (COLOR.a < 0.99 && !fading) c /= max(scene_ambient.rgb, vec3(0.05));
+	float alpha = COLOR.a;
+	if (cutaway_state.x > 0.0 && v_foot > cutaway_state.y + 1.0) {
+		float hole = 1.0 - smoothstep(0.8, 1.1, length((v_canvas - cutaway.xy) / cutaway.zw));
+		alpha *= 1.0 - 0.75 * hole * cutaway_state.x;
+	}
+	COLOR = vec4(c, alpha);
 }

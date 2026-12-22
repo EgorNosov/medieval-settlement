@@ -8,6 +8,7 @@ using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
 using Settlement.Presentation.Buildings;
+using Settlement.Presentation.Interiors;
 using Settlement.Presentation.Iso;
 
 namespace Settlement.Game.View;
@@ -32,6 +33,10 @@ public partial class BuildingView : Node2D
     private const float PatternStride = 1000f;
     /// <summary>Added to the pattern of roof faces (snow settles on them; see building.gdshader).</summary>
     private const float RoofCode = 20f;
+    /// <summary>Added for surfaces inside an opened building (their own light, no weather).</summary>
+    private const float IndoorCode = 40f;
+    /// <summary>Added for the roof being taken off: translucent, but lit like the world (unlike the ghost).</summary>
+    private const float FadingCode = 80f;
 
     private static float _snow;
     private static Color _snowColour = new(0.93f, 0.95f, 0.98f), _snowShade = new(0.72f, 0.78f, 0.86f);
@@ -70,6 +75,11 @@ public partial class BuildingView : Node2D
     private Vector2[][] _points = [];
     private Color[][] _colours = [];
     private Vector2[][] _uvs = [];
+    // An opened building (stage R11b): what is drawn after the room's contents, in a child of its own.
+    private List<DrawFace> _front = [];
+    private (Vector2[][] Points, Color[][] Colours, Vector2[][] Uvs) _frontDrawn = ([], [], []);
+    private FrontLayer _frontLayer = null!;
+    private float _open;
     private Vec2[] _hull = [];
     private ulong _pick;
     private ulong _id;
@@ -98,6 +108,8 @@ public partial class BuildingView : Node2D
     public static BuildingView Create(BuildingDef def, VisualCatalog visuals, Node2D groundLayer)
     {
         var view = new BuildingView { _visuals = visuals };
+        view._frontLayer = new FrontLayer(view);
+        view.AddChild(view._frontLayer);
         view._scaffoldView = new ScaffoldView { Visible = false };
         view.AddChild(view._scaffoldView);
         view._ground = new BuildingGroundView();
@@ -118,7 +130,27 @@ public partial class BuildingView : Node2D
     public int VisibleFaceCount => _faces.Count(f => f.Kind is FaceKind.Wall or FaceKind.Post or FaceKind.Gable or FaceKind.Roof);
 
     /// <summary>Faces of one kind currently drawn (doors, windows, sails…).</summary>
-    public int FaceCount(FaceKind kind) => _faces.Count(f => f.Kind == kind);
+    public int FaceCount(FaceKind kind) => _faces.Count(f => f.Kind == kind) + _front.Count(f => f.Kind == kind);
+
+    /// <summary>Whether this building can be opened to show its room now (finished, standing, with a room in interiors.json).</summary>
+    public bool CanOpen => _ghost == GhostState.None && _siteProgress is null && !_dimmed && Condition != BuildingCondition.Ruin
+        && _visuals.Interiors.Room(_def.Id) is not null && BuildingCutaway.MainBody(Variant) is not null;
+
+    /// <summary>How far the building is opened, 0..1 (stage R11b; looks only, driven by the world view).</summary>
+    public float Open
+    {
+        get => _open;
+        set
+        {
+            if (!CanOpen) value = 0;
+            if (_open == value) return;
+            _open = value;
+            Rebuild();
+        }
+    }
+
+    /// <summary>Canvas rectangle of what is seen of the opened room (floor and far walls).</summary>
+    public Rect2 RoomRect { get; private set; }
 
     /// <summary>Architecture shown (picked from the look by the building's id and level, unless overridden).</summary>
     public ArchitectureVariant Variant => _variantOverride ?? _look.VariantFor(_level, _pick);
@@ -268,6 +300,7 @@ public partial class BuildingView : Node2D
     {
         if (_scaffoldView is null) return;
         var up = _scaffold && _ghost == GhostState.None && _siteProgress is null && Condition != BuildingCondition.Ruin;
+        _scaffoldView.Modulate = new Color(1, 1, 1, 1 - 0.8f * _open);
         _scaffoldView.Set(up ? Scaffolding.Build(_footprint, Variant, Units.Iso) : [], Position);
     }
 
@@ -372,7 +405,7 @@ public partial class BuildingView : Node2D
         {
             if (_lit == value) return;
             _lit = value;
-            if (_faces is null) return;
+            if (_open > 0) { Rebuild(); return; }
             for (var i = 0; i < _faces.Count && i < _uvs.Length; i++)
             {
                 if (_faces[i].Kind != FaceKind.Window) continue;
@@ -400,7 +433,7 @@ public partial class BuildingView : Node2D
 
     /// <summary>Tops of the chimneys (world space; none for a ruin), where the hearth's smoke rises.</summary>
     public IReadOnlyList<Settlement.Presentation.Iso.Vec3> ChimneyTops =>
-        _look is null ? [] : BuildingAssembly.ChimneyTops(_footprint, Variant, Condition);
+        _look is null || _open > 0.5f ? [] : BuildingAssembly.ChimneyTops(_footprint, Variant, Condition);
 
     /// <summary>The building's footprint (world space).</summary>
     public OrientedRect Footprint => _footprint;
@@ -411,34 +444,64 @@ public partial class BuildingView : Node2D
         var ghost = _ghost != GhostState.None;
         var built = !ghost && _siteProgress is { } p ? p : 1.0;
         var stages = ghost ? default : Stages;
-        _faces = BuildingAssembly.Build(_footprint, Variant, _visuals.Style, Units.Iso, built, stages.Condition, _sailAngle, _id);
+        if (_open > 0 && !CanOpen) _open = 0;
+        if (_open > 0)
+        {
+            // Eased at both ends.
+            var cut = BuildingCutaway.Build(_footprint, Variant, _visuals.Style, Units.Iso, _visuals.Interiors, _visuals.Interiors.Room(_def.Id)!,
+                Mathf.SmoothStep(0f, 1f, _open), _sailAngle);
+            (_faces, _front) = (cut.Back, cut.Front);
+        }
+        else
+        {
+            _faces = BuildingAssembly.Build(_footprint, Variant, _visuals.Style, Units.Iso, built, stages.Condition, _sailAngle, _id);
+            _front = [];
+        }
         Material = MaterialFor(stages, !ghost && _fire > 0);
 
-        // Polygons in this node's space; materials packed for the shader (pattern in U, light in V).
+        (_points, _colours, _uvs) = Pack(_faces);
+        _frontDrawn = Pack(_front);
+        _frontLayer.QueueRedraw();
+        UpdateScaffold();
+        var solid = _faces.Concat(_front.Where(f => !f.Fading)).SelectMany(f => f.Points).Select(Units.Iso.Project).ToList();
+        _hull = solid.Count > 0 ? ScreenGeometry.ConvexHull(solid) : _footprint.Corners().Select(c => Units.Iso.Project(c)).ToArray();
+        if (_open > 0)
+        {
+            var room = _faces.Where(f => f.Indoors).SelectMany(f => f.Points).Select(p => Units.ToScreen(p.Ground, p.Z)).ToList();
+            var min = new Vector2(room.Min(p => p.X), room.Min(p => p.Y));
+            RoomRect = new Rect2(min, new Vector2(room.Max(p => p.X), room.Max(p => p.Y)) - min);
+        }
+        QueueRedraw();
+    }
+
+    /// <summary>Polygons in this node's space; materials packed for the shader (pattern in U, light in V).</summary>
+    private (Vector2[][], Color[][], Vector2[][]) Pack(List<DrawFace> faces)
+    {
+        var ghost = _ghost != GhostState.None;
         var shift = (float)(_id % 97) * 0.37f; // each building starts its patterns elsewhere
         var tint = _ghost == GhostState.Valid ? ValidTint : InvalidTint;
-        _points = new Vector2[_faces.Count][];
-        _colours = new Color[_faces.Count][];
-        _uvs = new Vector2[_faces.Count][];
-        for (var i = 0; i < _faces.Count; i++)
+        var points = new Vector2[faces.Count][];
+        var colours = new Color[faces.Count][];
+        var uvs = new Vector2[faces.Count][];
+        for (var i = 0; i < faces.Count; i++)
         {
-            var f = _faces[i];
+            var f = faces[i];
             var mat = _visuals.Style.Material(f.Material);
             var colour = new Color((float)mat.Color.R, (float)mat.Color.G, (float)mat.Color.B);
             if (ghost) colour = colour.Lerp(tint, 0.5f) with { A = 0.6f };
-            var light = Mathf.Round((float)f.Light * LightSteps) + (_lit && f.Kind == FaceKind.Window ? LitWindow : 0);
-            _points[i] = f.Points.Select(Local).ToArray();
-            _colours[i] = Enumerable.Repeat(colour, f.Points.Length).ToArray();
-            var code = (float)mat.Pattern + (f.Kind == FaceKind.Roof ? RoofCode : 0);
+            if (f.Fading) colour.A = RoofAlpha;
+            var light = Mathf.Round((float)f.Light * LightSteps) + (_lit && (f.Kind == FaceKind.Window || f.Indoors) ? LitWindow : 0);
+            points[i] = f.Points.Select(Local).ToArray();
+            colours[i] = Enumerable.Repeat(colour, f.Points.Length).ToArray();
+            var code = (float)mat.Pattern + (f.Kind == FaceKind.Roof ? RoofCode : 0) + (f.Indoors ? IndoorCode : 0) + (f.Fading ? FadingCode : 0);
             var u0 = code * PatternStride + (f.Kind is FaceKind.Door or FaceKind.Window ? 0 : shift);
-            _uvs[i] = f.Uv.Select(uv => new Vector2(u0 + (float)uv.X, light * PatternStride + (float)uv.Y)).ToArray();
+            uvs[i] = f.Uv.Select(uv => new Vector2(u0 + (float)uv.X, light * PatternStride + (float)uv.Y)).ToArray();
         }
-        UpdateScaffold();
-        _hull = _faces.Count > 0
-            ? ScreenGeometry.ConvexHull(_faces.SelectMany(f => f.Points).Select(Units.Iso.Project).ToList())
-            : _footprint.Corners().Select(c => Units.Iso.Project(c)).ToArray();
-        QueueRedraw();
+        return (points, colours, uvs);
     }
+
+    /// <summary>The roof is gone a little before the walls are down.</summary>
+    private float RoofAlpha => Mathf.Clamp(1 - _open / 0.75f, 0, 1);
 
     /// <summary>Canvas position of a world point relative to this node.</summary>
     private Vector2 Local(Vec3 p) => Units.ToScreen(p.Ground, p.Z) - Position;
@@ -447,19 +510,43 @@ public partial class BuildingView : Node2D
 
     public override void _Draw()
     {
-        for (var i = 0; i < _points.Length; i++)
-        {
-            DrawPolygon(_points[i], _colours[i], _uvs[i]);
-            // A faint dark edge keeps the shapes readable from afar.
-            if (_faces[i].Kind is FaceKind.Wall or FaceKind.Gable or FaceKind.Roof)
-                DrawPolyline([.. _points[i], _points[i][0]], new Color(0.12f, 0.08f, 0.05f, _ghost == GhostState.None ? 0.28f : 0.18f), 1f);
-        }
+        DrawFaces(this, _faces, (_points, _colours, _uvs));
         if (_marks is null)
         {
             _marks = new Marks(DrawMarks);
             AddChild(_marks);
         }
         _marks.QueueRedraw();
+    }
+
+    private void DrawFaces(CanvasItem on, List<DrawFace> faces, (Vector2[][] Points, Color[][] Colours, Vector2[][] Uvs) drawn)
+    {
+        for (var i = 0; i < drawn.Points.Length; i++)
+        {
+            var points = drawn.Points[i];
+            on.DrawPolygon(points, drawn.Colours[i], drawn.Uvs[i]);
+            // A faint dark edge keeps the shapes readable from afar.
+            if (faces[i].Kind is FaceKind.Wall or FaceKind.Gable or FaceKind.Roof)
+                on.DrawPolyline([.. points, points[0]],
+                    new Color(0.12f, 0.08f, 0.05f, (_ghost == GhostState.None ? 0.28f : 0.18f) * (faces[i].Fading ? RoofAlpha : 1)), 1f);
+        }
+    }
+
+    /// <summary>
+    /// The near side of an opened building (sills, the roof while it fades), over what stands in
+    /// the room. Shares the building's material.
+    /// </summary>
+    private partial class FrontLayer : Node2D
+    {
+        private readonly BuildingView? _owner;
+        public FrontLayer() { }
+        public FrontLayer(BuildingView owner)
+        {
+            _owner = owner;
+            Name = "Front";
+            UseParentMaterial = true;
+        }
+        public override void _Draw() => _owner?.DrawFaces(this, _owner._front, _owner._frontDrawn);
     }
 
     /// <summary>
@@ -469,7 +556,9 @@ public partial class BuildingView : Node2D
     private void DrawMarks(Marks m)
     {
 
-        if (_selected && _hull.Length > 2)
+        // An opened building needs no outline of its body: the room itself shows which one it is,
+        // and its ground outline stays.
+        if (_selected && _open <= 0 && _hull.Length > 2)
         {
             var outline = _hull.Select(v => Units.ToGodot(v) - Position).ToArray();
             m.DrawPolyline([.. outline, outline[0]], SelectionColour, 2.5f, true);

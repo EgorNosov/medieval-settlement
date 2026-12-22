@@ -22,6 +22,14 @@ project/solution_directory="../"
 
 [shader_globals]
 
+cutaway={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 1)
+}
+cutaway_state={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 ; The scene light (stage R8, set by Atmosphere from Settlement.Presentation.Light.SceneLight; one
 ; model for every light): the ambient the world is multiplied by (CanvasModulate), and what the
 ; shaders read from it.

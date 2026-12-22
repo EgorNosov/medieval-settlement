@@ -274,10 +274,46 @@ public partial class WorldView : Node2D
         _subscriptions.Add(sim.Events.Subscribe<CellChanged>(e => { _terrain.UpdateCell(e.X, e.Y); _water.CellChanged(e.X, e.Y); _flora.CellChanged(e.X, e.Y); CellUpdates++; }));
     }
 
+    /// <summary>Whether the selected building opens (a setting).</summary>
+    public bool InteriorsEnabled { get; set; } = true;
+    /// <summary>Every building that can opens at once (showcase only).</summary>
+    public bool OpenEverything { get; set; }
+    /// <summary>The building opened or opening now.</summary>
+    public BuildingId? OpenBuilding { get; private set; }
+
+    /// <summary>
+    /// Opens the selected building, or the one the selected settler is inside of, and closes the
+    /// others (stage R11b). By real time: it also works on pause and does not hurry with the game.
+    /// </summary>
+    private void UpdateCutaway(double delta)
+    {
+        OpenBuilding = !InteriorsEnabled ? null
+            : _selected ?? (_selectedSettler is { } sid && _settlers.TryGetValue(sid, out var sv) ? sv.Door.Building : null);
+        var seconds = _visuals.Interiors.Cutaway.Seconds;
+        var step = seconds <= 0 ? 1f : (float)(delta / seconds);
+        BuildingView? widest = null;
+        foreach (var (id, view) in _buildings)
+        {
+            var target = OpenEverything || OpenBuilding == id ? 1f : 0f;
+            if (view.Open != target) view.Open = Mathf.MoveToward(view.Open, target, step);
+            if (view.Open > 0 && (widest is null || view.Open > widest.Open || (view.Open == widest.Open && OpenBuilding == id))) widest = view;
+        }
+        if (OpenBuilding is { } now && !(_buildings.TryGetValue(now, out var opened) && opened.CanOpen)) OpenBuilding = null;
+        var open = OpenEverything ? 0 : widest?.Open ?? 0;
+        var room = widest?.RoomRect ?? default;
+        var c = room.GetCenter();
+        RenderingServer.GlobalShaderParameterSet("cutaway", new Vector4(c.X, c.Y, Math.Max(1, room.Size.X / 2), Math.Max(1, room.Size.Y / 2)));
+        RenderingServer.GlobalShaderParameterSet("cutaway_state", new Vector4(open, widest?.Position.Y ?? 0, 0, 0));
+        var screen = GetViewport().GetCanvasTransform() * room;
+        _weather.Rain.SetRoom(screen, open);
+        _weather.Snow.SetRoom(screen, open);
+    }
+
     public override void _Process(double delta)
     {
         if (_sim is null) return;
         var world = _sim.World;
+        UpdateCutaway(delta);
         if (_roadsDirty)
         {
             _roadNetwork.Rebuild(world, _visuals);
@@ -314,7 +350,7 @@ public partial class WorldView : Node2D
             // someone inside (or a garrison) or the hearth burning, smoke over a burning hearth,
             // pools of light in front of lit doors and around fires.
             var hearth = state.Site is null && world.HearthBurns(b.Id, tick);
-            view.Lit = WindowsEnabled && state.Site is null && state.Fire <= 0 && (hearth || state.Garrison.Count > 0 || _occupied.Contains(b.Id));
+            view.Lit = WindowsEnabled && state.Site is null && state.Fire <= 0 && (hearth || state.Garrison.Count > 0 || _occupied.Contains(b.Id) || ForcedLit.Contains(b.Id));
             if (SmokeEnabled && hearth && state.Fire <= 0)
                 foreach (var top in view.ChimneyTops) _smoke.Add(top, (ulong)b.Id.Value);
             if (small && view.Lit) _lightPools.Add(_visuals.Light.Pool(LightKind.Window, view.Doorstep, 1, (ulong)b.Id.Value));
@@ -687,6 +723,8 @@ public partial class WorldView : Node2D
 
     /// <summary>Buildings shown with scaffolding whatever the simulation says (the bench only).</summary>
     public HashSet<BuildingId> ForcedScaffold { get; } = [];
+    /// <summary>Buildings lit as if someone were inside (showcase only).</summary>
+    public HashSet<BuildingId> ForcedLit { get; } = [];
 
     /// <summary>Whether builders have begun on a site: something delivered or some work done.</summary>
     private static bool Started(Settlement.Simulation.Construction.ConstructionSite site) =>

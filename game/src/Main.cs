@@ -204,6 +204,7 @@ public partial class Main : Node2D
         if (WorldView is null) return;
         WorldView.NightDarkness = s.NightDarkness;
         WorldView.Weather.FlashStrength = s.LightningFlash;
+        WorldView.InteriorsEnabled = s.Interiors;
     }
 
     public override void _Process(double delta)

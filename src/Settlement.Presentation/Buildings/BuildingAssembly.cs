@@ -9,7 +9,13 @@ namespace Settlement.Presentation.Buildings;
 /// A polygon ready to draw: world points, material coordinates in metres (U along the surface's
 /// horizontal, V up the surface), material, and its sun brightness.
 /// </summary>
-public sealed record DrawFace(FaceKind Kind, Vec3[] Points, Vec2[] Uv, Vec3 Normal, int Material, double Light);
+public sealed record DrawFace(FaceKind Kind, Vec3[] Points, Vec2[] Uv, Vec3 Normal, int Material, double Light)
+{
+    /// <summary>Seen inside an opened building (stage R11): lit by its own light, out of the weather.</summary>
+    public bool Indoors { get; init; }
+    /// <summary>Taken off while the building opens: drawn fainter the wider it is open.</summary>
+    public bool Fading { get; init; }
+}
 
 /// <summary>
 /// Puts a building together from its architectural variant: every part's box (walls, roof,
@@ -149,7 +155,7 @@ public static class BuildingAssembly
     }
 
     /// <summary>Door on the front wall and windows on every wall, as quads just in front of it.</summary>
-    private static void AddOpenings(List<DrawFace> result, Face wall, PartSpec spec, OrientedRect box, BuildingStyle style, SunLight sun)
+    internal static void AddOpenings(List<DrawFace> result, Face wall, PartSpec spec, OrientedRect box, BuildingStyle style, SunLight sun)
     {
         if (spec.Kind != PartKind.Body || wall.Side == WallSide.None) return;
         var a = wall.Points[0];

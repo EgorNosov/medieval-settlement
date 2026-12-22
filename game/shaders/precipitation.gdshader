@@ -19,6 +19,9 @@ uniform bool snow = false;
 uniform float clock = 0.0; // seconds, stands still on pause
 uniform vec4 colour : source_color = vec4(1.0);
 global uniform vec4 scene_ambient;
+// The opened room (stage R11b): centre and half size on the screen; nothing falls inside.
+uniform vec4 room = vec4(0.0, 0.0, 1.0, 1.0);
+uniform float room_open = 0.0;
 
 varying flat float v_alpha;
 
@@ -28,6 +31,7 @@ void vertex() {
 	float phase = COLOR.b * 6.2831;
 	vec2 p = mod(VERTEX * box + shift[layer], box) - vec2(margin);
 	v_alpha = near * smoothstep(0.0, 0.08, amount - COLOR.g);
+	if (room_open > 0.0) v_alpha *= 1.0 - room_open * (1.0 - smoothstep(0.85, 1.05, length((p - room.xy) / room.zw)));
 	if (COLOR.g >= amount) {
 		VERTEX = vec2(-1000.0);
 	} else if (snow) {

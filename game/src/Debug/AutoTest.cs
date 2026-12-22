@@ -10,6 +10,7 @@ using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
 using Settlement.Game.UI;
 using Settlement.Game.View;
+using Settlement.Presentation.Buildings;
 using Settlement.Presentation.People;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Engine;
@@ -1577,6 +1578,10 @@ public partial class AutoTest : Node
         Check("lightning flashes can be softened", _main.WorldView.Weather.FlashStrength is > 0 and < 1 && menus.SettingsBody.Text.Contains("Спалахи блискавки: м'які"), menus.SettingsBody.Text);
         for (var i = 0; i < 2; i++) await ClickButton("set:lightning");
         Check("lightning flashes back to full", _main.WorldView.Weather.FlashStrength == 1f, $"{_main.WorldView.Weather.FlashStrength}");
+        await ClickButton("set:interiors");
+        Check("interiors can be switched off", !_main.Settings.Interiors && !_main.WorldView.InteriorsEnabled && menus.SettingsBody.Text.Contains("Інтер'єри вибраної будівлі: ні"), menus.SettingsBody.Text);
+        await ClickButton("set:interiors");
+        Check("and on again", _main.WorldView.InteriorsEnabled);
         await ClickButton("set:back");
         Check("settings return to the game menu", menus.Current == GameMenus.Screen.Game);
 
@@ -2404,13 +2409,26 @@ public partial class AutoTest : Node
         await ClickWorld(world.GetBuilding(school)!.Position);
         await Frames(15);
         var slot = hud.Buttons.FirstOrDefault(b => b.Key.StartsWith("inside:") && b.Value.IsVisibleInTree() && b.Value.Text == scholar.Name).Key;
+        // Stage R11b: the selected building opens — roof off, near walls down to a sill, its floor seen.
+        var room = view.GetBuildingView(school)!;
+        Check("the selected building opens", await WaitFor(() => room.Open >= 1, 5) && view.OpenBuilding == school
+            && room.FaceCount(FaceKind.Roof) == 0 && room.FaceCount(FaceKind.Floor) == 1 && room.RoomRect.Size.X > 10, $"open {room.Open}, {room.FaceCount(FaceKind.Roof)} roof faces");
+        Check("the others stay closed", world.Buildings.All(b => b.Id == school || view.GetBuildingView(b.Id)!.Open == 0));
         Check("the building's panel lists who is inside", _main.Tools.Selected == school && slot is not null, $"selected {_main.Tools.Selected?.Value}");
         await Shot("18a_inside_the_school");
         if (slot is null) return;
         await ClickButton(slot);
         await Frames(15);
         Check("a person inside is selected from the panel", _main.Tools.SelectedSettler == scholar.Id && hud.InfoBody.Text.Contains("Усередині: Школа"), hud.InfoBody.Text);
+        Check("it stays open while someone inside is selected", view.OpenBuilding == school && room.Open >= 1);
         await CancelTool();
+        Check("it closes with the selection gone", await WaitFor(() => room.Open == 0, 5) && view.OpenBuilding is null && room.FaceCount(FaceKind.Roof) > 0 && room.FaceCount(FaceKind.Floor) == 0);
+        view.SetSelected(school);
+        view.InteriorsEnabled = false;
+        await Frames(10);
+        Check("interiors switched off: nothing opens", room.Open == 0 && view.OpenBuilding is null);
+        view.InteriorsEnabled = true;
+        view.SetSelected(null);
     }
 
     /// <summary>

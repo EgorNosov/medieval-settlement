@@ -120,6 +120,7 @@ public partial class GameMenus : CanvasLayer
         AddButton(settings, "set:camspeed", "Швидкість камери", () => Change(p => p.CameraSpeed = GameSettings.Next(GameSettings.CameraSpeedChoices, p.CameraSpeed)));
         AddButton(settings, "set:night", "Темрява ночі", () => Change(p => p.NightDarkness = GameSettings.Next(GameSettings.NightDarknessChoices, p.NightDarkness)));
         AddButton(settings, "set:lightning", "Спалахи блискавки", () => Change(p => p.LightningFlash = GameSettings.Next(GameSettings.LightningChoices, p.LightningFlash)));
+        AddButton(settings, "set:interiors", "Інтер'єри", () => Change(p => p.Interiors = !p.Interiors));
         AddButton(settings, "set:back", "Назад", () => Show(_back));
     }
 
@@ -215,7 +216,8 @@ public partial class GameMenus : CanvasLayer
             $"Масштаб інтерфейсу: {_prefs.UiScale * 100:0}%\n" +
             $"Швидкість камери: {_prefs.CameraSpeed:0}\n" +
             $"Темрява ночі: {_prefs.NightDarkness * 100:0}%\n" +
-            $"Спалахи блискавки: {(_prefs.LightningFlash >= 1 ? "повні" : _prefs.LightningFlash > 0 ? "м'які" : "вимкнено")}";
+            $"Спалахи блискавки: {(_prefs.LightningFlash >= 1 ? "повні" : _prefs.LightningFlash > 0 ? "м'які" : "вимкнено")}\n" +
+            $"Інтер'єри вибраної будівлі: {(_prefs.Interiors ? "показувати" : "ні")}";
     }
 
     private ulong? ParseSeed() => ulong.TryParse(_seed.Text.Trim(), out var s) && s > 0 ? s : null;

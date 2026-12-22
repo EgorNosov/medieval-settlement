@@ -33,7 +33,12 @@
     "boards":     { "pattern": "boards",   "color": "#8a6a48" },
     "canvas":     { "pattern": "canvas",   "color": "#d8cfb8" },
     "door":       { "pattern": "door",     "color": "#5e4027" },
-    "window":     { "pattern": "window",   "color": "#2c3440" }
+    "window":     { "pattern": "window",   "color": "#2c3440" },
+    "whitewash":  { "pattern": "plaster",  "color": "#d6cbb2" },
+    "cut_wall":   { "pattern": "plain",    "color": "#4a3a2c" },
+    "floor_boards": { "pattern": "planks", "color": "#b8945f" },
+    "floor_earth":  { "pattern": "plain",  "color": "#7d6a50" },
+    "floor_stone":  { "pattern": "slate",  "color": "#8b857a" }
   },
   "style": { "door": "door", "window": "window" },
   "defaults": { "wallHeight": 2.6, "roofHeight": 2.2, "shape": "gable", "wall": "planks", "roof": "thatch", "overhang": 0.3, "yard": 1.2 },

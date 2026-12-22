@@ -27,6 +27,8 @@ public sealed class GameSettings
     public float CameraSpeed { get; set; } = 900f;
     public float NightDarkness { get; set; } = 1f;
     public float LightningFlash { get; set; } = 1f;
+    /// <summary>The selected building opens to show its room (stage R11b).</summary>
+    public bool Interiors { get; set; } = true;
     /// <summary>Written to disk on change (false for the autotest, which must not touch the player's settings).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool Persistent { get; set; }
 

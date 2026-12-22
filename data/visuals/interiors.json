@@ -1,0 +1,38 @@
+// Interiors of buildings (graphics redesign, stage R11, docs/REDESIGN.md §7.11). Visual data only:
+// the simulation never reads this file.
+//
+// cutaway: the opened building — sill: height the walls towards the viewer sink to; farWall: the
+//   far walls are cut to this height at most; chimney: height left of its stack (metres); wall:
+//   thickness of the cut walls; seconds: how long opening and closing takes; cut: material of the
+//   cut edges (materials live in buildings.json).
+// walls: outer wall material → what the same wall looks like from inside (left out = the same).
+// buildings: which buildings open, with their floor and, if it differs from "walls", the inner wall
+//   material. A building left out never opens (walls, towers, wells, fields, the mine's shaft).
+{
+  "cutaway": { "sill": 0.45, "farWall": 2.4, "chimney": 1.3, "wall": 0.18, "seconds": 0.4, "cut": "cut_wall" },
+  "walls": { "stone": "whitewash", "stone_dark": "whitewash", "brick": "whitewash", "plaster": "whitewash" },
+  "buildings": {
+    "house": { "floor": "floor_boards" },
+    "storehouse": { "floor": "floor_boards" },
+    "woodcutter": { "floor": "floor_earth" },
+    "quarry": { "floor": "floor_earth" },
+    "woodshed": { "floor": "floor_earth" },
+    "mill": { "floor": "floor_boards" },
+    "bakery": { "floor": "floor_stone" },
+    "tailor": { "floor": "floor_boards" },
+    "smelter": { "floor": "floor_stone", "wall": "stone_dark" },
+    "smithy": { "floor": "floor_stone" },
+    "weaponsmith": { "floor": "floor_stone" },
+    "armorer": { "floor": "floor_stone" },
+    "bowyer": { "floor": "floor_boards" },
+    "spearmaker": { "floor": "floor_boards" },
+    "farm": { "floor": "floor_boards" },
+    "gatherer": { "floor": "floor_earth" },
+    "school": { "floor": "floor_boards" },
+    "trading_post": { "floor": "floor_boards" },
+    "tavern": { "floor": "floor_boards" },
+    "barracks": { "floor": "floor_boards" },
+    "stable": { "floor": "floor_earth" },
+    "healer": { "floor": "floor_boards" }
+  }
+}

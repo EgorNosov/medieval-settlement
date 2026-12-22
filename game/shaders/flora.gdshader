@@ -39,6 +39,12 @@ global uniform float light_shadow;
 // Level of detail: instances shorter than this many screen pixels are not drawn at all.
 uniform float min_pixels = 2.0;
 
+// The opened building (stage R11b, see building.gdshader): plants in front of its room are see-through.
+global uniform vec4 cutaway;
+global uniform vec4 cutaway_state;
+
+varying vec2 v_canvas;
+varying flat float v_front;
 varying vec2 v_uv;
 varying vec2 v_uv_bare;
 varying flat vec4 v_state;     // leaf, turn, fresh, bloom
@@ -84,6 +90,10 @@ void vertex() {
 	if (hidden) {
 		VERTEX = vec2(0.0);
 	}
+	v_canvas = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	// The plant's foot: the bottom edge of its quad (one unit high).
+	float foot = v_canvas.y + (1.0 - UV.y) * (MODEL_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).y;
+	v_front = cutaway_state.x > 0.0 && foot > cutaway_state.y ? cutaway_state.x : 0.0;
 	if (shadow <= 0.0 && wind_strength > 0.0) {
 		// Sway grows towards the top of the sprite; amplitude ~3.5 % of the object's height.
 		float top = 1.0 - UV.y;
@@ -140,6 +150,9 @@ void fragment() {
 			straight = mix(straight, mix(snow_shade.rgb, snow_colour.rgb, clamp(lum * 1.2, 0.0, 1.0)), settled);
 			rgb = straight * c.a;
 		}
-		COLOR = vec4(rgb * COLOR.a, c.a * COLOR.a);
+		float alpha = COLOR.a;
+		if (v_front > 0.0)
+			alpha *= 1.0 - 0.88 * v_front * (1.0 - smoothstep(0.8, 1.1, length((v_canvas - cutaway.xy) / cutaway.zw)));
+		COLOR = vec4(rgb * alpha, c.a * alpha);
 	}
 }

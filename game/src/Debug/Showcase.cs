@@ -99,6 +99,19 @@ public partial class Showcase : Node
             return;
         }
 
+        if (only == "interiors")
+        {
+            // Every building that opens, opened (stage R11), then one by the weather, by night and behind a tree.
+            // (--rows=house,farm: only the rows whose name has one of these.)
+            _main.WorldView.OpenEverything = true;
+            await Buildings(world, args.FirstOrDefault(a => a.StartsWith("--rows="))?["--rows=".Length..].Split(',') ?? [""]);
+            _main.WorldView.OpenEverything = false;
+            await OpenedHouse(world);
+            GD.Print("SHOWCASE done");
+            GetTree().Quit(0);
+            return;
+        }
+
         if (only == "buildings")
         {
             await Buildings(world);
@@ -257,7 +270,62 @@ public partial class Showcase : Node
     /// conditions, turned buildings, and every building combination (stage R5) with its link and
     /// shared yard object, plus the partner demolished, rebuilt far away and back again.
     /// </summary>
-    private async Task Buildings(GameWorld world)
+    /// <summary>One opened house (stage R11b): closed, half open, open, in the rain, by night, and with a wood in front.</summary>
+    private async Task OpenedHouse(GameWorld world)
+    {
+        var sim = _main.Sim;
+        var view = _main.WorldView;
+        if (world.Buildings.FirstOrDefault(b => b.DefId == "house") is not { } house) return;
+        var focus = house.Position - new Vec2(1.5, 1.5);
+        await Shot("open_house_closed", focus, 4f);
+        view.SetSelected(house.Id);
+        for (var i = 0; i < 200 && view.GetBuildingView(house.Id)!.Open < 0.3f; i++) await Frames(1);
+        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_dir, "open_house_half.png"));
+        for (var i = 0; i < 200 && view.GetBuildingView(house.Id)!.Open < 1; i++) await Frames(1);
+        await Shot("open_house", focus, 4f);
+        var storm = world.Defs.Weather.ToList().FindIndex(w => w.Id == "rain");
+        sim.Enqueue(new SetWeatherCommand(storm));
+        sim.Clock.Resume();
+        for (var i = 0; i < 400 && view.Weather.Rain.Amount < 0.4; i++) await Frames(1);
+        await Shot("open_house_rain", focus, 4f);
+        sim.Clock.Pause();
+        sim.Enqueue(new SetWeatherCommand(world.Defs.Weather.ToList().FindIndex(w => w.Id == "clear")));
+        sim.Enqueue(new SetTimeOfDayCommand(Settlement.Core.Defs.DayPhase.Night));
+        sim.StepOnce();
+        view.ForcedLit.Add(house.Id);
+        for (var i = 0; i < 60; i++) await Frames(1);
+        await Shot("open_house_night", focus, 4f);
+        sim.Enqueue(new SetTimeOfDayCommand(Settlement.Core.Defs.DayPhase.Day));
+        sim.StepOnce();
+        // A building with trees standing just in front of it.
+        var map = world.Map;
+        var forest = world.Defs.Terrains.Select((t, i) => (t.Id, i)).First(t => t.Id == "forest").i;
+        Vec2? spot = null;
+        for (var r = 0; r < 60 && spot is null; r++)
+        for (var k = 0; k < Math.Max(1, r * 6) && spot is null; k++)
+        {
+            var a = k * Math.Tau / Math.Max(1, r * 6);
+            var p = map.StartPosition + new Vec2(Math.Cos(a), Math.Sin(a)) * (r * 3.0);
+            bool Wood(Vec2 q) => map.InBounds((int)(q.X / map.CellSize), (int)(q.Y / map.CellSize)) && map.TerrainAt((int)(q.X / map.CellSize), (int)(q.Y / map.CellSize)) == forest;
+            if (world.CheckBuildingPlacement("house", p, 0) == PlacementError.None && Wood(p + new Vec2(5, 5)) && Wood(p + new Vec2(7, 4)) && Wood(p + new Vec2(4, 7))) spot = p;
+        }
+        if (spot is { } at)
+        {
+            sim.Enqueue(new PlaceBuildingCommand("house", at, 0));
+            sim.StepOnce();
+            sim.Enqueue(new FinishAllConstructionCommand());
+            sim.StepOnce();
+            view.SetSelected(null);
+            for (var i = 0; i < 40; i++) await Frames(1);
+            await Shot("open_wood_closed", at, 4f);
+            view.SetSelected(world.Buildings.First(b => b.Position.DistanceTo(at) < 0.1).Id);
+            for (var i = 0; i < 40; i++) await Frames(1);
+            await Shot("open_wood", at, 4f);
+        }
+        else GD.Print("SHOWCASE skip open_wood: no spot");
+    }
+
+    private async Task Buildings(GameWorld world, string[]? interiors = null)
     {
         var sim = _main.Sim;
         sim.Enqueue(new ResearchAllCommand());
@@ -299,6 +367,12 @@ public partial class Showcase : Node
         foreach (var rule in world.Defs.Combos)
             rows.Add(($"combo_{rule.Id}", [(rule.A, null, null, 0), (rule.B, null, null, 0)], 2.0));
 
+        if (interiors is not null)
+        {
+            rows.RemoveAll(r => !(r.Name.StartsWith("building_") && visuals.Interiors.Room(r.Name["building_".Length..]) is not null) && r.Name != "rotations_house");
+            rows.Add(("rotations_farm", new[] { 0.0, 90, 180, 270 }.Select(a => ("farm", (ArchitectureVariant?)null, (ConditionStages?)null, a * Math.PI / 180)).ToList(), 6));
+            rows.RemoveAll(r => !interiors.Any(r.Name.Contains));
+        }
         foreach (var (name, items, gap) in rows)
         {
             var defs = items.Select(i => world.Defs.Building(i.Def)).ToList();

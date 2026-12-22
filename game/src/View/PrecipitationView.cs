@@ -53,6 +53,15 @@ public partial class PrecipitationView : Node2D
         _screen = default;
     }
 
+    /// <summary>Keeps the opened room dry (stage R11b): its rectangle on the screen and how far it is open.</summary>
+    public void SetRoom(Rect2 room, float open)
+    {
+        _material.SetShaderParameter("room_open", open);
+        if (open <= 0) return;
+        var c = room.GetCenter();
+        _material.SetShaderParameter("room", new Vector4(c.X, c.Y, Math.Max(1, room.Size.X / 2), Math.Max(1, room.Size.Y / 2)));
+    }
+
     /// <param name="passed">Seconds of play gone by (0 on pause).</param>
     /// <param name="camera">How far the camera moved this frame, in screen pixels.</param>
     public void Advance(double amount, Core.Geometry.Vec2 screenWind, double passed, Vector2 camera, float zoom, Vector2 screen)
