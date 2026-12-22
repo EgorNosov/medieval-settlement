@@ -805,13 +805,20 @@ public sealed class GameWorld
     }
 
     /// <summary>How much faster than normal a need decays now (season × weather).</summary>
-    public double NeedDecayFactor(string needId) =>
-        Season.NeedDecay.GetValueOrDefault(needId, 1) * WeatherFactor(x => x.NeedDecay.GetValueOrDefault(needId, 1));
-    public double CropGrowthFactor => Season.Growth * WeatherFactor(x => x.Growth);
+    public double NeedDecayFactor(string needId) => Season.NeedDecay.GetValueOrDefault(needId, 1) * WeatherNeedDecay(needId);
+    /// <summary>The weather's own part of <see cref="NeedDecayFactor"/>.</summary>
+    public double WeatherNeedDecay(string needId) => WeatherFactor(x => x.NeedDecay.GetValueOrDefault(needId, 1));
+    /// <summary>How fast crops grow now: the season, the weather and how wet the soil is (stage R10f).</summary>
+    public double CropGrowthFactor => Season.Growth * WeatherGrowth;
+    /// <summary>The part of the weather and the wet soil in <see cref="CropGrowthFactor"/>.</summary>
+    public double WeatherGrowth => WeatherFactor(x => x.Growth) * (1 + (Defs.Climate.Wet.CropGrowth - 1) * Climate.Wet);
     public double CropDamagePerDay => Season.CropDamage + WeatherAmount(x => x.CropDamage);
     public double WalkSpeedFactor => WeatherFactor(x => x.WalkSpeed);
-    /// <summary>Fire intensity the weather puts out per second (rain).</summary>
-    public double FireDamp => WeatherAmount(x => x.FireDamp);
+    /// <summary>Fire intensity the weather (rain) and the wet ground put out per second.</summary>
+    public double FireDamp => WeatherAmount(x => x.FireDamp) + Defs.Climate.Wet.FireDamp * Climate.Wet;
+    /// <summary>How often a fire jumps now against a calm dry day: more in the wind, less when all is wet.</summary>
+    public double FireSpreadFactor => (1 + Defs.Threats.Fire.WindChance * Math.Min(1, Climate.WindVector.Length))
+        * (1 + (Defs.Climate.Wet.FireSpread - 1) * Climate.Wet);
     /// <summary>How far one can see now, 0..1 of a clear day (fog, blizzard; stage R10).</summary>
     public double Visibility => WeatherFactor(x => x.Visibility);
     /// <summary>

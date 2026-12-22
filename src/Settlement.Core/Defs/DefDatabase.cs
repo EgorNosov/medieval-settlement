@@ -581,6 +581,8 @@ public sealed partial class DefDatabase
             || ground.SnowStages.Zip(ground.SnowStages.Skip(1)).Any(p => p.Second <= p.First))
             errors.Add("climate: ground snowStages must rise within (0, 1], with one snowMoveCost each");
         if (ground.SnowMoveCost.Any(x => x < 1)) errors.Add("climate: ground snowMoveCost must be at least 1");
+        if (!(c.Wet.CropGrowth is >= 0 and <= 5) || !(c.Wet.FireSpread is >= 0 and <= 5) || !(c.Wet.FireDamp is >= 0 and <= 1))
+            errors.Add("climate wet: cropGrowth and fireSpread must be within 0..5, fireDamp within 0..1");
         if (ground.IceBreaks <= 0 || ground.IceHolds > 1 || ground.IceBreaks >= ground.IceHolds)
             errors.Add("climate: ground iceBreaks must be below iceHolds, both within (0, 1]");
         if (ground.IceMoveCost < 1 || ground.ThinIceMoveCost < ground.IceMoveCost)
@@ -591,6 +593,9 @@ public sealed partial class DefDatabase
             errors.Add("climate: fronts changeWindow must be [from, to] within the day, leaving room for the change");
         if (fronts.CreativeTransitionSeconds <= 0) errors.Add("climate: fronts creativeTransitionSeconds must be positive");
         if (fronts.WindReturn is < 0 or > 1 || fronts.WindDrift is < 0 or > 180) errors.Add("climate: fronts windReturn must be within 0..1 and windDrift within 0..180");
+        if (s.Creative.WeatherSteps.Any(x => !(x > 0 && x <= 1))) errors.Add("creative: weatherSteps must be within 0..1, above 0");
+        if (s.Creative.WindSteps.Any(x => !(x >= 0 && x <= 1))) errors.Add("creative: windSteps must be within 0..1");
+        if (!(s.Creative.WindTurn > 0 && s.Creative.WindTurn <= 180)) errors.Add("creative: windTurn must be within 0..180, above 0");
         if (s.Creative.SnowSteps.Any(x => x < 0 || x > 1)) errors.Add("creative: snowSteps must be within 0..1");
         if (s.Creative.DamageStep is <= 0 or > 1) errors.Add("creative: damageStep must be within (0, 1]");
         foreach (var season in c.Seasons)

@@ -21,7 +21,7 @@
   //   (multipliers scale towards 1, amounts towards 0 with a weaker spell).
   // wind: [min, max] wind strength 0..1 of a spell; its direction drifts from front to front.
   // until: a morning weather (fog) that forms at dawn and gives way at this share of the day.
-  // wet: full soakings of the ground per day (rain +, drying −); only shown for now (stage R10e).
+  // wet: full soakings of the ground per day (rain +, drying −); what wet ground does is in "wet" below.
   // visibility: how far one can see, 1 = clear (how far people, soldiers, enemies, towers and archers see, stage R10c).
   // buildingDamage: share of its hit points a new building loses in a day of it (stage R10c; worn
   //   buildings lose more, see condition.json stormWearFactor).
@@ -37,12 +37,16 @@
     "snowStages": [0.35, 0.7], "snowMoveCost": [1.15, 1.35],
     "iceHolds": 0.86, "iceBreaks": 0.78, "iceMoveCost": 1.3, "thinIceMoveCost": 4
   },
+  // Wet ground (stage R10f), effects when it is soaked through (weaker as it dries): cropGrowth
+  // multiplies the growth of crops, fireDamp is fire intensity put out per second (threats.json "fire"
+  // growthPerSecond is what a fire gains), fireSpread multiplies how often a fire jumps.
+  "wet": { "cropGrowth": 1.15, "fireDamp": 0.006, "fireSpread": 0.5 },
   "weather": [
     { "id": "clear", "name": "Ясно",  "chance": { "spring": 0.42, "summer": 0.45, "autumn": 0.32, "winter": 0.28 },
       "persist": 0.55, "wet": -4, "wind": [0, 0.35] },
     { "id": "rain",  "name": "Дощ",   "chance": { "spring": 0.32, "summer": 0.16, "autumn": 0.32, "winter": 0.05 },
       "persist": 0.45, "wet": 8, "intensity": [0.45, 1], "wind": [0.15, 0.5],
-      "growth": 1.3, "walkSpeed": 0.9, "needDecay": { "warmth": 1.1 }, "fireDamp": 0.02, "snow": -0.15, "ice": -0.05 },
+      "growth": 1.2, "walkSpeed": 0.9, "needDecay": { "warmth": 1.1 }, "fireDamp": 0.02, "snow": -0.15, "ice": -0.05 },
     { "id": "heat",  "name": "Спека", "chance": { "spring": 0.05, "summer": 0.2 },
       "persist": 0.6, "wet": -10, "intensity": [0.6, 1], "wind": [0, 0.2], "next": { "thunder": 2.5 },
       "growth": 0.6, "needDecay": { "water": 1.6 }, "snow": -0.5, "ice": -0.3 },
@@ -51,7 +55,7 @@
       "growth": 0.8, "cropDamage": 0.05, "walkSpeed": 0.7, "needDecay": { "warmth": 1.2 }, "fireDamp": 0.01 },
     { "id": "thunder", "name": "Гроза", "chance": { "spring": 0.04, "summer": 0.1, "autumn": 0.03 },
       "persist": 0.2, "wet": 14, "intensity": [0.55, 1], "wind": [0.35, 0.75], "next": { "clear": 1.5 },
-      "growth": 1.2, "cropDamage": 0.02, "walkSpeed": 0.85, "needDecay": { "warmth": 1.1 }, "fireDamp": 0.02, "snow": -0.2, "ice": -0.05 },
+      "growth": 1.1, "cropDamage": 0.02, "walkSpeed": 0.85, "needDecay": { "warmth": 1.1 }, "fireDamp": 0.02, "snow": -0.2, "ice": -0.05 },
     { "id": "fog",   "name": "Туман", "chance": { "spring": 0.08, "autumn": 0.12, "winter": 0.04 },
       "persist": 0, "wet": 0.3, "intensity": [0.55, 1], "wind": [0, 0.08], "until": 0.18, "visibility": 0.45,
       "needDecay": { "warmth": 1.05 } },

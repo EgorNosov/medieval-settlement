@@ -448,6 +448,12 @@ public sealed record CreativeSettings
     public List<string> NotInfinite { get; init; } = [];
     /// <summary>Snow covers the creative "snow" button steps through (then back to the climate's own).</summary>
     public List<double> SnowSteps { get; init; } = [0, 0.35, 0.7, 1];
+    /// <summary>Strengths of the weather its creative button steps through (then back to the spell's own; stage R10f).</summary>
+    public List<double> WeatherSteps { get; init; } = [0.3, 0.6, 1];
+    /// <summary>Wind strengths the creative button steps through (then back to the weather's own).</summary>
+    public List<double> WindSteps { get; init; } = [0, 0.3, 0.6, 1];
+    /// <summary>Degrees the creative button turns the wind by.</summary>
+    public double WindTurn { get; init; } = 45;
     /// <summary>Share of its hit points the creative "damage" tool takes from a building (stage R9e).</summary>
     public double DamageStep { get; init; } = 0.25;
 }
@@ -627,6 +633,17 @@ public sealed record GroundCoverSettings
     public double ThinIceMoveCost { get; init; } = 4;
 }
 
+/// <summary>What soaked ground does (stage R10f, climate.json "wet"); half as wet, half the effect.</summary>
+public sealed record WetGroundSettings
+{
+    /// <summary>Crop growth multiplier.</summary>
+    public double CropGrowth { get; init; } = 1;
+    /// <summary>Fire intensity put out per second.</summary>
+    public double FireDamp { get; init; }
+    /// <summary>Multiplier of how often a fire jumps to another building.</summary>
+    public double FireSpread { get; init; } = 1;
+}
+
 /// <summary>How weather fronts change (stage R10, climate.json "fronts").</summary>
 public sealed record WeatherFrontSettings
 {
@@ -652,6 +669,7 @@ public sealed record ClimateSettings
     public List<WeatherDef> Weather { get; init; } = [];
     public WeatherFrontSettings Fronts { get; init; } = new();
     public GroundCoverSettings Ground { get; init; } = new();
+    public WetGroundSettings Wet { get; init; } = new();
 }
 
 public sealed record CropDef

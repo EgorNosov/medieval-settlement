@@ -11,7 +11,7 @@ namespace Settlement.Simulation.Systems;
 /// firefighters (see <see cref="SettlerSystem"/>) put them out. A building at 0 hit points is
 /// destroyed with everything in it. Lost hit points are not regained here: builders repair the
 /// building (stage R9c, <see cref="ConditionSystem"/>). Wind (stage R10c) makes a fire jump more often,
-/// further downwind and less far upwind.
+/// further downwind and less far upwind; wet buildings (stage R10f) burn slower and catch less often.
 /// </summary>
 public sealed class FireSystem : ISimulationSystem
 {
@@ -24,7 +24,7 @@ public sealed class FireSystem : ISimulationSystem
         var dt = c.Dt * Interval;
         var damp = w.FireDamp;
         var windVector = w.Climate.WindVector;
-        var wind = Math.Min(1, windVector.Length);
+        var spread = fire.SpreadChancePerSecond * w.FireSpreadFactor;
         var rng = new DeterministicRng(w.Seed ^ (0xBF58476D1CE4E5B9UL * (ulong)(c.Tick + 1)) ^ 0xF12EUL);
         var destroyed = new List<Building>();
 
@@ -46,7 +46,7 @@ public sealed class FireSystem : ISimulationSystem
             }
             if (w.DamageBuilding(b.Id, fire.DamagePerSecond * state.Fire * dt)) { destroyed.Add(b); continue; }
 
-            if (rng.NextDouble() < fire.SpreadChancePerSecond * (1 + fire.WindChance * wind) * state.Fire * dt)
+            if (rng.NextDouble() < spread * state.Fire * dt)
             {
                 var near = w.Buildings
                     .Where(o => o.Id != b.Id && w.DistanceToBuilding(o, b.Position)

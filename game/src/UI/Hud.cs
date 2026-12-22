@@ -6,6 +6,7 @@ using Godot;
 using Settlement.Core.Defs;
 using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
+using Settlement.Presentation.Weather;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.Diplomacy;
@@ -64,6 +65,13 @@ public partial class Hud : CanvasLayer
     private Label _militaryBody = null!;
     private PanelContainer _logPanel = null!;
     private PanelContainer _combosPanel = null!;
+    /// <summary>The panels on the left: one is open at a time.</summary>
+    private readonly List<PanelContainer> _sidePanels = [];
+    private PanelContainer _weatherPanel = null!;
+    private Label _weatherNow = null!;
+    private Label _weatherEffects = null!;
+    private WindArrow _windArrow = null!;
+    private WindArrow _weatherArrow = null!;
     private Label _combosBody = null!;
     private Label _logBody = null!;
     private PanelContainer _debugPanel = null!;
@@ -118,6 +126,9 @@ public partial class Hud : CanvasLayer
     public Label MilitaryBody => _militaryBody;
     public PanelContainer LogPanel => _logPanel;
     public PanelContainer CombosPanel => _combosPanel;
+    public PanelContainer WeatherPanel => _weatherPanel;
+    public string WeatherText => _weatherNow.Text + "\n" + _weatherEffects.Text;
+    public WindArrow WindArrow => _windArrow;
     /// <summary>Text of the combinations overview (for the automated test).</summary>
     public string CombosText => _combosBody.Text;
     /// <summary>Text of the selected object panel (for the automated test).</summary>
@@ -158,11 +169,11 @@ public partial class Hud : CanvasLayer
         topCol.AddThemeConstantOverride("separation", 0);
         top.AddChild(topCol);
         var topRow = new HBoxContainer();
-        topRow.AddThemeConstantOverride("separation", 12);
+        topRow.AddThemeConstantOverride("separation", 6);
         topCol.AddChild(topRow);
 
-        _time = AddLabel(topRow, "", 330);
-        _speed = AddLabel(topRow, "", 110);
+        _time = AddLabel(topRow, "", 295);
+        _speed = AddLabel(topRow, "", 100);
         AddButton(topRow, "pause", "Пауза", () => _sim.Clock.TogglePause());
         AddButton(topRow, "speed1", "×1", () => SetSpeed(1));
         AddButton(topRow, "speed2", "×2", () => SetSpeed(2));
@@ -194,6 +205,10 @@ public partial class Hud : CanvasLayer
         alertRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _seed = AddLabel(alertRow, "", 0);
         _seed.AddThemeFontSizeOverride("font_size", 13);
+        _windArrow = new WindArrow(22) { Name = "WindArrow", TooltipText = "Куди дме вітер" };
+        alertRow.AddChild(_windArrow);
+        AddButton(alertRow, "weather", "Погода", () => TogglePanel(_weatherPanel));
+        Buttons["weather"].TooltipText = "Погода, вітер і їхній вплив";
         AddButton(alertRow, "combos", "Комбінації", () => TogglePanel(_combosPanel));
         AddButton(alertRow, "creative", "Творчість", () => TogglePanel(_creativePanel));
         AddButton(alertRow, "newmap", "Нова карта", () => NewMapRequested?.Invoke());
@@ -420,6 +435,24 @@ public partial class Hud : CanvasLayer
         _combosBody.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _combosBody.CustomMinimumSize = new Vector2(590, 0);
 
+        // ----- Weather panel (stage R10f) -----
+        _weatherPanel = SidePanel("WeatherPanel");
+        var weatherCol = new VBoxContainer();
+        _weatherPanel.AddChild(weatherCol);
+        AddLabel(weatherCol, "Погода", 0).AddThemeFontSizeOverride("font_size", 18);
+        var weatherRow = new HBoxContainer();
+        weatherRow.AddThemeConstantOverride("separation", 12);
+        weatherCol.AddChild(weatherRow);
+        _weatherArrow = new WindArrow(52) { TooltipText = "Куди дме вітер" };
+        weatherRow.AddChild(_weatherArrow);
+        _weatherNow = AddLabel(weatherRow, "", 0);
+        _weatherNow.AddThemeFontSizeOverride("font_size", 14);
+        AddLabel(weatherCol, "Вплив зараз", 0).AddThemeFontSizeOverride("font_size", 15);
+        _weatherEffects = AddLabel(weatherCol, "", 0);
+        _weatherEffects.AddThemeFontSizeOverride("font_size", 13);
+        _weatherEffects.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _weatherEffects.CustomMinimumSize = new Vector2(440, 0);
+
         // ----- Creative mode panel (only in creative games) -----
         _creativePanel = SidePanel("CreativePanel");
         var creativeCol = new VBoxContainer();
@@ -437,6 +470,12 @@ public partial class Hud : CanvasLayer
         AddButton(crRow2, "cr:weather", "Погода", () => Creative(new SetWeatherCommand(NextIndex(_sim.World.Creative.Weather, _sim.World.Defs.Weather.Count))));
         AddButton(crRow2, "cr:snow", "Сніг", () => Creative(new SetSnowCommand(NextStep(_sim.World.Creative.Snow, _sim.World.Defs.Creative.SnowSteps))));
         AddButton(crRow2, "cr:time", "Час доби", () => Creative(new SetTimeOfDayCommand(NextPhase(_sim.World.Creative.TimeOfDay))));
+        // Strength of the weather and the wind (stage R10f).
+        var crWind = new HBoxContainer();
+        creativeCol.AddChild(crWind);
+        AddButton(crWind, "cr:strength", "Сила погоди", () => Creative(new SetWeatherStrengthCommand(NextStep(_sim.World.Creative.Intensity, _sim.World.Defs.Creative.WeatherSteps))));
+        AddButton(crWind, "cr:wind", "Вітер", () => Creative(new SetWindCommand(_sim.World.Creative.WindAngle, NextStep(_sim.World.Creative.Wind, _sim.World.Defs.Creative.WindSteps))));
+        AddButton(crWind, "cr:wind_turn", "Напрям вітру", () => Creative(new SetWindCommand(NextAngle(_sim.World.Creative.WindAngle, _sim.World.Defs.Creative.WindTurn), _sim.World.Creative.Wind)));
         var crRow3 = new HBoxContainer();
         creativeCol.AddChild(crRow3);
         AddButton(crRow3, "cr:res_prev", "<", () => { StepCreativeResource(-1); RefreshCreative(); });
@@ -592,7 +631,7 @@ public partial class Hud : CanvasLayer
         ShowCategory(defs.Buildings[0].Category);
         _seed.Text = sim.World.Creative.Enabled ? $"Творчість · Seed: {sim.World.Seed}" : $"Seed: {sim.World.Seed}";
         Buttons["creative"].Visible = sim.World.Creative.Enabled;
-        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel, _militaryPanel, _logPanel, _creativePanel, _diplomacyPanel, _combosPanel }) p.Visible = false;
+        foreach (var p in _sidePanels) p.Visible = false;
         _creativeResource = 0;
         _factionIndex = 0;
         _giftIndex = 0;
@@ -660,6 +699,7 @@ public partial class Hud : CanvasLayer
             _infoRefresh = 0.2;
             RefreshEconomy();
             RefreshAlert();
+            RefreshWeather();
             RefreshInfo();
             RefreshPanels();
             RefreshBuildLocks();
@@ -685,7 +725,7 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    /// <summary>"Рік 1, Весна, день 3/12, 14:20 · Дощ": the clock is the share of the day mapped onto 24 hours.</summary>
+    /// <summary>"Рік 1, Весна, день 3/12, 14:20": the clock is the share of the day mapped onto 24 hours.</summary>
     private string DateText()
     {
         var cal = _sim.World.Defs.Calendar;
@@ -700,7 +740,7 @@ public partial class Hud : CanvasLayer
         // Creative mode can fix another season: show the one in effect, the day count stays the calendar's.
         var shown = _sim.World.Creative.Season is not null ? $"{_sim.World.Season.Name} (обрано)" : season.Name;
         return $"Рік {day / cal.DaysPerYear + 1}, {shown}, день {dayOfYear - seasonStart + 1}/{season.Days}, " +
-               $"{minutes / 60:00}:{minutes % 60:00} · {_sim.World.Weather.Name}";
+               $"{minutes / 60:00}:{minutes % 60:00}";
     }
 
     private void SetSpeed(double speed)
@@ -807,6 +847,14 @@ public partial class Hud : CanvasLayer
         return null;
     }
 
+    /// <summary>Turns a fixed wind by a step (degrees) from 0; after a full round back to the weather's own.</summary>
+    private static double? NextAngle(double? current, double turn)
+    {
+        if (current is not { } a) return 0;
+        var next = (Mathf.RadToDeg(a) + 360 + 1e-6) % 360 + turn;
+        return next > 360 - 1e-3 ? null : Mathf.DegToRad(Math.Round(next, 3));
+    }
+
     private void StepCreativeResource(int step)
     {
         var n = _sim.World.Defs.Resources.Count;
@@ -822,6 +870,7 @@ public partial class Hud : CanvasLayer
             $"Нескінченні ресурси: {(c.InfiniteResources ? "так" : "ні")}   Напади й події: {(w.ThreatsEnabled ? "увімкнено" : "вимкнено")}\n" +
             $"Пора року: {(c.Season is { } s ? w.Defs.Seasons[s].Name : "за календарем")} ({w.Season.Name})\n" +
             $"Погода: {(c.Weather is { } x ? w.Defs.Weather[x].Name + (w.Defs.WeatherPossible(x, w.Climate.Season) ? "" : " — не в цю пору") : "випадкова")} ({w.Weather.Name})\n" +
+            $"Сила погоди: {(c.Intensity is { } si ? $"{si:P0}" : "випадкова")}   Вітер: {(c.Wind is { } wi ? $"{wi:P0}" : "за погодою")}, напрям: {(c.WindAngle is not null ? "обрано" : "за погодою")}\n" +
             $"Сніг: {(c.Snow is { } sn ? $"{sn:P0}" + (w.Defs.SnowCanLie(w.Climate.Season) ? "" : " — не в цю пору") : "за погодою")} ({w.Climate.Snow:P0}), лід {w.Climate.Ice:P0}\n" +
             $"Час доби: {(c.TimeOfDay is { } tod ? PhaseName(tod) : "за годинником")}\n" +
             $"Ресурс: {w.Defs.Resources[_creativeResource].Name} — на складах {w.StockTotal(CreativeResource)}\n" +
@@ -859,9 +908,9 @@ public partial class Hud : CanvasLayer
     private void TogglePanel(PanelContainer panel)
     {
         var open = !panel.Visible;
-        foreach (var p in new[] { _statsPanel, _researchPanel, _tradePanel, _militaryPanel, _logPanel, _creativePanel, _diplomacyPanel, _combosPanel }) p.Visible = false;
+        foreach (var p in _sidePanels) p.Visible = false;
         panel.Visible = open;
-        if (open) RefreshPanels();
+        if (open) { RefreshPanels(); RefreshWeather(); }
     }
 
     private void RefreshPanels()
@@ -1168,7 +1217,22 @@ public partial class Hud : CanvasLayer
         panel.OffsetLeft = 10;
         panel.OffsetRight = 470;
         AddChild(panel);
+        _sidePanels.Add(panel);
         return panel;
+    }
+
+    // ---------- Weather (stage R10f) ----------
+
+    private void RefreshWeather()
+    {
+        var w = _sim.World;
+        Buttons["weather"].Text = WeatherReport.Short(w);
+        _windArrow.Show(w.Climate.WindVector);
+        if (!_weatherPanel.Visible) return;
+        _weatherArrow.Show(w.Climate.WindVector);
+        var effects = WeatherReport.Effects(w);
+        _weatherNow.Text = string.Join("\n", WeatherReport.Now(w));
+        _weatherEffects.Text = effects.Count > 0 ? string.Join("\n", effects) : "Погода зараз нічого не змінює.";
     }
 
     // ---------- Research ----------

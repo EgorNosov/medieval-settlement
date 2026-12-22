@@ -10,6 +10,11 @@
   "notInfinite": [],
   // Snow covers the creative "snow" button steps through (0..1), then back to the climate's own.
   "snowSteps": [0, 0.35, 0.7, 1],
+  // Stage R10f: strengths of the weather and of the wind (0..1) their buttons step through, then back
+  // to the weather's own; the direction button turns the wind by windTurn degrees, a full round, then back.
+  "weatherSteps": [0.3, 0.6, 1],
+  "windSteps": [0, 0.3, 0.6, 1],
+  "windTurn": 45,
   // The condition tool (stage R9e) on a selected building: "age" and "soot" step to the next wear or
   // soot stage of condition.json; "damage" takes this share of the hit points (at 0 it is a ruin).
   "damageStep": 0.25

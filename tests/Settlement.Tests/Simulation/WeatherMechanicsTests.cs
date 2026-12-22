@@ -348,19 +348,67 @@ public class WeatherMechanicsTests
     }
 
     [Fact]
-    public void WetnessChangesNothingInTheGame()
+    public void WetSoilMakesCropsGrowFasterAsItDriesLess()
     {
-        // Only shown for now: two worlds that differ in it alone live the same day.
-        string Day(double wet)
+        var w = TestData.FlatWorld();
+        ClimateTests.SetClimate(w, "summer");
+        w.Climate.Hold(new WeatherSpell(Weather("clear"), 1, 0, 0));
+        Assert.True(D.Climate.Wet.CropGrowth > 1);
+        w.Climate.Wet = 0;
+        var dry = w.CropGrowthFactor;
+        w.Climate.Wet = 1;
+        Assert.Equal(dry * D.Climate.Wet.CropGrowth, w.CropGrowthFactor, 12);
+        w.Climate.Wet = 0.5;
+        Assert.Equal(dry * (1 + (D.Climate.Wet.CropGrowth - 1) / 2), w.CropGrowthFactor, 12);
+    }
+
+    [Fact]
+    public void AFireOnWetGroundGrowsSlowerAndJumpsLess()
+    {
+        // A short fire after the rain and on a dry day: the sky is clear in both.
+        double Fire(double wet)
         {
-            var sim = new GameSimulation(D, 777);
-            sim.StepOnce();
-            sim.World.Climate.Wet = wet;
-            for (var i = 0; i < 1000; i++) sim.StepOnce();
-            sim.World.Climate.Wet = 0;
-            return SaveFile.ToJson(Snapshot.Capture(sim));
+            var w = TestData.FlatWorld();
+            var b = w.AddBuilding("house", new Vec2(30, 30), 0, complete: true);
+            w.Climate.Hold(new WeatherSpell(Weather("clear"), 1, 0, 0));
+            w.Climate.Wet = wet;
+            w.Ignite(b.Id);
+            var system = new FireSystem();
+            for (long t = 0; t < 200; t += system.Interval) system.Tick(new SimContext(w, new(), t, 0.1));
+            return w.GetState(b.Id)!.Fire;
         }
-        Assert.Equal(Day(0), Day(1));
+        var start = D.Threats.Fire.StartIntensity;
+        Assert.True(D.Climate.Wet.FireDamp < D.Threats.Fire.GrowthPerSecond, "wet ground alone does not put a fire out");
+        Assert.InRange(Fire(1), start + 1e-6, Fire(0) - 0.05);
+        Assert.InRange(Fire(0.5), Fire(1) + 0.01, Fire(0) - 0.01);
+
+        var world = TestData.FlatWorld();
+        world.Climate.Hold(new WeatherSpell(Weather("clear"), 1, 0, 0));
+        world.Climate.Wet = 0;
+        Assert.Equal(1, world.FireSpreadFactor, 12);
+        world.Climate.Wet = 1;
+        Assert.Equal(D.Climate.Wet.FireSpread, world.FireSpreadFactor, 12);
+    }
+
+    [Fact]
+    public void WetSoilKeepsTheYearsHarvestAboutAsItWas()
+    {
+        // The rain's own bonus to growth was lowered when wet soil got one (stage R10f): over many
+        // growing seasons crops grow about as fast as they did with 1.3 and 1.2 in the rain.
+        double Old(WeatherSpell s) => 1 + (D.Weather[s.Weather].Id switch { "rain" => 1.3, "thunder" => 1.2, _ => D.Weather[s.Weather].Growth } - 1) * s.Intensity;
+        var w = TestData.FlatWorld(10);
+        var system = new ClimateSystem();
+        double now = 0, before = 0;
+        var c = w.Climate;
+        for (long t = 0; t < TicksPerDay * D.Calendar.DaysPerYear * 12; t++)
+        {
+            w.Day = t / TicksPerDay;
+            system.Tick(new SimContext(w, new(), t, 0.1));
+            if (t % 50 != 0) continue;
+            now += w.CropGrowthFactor;
+            before += w.Season.Growth * (Old(c.From) + (Old(c.To) - Old(c.From)) * c.Blend);
+        }
+        Assert.InRange(now / before, 0.97, 1.05);
     }
 
     // ----- Fog -----

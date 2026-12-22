@@ -743,8 +743,8 @@ public partial class AutoTest : Node
         var hud = _main.Hud;
         sim.Clock.Pause();
         await Frames(15);
-        Check("top bar shows season and weather", hud.TimeLabel.Text.Contains(world.Season.Name) && hud.TimeLabel.Text.Contains(world.Weather.Name),
-            hud.TimeLabel.Text);
+        Check("top bar shows season and weather", hud.TimeLabel.Text.Contains(world.Season.Name) && hud.Buttons["weather"].Text.Contains(world.Weather.Name),
+            hud.TimeLabel.Text + " / " + hud.Buttons["weather"].Text);
         var pausedYear = _main.WorldView.Season.Year;
         var pausedTable = _main.WorldView.Flora.PhenologyTable.ToArray();
         await Frames(20);
@@ -1643,6 +1643,7 @@ public partial class AutoTest : Node
         Check("creative: weather chosen", world.Creative.Weather == 0 && world.Climate.Weather == 0);
         await CheckSeasonLooks(world);
         await CheckWeatherLooks(world);
+        await CheckWeatherPanel(world);
         await ClickButton("cr:infinite");
         await Step();
         Check("creative: infinite resources off", !world.Creative.InfiniteResources);
@@ -1934,6 +1935,61 @@ public partial class AutoTest : Node
         await Time(timeBefore);
         if (_main.Sim.Clock.IsPaused != pausedBefore) await TapKey(Key.Space);
         await Frames(2);
+    }
+
+    /// <summary>
+    /// Stage R10f: the weather button and arrow in the top bar, the panel with what the weather does,
+    /// and the creative buttons for its strength and the wind.
+    /// </summary>
+    private async Task CheckWeatherPanel(GameWorld world)
+    {
+        var hud = _main.Hud;
+        var creative = world.Creative;
+        var d = world.Defs.Creative;
+        var weatherBefore = creative.Weather;
+        var settle = (int)(world.Defs.Climate.Fronts.CreativeTransitionSeconds * _main.Sim.Clock.TicksPerSecond) + 2;
+        if (!hud.CreativePanel.Visible) await ClickButton("creative");
+        async Task Press(string button, int times = 1)
+        {
+            for (var i = 0; i < times; i++) { await ClickButton(button); await Step(); }
+        }
+        while (creative.Weather is not { } now || world.Defs.Weather[now].Id != "rain") await Press("cr:weather");
+        await Press("cr:strength");
+        await Step(settle);
+        Check("creative: strength of the weather", creative.Intensity == d.WeatherSteps[0] && Math.Abs(world.Climate.To.Intensity - d.WeatherSteps[0]) < 1e-9
+            && world.Climate.Blend >= 1, $"{creative.Intensity} / {world.Climate.To.Intensity}");
+        await Press("cr:wind", d.WindSteps.Count);
+        await Press("cr:wind_turn", 3);
+        await Step(settle);
+        await Frames(20);
+        Check("creative: wind and its direction", creative.Wind == d.WindSteps[^1] && Math.Abs(world.Climate.Wind - d.WindSteps[^1]) < 1e-6
+            && creative.WindAngle is { } angle && Math.Abs(angle - 2 * d.WindTurn * Math.PI / 180) < 1e-6, $"{creative.Wind} / {world.Climate.Wind}, {creative.WindAngle}");
+        var arrow = Settlement.Presentation.Weather.WeatherLook.OnScreen(world.Climate.WindVector);
+        Check("the arrow shows the wind as the rain slants", (hud.WindArrow.Shown - new Vector2((float)arrow.X, (float)arrow.Y)).Length() < 1e-3
+            && hud.WindArrow.IsVisibleInTree() && Math.Sign(hud.WindArrow.Shown.X) == Math.Sign(_main.WorldView.Weather.Lean), $"{hud.WindArrow.Shown}, lean {_main.WorldView.Weather.Lean:0.00}");
+        Check("creative panel shows strength and wind", hud.CreativeBody.Text.Contains("Сила погоди: ") && hud.CreativeBody.Text.Contains("напрям: обрано"), hud.CreativeBody.Text);
+        await ClickButton("weather");
+        await Frames(20);
+        var rain = world.Weather;
+        var walk = Math.Round((1 - rain.WalkSpeed) * d.WeatherSteps[0] * 100);
+        Check("weather panel opens and tells what the weather does now", hud.WeatherPanel.Visible && !hud.CreativePanel.Visible
+            && hud.Buttons["weather"].Text == Settlement.Presentation.Weather.WeatherReport.Short(world) && hud.Buttons["weather"].Text.StartsWith(rain.Name)
+            && hud.WeatherText.Contains($"Швидкість ходьби: −{walk:0} %") && hud.WeatherText.Contains("Вітер: буревій") && hud.WeatherText.Contains("Земля: "), hud.WeatherText);
+        await Shot("32h_weather_panel");
+        await ClickButton("weather");
+        var screen = GetViewport().GetVisibleRect().Size;
+        Check("the top bar fits the screen", hud.Buttons["menu"].GetGlobalRect().End.X <= screen.X + 0.5f && hud.Buttons["stats"].GetGlobalRect().End.X <= screen.X + 0.5f,
+            $"menu ends at {hud.Buttons["menu"].GetGlobalRect().End.X:0}, statistics at {hud.Buttons["stats"].GetGlobalRect().End.X:0} of {screen.X:0}");
+        Check("weather panel closes", !hud.WeatherPanel.Visible);
+        // Everything back to the weather's own.
+        await ClickButton("creative");
+        await Press("cr:strength", d.WeatherSteps.Count);
+        await Press("cr:wind");
+        await Press("cr:wind_turn", (int)Math.Round(360 / d.WindTurn) - 2);
+        for (var i = 0; i <= world.Defs.Weather.Count + 1 && creative.Weather != weatherBefore; i++) await Press("cr:weather");
+        await Step(settle);
+        Check("creative: strength and wind back to the weather's own", creative is { Intensity: null, Wind: null, WindAngle: null } && creative.Weather == weatherBefore,
+            $"{creative.Intensity}, {creative.Wind}, {creative.WindAngle}, {creative.Weather}");
     }
 
     /// <summary>

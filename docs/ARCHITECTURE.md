@@ -253,6 +253,9 @@ Persistence: Snapshot, SaveFile, SaveStore
   годинник), `clouds` (зсув, хмари, туман) і `wet_look`. `AirView` — шар повітря: туман на землі (між землею й
   об'єктами) та туман із тінями хмар над усім; `DampMap` у Presentation — де туман густіший.
 
+  Вплив вологи (Р10f) — у `GameWorld.WeatherGrowth`, `FireDamp`, `FireSpreadFactor`. `WeatherReport`
+  (Presentation) переказує погоду та її вплив словами з цих самих чисел; HUD лише показує рядки.
+
   Творчі команди (`SetWeatherCommand`, `SetWeatherStrengthCommand`, `SetWindCommand`) ставлять
   прапорець `Replan`; зміна приходить за `fronts.creativeTransitionSeconds`. Формат збереження 8.
 * **Ґрунти**: `TerrainMap` має шар родючості 0..1 = генерація × `fertility` типу місцевості.
