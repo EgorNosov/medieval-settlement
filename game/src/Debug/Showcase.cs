@@ -9,6 +9,7 @@ using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
 using Settlement.Game.View;
 using Settlement.Presentation.Buildings;
+using Settlement.Presentation.Interiors;
 using Settlement.Presentation.People;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.Population;
@@ -104,6 +105,7 @@ public partial class Showcase : Node
             // Every building that opens, opened (stage R11), then one by the weather, by night and behind a tree.
             // (--rows=house,farm: only the rows whose name has one of these.)
             _main.WorldView.OpenEverything = true;
+            _main.Sim.Enqueue(new SetWeatherCommand(world.Defs.Weather.ToList().FindIndex(w => w.Id == "clear")));
             await Buildings(world, args.FirstOrDefault(a => a.StartsWith("--rows="))?["--rows=".Length..].Split(',') ?? [""]);
             _main.WorldView.OpenEverything = false;
             await OpenedHouse(world);
@@ -431,6 +433,12 @@ public partial class Showcase : Node
             {
                 var b = world.Buildings.FirstOrDefault(x => x.Position.DistanceTo(p) < 0.01);
                 if (b is null || _main.WorldView.GetBuildingView(b.Id) is not { } view) continue;
+                if (interiors is not null)
+                {
+                    // A full house of the level its architecture belongs to.
+                    var level = items[i].Variant is { } shown ? visuals.Building(defs[i].Id).Levels.Where(l => l.Value.Contains(shown)).Select(l => l.Key).DefaultIfEmpty(1).First() : 1;
+                    view.UseOverride = new RoomUse(level, level > 1 ? defs[i].Levels[level - 2].Beds ?? defs[i].Beds : defs[i].Beds, GameWorld.WorkersOf(defs[i], level));
+                }
                 if (items[i].Variant is { } v) view.VariantOverride = v;
                 if (items[i].Condition is { } c) _main.WorldView.SetStagesOverride(b.Id, c);
                 if (name == "repair_scaffolding") _main.WorldView.ForcedScaffold.Add(b.Id);
@@ -447,6 +455,12 @@ public partial class Showcase : Node
             // Screen width of the row: |along| projects to about √2·PixelsPerMetre per metre.
             var zoom = (float)Math.Clamp(1450 / ((length + 8) * Units.PixelsPerMetre * 1.42), 1.6, 6);
             var focus = at - new Vec2(depth * 0.35, depth * 0.35);
+            if (interiors is not null)
+            {
+                // Rooms close up, as near as the player can come.
+                foreach (var (i, p) in placed) await Shot($"{name}_{i + 1}", p - new Vec2(1, 1), 4f);
+                continue;
+            }
             if (!name.StartsWith("combo_")) { await Shot(name, focus, zoom); continue; }
 
             // Combinations: the pair selected, so its link shows; for the timber yard also what

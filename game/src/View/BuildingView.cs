@@ -80,6 +80,8 @@ public partial class BuildingView : Node2D
     private (Vector2[][] Points, Color[][] Colours, Vector2[][] Uvs) _frontDrawn = ([], [], []);
     private FrontLayer _frontLayer = null!;
     private float _open;
+    private int _residents, _workers;
+    private (OrientedRect, ArchitectureVariant, RoomUse, ulong)? _furnishedFor;
     private Vec2[] _hull = [];
     private ulong _pick;
     private ulong _id;
@@ -449,8 +451,8 @@ public partial class BuildingView : Node2D
         {
             // Eased at both ends.
             var cut = BuildingCutaway.Build(_footprint, Variant, _visuals.Style, Units.Iso, _visuals.Interiors, _visuals.Interiors.Room(_def.Id)!,
-                Mathf.SmoothStep(0f, 1f, _open), _sailAngle);
-            (_faces, _front) = (cut.Back, cut.Front);
+                Mathf.SmoothStep(0f, 1f, _open), _sailAngle, Furnish());
+            (_faces, _front) = ([.. cut.Back, .. cut.Room.SelectMany(p => p.Faces)], cut.Front);
         }
         else
         {
@@ -472,6 +474,29 @@ public partial class BuildingView : Node2D
             RoomRect = new Rect2(min, new Vector2(room.Max(p => p.X), room.Max(p => p.Y)) - min);
         }
         QueueRedraw();
+    }
+
+    /// <summary>Furniture of the room, planned again only when something it depends on has changed.</summary>
+    private IReadOnlyList<PlacedFurniture> Furnish()
+    {
+        var key = (_footprint, Variant, UseOverride ?? new RoomUse(_level, _residents, _workers), _pick);
+        if (_furnishedFor == key) return Furniture;
+        _furnishedFor = key;
+        return Furniture = RoomPlanner.Plan(_footprint, Variant, _visuals.Interiors.Room(_def.Id)!, _visuals.Interiors.Cutaway, Units.Iso, key.Item3, _pick);
+    }
+
+    /// <summary>Forces whom the room is furnished for (showcase only).</summary>
+    public RoomUse? UseOverride { get; set; }
+
+    /// <summary>What stands in the room (as of the last time the building was open).</summary>
+    public IReadOnlyList<PlacedFurniture> Furniture { get; private set; } = [];
+
+    /// <summary>Who the room is for: people living here and places to work (stage R11c; from the simulation).</summary>
+    public void SetPeople(int residents, int workers)
+    {
+        if (_residents == residents && _workers == workers) return;
+        (_residents, _workers) = (residents, workers);
+        if (_open > 0) Rebuild();
     }
 
     /// <summary>Polygons in this node's space; materials packed for the shader (pattern in U, light in V).</summary>
@@ -525,6 +550,8 @@ public partial class BuildingView : Node2D
         {
             var points = drawn.Points[i];
             on.DrawPolygon(points, drawn.Colours[i], drawn.Uvs[i]);
+            if (faces[i].Kind == FaceKind.Furniture)
+                on.DrawPolyline([.. points, points[0]], new Color(0.12f, 0.08f, 0.05f, 0.3f), 0.35f);
             // A faint dark edge keeps the shapes readable from afar.
             if (faces[i].Kind is FaceKind.Wall or FaceKind.Gable or FaceKind.Roof)
                 on.DrawPolyline([.. points, points[0]],

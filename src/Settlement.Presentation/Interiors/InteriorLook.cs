@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Settlement.Core.Defs;
 using Settlement.Presentation.Buildings;
 
@@ -7,8 +8,8 @@ namespace Settlement.Presentation.Interiors;
 /// <summary>How a building is cut open (interiors.json "cutaway"): metres, seconds, material index.</summary>
 public sealed record CutawayLook(double Sill, double FarWall, double Chimney, double Wall, double Seconds, int CutMaterial);
 
-/// <summary>The room of a building type: its floor and, when set, its inner walls' material.</summary>
-public sealed record RoomLook(int Floor, int? Wall);
+/// <summary>The room of a building type: its floor, its inner walls' material when set, and its furnishing in order of importance.</summary>
+public sealed record RoomLook(int Floor, int? Wall, IReadOnlyList<FurnishingRule> Furnishing);
 
 /// <summary>
 /// Interiors of buildings from data/visuals/interiors.json (stage R11): how a building is cut open
@@ -23,6 +24,8 @@ public sealed class InteriorLook
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
     public static readonly InteriorLook Empty = new(new CutawayLook(0.45, 2.4, 1.3, 0.18, 0.4, 0), new Dictionary<string, RoomLook>(), new Dictionary<int, int>());
@@ -76,11 +79,44 @@ public sealed class InteriorLook
         var inner = new Dictionary<int, int>();
         foreach (var (outer, inside) in file.Walls ?? []) inner[Material(outer, "walls")] = Material(inside, $"walls '{outer}'");
 
+        var furniture = new Dictionary<string, FurnitureLook>(StringComparer.Ordinal);
+        foreach (var (id, f) in file.Furniture ?? [])
+        {
+            if (f.Size is not [> 0, > 0] || f.Solids is not { Count: > 0 })
+            {
+                errors.Add($"{FileName}: furniture '{id}' needs a size [width, depth] and solids");
+                continue;
+            }
+            var solids = new List<FurnitureSolid>();
+            foreach (var s in f.Solids)
+            {
+                var at = s.At ?? [0, 0, 0];
+                if (at.Length != 3 || s.Size is not [> 0, > 0, > 0] || at[2] < 0 || s.Top is < 0 or > 1.5)
+                {
+                    errors.Add($"{FileName}: a solid of '{id}' needs at [x, y, z ≥ 0], size [width, depth, height] > 0 and top 0..1.5");
+                    continue;
+                }
+                var widest = Math.Max(1, s.Top);
+                if (Math.Abs(at[0]) + s.Size[0] * widest / 2 > f.Size[0] / 2 + 1e-6 || Math.Abs(at[1]) + s.Size[1] * widest / 2 > f.Size[1] / 2 + 1e-6)
+                    errors.Add($"{FileName}: a solid of '{id}' sticks out of its size");
+                if (s.Material is not { Length: > 0 }) errors.Add($"{FileName}: a solid of '{id}' has no material");
+                solids.Add(new FurnitureSolid(at[0], at[1], at[2], s.Size[0], s.Size[1], s.Size[2], s.Top, s.Round, [.. (s.Material ?? "").Split('|').Select(m => Material(m, $"furniture '{id}'"))]));
+            }
+            if (solids.Count > 0) furniture[id] = new FurnitureLook(id, f.Size[0], f.Size[1], solids);
+        }
+
         var rooms = new Dictionary<string, RoomLook>(StringComparer.Ordinal);
         foreach (var (id, r) in file.Buildings ?? [])
         {
             if (defs.Buildings.All(b => b.Id != id)) errors.Add($"{FileName}: unknown building '{id}'");
-            rooms[id] = new RoomLook(Material(r.Floor, $"'{id}' floor"), r.Wall is null ? null : Material(r.Wall, $"'{id}' wall"));
+            var rules = new List<FurnishingRule>();
+            foreach (var x in r.Furniture ?? [])
+            {
+                if (!furniture.TryGetValue(x.Item ?? "", out var item)) errors.Add($"{FileName}: '{id}' has unknown furniture '{x.Item}'");
+                else if (x.Count < 1 || x.Level < 1 || x.Until < x.Level) errors.Add($"{FileName}: '{id}' {x.Item} needs count ≥ 1 and 1 ≤ level ≤ until");
+                else rules.Add(new FurnishingRule(item, x.At, x.Per, x.Count, x.Level, x.Until));
+            }
+            rooms[id] = new RoomLook(Material(r.Floor, $"'{id}' floor"), r.Wall is null ? null : Material(r.Wall, $"'{id}' wall"), rules);
         }
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
         return new InteriorLook(cutaway, rooms, inner);
@@ -90,7 +126,33 @@ public sealed class InteriorLook
     {
         public CutawayData? Cutaway { get; set; }
         public Dictionary<string, string>? Walls { get; set; }
+        public Dictionary<string, FurnitureData>? Furniture { get; set; }
         public Dictionary<string, RoomData>? Buildings { get; set; }
+    }
+
+    private sealed class FurnitureData
+    {
+        public double[]? Size { get; set; }
+        public List<SolidData>? Solids { get; set; }
+    }
+
+    private sealed class SolidData
+    {
+        public double[]? At { get; set; }
+        public double[]? Size { get; set; }
+        public double Top { get; set; } = 1;
+        public bool Round { get; set; }
+        public string? Material { get; set; }
+    }
+
+    private sealed class FurnishingData
+    {
+        public string? Item { get; set; }
+        public FurniturePlace At { get; set; }
+        public FurniturePer Per { get; set; }
+        public int Count { get; set; } = 1;
+        public int Level { get; set; } = 1;
+        public int Until { get; set; } = int.MaxValue;
     }
 
     private sealed class CutawayData
@@ -107,5 +169,6 @@ public sealed class InteriorLook
     {
         public string? Floor { get; set; }
         public string? Wall { get; set; }
+        public List<FurnishingData>? Furniture { get; set; }
     }
 }

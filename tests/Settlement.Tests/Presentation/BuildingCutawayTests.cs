@@ -12,7 +12,7 @@ public class BuildingCutawayTests
     private static readonly IsoProjection Iso = new();
 
     /// <summary>Every architecture of every building that opens, on its real footprint.</summary>
-    private static IEnumerable<(string Id, OrientedRect Footprint, ArchitectureVariant Variant, RoomLook Room)> Openable()
+    internal static IEnumerable<(string Id, OrientedRect Footprint, ArchitectureVariant Variant, RoomLook Room)> Openable()
     {
         foreach (var def in TestData.Defs.Buildings)
         {

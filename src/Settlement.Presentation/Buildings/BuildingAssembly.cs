@@ -173,12 +173,25 @@ public static class BuildingAssembly
         }
 
         var door = spec.Door && wall.Side == WallSide.Front;
-        var doorWidth = Math.Min(spec.DoorWidth, length * 0.6);
+        var doorWidth = DoorWidthOn(spec, length);
         var doorTop = Math.Min(DoorHeight * Math.Max(1, doorWidth / 1.6), height * 0.85);
         if (door) Quad(FaceKind.Door, length / 2, doorWidth, 0, doorTop, style.DoorMaterial);
 
-        var count = wall.Side is WallSide.Front or WallSide.Back ? spec.FrontWindows : spec.SideWindows;
-        if (count <= 0) return;
+        foreach (var (t, sill, size) in WindowsOf(spec, wall.Side, length, height))
+            Quad(FaceKind.Window, t, size, sill, sill + size, style.WindowMaterial);
+    }
+
+    /// <summary>Width of the door on a front wall of this length.</summary>
+    internal static double DoorWidthOn(PartSpec spec, double length) => Math.Min(spec.DoorWidth, length * 0.6);
+
+    /// <summary>The windows of one wall: their middle along it (from its first corner, see BuildingMassing), sill height and size.</summary>
+    internal static List<(double At, double Sill, double Size)> WindowsOf(PartSpec spec, WallSide wallSide, double length, double height)
+    {
+        var windows = new List<(double, double, double)>();
+        var door = spec.Door && wallSide == WallSide.Front;
+        var doorWidth = DoorWidthOn(spec, length);
+        var count = wallSide is WallSide.Front or WallSide.Back ? spec.FrontWindows : spec.SideWindows;
+        if (count <= 0 || length < 0.8 || height < 1.2) return windows;
         var size = Math.Min(WindowSize, height * 0.3);
         var sill = Math.Clamp(height * 0.42, 0.8, 1.15);
         if (sill + size > height - 0.25) sill = Math.Max(0.3, height - 0.25 - size);
@@ -200,7 +213,8 @@ public static class BuildingAssembly
             for (var k = 0; k < count; k++) slots.Add(length * (k + 0.5) / count);
         foreach (var t in slots.Take(count))
             if (t - size / 2 > 0.25 && t + size / 2 < length - 0.25)
-                Quad(FaceKind.Window, t, size, sill, sill + size, style.WindowMaterial);
+                windows.Add((t, sill, size));
+        return windows;
     }
 
     /// <summary>A ruined wall: three strips broken off at uneven heights.</summary>

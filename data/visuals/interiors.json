@@ -6,33 +6,468 @@
 //   thickness of the cut walls; seconds: how long opening and closing takes; cut: material of the
 //   cut edges (materials live in buildings.json).
 // walls: outer wall material → what the same wall looks like from inside (left out = the same).
-// buildings: which buildings open, with their floor and, if it differs from "walls", the inner wall
-//   material. A building left out never opens (walls, towers, wells, fields, the mine's shaft).
+// furniture: size = [width along the wall, depth] and its solids: at [x, y towards the front, z], size
+//   [width, depth, height], top = share of the foot the top keeps, round = a drum, material (several
+//   split by "|": one by lot). It must stay within the size. A piece starting above 0.5 m hangs on the
+//   wall; one higher than about a metre stands only at the far walls, so it never hides the room.
+// buildings: which buildings open, with their floor, the inner wall material if it differs from
+//   "walls", and their furniture in order of importance (what no longer fits is left out): at = wall
+//   (far walls first) | near (near walls first) | centre | hearth (before the chimney) | rows;
+//   count; per = resident | worker: one piece for every "count" of them; level, until = building levels.
+//   A building left out never opens (walls, towers, wells, fields, the mine's shaft).
+//   Goods do not belong here: they are shown by the real stock.
 {
   "cutaway": { "sill": 0.45, "farWall": 2.4, "chimney": 1.3, "wall": 0.18, "seconds": 0.4, "cut": "cut_wall" },
   "walls": { "stone": "whitewash", "stone_dark": "whitewash", "brick": "whitewash", "plaster": "whitewash" },
+  "furniture": {
+    "bed": { "size": [0.8, 1.8], "solids": [
+      { "at": [0, 0.05, 0], "size": [0.8, 1.7, 0.3], "material": "wood_dark" },
+      { "at": [0, -0.85, 0], "size": [0.8, 0.1, 0.75], "material": "wood_dark" },
+      { "at": [0, 0.05, 0.3], "size": [0.7, 1.65, 0.12], "material": "linen" },
+      { "at": [0, -0.58, 0.42], "size": [0.5, 0.3, 0.1], "material": "linen" },
+      { "at": [0, 0.28, 0.42], "size": [0.74, 1.2, 0.08], "material": "cloth_red|cloth_blue|cloth_green|cloth_ochre" } ] },
+    "bed_double": { "size": [1.3, 1.95], "solids": [
+      { "at": [0, 0.05, 0], "size": [1.3, 1.85, 0.32], "material": "wood_dark" },
+      { "at": [0, -0.925, 0], "size": [1.3, 0.1, 0.95], "material": "wood_dark" },
+      { "at": [0, 0.05, 0.32], "size": [1.2, 1.8, 0.14], "material": "linen" },
+      { "at": [-0.3, -0.65, 0.46], "size": [0.5, 0.34, 0.1], "material": "linen" },
+      { "at": [0.3, -0.65, 0.46], "size": [0.5, 0.34, 0.1], "material": "linen" },
+      { "at": [0, 0.3, 0.46], "size": [1.24, 1.3, 0.08], "material": "cloth_red|cloth_blue|cloth_green|cloth_ochre" } ] },
+    "bunk": { "size": [0.85, 1.9], "solids": [
+      { "at": [-0.375, -0.9, 0], "size": [0.1, 0.1, 1.65], "material": "wood_dark" },
+      { "at": [0.375, -0.9, 0], "size": [0.1, 0.1, 1.65], "material": "wood_dark" },
+      { "at": [-0.375, 0.9, 0], "size": [0.1, 0.1, 1.65], "material": "wood_dark" },
+      { "at": [0.375, 0.9, 0], "size": [0.1, 0.1, 1.65], "material": "wood_dark" },
+      { "at": [0, 0, 0.1], "size": [0.75, 1.7, 0.3], "material": "linen" },
+      { "at": [0, 0.28, 0.4], "size": [0.77, 1.1, 0.07], "material": "cloth_red|cloth_blue|cloth_green|cloth_ochre" },
+      { "at": [0, 0, 1.1], "size": [0.75, 1.7, 0.22], "material": "linen" },
+      { "at": [0, 0.28, 1.32], "size": [0.77, 1.1, 0.07], "material": "cloth_red|cloth_blue|cloth_green|cloth_ochre" } ] },
+    "cot": { "size": [0.75, 1.85], "solids": [
+      { "size": [0.75, 1.85, 0.28], "material": "wood" },
+      { "at": [0, 0, 0.28], "size": [0.67, 1.75, 0.1], "material": "linen" },
+      { "at": [0, -0.68, 0.38], "size": [0.5, 0.3, 0.08], "material": "linen" },
+      { "at": [0, 0.3, 0.38], "size": [0.7, 1.1, 0.07], "material": "cloth_ochre|leather|cloth_green" } ] },
+    "table": { "size": [1.3, 0.8], "solids": [
+      { "at": [-0.5, 0, 0], "size": [0.1, 0.6, 0.66], "material": "wood_dark" },
+      { "at": [0.5, 0, 0], "size": [0.1, 0.6, 0.66], "material": "wood_dark" },
+      { "at": [0, 0, 0.66], "size": [1.3, 0.8, 0.08], "material": "wood" },
+      { "at": [-0.3, 0.05, 0.74], "size": [0.24, 0.24, 0.1], "round": true, "material": "clay" },
+      { "at": [0.25, -0.1, 0.74], "size": [0.16, 0.16, 0.22], "top": 0.7, "round": true, "material": "clay" } ] },
+    "table_benches": { "size": [1.4, 1.6], "solids": [
+      { "at": [-0.5, 0, 0], "size": [0.1, 0.6, 0.66], "material": "wood_dark" },
+      { "at": [0.5, 0, 0], "size": [0.1, 0.6, 0.66], "material": "wood_dark" },
+      { "at": [0, 0, 0.66], "size": [1.4, 0.75, 0.08], "material": "wood" },
+      { "at": [0, -0.66, 0], "size": [1.3, 0.28, 0.42], "material": "wood" },
+      { "at": [0, 0.66, 0], "size": [1.3, 0.28, 0.42], "material": "wood" },
+      { "at": [-0.35, 0.1, 0.74], "size": [0.24, 0.24, 0.1], "round": true, "material": "clay" },
+      { "at": [0.35, -0.12, 0.74], "size": [0.24, 0.24, 0.1], "round": true, "material": "clay" },
+      { "at": [0, 0, 0.74], "size": [0.18, 0.18, 0.2], "top": 0.8, "round": true, "material": "wood_dark" } ] },
+    "long_table": { "size": [2.4, 1.6], "solids": [
+      { "at": [-1, 0, 0], "size": [0.1, 0.6, 0.66], "material": "wood_dark" },
+      { "at": [1, 0, 0], "size": [0.1, 0.6, 0.66], "material": "wood_dark" },
+      { "at": [0, 0, 0.66], "size": [2.4, 0.75, 0.08], "material": "wood" },
+      { "at": [0, -0.66, 0], "size": [2.3, 0.28, 0.42], "material": "wood" },
+      { "at": [0, 0.66, 0], "size": [2.3, 0.28, 0.42], "material": "wood" },
+      { "at": [-0.8, 0.12, 0.74], "size": [0.24, 0.24, 0.1], "round": true, "material": "clay" },
+      { "at": [-0.2, -0.12, 0.74], "size": [0.24, 0.24, 0.1], "round": true, "material": "clay" },
+      { "at": [0.35, 0.12, 0.74], "size": [0.24, 0.24, 0.1], "round": true, "material": "clay" },
+      { "at": [0.9, -0.12, 0.74], "size": [0.24, 0.24, 0.1], "round": true, "material": "clay" } ] },
+    "stool": { "size": [0.4, 0.4], "solids": [
+      { "size": [0.36, 0.36, 0.42], "top": 1.1, "round": true, "material": "wood" } ] },
+    "chest": { "size": [0.9, 0.5], "solids": [
+      { "size": [0.9, 0.5, 0.36], "material": "wood_dark" },
+      { "at": [0, 0, 0.36], "size": [0.9, 0.5, 0.14], "top": 0.9, "material": "wood" } ] },
+    "cupboard": { "size": [1, 0.45], "solids": [
+      { "at": [0, -0.015, 0], "size": [1, 0.42, 1.7], "material": "wood_dark" },
+      { "at": [-0.23, 0.21, 0.15], "size": [0.42, 0.03, 1.4], "material": "wood" },
+      { "at": [0.23, 0.21, 0.15], "size": [0.42, 0.03, 1.4], "material": "wood" } ] },
+    "shelf": { "size": [1.1, 0.3], "solids": [
+      { "at": [0, 0, 1.35], "size": [1.1, 0.3, 0.06], "material": "wood" },
+      { "at": [-0.35, 0, 1.41], "size": [0.2, 0.2, 0.24], "top": 0.7, "round": true, "material": "clay" },
+      { "at": [0, 0, 1.41], "size": [0.24, 0.24, 0.16], "round": true, "material": "clay" },
+      { "at": [0.34, 0, 1.41], "size": [0.18, 0.18, 0.28], "top": 0.6, "round": true, "material": "cloth_ochre|clay" } ] },
+    "rug": { "size": [1.7, 1.1], "solids": [
+      { "size": [1.7, 1.1, 0.015], "material": "cloth_red|cloth_blue|cloth_green" },
+      { "at": [0, 0, 0.015], "size": [1.35, 0.75, 0.01], "material": "cloth_ochre|linen" } ] },
+    "hearth": { "size": [1.1, 0.7], "solids": [
+      { "size": [1.1, 0.7, 0.32], "material": "stone_dark" },
+      { "at": [0, 0.05, 0.32], "size": [0.75, 0.45, 0.06], "material": "coals" },
+      { "at": [0, 0.05, 0.38], "size": [0.36, 0.36, 0.3], "top": 1.15, "round": true, "material": "iron" } ] },
+    "oven": { "size": [1.35, 1.1], "solids": [
+      { "size": [1.35, 1.1, 0.5], "material": "brick" },
+      { "at": [0, -0.05, 0.5], "size": [1.25, 1, 0.4], "top": 0.6, "round": true, "material": "brick" },
+      { "at": [0, 0.52, 0.5], "size": [0.5, 0.04, 0.32], "material": "coals" } ] },
+    "forge": { "size": [1.3, 0.8], "solids": [
+      { "size": [1.3, 0.8, 0.65], "material": "stone_dark" },
+      { "at": [-0.25, 0, 0.65], "size": [0.6, 0.5, 0.08], "material": "coals" },
+      { "at": [0.4, 0, 0.65], "size": [0.45, 0.6, 0.28], "top": 0.6, "material": "leather" } ] },
+    "furnace_mouth": { "size": [1.2, 0.6], "solids": [
+      { "size": [1.2, 0.6, 0.3], "material": "stone_dark" },
+      { "at": [0, 0, 0.3], "size": [0.7, 0.4, 0.05], "material": "coals" } ] },
+    "anvil": { "size": [0.7, 0.45], "solids": [
+      { "size": [0.42, 0.42, 0.42], "round": true, "material": "wood_dark" },
+      { "at": [0, 0, 0.42], "size": [0.28, 0.22, 0.14], "material": "iron" },
+      { "at": [0, 0, 0.56], "size": [0.7, 0.26, 0.14], "material": "iron" } ] },
+    "quench_tub": { "size": [0.65, 0.65], "solids": [
+      { "size": [0.6, 0.6, 0.5], "top": 1.08, "round": true, "material": "wood" },
+      { "at": [0, 0, 0.5], "size": [0.5, 0.5, 0.02], "round": true, "material": "water" } ] },
+    "barrel": { "size": [0.6, 0.6], "solids": [
+      { "size": [0.5, 0.5, 0.4], "top": 1.18, "round": true, "material": "wood_dark" },
+      { "at": [0, 0, 0.4], "size": [0.59, 0.59, 0.4], "top": 0.85, "round": true, "material": "wood_dark" } ] },
+    "keg_rack": { "size": [1.5, 0.7], "solids": [
+      { "size": [1.5, 0.7, 0.3], "material": "wood_dark" },
+      { "at": [-0.36, 0, 0.3], "size": [0.62, 0.68, 0.55], "material": "wood" },
+      { "at": [0.36, 0, 0.3], "size": [0.62, 0.68, 0.55], "material": "wood" } ] },
+    "workbench": { "size": [1.6, 0.7], "solids": [
+      { "at": [-0.65, 0, 0], "size": [0.12, 0.6, 0.75], "material": "wood_dark" },
+      { "at": [0.65, 0, 0], "size": [0.12, 0.6, 0.75], "material": "wood_dark" },
+      { "at": [0, 0, 0.75], "size": [1.6, 0.7, 0.1], "material": "wood" },
+      { "at": [-0.35, 0.05, 0.85], "size": [0.3, 0.1, 0.08], "material": "iron" },
+      { "at": [0.35, -0.05, 0.85], "size": [0.3, 0.25, 0.08], "material": "leather" } ] },
+    "tool_rack": { "size": [1.2, 0.14], "solids": [
+      { "at": [0, -0.04, 1.75], "size": [1.2, 0.06, 0.12], "material": "wood_dark" },
+      { "at": [-0.45, 0.03, 1.35], "size": [0.09, 0.08, 0.45], "material": "steel" },
+      { "at": [-0.15, 0.03, 1.2], "size": [0.09, 0.08, 0.6], "material": "iron" },
+      { "at": [0.15, 0.03, 1.3], "size": [0.09, 0.08, 0.5], "material": "steel" },
+      { "at": [0.45, 0.03, 1.4], "size": [0.09, 0.08, 0.4], "material": "iron" } ] },
+    "weapon_rack": { "size": [1.4, 0.4], "solids": [
+      { "size": [1.4, 0.35, 0.14], "material": "wood_dark" },
+      { "at": [0, -0.12, 0.95], "size": [1.4, 0.1, 0.1], "material": "wood_dark" },
+      { "at": [-0.55, 0.02, 0.14], "size": [0.09, 0.07, 1.35], "top": 0.5, "material": "steel" },
+      { "at": [-0.28, 0.02, 0.14], "size": [0.09, 0.07, 1.35], "top": 0.5, "material": "steel" },
+      { "at": [0, 0.02, 0.14], "size": [0.09, 0.07, 1.35], "top": 0.5, "material": "steel" },
+      { "at": [0.28, 0.02, 0.14], "size": [0.09, 0.07, 1.35], "top": 0.5, "material": "steel" },
+      { "at": [0.55, 0.02, 0.14], "size": [0.09, 0.07, 1.35], "top": 0.5, "material": "steel" } ] },
+    "spear_rack": { "size": [1.3, 0.4], "solids": [
+      { "size": [1.3, 0.35, 0.14], "material": "wood_dark" },
+      { "at": [0, -0.12, 1], "size": [1.3, 0.1, 0.1], "material": "wood_dark" },
+      { "at": [-0.5, 0.02, 0.14], "size": [0.07, 0.07, 1.6], "material": "wood" },
+      { "at": [-0.17, 0.02, 0.14], "size": [0.07, 0.07, 1.6], "material": "wood" },
+      { "at": [0.17, 0.02, 0.14], "size": [0.07, 0.07, 1.6], "material": "wood" },
+      { "at": [0.5, 0.02, 0.14], "size": [0.07, 0.07, 1.6], "material": "wood" },
+      { "at": [-0.5, 0.02, 1.74], "size": [0.12, 0.07, 0.25], "top": 0.1, "material": "steel" },
+      { "at": [-0.17, 0.02, 1.74], "size": [0.12, 0.07, 0.25], "top": 0.1, "material": "steel" },
+      { "at": [0.17, 0.02, 1.74], "size": [0.12, 0.07, 0.25], "top": 0.1, "material": "steel" },
+      { "at": [0.5, 0.02, 1.74], "size": [0.12, 0.07, 0.25], "top": 0.1, "material": "steel" } ] },
+    "bow_rack": { "size": [1.3, 0.35], "solids": [
+      { "size": [1.3, 0.3, 0.14], "material": "wood_dark" },
+      { "at": [0, -0.1, 0.95], "size": [1.3, 0.1, 0.1], "material": "wood_dark" },
+      { "at": [-0.5, 0.04, 0.14], "size": [0.08, 0.08, 1.5], "top": 0.7, "material": "wood" },
+      { "at": [-0.2, 0.04, 0.14], "size": [0.08, 0.08, 1.5], "top": 0.7, "material": "leather" },
+      { "at": [0.1, 0.04, 0.14], "size": [0.08, 0.08, 1.5], "top": 0.7, "material": "wood" },
+      { "at": [0.4, 0.04, 0.14], "size": [0.08, 0.08, 1.5], "top": 0.7, "material": "leather" } ] },
+    "armor_stand": { "size": [0.6, 0.45], "solids": [
+      { "size": [0.45, 0.4, 0.1], "material": "wood_dark" },
+      { "at": [0, 0, 0.1], "size": [0.1, 0.1, 0.6], "material": "wood_dark" },
+      { "at": [0, 0, 0.7], "size": [0.55, 0.36, 0.6], "top": 0.85, "material": "steel" },
+      { "at": [0, 0, 1.32], "size": [0.28, 0.28, 0.28], "top": 0.6, "round": true, "material": "iron" } ] },
+    "shields": { "size": [1.4, 0.12], "solids": [
+      { "at": [-0.45, 0, 1.3], "size": [0.42, 0.1, 0.5], "top": 0.75, "material": "cloth_red|cloth_blue" },
+      { "at": [0, 0, 1.3], "size": [0.42, 0.1, 0.5], "top": 0.75, "material": "cloth_ochre|cloth_green" },
+      { "at": [0.45, 0, 1.3], "size": [0.42, 0.1, 0.5], "top": 0.75, "material": "cloth_red|cloth_blue" } ] },
+    "grindstone": { "size": [0.8, 0.5], "solids": [
+      { "at": [-0.25, 0, 0], "size": [0.1, 0.45, 0.55], "material": "wood_dark" },
+      { "at": [0.25, 0, 0], "size": [0.1, 0.45, 0.55], "material": "wood_dark" },
+      { "at": [0, 0, 0.3], "size": [0.16, 0.48, 0.55], "material": "millstone" } ] },
+    "loom": { "size": [1.3, 0.8], "solids": [
+      { "at": [-0.59, 0, 0], "size": [0.12, 0.7, 1.55], "material": "wood_dark" },
+      { "at": [0.59, 0, 0], "size": [0.12, 0.7, 1.55], "material": "wood_dark" },
+      { "at": [0, -0.2, 1.4], "size": [1.06, 0.12, 0.12], "material": "wood" },
+      { "at": [0, -0.2, 0.55], "size": [1, 0.06, 0.85], "material": "cloth_red|cloth_blue|cloth_green|cloth_ochre" },
+      { "at": [0, 0.15, 0.6], "size": [1.06, 0.3, 0.1], "material": "wood" } ] },
+    "cloth_shelf": { "size": [1.2, 0.45], "solids": [
+      { "size": [1.2, 0.45, 0.12], "material": "wood_dark" },
+      { "at": [-0.56, 0, 0.12], "size": [0.08, 0.45, 1.38], "material": "wood_dark" },
+      { "at": [0.56, 0, 0.12], "size": [0.08, 0.45, 1.38], "material": "wood_dark" },
+      { "at": [0, 0, 0.75], "size": [1.04, 0.45, 0.06], "material": "wood" },
+      { "at": [-0.33, 0, 0.12], "size": [0.3, 0.38, 0.18], "material": "cloth_red" },
+      { "at": [0.02, 0, 0.12], "size": [0.3, 0.38, 0.18], "material": "cloth_blue" },
+      { "at": [0.35, 0, 0.12], "size": [0.3, 0.38, 0.18], "material": "cloth_ochre" },
+      { "at": [-0.2, 0, 0.81], "size": [0.3, 0.38, 0.18], "material": "cloth_green" },
+      { "at": [0.2, 0, 0.81], "size": [0.3, 0.38, 0.18], "material": "linen" } ] },
+    "dough_trough": { "size": [1.4, 0.6], "solids": [
+      { "at": [-0.5, 0, 0], "size": [0.1, 0.5, 0.5], "material": "wood_dark" },
+      { "at": [0.5, 0, 0], "size": [0.1, 0.5, 0.5], "material": "wood_dark" },
+      { "at": [0, 0, 0.5], "size": [1.2, 0.45, 0.25], "top": 1.15, "material": "wood" },
+      { "at": [0, 0, 0.75], "size": [1.2, 0.42, 0.03], "material": "linen" } ] },
+    "peel_rack": { "size": [1, 0.14], "solids": [
+      { "at": [0, -0.04, 1.75], "size": [1, 0.06, 0.1], "material": "wood_dark" },
+      { "at": [-0.3, 0.03, 1.15], "size": [0.08, 0.06, 0.6], "material": "wood" },
+      { "at": [0.3, 0.03, 1.15], "size": [0.08, 0.06, 0.6], "material": "wood" },
+      { "at": [-0.3, 0.03, 0.85], "size": [0.3, 0.06, 0.35], "material": "wood" },
+      { "at": [0.3, 0.03, 0.85], "size": [0.3, 0.06, 0.35], "material": "wood" } ] },
+    "millstones": { "size": [1.6, 1.6], "solids": [
+      { "size": [1.55, 1.55, 0.3], "round": true, "material": "wood_dark" },
+      { "at": [0, 0, 0.3], "size": [1.35, 1.35, 0.18], "round": true, "material": "millstone" },
+      { "at": [0, 0, 0.48], "size": [1.25, 1.25, 0.18], "round": true, "material": "millstone" },
+      { "at": [0, 0, 0.66], "size": [0.5, 0.5, 0.24], "top": 1.5, "round": true, "material": "wood" } ] },
+    "grain_bin": { "size": [1.1, 0.7], "solids": [
+      { "size": [1.1, 0.7, 0.75], "material": "wood" },
+      { "at": [0, 0, 0.75], "size": [1.1, 0.7, 0.06], "material": "wood_dark" } ] },
+    "rack": { "size": [1.8, 0.6], "solids": [
+      { "at": [-0.85, 0, 0], "size": [0.1, 0.6, 1.7], "material": "wood_dark" },
+      { "at": [0.85, 0, 0], "size": [0.1, 0.6, 1.7], "material": "wood_dark" },
+      { "at": [0, 0, 0.2], "size": [1.6, 0.6, 0.07], "material": "wood" },
+      { "at": [0, 0, 0.8], "size": [1.6, 0.6, 0.07], "material": "wood" },
+      { "at": [0, 0, 1.4], "size": [1.6, 0.6, 0.07], "material": "wood" } ] },
+    "pallet": { "size": [1.3, 1.1], "solids": [
+      { "at": [0, -0.45, 0], "size": [1.2, 0.12, 0.1], "material": "wood_dark" },
+      { "size": [1.2, 0.12, 0.1], "material": "wood_dark" },
+      { "at": [0, 0.45, 0], "size": [1.2, 0.12, 0.1], "material": "wood_dark" },
+      { "at": [0, 0, 0.1], "size": [1.3, 1.1, 0.05], "material": "wood" } ] },
+    "counter": { "size": [2, 0.6], "solids": [
+      { "size": [1.9, 0.5, 0.85], "material": "wood_dark" },
+      { "at": [0, 0, 0.85], "size": [2, 0.6, 0.08], "material": "wood" } ] },
+    "scales": { "size": [2, 0.6], "solids": [
+      { "size": [1.9, 0.5, 0.85], "material": "wood_dark" },
+      { "at": [0, 0, 0.85], "size": [2, 0.6, 0.08], "material": "wood" },
+      { "at": [0.4, 0, 0.93], "size": [0.06, 0.06, 0.45], "material": "iron" },
+      { "at": [0.4, 0, 1.38], "size": [0.6, 0.05, 0.05], "material": "iron" },
+      { "at": [0.15, 0, 1.05], "size": [0.2, 0.2, 0.05], "round": true, "material": "cloth_ochre" },
+      { "at": [0.65, 0, 1.05], "size": [0.2, 0.2, 0.05], "round": true, "material": "cloth_ochre" } ] },
+    "desk": { "size": [1.3, 1], "solids": [
+      { "at": [0, -0.3, 0], "size": [1.2, 0.35, 0.62], "material": "wood_dark" },
+      { "at": [0, -0.28, 0.62], "size": [1.3, 0.42, 0.07], "material": "wood" },
+      { "at": [-0.3, -0.28, 0.69], "size": [0.3, 0.22, 0.02], "material": "linen" },
+      { "at": [0.3, -0.28, 0.69], "size": [0.3, 0.22, 0.02], "material": "linen" },
+      { "at": [0, 0.34, 0], "size": [1.2, 0.28, 0.4], "material": "wood" } ] },
+    "lectern": { "size": [0.7, 0.6], "solids": [
+      { "size": [0.4, 0.35, 0.85], "material": "wood_dark" },
+      { "at": [0, 0, 0.85], "size": [0.65, 0.5, 0.08], "material": "wood" },
+      { "at": [0, 0, 0.93], "size": [0.42, 0.32, 0.05], "material": "linen" } ] },
+    "book_shelf": { "size": [1.2, 0.4], "solids": [
+      { "at": [0, -0.175, 0], "size": [1.2, 0.05, 1.6], "material": "wood_dark" },
+      { "at": [-0.56, 0.025, 0], "size": [0.08, 0.35, 1.6], "material": "wood_dark" },
+      { "at": [0.56, 0.025, 0], "size": [0.08, 0.35, 1.6], "material": "wood_dark" },
+      { "at": [0, 0.025, 0.1], "size": [1.04, 0.35, 0.06], "material": "wood" },
+      { "at": [0, 0.025, 0.6], "size": [1.04, 0.35, 0.06], "material": "wood" },
+      { "at": [0, 0.025, 1.1], "size": [1.04, 0.35, 0.06], "material": "wood" },
+      { "at": [-0.33, 0.025, 0.16], "size": [0.3, 0.25, 0.32], "material": "cloth_red" },
+      { "at": [0.1, 0.025, 0.16], "size": [0.4, 0.25, 0.32], "material": "cloth_green" },
+      { "at": [-0.2, 0.025, 0.66], "size": [0.5, 0.25, 0.32], "material": "leather" },
+      { "at": [0.3, 0.025, 0.66], "size": [0.25, 0.25, 0.32], "material": "cloth_blue" },
+      { "at": [-0.3, 0.025, 1.16], "size": [0.3, 0.25, 0.32], "material": "cloth_ochre" },
+      { "at": [0.2, 0.025, 1.16], "size": [0.4, 0.25, 0.32], "material": "cloth_red" } ] },
+    "banner": { "size": [1, 0.08], "solids": [
+      { "at": [0, 0, 2.05], "size": [1, 0.06, 0.07], "material": "wood_dark" },
+      { "at": [0, 0, 1.2], "size": [0.8, 0.04, 0.85], "material": "cloth_red|cloth_blue|cloth_green" } ] },
+    "chopping_block": { "size": [0.6, 0.6], "solids": [
+      { "size": [0.55, 0.55, 0.45], "round": true, "material": "wood" },
+      { "at": [0, 0, 0.45], "size": [0.08, 0.26, 0.18], "material": "steel" } ] },
+    "sawhorse": { "size": [1.5, 0.6], "solids": [
+      { "at": [-0.5, 0, 0], "size": [0.12, 0.55, 0.55], "material": "wood_dark" },
+      { "at": [0.5, 0, 0], "size": [0.12, 0.55, 0.55], "material": "wood_dark" },
+      { "at": [0, 0, 0.55], "size": [1.5, 0.26, 0.26], "material": "logs" } ] },
+    "stone_bench": { "size": [1.4, 0.8], "solids": [
+      { "at": [-0.45, 0, 0], "size": [0.3, 0.7, 0.5], "material": "stone_dark" },
+      { "at": [0.45, 0, 0], "size": [0.3, 0.7, 0.5], "material": "stone_dark" },
+      { "at": [0, 0, 0.5], "size": [1.4, 0.8, 0.14], "material": "stone" },
+      { "at": [0.3, 0.1, 0.64], "size": [0.35, 0.08, 0.07], "material": "steel" } ] },
+    "herb_line": { "size": [1.4, 0.16], "solids": [
+      { "at": [0, 0, 1.95], "size": [1.4, 0.06, 0.06], "material": "wood_dark" },
+      { "at": [-0.5, 0, 1.53], "size": [0.22, 0.14, 0.42], "material": "herbs" },
+      { "at": [-0.17, 0, 1.53], "size": [0.22, 0.14, 0.42], "material": "cloth_ochre" },
+      { "at": [0.17, 0, 1.53], "size": [0.22, 0.14, 0.42], "material": "herbs" },
+      { "at": [0.5, 0, 1.53], "size": [0.22, 0.14, 0.42], "material": "hay" } ] },
+    "apothecary": { "size": [1.2, 0.45], "solids": [
+      { "size": [1.2, 0.45, 0.85], "material": "wood_dark" },
+      { "at": [0, -0.17, 0.85], "size": [1.2, 0.1, 0.8], "material": "wood_dark" },
+      { "at": [0, 0.02, 1.25], "size": [1.1, 0.3, 0.05], "material": "wood" },
+      { "at": [-0.4, 0.05, 0.85], "size": [0.16, 0.16, 0.22], "top": 0.7, "round": true, "material": "clay" },
+      { "at": [-0.1, 0.05, 0.85], "size": [0.16, 0.16, 0.22], "top": 0.7, "round": true, "material": "herbs" },
+      { "at": [0.2, 0.05, 0.85], "size": [0.16, 0.16, 0.22], "top": 0.7, "round": true, "material": "cloth_blue" },
+      { "at": [0.42, 0.05, 0.85], "size": [0.16, 0.16, 0.22], "top": 0.7, "round": true, "material": "clay" },
+      { "at": [-0.35, 0.05, 1.3], "size": [0.16, 0.16, 0.22], "top": 0.7, "round": true, "material": "herbs" },
+      { "at": [0, 0.05, 1.3], "size": [0.16, 0.16, 0.22], "top": 0.7, "round": true, "material": "clay" },
+      { "at": [0.35, 0.05, 1.3], "size": [0.16, 0.16, 0.22], "top": 0.7, "round": true, "material": "cloth_ochre" } ] },
+    "mortar_table": { "size": [1.1, 0.65], "solids": [
+      { "at": [-0.42, 0, 0], "size": [0.1, 0.5, 0.66], "material": "wood_dark" },
+      { "at": [0.42, 0, 0], "size": [0.1, 0.5, 0.66], "material": "wood_dark" },
+      { "at": [0, 0, 0.66], "size": [1.1, 0.65, 0.08], "material": "wood" },
+      { "at": [-0.2, 0, 0.74], "size": [0.24, 0.24, 0.2], "top": 1.2, "round": true, "material": "millstone" },
+      { "at": [0.25, 0.05, 0.74], "size": [0.3, 0.25, 0.06], "material": "herbs" } ] },
+    "drying_rack": { "size": [1.5, 0.6], "solids": [
+      { "at": [-0.7, 0, 0], "size": [0.08, 0.5, 1], "material": "wood_dark" },
+      { "at": [0.7, 0, 0], "size": [0.08, 0.5, 1], "material": "wood_dark" },
+      { "at": [0, 0, 0.45], "size": [1.32, 0.5, 0.04], "material": "wood" },
+      { "at": [0, 0, 0.9], "size": [1.32, 0.5, 0.04], "material": "wood" },
+      { "at": [0, 0, 0.49], "size": [1.1, 0.36, 0.06], "material": "herbs|cloth_red" },
+      { "at": [0, 0, 0.94], "size": [1.1, 0.36, 0.06], "material": "cloth_ochre|herbs" } ] },
+    "basket": { "size": [0.5, 0.5], "solids": [
+      { "size": [0.4, 0.4, 0.35], "top": 1.2, "round": true, "material": "hay" } ] },
+    "stall": { "size": [1.9, 2.2], "solids": [
+      { "at": [-0.9, 0, 0], "size": [0.1, 2.2, 1], "material": "wood_dark" },
+      { "at": [0.9, 0, 0], "size": [0.1, 2.2, 1], "material": "wood_dark" },
+      { "at": [0, 0.1, 0], "size": [1.6, 1.9, 0.06], "material": "hay" },
+      { "at": [0, -0.85, 0.45], "size": [1.5, 0.35, 0.3], "material": "wood" } ] },
+    "hay_heap": { "size": [1.3, 1.1], "solids": [
+      { "size": [1.3, 1.1, 0.45], "top": 0.8, "round": true, "material": "hay" },
+      { "at": [0, 0, 0.45], "size": [1, 0.85, 0.35], "top": 0.45, "round": true, "material": "hay" } ] },
+    "trough": { "size": [1.4, 0.5], "solids": [
+      { "size": [1.4, 0.5, 0.45], "material": "wood" },
+      { "at": [0, 0, 0.45], "size": [1.25, 0.36, 0.02], "material": "water" } ] },
+    "churn": { "size": [0.45, 0.45], "solids": [
+      { "size": [0.42, 0.42, 0.7], "top": 0.7, "round": true, "material": "wood" },
+      { "at": [0, 0, 0.7], "size": [0.05, 0.05, 0.35], "material": "wood_dark" } ] }
+  },
   "buildings": {
-    "house": { "floor": "floor_boards" },
-    "storehouse": { "floor": "floor_boards" },
-    "woodcutter": { "floor": "floor_earth" },
-    "quarry": { "floor": "floor_earth" },
-    "woodshed": { "floor": "floor_earth" },
-    "mill": { "floor": "floor_boards" },
-    "bakery": { "floor": "floor_stone" },
-    "tailor": { "floor": "floor_boards" },
-    "smelter": { "floor": "floor_stone", "wall": "stone_dark" },
-    "smithy": { "floor": "floor_stone" },
-    "weaponsmith": { "floor": "floor_stone" },
-    "armorer": { "floor": "floor_stone" },
-    "bowyer": { "floor": "floor_boards" },
-    "spearmaker": { "floor": "floor_boards" },
-    "farm": { "floor": "floor_boards" },
-    "gatherer": { "floor": "floor_earth" },
-    "school": { "floor": "floor_boards" },
-    "trading_post": { "floor": "floor_boards" },
-    "tavern": { "floor": "floor_boards" },
-    "barracks": { "floor": "floor_boards" },
-    "stable": { "floor": "floor_earth" },
-    "healer": { "floor": "floor_boards" }
+    "house": { "floor": "floor_boards", "furniture": [
+      { "item": "hearth", "at": "hearth" },
+      { "item": "bed", "per": "resident", "until": 1 },
+      { "item": "bed_double", "per": "resident", "count": 2, "level": 2 },
+      { "item": "table", "at": "centre" },
+      { "item": "cupboard", "level": 2 },
+      { "item": "shelf" },
+      { "item": "chest", "at": "near" },
+      { "item": "stool", "at": "near", "count": 2 },
+      { "item": "banner", "level": 2 },
+      { "item": "rug", "at": "centre", "level": 2 } ] },
+    "storehouse": { "floor": "floor_boards", "furniture": [
+      { "item": "rack", "count": 3 },
+      { "item": "rack", "count": 2, "level": 2 },
+      { "item": "pallet", "at": "rows", "count": 4 },
+      { "item": "counter", "at": "near", "level": 2 },
+      { "item": "barrel", "at": "near", "count": 2 } ] },
+    "woodcutter": { "floor": "floor_earth", "furniture": [
+      { "item": "workbench" },
+      { "item": "sawhorse", "at": "centre" },
+      { "item": "tool_rack" },
+      { "item": "cot", "at": "near" },
+      { "item": "chopping_block", "at": "near" },
+      { "item": "stool", "at": "near" } ] },
+    "quarry": { "floor": "floor_earth", "furniture": [
+      { "item": "stone_bench" },
+      { "item": "tool_rack" },
+      { "item": "stool", "at": "near" },
+      { "item": "chest", "at": "near" } ] },
+    "woodshed": { "floor": "floor_earth", "furniture": [
+      { "item": "chopping_block", "at": "near", "per": "worker" },
+      { "item": "sawhorse" },
+      { "item": "tool_rack" } ] },
+    "mill": { "floor": "floor_boards", "furniture": [
+      { "item": "millstones", "at": "centre" },
+      { "item": "grain_bin" },
+      { "item": "grain_bin", "at": "near", "level": 2 },
+      { "item": "shelf" } ] },
+    "bakery": { "floor": "floor_stone", "furniture": [
+      { "item": "oven", "at": "hearth", "until": 1 },
+      { "item": "oven", "at": "hearth", "count": 2, "level": 2 },
+      { "item": "dough_trough", "at": "near" },
+      { "item": "table", "at": "centre" },
+      { "item": "peel_rack" },
+      { "item": "shelf", "count": 2, "level": 2 },
+      { "item": "grain_bin", "at": "near" },
+      { "item": "barrel", "at": "near" } ] },
+    "tailor": { "floor": "floor_boards", "furniture": [
+      { "item": "loom" },
+      { "item": "cloth_shelf" },
+      { "item": "workbench", "at": "near" },
+      { "item": "stool", "at": "near", "per": "worker" },
+      { "item": "chest", "at": "near" },
+      { "item": "rug", "at": "centre" } ] },
+    "smelter": { "floor": "floor_stone", "wall": "stone_dark", "furniture": [
+      { "item": "furnace_mouth", "at": "hearth" },
+      { "item": "quench_tub", "at": "near" },
+      { "item": "tool_rack" },
+      { "item": "stone_bench" },
+      { "item": "grain_bin", "at": "near" } ] },
+    "smithy": { "floor": "floor_stone", "furniture": [
+      { "item": "forge", "at": "hearth" },
+      { "item": "anvil", "at": "centre", "per": "worker" },
+      { "item": "quench_tub", "at": "near" },
+      { "item": "tool_rack", "count": 2 },
+      { "item": "workbench" },
+      { "item": "grindstone", "at": "near" } ] },
+    "weaponsmith": { "floor": "floor_stone", "furniture": [
+      { "item": "forge", "at": "hearth" },
+      { "item": "anvil", "at": "centre", "per": "worker" },
+      { "item": "weapon_rack" },
+      { "item": "tool_rack" },
+      { "item": "grindstone", "at": "near" },
+      { "item": "quench_tub", "at": "near" } ] },
+    "armorer": { "floor": "floor_stone", "furniture": [
+      { "item": "forge", "at": "hearth" },
+      { "item": "anvil", "at": "centre", "per": "worker" },
+      { "item": "armor_stand", "count": 2 },
+      { "item": "tool_rack" },
+      { "item": "workbench" },
+      { "item": "shields" },
+      { "item": "quench_tub", "at": "near" } ] },
+    "bowyer": { "floor": "floor_boards", "furniture": [
+      { "item": "workbench" },
+      { "item": "bow_rack" },
+      { "item": "sawhorse", "at": "centre" },
+      { "item": "tool_rack" },
+      { "item": "stool", "at": "near", "per": "worker" },
+      { "item": "chest", "at": "near" } ] },
+    "spearmaker": { "floor": "floor_boards", "furniture": [
+      { "item": "spear_rack" },
+      { "item": "workbench", "at": "near" },
+      { "item": "grindstone", "at": "near" },
+      { "item": "tool_rack" },
+      { "item": "stool", "at": "near", "per": "worker" } ] },
+    "farm": { "floor": "floor_boards", "furniture": [
+      { "item": "hay_heap" },
+      { "item": "workbench" },
+      { "item": "tool_rack" },
+      { "item": "grain_bin", "at": "near" },
+      { "item": "table_benches", "at": "centre" },
+      { "item": "grain_bin", "at": "near", "level": 2 },
+      { "item": "drying_rack", "level": 2 },
+      { "item": "churn", "at": "near" },
+      { "item": "barrel", "at": "near" },
+      { "item": "basket", "at": "near", "count": 2 } ] },
+    "gatherer": { "floor": "floor_earth", "furniture": [
+      { "item": "drying_rack" },
+      { "item": "herb_line" },
+      { "item": "table", "at": "centre" },
+      { "item": "basket", "at": "near", "count": 3 },
+      { "item": "stool", "at": "near", "per": "worker" } ] },
+    "school": { "floor": "floor_boards", "furniture": [
+      { "item": "lectern", "at": "near" },
+      { "item": "book_shelf" },
+      { "item": "desk", "at": "rows", "count": 4 },
+      { "item": "banner" },
+      { "item": "book_shelf" },
+      { "item": "chest", "at": "near" } ] },
+    "trading_post": { "floor": "floor_boards", "furniture": [
+      { "item": "scales", "at": "centre" },
+      { "item": "rack", "count": 2 },
+      { "item": "cloth_shelf" },
+      { "item": "chest", "at": "near", "count": 2 },
+      { "item": "banner" },
+      { "item": "barrel", "at": "near", "count": 2 },
+      { "item": "pallet", "at": "near" } ] },
+    "tavern": { "floor": "floor_boards", "furniture": [
+      { "item": "hearth", "at": "hearth" },
+      { "item": "keg_rack" },
+      { "item": "counter" },
+      { "item": "table_benches", "at": "rows", "count": 4 },
+      { "item": "barrel", "at": "near", "count": 2 },
+      { "item": "shelf" },
+      { "item": "banner" } ] },
+    "barracks": { "floor": "floor_boards", "furniture": [
+      { "item": "hearth", "at": "hearth" },
+      { "item": "bunk", "count": 3 },
+      { "item": "weapon_rack" },
+      { "item": "armor_stand", "count": 2 },
+      { "item": "long_table", "at": "centre", "count": 2 },
+      { "item": "shields", "count": 2 },
+      { "item": "chest", "at": "near", "count": 3 },
+      { "item": "banner" } ] },
+    "stable": { "floor": "floor_earth", "furniture": [
+      { "item": "stall", "count": 3 },
+      { "item": "hay_heap", "at": "near" },
+      { "item": "trough", "at": "near" },
+      { "item": "tool_rack" } ] },
+    "healer": { "floor": "floor_boards", "furniture": [
+      { "item": "hearth", "at": "hearth" },
+      { "item": "apothecary" },
+      { "item": "cot", "count": 2 },
+      { "item": "mortar_table", "at": "centre" },
+      { "item": "herb_line" },
+      { "item": "shelf" },
+      { "item": "stool", "at": "near" },
+      { "item": "chest", "at": "near" } ] }
   }
 }

@@ -5,10 +5,11 @@ using Settlement.Presentation.Iso;
 namespace Settlement.Presentation.Interiors;
 
 /// <summary>
-/// An opened building in two layers: <see cref="Back"/> (floor, far walls, hearth stacks) is drawn
-/// before what stands in the room, <see cref="Front"/> (low sills, the roof fading away) after it.
+/// An opened building in layers: <see cref="Back"/> (floor, far walls) is drawn
+/// before what stands in the room (<see cref="Room"/>, in drawing order: hearth stacks and
+/// furniture), <see cref="Front"/> (low sills, the roof fading away) after it.
 /// </summary>
-public sealed record CutawayFaces(List<DrawFace> Back, List<DrawFace> Front);
+public sealed record CutawayFaces(List<DrawFace> Back, List<RoomPiece> Room, List<DrawFace> Front);
 
 /// <summary>
 /// Cuts a building open (stage R11b): the roof fades, the walls towards the viewer sink to a sill,
@@ -34,12 +35,12 @@ public static class BuildingCutaway
 
     /// <param name="open">0 = closed (every wall at its height, the roof solid) .. 1 = open.</param>
     public static CutawayFaces Build(OrientedRect footprint, ArchitectureVariant variant, BuildingStyle style, IsoProjection projection,
-        InteriorLook interiors, RoomLook room, double open, double sailAngle = 0)
+        InteriorLook interiors, RoomLook room, double open, double sailAngle = 0, IReadOnlyList<PlacedFurniture>? furniture = null)
     {
         open = Math.Clamp(open, 0, 1);
         var back = new List<DrawFace>();
         var front = new List<DrawFace>();
-        if (MainBody(variant) is not { } main) return new CutawayFaces(back, front);
+        if (MainBody(variant) is not { } main) return new CutawayFaces(back, [], front);
         var look = interiors.Cutaway;
         var sun = SunLight.Default;
         double Cut(double full, double to) => full + (Math.Min(full, to) - full) * open;
@@ -60,17 +61,24 @@ public static class BuildingCutaway
         var off = variant.Parts.Where(p => p.Kind != PartKind.Chimney && !whole.Contains(p)).ToList();
 
         AddRoom(main, back, front, look.FarWall);
+        var inside = RoomOf(footprint, main, look);
+        var pieces = new List<RoomPiece>();
         foreach (var stack in variant.Parts.Where(p => p.Kind == PartKind.Chimney && !whole.Contains(p)).OrderBy(p => IsoProjection.Depth(BoxOf(footprint, p).Center)))
         {
             var cut = stack with { WallHeight = Cut(stack.WallHeight, look.Chimney) };
-            back.AddRange(BuildingAssembly.Build(footprint, variant with { Parts = [cut] }, style, projection).Select(f => f with { Indoors = true }));
+            var box = BoxOf(footprint, stack);
+            var faces = BuildingAssembly.Build(footprint, variant with { Parts = [cut] }, style, projection).Select(f => f with { Indoors = true }).ToList();
+            if (!inside.Contains(box.Center)) { back.AddRange(faces); continue; }
+            var at = inside.ToLocal(box.Center);
+            pieces.Add(new RoomPiece(null, new RoomBlock(at.X - box.Width / 2, at.Y - box.Depth / 2, at.X + box.Width / 2, at.Y + box.Depth / 2, 0, cut.WallHeight), faces));
         }
+        foreach (var piece in furniture ?? []) pieces.AddRange(RoomContents.Solids(inside, main.Base, piece, projection));
         foreach (var p in off.Where(p => p.Kind is PartKind.Body or PartKind.Canopy && !ReferenceEquals(p, main)).OrderBy(p => IsoProjection.Depth(BoxOf(footprint, p).Center)))
             AddRoom(p, front, front, look.Sill);
         if (open < 1)
             foreach (var f in BuildingAssembly.Build(footprint, variant with { Parts = off }, style, projection, sailAngle: sailAngle))
                 if (f.Kind is FaceKind.Roof or FaceKind.Gable or FaceKind.Sail) front.Add(f with { Fading = true });
-        return new CutawayFaces(back, front);
+        return new CutawayFaces(back, RoomContents.InOrder(inside, pieces), front);
 
         // One body without its roof: floor, far walls from inside, near walls as sills.
         void AddRoom(PartSpec spec, List<DrawFace> far, List<DrawFace> near, double farWall)

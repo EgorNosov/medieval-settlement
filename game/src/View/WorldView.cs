@@ -364,6 +364,7 @@ public partial class WorldView : Node2D
                 ? (state.Unreachable ? "!" : "")
                 : Units.IsQuiet(state.Status) ? "" : "!";
             view.Level = state.Level;
+            view.SetPeople(state.Residents.Count, world.WorkersOf(b.Id));
             if (view.HasSails) view.SailAngle = _sailAngle + b.Id.Value * 0.7;
             var def = world.Defs.Building(b.DefId);
             view.Fire = (float)state.Fire;

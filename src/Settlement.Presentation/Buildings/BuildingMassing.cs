@@ -3,7 +3,7 @@ using Settlement.Presentation.Iso;
 
 namespace Settlement.Presentation.Buildings;
 
-public enum FaceKind { Wall, Roof, Gable, Post, Door, Window, Sail, Floor, Cut }
+public enum FaceKind { Wall, Roof, Gable, Post, Door, Window, Sail, Floor, Cut, Furniture }
 
 /// <summary>Wall sides in a box's local frame: back (−Y), right (+X), front (+Y, the entrance), left (−X).</summary>
 public enum WallSide { None = -1, Back = 0, Right = 1, Front = 2, Left = 3 }

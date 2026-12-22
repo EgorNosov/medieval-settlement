@@ -1821,6 +1821,20 @@ public partial class AutoTest : Node
             || sv.Visible && s.Position.DistanceTo(s.PreviousPosition) > 1e-6), $"{torches} torches");
         await Shot("32c_creative_night");
 
+        // Stage R11c: beds follow the number of people living in a house.
+        var home = world.Buildings.FirstOrDefault(b => b.DefId == "house" && world.GetState(b.Id)?.Residents.Count > 0);
+        if (home is null) Fail("a house has a bed for everyone living there", "nobody lives in a house");
+        else
+        {
+            var residents = world.GetState(home.Id)!.Residents.Count;
+            var house = view.GetBuildingView(home.Id)!;
+            view.SetSelected(home.Id);
+            Check("a house has a bed for everyone living there", await WaitFor(() => house.Open >= 1, 5)
+                && house.Furniture.Count(f => f.Item.Id == "bed") == residents, $"{string.Join(", ", house.Furniture.Select(f => f.Item.Id))}; {residents} residents");
+            await Shot("32d_house_inside");
+            view.SetSelected(null);
+        }
+
         // Far away (simplified people) the small pools at doors and the torches are a few pixels: not drawn.
         var cam = _main.Camera;
         var zoomBefore = cam.Zoom;
@@ -2413,6 +2427,8 @@ public partial class AutoTest : Node
         var room = view.GetBuildingView(school)!;
         Check("the selected building opens", await WaitFor(() => room.Open >= 1, 5) && view.OpenBuilding == school
             && room.FaceCount(FaceKind.Roof) == 0 && room.FaceCount(FaceKind.Floor) == 1 && room.RoomRect.Size.X > 10, $"open {room.Open}, {room.FaceCount(FaceKind.Roof)} roof faces");
+        Check("the school's room is furnished", room.Furniture.Count(f => f.Item.Id == "desk") >= 2 && room.FaceCount(FaceKind.Furniture) > 20,
+            string.Join(", ", room.Furniture.Select(f => f.Item.Id)));
         Check("the others stay closed", world.Buildings.All(b => b.Id == school || view.GetBuildingView(b.Id)!.Open == 0));
         Check("the building's panel lists who is inside", _main.Tools.Selected == school && slot is not null, $"selected {_main.Tools.Selected?.Value}");
         await Shot("18a_inside_the_school");
