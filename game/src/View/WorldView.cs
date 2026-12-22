@@ -168,6 +168,9 @@ public partial class WorldView : Node2D
         _xray.Bind(_flora);
         _weather = new WeatherView { Name = "Weather" };
         AddChild(_weather);
+        // Fog on the ground lies over plants and shadows there, behind everything that stands.
+        AddChild(_weather.LowAir);
+        MoveChild(_weather.LowAir, floraGround.GetIndex() + 1);
         _atmosphere = new Atmosphere { Name = "Atmosphere" };
         AddChild(_atmosphere);
         _flora.ShadowsToggled += () => _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
@@ -211,7 +214,7 @@ public partial class WorldView : Node2D
         _atmosphere.SetBackground(Units.ToColor(visuals.Terrain.Diorama.Background));
         Atmosphere.SetSources(visuals.Light);
         _smoke.SetLook(visuals.Light.Smoke);
-        _weather.Bind(visuals.Weather, sim.World.Seed);
+        _weather.Bind(visuals.Weather, sim.World);
         _sailTime = -1;
         _sailAngle = 0;
         _lightPools.SetGround(_terrain.Texture, sim.World.Map.WorldWidth, sim.World.Map.WorldHeight);
@@ -288,7 +291,7 @@ public partial class WorldView : Node2D
         var gamePassed = _sailTime < 0 ? 0 : Math.Max(0, gameTime - _sailTime);
         _sailTime = gameTime;
         _sailAngle = (_sailAngle + gamePassed * SailSpeed * _visuals.Weather.Sails.At(world.Climate.Wind)) % Math.Tau;
-        _weather.Advance(_visuals.Weather.At(world.Climate), gamePassed > 0 ? delta : 0, delta);
+        _weather.Advance(_visuals.Weather.At(world.Climate), world.Climate.Wet, _atmosphere.Light.Shadow, gamePassed > 0 ? delta : 0, delta);
 
         var tick = _sim.Clock.CurrentTick;
         var glow = _atmosphere.Light.Glow > 0.01 && LightPoolsEnabled;

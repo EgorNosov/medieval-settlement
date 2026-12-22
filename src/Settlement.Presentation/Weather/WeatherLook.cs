@@ -10,9 +10,9 @@ namespace Settlement.Presentation.Weather;
 /// <summary>
 /// What the weather shows at one moment (stage R10d): its light, how thick the rain and snow fall
 /// (0..1), strikes of lightning per minute, and the wind (world direction it blows towards ×
-/// strength 0..1).
+/// strength 0..1), the shadows of single clouds and the fog (0..1).
 /// </summary>
-public readonly record struct WeatherScene(WeatherLight Light, double Rain, double Snow, double Lightning, Vec2 Wind);
+public readonly record struct WeatherScene(WeatherLight Light, double Rain, double Snow, double Lightning, Vec2 Wind, double Patches, double Fog);
 
 /// <summary>How rain or snow looks: how many fall on a 1600 × 900 screen at full thickness, speed and size in pixels.</summary>
 public readonly record struct FallLook(Rgb Colour, double Opacity, int Count, double Speed, double Size, double Slant)
@@ -28,6 +28,12 @@ public readonly record struct WindRange(double Calm, double Full)
 }
 
 public readonly record struct LightningLook(Rgb Colour, double Flash, double MinGap, double BoltShare);
+
+/// <summary>Clouds and fog: drift in metres per second, darkness of a cloud's shadow, thickness of the fog on the ground and over everything.</summary>
+public readonly record struct AirLook(WindRange Drift, double Shadow, Rgb Fog, double Low, double High);
+
+/// <summary>How much darker soaked ground is, and what colour its puddles are.</summary>
+public readonly record struct WetLook(double Darken, Rgb Puddle);
 
 /// <summary>
 /// How the weather looks (data/visuals/weather.json). The weather itself (which, how strong, the
@@ -46,12 +52,13 @@ public sealed class WeatherLook
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
     };
 
-    private readonly record struct Kind(double Dim, Rgb Tint, double Shadow, double Cloud, double Rain, double Snow, double Lightning)
+    private readonly record struct Kind(double Dim, Rgb Tint, double Shadow, double Cloud, double Rain, double Snow, double Lightning, double Patches, double Fog)
     {
-        public static readonly Kind Clear = new(1, Rgb.White, 1, 0, 0, 0, 0);
+        public static readonly Kind Clear = new(1, Rgb.White, 1, 0, 0, 0, 0, 0, 0);
 
         public Kind To(Kind o, double t) => new(L(Dim, o.Dim, t), Tint.Lerp(o.Tint, t), L(Shadow, o.Shadow, t), L(Cloud, o.Cloud, t),
-            L(Rain, o.Rain, t), L(Snow, o.Snow, t), L(Lightning, o.Lightning, t));
+            L(Rain, o.Rain, t), L(Snow, o.Snow, t), L(Lightning, o.Lightning, t),
+            L(Patches, o.Patches, t), L(Fog, o.Fog, t));
 
         private static double L(double a, double b, double t) => a + (b - a) * t;
     }
@@ -67,6 +74,8 @@ public sealed class WeatherLook
     public WindRange Lean { get; private init; }
     public WindRange Sails { get; private init; } = new(1, 1);
     public LightningLook Lightning { get; private init; }
+    public AirLook Air { get; private init; }
+    public WetLook Wet { get; private init; }
 
     /// <summary>No weather.json: every weather looks like a clear day.</summary>
     public static WeatherLook Empty(DefDatabase defs) => new([.. defs.Weather.Select(_ => Kind.Clear)]);
@@ -75,7 +84,7 @@ public sealed class WeatherLook
     public WeatherScene At(ClimateState climate)
     {
         var k = Of(climate.From).To(Of(climate.To), Math.Clamp(climate.Blend, 0, 1));
-        return new WeatherScene(new WeatherLight(k.Dim, k.Shadow, 0, k.Tint, k.Cloud), k.Rain, k.Snow, k.Lightning, climate.WindVector);
+        return new WeatherScene(new WeatherLight(k.Dim, k.Shadow, 0, k.Tint, k.Cloud), k.Rain, k.Snow, k.Lightning, climate.WindVector, k.Patches, k.Fog);
     }
 
     private Kind Of(WeatherSpell spell) => Kind.Clear.To(_kinds[spell.Weather], Math.Clamp(spell.Intensity, 0, 1));
@@ -137,13 +146,23 @@ public sealed class WeatherLook
             Range(d.Cloud, 0, 1, $"'{def.Id}' cloud");
             Range(d.Rain, 0, 1, $"'{def.Id}' rain");
             Range(d.Snow, 0, 1, $"'{def.Id}' snow");
+            Range(d.Patches, 0, 1, $"'{def.Id}' patches");
+            Range(d.Fog, 0, 1, $"'{def.Id}' fog");
             Range(d.Lightning, 0, 15, $"'{def.Id}' lightning");
-            kinds.Add(new Kind(d.Dim, d.Tint is null ? Rgb.White : Colour(d.Tint, $"'{def.Id}' tint"), d.Shadow, d.Cloud, d.Rain, d.Snow, d.Lightning));
+            kinds.Add(new Kind(d.Dim, d.Tint is null ? Rgb.White : Colour(d.Tint, $"'{def.Id}' tint"), d.Shadow, d.Cloud, d.Rain, d.Snow, d.Lightning, d.Patches, d.Fog));
         }
         var l = file.Lightning ?? new LightningData();
         Range(l.Flash, 0, 1, "lightning flash");
         Range(l.MinGap, 1, 60, "lightning minGap"); // faster flashes can harm people with photosensitive epilepsy
         Range(l.BoltShare, 0, 1, "lightning boltShare");
+        var air = file.Air ?? new AirData();
+        Range(air.Shadow, 0, 0.8, "air shadow");
+        Range(air.Low, 0, 1, "air low");
+        Range(air.High, 0, 0.6, "air high"); // the world stays readable through it
+        if (air.Drift is not { Length: 2 }) errors.Add($"{FileName}: air drift needs [calm, strongest]");
+        else foreach (var x in air.Drift) Range(x, 0, 30, "air drift");
+        var wet = file.Wet ?? new WetData();
+        Range(wet.Darken, 0, 0.6, "wet darken");
         var look = new WeatherLook([.. kinds])
         {
             Rain = Fall(file.Rain, "rain"),
@@ -152,6 +171,8 @@ public sealed class WeatherLook
             Pace = Wind(file.Wind?.Pace, "pace"),
             Lean = Wind(file.Wind?.Lean, "lean"),
             Sails = Wind(file.Wind?.Sails, "sails"),
+            Air = new AirLook(air.Drift is { Length: 2 } ? new WindRange(air.Drift[0], air.Drift[1]) : default, air.Shadow, Colour(air.FogColour, "air fogColour"), air.Low, air.High),
+            Wet = new WetLook(wet.Darken, Colour(wet.Puddle, "wet puddle")),
             Lightning = new LightningLook(Colour(l.Colour, "lightning"), l.Flash, l.MinGap, l.BoltShare),
         };
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
@@ -165,6 +186,23 @@ public sealed class WeatherLook
         public FallData? Snow { get; set; }
         public WindData? Wind { get; set; }
         public LightningData? Lightning { get; set; }
+        public AirData? Air { get; set; }
+        public WetData? Wet { get; set; }
+    }
+
+    private sealed class AirData
+    {
+        public double[]? Drift { get; set; }
+        public double Shadow { get; set; }
+        public string? FogColour { get; set; }
+        public double Low { get; set; }
+        public double High { get; set; }
+    }
+
+    private sealed class WetData
+    {
+        public double Darken { get; set; }
+        public string? Puddle { get; set; }
     }
 
     private sealed class KindData
@@ -175,6 +213,8 @@ public sealed class WeatherLook
         public double Cloud { get; set; }
         public double Rain { get; set; }
         public double Snow { get; set; }
+        public double Patches { get; set; }
+        public double Fog { get; set; }
         public double Lightning { get; set; }
     }
 

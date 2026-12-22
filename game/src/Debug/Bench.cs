@@ -105,24 +105,29 @@ public partial class Bench : Node
         // --weather-only (stage R10d): each weather against a clear day, in turn, at two zooms.
         if (OS.GetCmdlineUserArgs().Contains("--weather-only"))
         {
-            async Task<double> With(string id, string view)
+            async Task<double> With(string id, string view, bool air = true)
             {
+                wv.Weather.ShowAir = air;
                 sim.Enqueue(new SetWeatherCommand(world.Defs.Weather.ToList().FindIndex(x => x.Id == id)));
                 sim.Enqueue(new SetWeatherStrengthCommand(1));
                 sim.Enqueue(new SetWindCommand(-0.4, 0.8)); // the same wind in all: only what falls differs
                 var settle = (int)(world.Defs.Climate.Fronts.CreativeTransitionSeconds * sim.Clock.TicksPerSecond) + 2;
                 for (var i = 0; i < settle; i++) sim.StepOnce();
+                // The ground fully soaked in rain, dry in the baseline (stage R10e).
+                for (var i = 0; i < 3000 && (id == "clear" ? world.Climate.Wet > 0 : world.WetChangePerDay > 1 && world.Climate.Wet < 1); i++) sim.StepOnce();
                 await Frames(5);
-                return await Measure($"{view} {id}");
+                return await Measure($"{view} {id}{(air ? "" : " (nothing drawn)")}");
             }
             foreach (var (view, zoom) in new[] { ("close", 1f), ("whole map", _main.Camera.MinZoom) })
             {
                 _main.Camera.Zoom = new Vector2(zoom, zoom);
                 _main.Camera.CenterOn(Units.ToScreen(zoom < 1 ? new Vec2(world.Map.WorldWidth / 2, world.Map.WorldHeight / 2) : start));
-                foreach (var id in new[] { "thunder", "blizzard" }) // the thickest rain and snow
+                // --weathers=thunder,fog: only those.
+                var chosen = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--weathers="))?["--weathers=".Length..].Split(',');
+                foreach (var id in chosen ?? ["clear", "fog", "thunder", "blizzard"]) // clouds' shadows, fog, the thickest rain and snow
                 {
                     var (dry, wet) = (0.0, 0.0);
-                    for (var k = 0; k < 2; k++) { dry += await With("clear", view); wet += await With(id, view); }
+                    for (var k = 0; k < 2; k++) { dry += await With("clear", view, air: false); wet += await With(id, view); }
                     GD.Print($"BENCH weather {view} {id}: clear {dry / 2:0.00} ms, {id} {wet / 2:0.00} ms ({(wet / dry - 1) * 100:+0.0;-0.0} %)");
                 }
             }

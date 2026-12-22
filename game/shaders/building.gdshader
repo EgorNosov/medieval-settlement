@@ -30,6 +30,9 @@ global uniform float light_contrast;
 global uniform float light_glow;
 // Moonlight: snow on the roofs keeps more light by night.
 global uniform float light_moon;
+// The weather on the ground (stage R10e, WeatherView): x = how damp the surface is, y = rain falling
+// now, z = how full the puddles are, w = clock in seconds that stands still on pause.
+global uniform vec4 weather;
 // Light of a lit window (light.json "sources.window"): its colour, flicker in alpha.
 global uniform vec4 light_window;
 
@@ -209,6 +212,14 @@ void fragment() {
 		float s = roof ? 0.55 + 0.45 * tongues : smoothstep(0.1, 2.0, uv.y + tongues * 0.8) * (0.45 + 0.55 * tongues);
 		float char_ = smoothstep(0.7, 0.85, noise(uv * 1.1 + 31.0)) * smoothstep(0.6, 1.0, soot);
 		c = mix(c, vec3(0.08, 0.07, 0.06), clamp(s * soot * 1.05 + char_ * 0.6, 0.0, 0.9));
+	}
+	if (weather.x > 0.001 && !opening) {
+		// Wet roofs darken, wet walls less; while it rains, water runs down the slopes.
+		c *= 1.0 - weather.x * (roof ? 0.24 : 0.1);
+		if (roof && weather.y > 0.02) {
+			float run = noise(vec2(uv.x * 5.0, uv.y * 0.9 + weather.w * 1.6));
+			c += vec3(0.075, 0.085, 0.1) * smoothstep(0.62, 0.85, run) * weather.y * detail(uv, 0.25);
+		}
 	}
 	if (roof && snow > 0.0) {
 		float n = noise(uv * 0.8 + 3.0) * 0.6 + noise(uv * 3.3) * 0.4;

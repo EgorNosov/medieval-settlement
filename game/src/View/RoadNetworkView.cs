@@ -35,6 +35,7 @@ public partial class RoadNetworkView : Node2D
     public override void _Ready()
     {
         _material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/road.gdshader") };
+        _material.SetShaderParameter("noise", SoftNoise.Texture);
         _mesh = new MeshInstance2D { Name = "Mesh", Material = _material };
         AddChild(_mesh);
     }

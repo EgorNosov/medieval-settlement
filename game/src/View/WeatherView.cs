@@ -24,7 +24,12 @@ public partial class WeatherView : Node2D
     private WeatherScene _scene;
     private ulong _seed;
     private double _gusts;
+    private double _clock;
+    private double _driftX, _driftY;
+    /// <summary>The drift wraps where every scale of the clouds repeats (air.gdshader).</summary>
+    private const double DriftWrap = 3520;
     private Vector2? _camera;
+    private Vec2 _heading = new(1, 0);
 
     private int _strikes;
     private double _next = double.PositiveInfinity;
@@ -38,10 +43,21 @@ public partial class WeatherView : Node2D
     public override void _Ready()
     {
         var layer = new CanvasLayer { Name = "Fall", Layer = 1 };
+        AddChild(HighAir);
+        HighAir.ShowBehindParent = true; // bolts shine over the fog
         layer.AddChild(_rain);
         layer.AddChild(_snow);
         AddChild(layer);
     }
+
+    /// <summary>Fog on the ground, under what stands on it: the world view puts it between its layers.</summary>
+    public AirView LowAir { get; } = new(true) { Name = "LowFog" };
+    /// <summary>Fog and the shadows of clouds over everything.</summary>
+    public AirView HighAir { get; } = new(false) { Name = "Air" };
+    /// <summary>Whether clouds and fog are drawn at all (switched off by the bench only).</summary>
+    public bool ShowAir { get; set; } = true;
+    /// <summary>How damp surfaces look and how full the puddles are, 0..1.</summary>
+    public (double Damp, double Puddles) Wetness { get; private set; }
 
     public PrecipitationView Rain => _rain;
     public PrecipitationView Snow => _snow;
@@ -60,8 +76,13 @@ public partial class WeatherView : Node2D
     public WeatherLight Light => _look is null ? WeatherLight.Clear
         : _scene.Light with { Flash = Flash * _look.Lightning.Flash * FlashStrength };
 
-    public void Bind(WeatherLook look, ulong seed)
+    public void Bind(WeatherLook look, Settlement.Simulation.World.GameWorld world)
     {
+        var seed = world.Seed;
+        LowAir.Bind(world.Map, world.Defs, look.Air);
+        HighAir.Bind(world.Map, world.Defs, look.Air);
+        var p = look.Wet.Puddle;
+        RenderingServer.GlobalShaderParameterSet("wet_look", new Vector4((float)p.R, (float)p.G, (float)p.B, (float)look.Wet.Darken));
         _look = look;
         _seed = seed;
         _rain.SetLook(look.Rain);
@@ -73,7 +94,9 @@ public partial class WeatherView : Node2D
 
     /// <param name="passed">Seconds of play gone by this frame (real time; 0 while the game stands still).</param>
     /// <param name="delta">Seconds since the last frame, also on pause.</param>
-    public void Advance(WeatherScene scene, double passed, double delta)
+    /// <param name="wet">How wet the ground is (the simulation's).</param>
+    /// <param name="shadows">Strength of the sun's shadows now.</param>
+    public void Advance(WeatherScene scene, double wet, double shadows, double passed, double delta)
     {
         if (_look is null) return;
         _scene = scene;
@@ -91,6 +114,21 @@ public partial class WeatherView : Node2D
         var screen = GetViewportRect().Size;
         _rain.Advance(scene.Rain, wind, passed, moved, zoom, screen);
         _snow.Advance(scene.Snow, wind, passed, moved, zoom, screen);
+
+        // The ground gets damp first and dries last; puddles fill once it is soaked through.
+        Wetness = (Mathf.SmoothStep(0, 0.35, wet), Mathf.SmoothStep(0.4, 1, wet));
+        // From afar a puddle is smaller than a pixel: not worked out at all.
+        _clock = (_clock + passed) % 3600;
+        RenderingServer.GlobalShaderParameterSet("weather", new Vector4((float)Wetness.Damp, (float)scene.Rain, (float)(Wetness.Puddles * Mathf.SmoothStep(0.3, 0.55, zoom)), (float)_clock));
+        // Clouds drift on even in a calm, towards where the wind last blew.
+        if (strength > 0.01) _heading = scene.Wind * (1 / strength);
+        var drift = _heading * (_look.Air.Drift.At(strength) * passed);
+        _driftX = (_driftX + drift.X + DriftWrap) % DriftWrap;
+        _driftY = (_driftY + drift.Y + DriftWrap) % DriftWrap;
+        RenderingServer.GlobalShaderParameterSet("clouds", new Vector4((float)_driftX, (float)_driftY, (float)scene.Patches, (float)scene.Fog));
+        if (!ShowAir) scene = scene with { Patches = 0, Fog = 0 };
+        LowAir.Show(scene, shadows, at, zoom, screen);
+        HighAir.Show(scene, shadows, at, zoom, screen);
         AdvanceLightning(passed, at, zoom, screen);
     }
 

@@ -821,6 +821,8 @@ public sealed class GameWorld
     public double InSight(double range) => Math.Max(Math.Min(range, Defs.Military.MeleeRange), range * Visibility);
     /// <summary>Share of its hit points a new building loses per day to the weather now (storms, blizzards).</summary>
     public double StormDamagePerDay => WeatherAmount(x => x.BuildingDamage);
+    /// <summary>How fast the ground gets wetter (or, below 0, drier) now, in full soakings per day (stage R10e).</summary>
+    public double WetChangePerDay => WeatherAmount(x => x.Wet);
     public bool IsHarvestBlocked(string resource) => Season.BlockedHarvest.Contains(resource);
 
     /// <summary>Average crop fertility (terrain × soil) of the cells under a footprint.</summary>

@@ -248,6 +248,11 @@ Persistence: Snapshot, SaveFile, SaveStore
   `CanvasLayer` 1, HUD — на 2), розряд, глобальний параметр шейдерів `wind`, а `WeatherLight` зі
   спалахом множиться у `SceneLight`. Час вигляду стоїть, коли стоїть гра.
 
+  Земля й повітря (Р10e): `ClimateSystem` щотіку змінює `Climate.Wet` на `WetChangePerDay`;
+  `WeatherView` передає шейдерам землі, доріг, води й будівель глобальні `weather` (волога, дощ, калюжі,
+  годинник), `clouds` (зсув, хмари, туман) і `wet_look`. `AirView` — шар повітря: туман на землі (між землею й
+  об'єктами) та туман із тінями хмар над усім; `DampMap` у Presentation — де туман густіший.
+
   Творчі команди (`SetWeatherCommand`, `SetWeatherStrengthCommand`, `SetWindCommand`) ставлять
   прапорець `Replan`; зміна приходить за `fronts.creativeTransitionSeconds`. Формат збереження 8.
 * **Ґрунти**: `TerrainMap` має шар родючості 0..1 = генерація × `fertility` типу місцевості.

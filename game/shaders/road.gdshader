@@ -19,6 +19,12 @@ uniform float wet = 0.0;
 uniform vec3 snow_light : source_color = vec3(0.93, 0.95, 0.97);
 uniform vec3 snow_shade : source_color = vec3(0.72, 0.77, 0.84);
 
+// The weather on the ground (stage R10e, WeatherView): x = how damp the surface is, y = rain falling
+// now, z = how full the puddles are, w = clock in seconds that stands still on pause.
+global uniform vec4 weather;
+global uniform vec4 wet_look;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+
 varying vec2 world;
 
 vec2 hash2(vec2 p) {
@@ -56,6 +62,25 @@ vec3 voronoi(vec2 p) {
 	return vec3(d2 - d1, h.x, h.y);
 }
 
+
+// Rings of raindrops on standing water: w in metres on the ground.
+float rain_ring(vec2 w, float t) {
+	vec2 cell = floor(w);
+	float h = fract(sin(dot(mod(cell, 512.0), vec2(127.1, 311.7))) * 43758.5453);
+	float run = t * 1.1 + h * 7.0;
+	float age = fract(run);
+	vec2 at = fract(sin(vec2(dot(mod(cell, 512.0), vec2(269.5, 183.3)), dot(mod(cell, 512.0), vec2(113.5, 271.9))) + mod(floor(run), 64.0) * 1.7) * 43758.5453);
+	float d = length(fract(w) - 0.3 - 0.4 * at);
+	return (1.0 - smoothstep(0.02, 0.07, abs(d - age * 0.28))) * (1.0 - age) * step(h * 0.9, weather.y);
+}
+
+// Seen only close up: from afar a ring is smaller than a pixel.
+float rain_rings(vec2 w) {
+	float near = 1.0 - smoothstep(0.12, 0.3, fwidth(w.x) + fwidth(w.y));
+	if (weather.y < 0.02 || near <= 0.0) return 0.0;
+	return near * max(rain_ring(w * 1.1, weather.w), rain_ring(w * 1.6 + 37.3, weather.w * 1.13 + 0.5));
+}
+
 void vertex() {
 	world = VERTEX / px_per_metre;
 }
@@ -90,7 +115,14 @@ void fragment() {
 	}
 
 	// Wet dirt after a thaw or in the autumn rains.
-	col = mix(col, col * vec3(0.78, 0.76, 0.74), wet * (1.0 - stone * 0.5));
+	col = mix(col, col * vec3(0.78, 0.76, 0.74), max(wet, weather.x) * (1.0 - stone * 0.4));
+	// Puddles stand in the ruts and hollows of the dirt, and thinly between the cobbles.
+	if (weather.z > 0.001) {
+		float hollow = textureLod(noise, world * 0.03 + 0.2, 2.0).r + rut * 0.12 - stone * 0.1;
+		float level = 0.82 - 0.2 * weather.z;
+		float puddle = smoothstep(level, level + 0.04, hollow) * (1.0 - smoothstep(0.85, 1.0, rel));
+		if (puddle > 0.0) col = mix(col, mix(col * 0.62, wet_look.rgb, 0.5) + rain_rings(world) * 0.22, puddle * 0.85);
+	}
 
 	// Snow: settles first at the margins and between the stones, last in the trodden ruts.
 	if (snow > 0.001) {

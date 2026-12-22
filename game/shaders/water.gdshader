@@ -16,10 +16,32 @@ uniform float ice = 0.0;
 uniform float ice_deep = 0.85;
 uniform float ice_current = 0.7;
 uniform float snow = 0.0;
+// The weather on the ground (stage R10e, WeatherView): x = how damp the surface is, y = rain falling
+// now, z = how full the puddles are, w = clock in seconds that stands still on pause.
+global uniform vec4 weather;
 // Night (stage R8): the moon's path, a band of glitter down the screen (the moon is far away, so
 // its path follows the eye), and brighter glints; not dimmed by the scene light.
 global uniform float light_moon;
 global uniform vec4 scene_ambient;
+
+
+// Rings of raindrops on standing water: w in metres on the ground.
+float rain_ring(vec2 w, float t) {
+	vec2 cell = floor(w);
+	float h = fract(sin(dot(mod(cell, 512.0), vec2(127.1, 311.7))) * 43758.5453);
+	float run = t * 1.1 + h * 7.0;
+	float age = fract(run);
+	vec2 at = fract(sin(vec2(dot(mod(cell, 512.0), vec2(269.5, 183.3)), dot(mod(cell, 512.0), vec2(113.5, 271.9))) + mod(floor(run), 64.0) * 1.7) * 43758.5453);
+	float d = length(fract(w) - 0.3 - 0.4 * at);
+	return (1.0 - smoothstep(0.02, 0.07, abs(d - age * 0.28))) * (1.0 - age) * step(h * 0.9, weather.y);
+}
+
+// Seen only close up: from afar a ring is smaller than a pixel.
+float rain_rings(vec2 w) {
+	float near = 1.0 - smoothstep(0.12, 0.3, fwidth(w.x) + fwidth(w.y));
+	if (weather.y < 0.02 || near <= 0.0) return 0.0;
+	return near * max(rain_ring(w * 1.1, weather.w), rain_ring(w * 1.6 + 37.3, weather.w * 1.13 + 0.5));
+}
 
 void fragment() {
 	vec4 d = texture(TEXTURE, UV);
@@ -52,6 +74,10 @@ void fragment() {
 	float amount = mix(still, river, current);
 	// The shallow rim reads lighter (sand shows through); deep water stays calm and dark.
 	amount += shallow * shallow * 0.05;
+	// Rain breaks up the glints into rings; from afar it only dulls and roughens the water.
+	if (weather.y > 0.02) {
+		amount = mix(amount, amount * 0.6 + 0.05, weather.y) + rain_rings(w) * 0.32 * (1.0 - frozen);
+	}
 	vec3 colour = highlight.rgb;
 	if (frozen > 0.0) {
 		// Ice: still, with long faint cracks and a sheen; snow hides most of it.

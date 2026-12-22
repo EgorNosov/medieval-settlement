@@ -290,6 +290,79 @@ public class WeatherMechanicsTests
         Assert.Equal(SaveFile.ToJson(Snapshot.Capture(sim)), SaveFile.ToJson(Snapshot.Capture(loaded)));
     }
 
+    // ----- Wet ground (stage R10e) -----
+
+    [Fact]
+    public void RainSoaksTheGroundAndTheSunDriesIt()
+    {
+        var w = TestData.FlatWorld();
+        var sim = new GameSimulation(w);
+        sim.StepOnce();
+        w.Climate.Next = null;
+        double After(string weather, double strength, int ticks)
+        {
+            w.Climate.Hold(new WeatherSpell(Weather(weather), strength, 0, 0.3));
+            for (var i = 0; i < ticks; i++) sim.StepOnce();
+            return w.Climate.Wet;
+        }
+        w.Climate.Wet = 0;
+        var perTick = D.Weather[Weather("rain")].Wet / TicksPerDay;
+        Assert.Equal(100 * perTick, After("rain", 1, 100), 9);
+        Assert.Equal(150 * perTick, After("rain", 0.5, 100), 9); // a drizzle soaks half as fast
+        Assert.Equal(1, After("thunder", 1, 400), 9);
+        Assert.True(After("clear", 1, 200) is > 0 and < 1);
+        Assert.Equal(0, After("heat", 1, 400), 9);
+    }
+
+    [Fact]
+    public void ChoosingTheWeatherThatIsAlreadyComingHurriesIt()
+    {
+        var w = TestData.FlatWorld();
+        w.Creative.Enabled = true;
+        var sim = new GameSimulation(w);
+        sim.StepOnce();
+        var c = w.Climate;
+        var clear = new WeatherSpell(Weather("clear"), 1, 0, 0.1);
+        c.Hold(new WeatherSpell(Weather("fog"), 1, 0, 0));
+        c.ChangeTo(clear, 1, 300);
+        for (var i = 0; i < 60; i++) sim.StepOnce();
+        var before = c.Blend;
+        Assert.InRange(before, 0.1, 0.3);
+        sim.Enqueue(new SetWeatherCommand(clear.Weather));
+        sim.StepOnce();
+        Assert.InRange(c.Blend, before, before + 0.05); // no jump
+        for (var i = 0; i < D.Climate.Fronts.CreativeTransitionSeconds * 10; i++) sim.StepOnce();
+        Assert.Equal(1, c.Blend);
+        Assert.Equal(clear.Weather, c.Weather);
+    }
+
+    [Fact]
+    public void WetnessIsSavedAndRefusedOutOfRange()
+    {
+        var sim = new GameSimulation(D, 777);
+        sim.StepOnce();
+        sim.World.Climate.Wet = 0.4;
+        Assert.Equal(0.4, SaveFile.Load(D, SaveFile.Write(sim)).World.Climate.Wet, 12);
+        sim.World.Climate.Wet = 1.5;
+        Assert.ThrowsAny<Exception>(() => SaveFile.Load(D, SaveFile.Write(sim)));
+    }
+
+    [Fact]
+    public void WetnessChangesNothingInTheGame()
+    {
+        // Only shown for now: two worlds that differ in it alone live the same day.
+        string Day(double wet)
+        {
+            var sim = new GameSimulation(D, 777);
+            sim.StepOnce();
+            sim.World.Climate.Wet = wet;
+            for (var i = 0; i < 1000; i++) sim.StepOnce();
+            sim.World.Climate.Wet = 0;
+            return SaveFile.ToJson(Snapshot.Capture(sim));
+        }
+        Assert.Equal(Day(0), Day(1));
+    }
+
     // ----- Fog -----
 
     [Fact]

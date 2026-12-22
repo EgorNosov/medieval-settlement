@@ -1870,13 +1870,36 @@ public partial class AutoTest : Node
         var seasonBefore = world.Creative.Season;
         var snowBefore = world.Creative.Snow;
         var pausedBefore = _main.Sim.Clock.IsPaused;
+        async Task Time(Settlement.Core.Defs.DayPhase? phase)
+        {
+            for (var i = 0; i < 6 && world.Creative.TimeOfDay != phase; i++)
+            {
+                await ClickButton("cr:time");
+                await Step();
+            }
+            await Frames(3);
+        }
+        var timeBefore = world.Creative.TimeOfDay;
+        await Time(Settlement.Core.Defs.DayPhase.Day);
         await Choose("clear");
         var clear = view.Atmosphere.Light;
         Check("clear weather: nothing falls", !weather.Rain.Visible && !weather.Snow.Visible && weather.Scene.Lightning == 0);
+        Check("clear by day: shadows of clouds over the land, no fog", weather.HighAir.Visible && !weather.LowAir.Visible && weather.Scene.Patches > 0 && weather.Scene.Fog == 0,
+            $"{weather.Scene}, shadow {view.Atmosphere.Light.Shadow:0.00}, high {weather.HighAir.Visible}, low {weather.LowAir.Visible}");
+        await Time(Settlement.Core.Defs.DayPhase.Night);
+        Check("no shadows of clouds by night", !weather.HighAir.Visible);
+        await Time(Settlement.Core.Defs.DayPhase.Day);
+        // Dry the ground first, so the rain's effect is seen from the start.
+        await Step((int)(world.Climate.Wet * 1000));
+        await Frames(3);
+        Check("in clear weather the ground dries", world.Climate.Wet < 0.05 && weather.Wetness.Puddles == 0, $"wet {world.Climate.Wet:0.00}");
         await Choose("rain");
         var rain = view.Atmosphere.Light;
         Check("rain falls on the screen and dims the light", weather.Rain.Visible && !weather.Snow.Visible && weather.Rain.Amount > 0.2
             && rain.Ambient.Luma < clear.Ambient.Luma - 0.03 && rain.Shadow < clear.Shadow, $"amount {weather.Rain.Amount:0.00}, {clear.Ambient.ToHex()} -> {rain.Ambient.ToHex()}");
+        await Step(400);
+        await Frames(3);
+        Check("rain soaks the ground and fills puddles", world.Climate.Wet > 0.5 && weather.Wetness is { Damp: 1, Puddles: > 0 }, $"wet {world.Climate.Wet:0.00}, {weather.Wetness}");
         await Shot("32e_rain");
         if (_main.Sim.Clock.IsPaused) await TapKey(Key.Space);
         await Frames(3);
@@ -1886,7 +1909,9 @@ public partial class AutoTest : Node
         await Season(world.Defs.Seasons.ToList().FindIndex(x => x.Id == "summer")); // no thunderstorms in winter
         await Choose("thunder");
         var strikes = weather.Strikes;
-        for (var i = 0; i < 1500 && weather.Strikes == strikes; i++) await Frames(1);
+        // In a weak storm (the strength is drawn) the longest gap is about 50 s of play, more in real time on a loaded machine.
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (waited.Elapsed.TotalSeconds < 150 && weather.Strikes == strikes) await Frames(1);
         await Frames(1);
         Check("lightning flashes in a thunderstorm", weather.Strikes > strikes && weather.Flash > 0, $"{weather.Strikes - strikes} strikes, flash {weather.Flash:0.00}");
         await Shot("32f_thunder");
@@ -1898,10 +1923,15 @@ public partial class AutoTest : Node
         await Season(seasonBefore);
         await Choose("snow");
         Check("snow falls, no rain", weather.Snow.Visible && !weather.Rain.Visible, $"{weather.Snow.Amount:0.00}");
+        await Choose("fog");
+        Check("fog lies on the ground and over everything", weather.LowAir.Visible && weather.HighAir.Visible && weather.Scene.Fog > 0.3, $"fog {weather.Scene.Fog:0.00}");
+        await Shot("32g_fog");
         await Choose("clear");
+        Check("the fog lifts", !weather.LowAir.Visible);
         Check("clear again: the light is back", !weather.Rain.Visible && !weather.Snow.Visible
             && weather.Light == Settlement.Presentation.Light.WeatherLight.Clear && world.Creative.Season == seasonBefore && world.Creative.Snow == snowBefore,
             $"{weather.Light}");
+        await Time(timeBefore);
         if (_main.Sim.Clock.IsPaused != pausedBefore) await TapKey(Key.Space);
         await Frames(2);
     }

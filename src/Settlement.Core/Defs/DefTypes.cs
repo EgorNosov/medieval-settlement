@@ -583,6 +583,8 @@ public sealed record WeatherDef
     public double Snow { get; init; }
     /// <summary>Change of the ice on a day of this weather, added to the season's (frost +).</summary>
     public double Ice { get; init; }
+    /// <summary>How fast this weather wets the ground, in full soakings per day (rain +, sun and frost −: it dries).</summary>
+    public double Wet { get; init; }
     /// <summary>
     /// Stage R10: chance that a day of this weather is followed by another (fronts last for days).
     /// Otherwise the next weather is drawn from the season's chances × <see cref="Next"/>.

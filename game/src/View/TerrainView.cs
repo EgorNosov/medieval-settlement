@@ -63,6 +63,8 @@ public partial class TerrainView : Sprite2D
         var shader = GD.Load<Shader>("res://shaders/terrain_detail.gdshader");
         var material = new ShaderMaterial { Shader = shader };
         material.SetShaderParameter("texels", new Vector2(w, h));
+        material.SetShaderParameter("noise", SoftNoise.Texture);
+        material.SetShaderParameter("world_size", new Vector2((float)map.WorldWidth, (float)map.WorldHeight));
         Material = material;
         _detail = -1;
         _ground = new(-1, -1, -1, -1);

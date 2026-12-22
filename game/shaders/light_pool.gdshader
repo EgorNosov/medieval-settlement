@@ -17,6 +17,10 @@ uniform float snow = 0.0;
 uniform vec4 snow_colour : source_color = vec4(0.93, 0.95, 0.98, 1.0);
 global uniform float light_glow;
 
+// The weather on the ground (stage R10e, WeatherView): x = how damp the surface is, y = rain falling
+// now, z = how full the puddles are, w = clock in seconds that stands still on pause.
+global uniform vec4 weather;
+
 varying vec2 world;
 
 void vertex() {
@@ -34,5 +38,7 @@ void fragment() {
 	float f = 1.0 - flicker + flicker * (0.6 + 0.4 * sin(TIME * 7.3 + phase) * sin(TIME * 2.9 + phase * 3.0));
 	vec3 g = texture(ground, world / world_size).rgb;
 	g = mix(g, snow_colour.rgb, smoothstep(0.05, 0.6, snow));
+	// Wet ground throws more of the light back.
+	g *= 1.0 + 0.45 * weather.x;
 	COLOR = vec4(g * COLOR.rgb * 2.0 * fall * f * light_glow, 1.0);
 }

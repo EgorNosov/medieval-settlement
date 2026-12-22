@@ -60,6 +60,7 @@ public sealed class ClimateSystem : ISimulationSystem
             c.Events.Publish(new WeatherChanged(climate.Weather));
         }
         climate.Blend = Math.Clamp((double)(c.Tick - climate.ChangeStart) / climate.ChangeTicks, 0, 1);
+        climate.Wet = Math.Clamp(climate.Wet + w.WetChangePerDay / ticksPerDay, 0, 1);
     }
 
     public static long TicksPerDay(DefDatabase defs, double dt) => (long)Math.Round(defs.Calendar.SecondsPerDay / dt);
@@ -147,6 +148,7 @@ public sealed class ClimateSystem : ISimulationSystem
         else target = climate.To;
         target = Creative(defs, target, creative);
         if (target != climate.To) climate.ChangeTo(target, tick, ticks);
+        else if (creative.Weather is not null) climate.Hurry(tick, ticks);
         if (climate.Next is { } n) climate.Next = Creative(defs, n, creative);
     }
 

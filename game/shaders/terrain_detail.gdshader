@@ -15,6 +15,13 @@ uniform float plant_shadow_strength = 0.0;
 global uniform float light_shadow;
 // Moonlight (stage R8): snow keeps more light than the ground around it by night.
 global uniform float light_moon;
+// The weather on the ground (stage R10e, WeatherView): x = how damp the surface is, y = rain falling
+// now, z = how full the puddles are, w = clock in seconds that stands still on pause.
+global uniform vec4 weather;
+// rgb = puddles (the sky in them), a = how much darker soaked ground is.
+global uniform vec4 wet_look;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+uniform vec2 world_size = vec2(512.0, 512.0);
 // R: shadows all year; G: shadows of trees that lose their leaves, weighed by how leafy they are
 // now (bare branches still cast a thin one).
 uniform float leafy_shadow = 1.0;
@@ -61,6 +68,25 @@ float value_noise(vec2 p) {
 			mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+
+// Rings of raindrops on standing water: w in metres on the ground.
+float rain_ring(vec2 w, float t) {
+	vec2 cell = floor(w);
+	float h = fract(sin(dot(mod(cell, 512.0), vec2(127.1, 311.7))) * 43758.5453);
+	float run = t * 1.1 + h * 7.0;
+	float age = fract(run);
+	vec2 at = fract(sin(vec2(dot(mod(cell, 512.0), vec2(269.5, 183.3)), dot(mod(cell, 512.0), vec2(113.5, 271.9))) + mod(floor(run), 64.0) * 1.7) * 43758.5453);
+	float d = length(fract(w) - 0.3 - 0.4 * at);
+	return (1.0 - smoothstep(0.02, 0.07, abs(d - age * 0.28))) * (1.0 - age) * step(h * 0.9, weather.y);
+}
+
+// Seen only close up: from afar a ring is smaller than a pixel.
+float rain_rings(vec2 w) {
+	float near = 1.0 - smoothstep(0.12, 0.3, fwidth(w.x) + fwidth(w.y));
+	if (weather.y < 0.02 || near <= 0.0) return 0.0;
+	return near * max(rain_ring(w * 1.1, weather.w), rain_ring(w * 1.6 + 37.3, weather.w * 1.13 + 0.5));
+}
+
 void fragment() {
 	if (seasonal) {
 		vec3 base = COLOR.rgb;
@@ -81,6 +107,23 @@ void fragment() {
 		}
 		// The wet thaw.
 		base *= 1.0 - ground_wet * 0.1 * (0.5 + green * 0.5);
+		// Rain: the ground darkens, then puddles fill its hollows (bare soil more than grass).
+		if (weather.x > 0.001) {
+			float land = has_water ? 1.0 - smoothstep(0.05, 0.4, texture(water_data, UV).a) : 1.0;
+			vec3 damp = mix(vec3(dot(base, LUMA)), base, 1.12) * (1.0 - wet_look.a);
+			base = mix(base, damp, weather.x * land);
+			if (weather.z > 0.001) {
+				vec2 w = UV * world_size;
+				float hollow = textureLod(noise, w * 0.019, 2.0).r;
+				float level = 0.84 - 0.2 * weather.z + green * 0.06;
+				float puddle = smoothstep(level, level + 0.035, hollow) * land;
+				if (puddle > 0.0) {
+					float rim = puddle * (1.0 - smoothstep(level + 0.02, level + 0.07, hollow));
+					vec3 mirror = mix(base * 0.62, wet_look.rgb, 0.5) + rain_rings(w) * 0.22;
+					base = mix(base, mirror * (1.0 - rim * 0.22), puddle * 0.85);
+				}
+			}
+		}
 		// Water: no snow on open water; ice from the shore out, with snow drifting over it.
 		float wa = 0.0;
 		float frozen = 0.0;

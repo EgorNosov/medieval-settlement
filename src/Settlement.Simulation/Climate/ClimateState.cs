@@ -81,6 +81,14 @@ public sealed class ClimateState
         Blend = 0;
     }
 
+    /// <summary>A change under way settles within this many ticks from now; it goes on from where it is.</summary>
+    internal void Hurry(long tick, long ticks)
+    {
+        if ((1 - Blend) * ChangeTicks <= ticks) return;
+        ChangeTicks = Math.Max(1, (long)Math.Round(ticks / (1 - Blend)));
+        ChangeStart = tick - (long)Math.Round(Blend * ChangeTicks);
+    }
+
     /// <summary>The spell as it stands now: during a change, the new weather with the blended strength and wind.</summary>
     public WeatherSpell Current
     {
@@ -101,6 +109,9 @@ public sealed class ClimateState
     public double Snow { get; internal set; }
     public double IceBefore { get; internal set; }
     public double Ice { get; internal set; }
+
+    /// <summary>How wet the ground is, 0 dry .. 1 soaked with puddles (stage R10e): rain soaks it, sun and wind dry it.</summary>
+    public double Wet { get; internal set; }
 
     /// <summary>How many of climate.json's ground.snowStages the snow has reached: walking off the roads is slower at each.</summary>
     public int SnowStage { get; internal set; }

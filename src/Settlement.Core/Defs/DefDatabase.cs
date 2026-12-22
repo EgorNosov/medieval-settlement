@@ -573,6 +573,8 @@ public sealed partial class DefDatabase
                         errors.Add($"weather '{w.Id}': nothing to follow it in season '{season.Id}'");
         }
         foreach (var w in c.Weather)
+            if (!(Math.Abs(w.Wet) <= 100)) errors.Add($"weather '{w.Id}': wet must be within -100..100");
+        foreach (var w in c.Weather)
             if (w.BuildingDamage is < 0 or > 1) errors.Add($"weather '{w.Id}': buildingDamage must be within 0..1");
         var ground = c.Ground;
         if (ground.SnowStages.Count != ground.SnowMoveCost.Count || ground.SnowStages.Any(x => x is <= 0 or > 1)

@@ -69,16 +69,8 @@ public partial class WaterView : Sprite2D
         TextureFilter = TextureFilterEnum.Linear;
         var s = Units.ToPixels(map.CellSize) / TexelsPerCell;
         Scale = new Vector2(s, s);
-        var noise = new NoiseTexture2D
-        {
-            Width = 256,
-            Height = 256,
-            Seamless = true,
-            GenerateMipmaps = true,
-            Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex, Frequency = 0.03f, Seed = (int)(map.Width * 7 + 13) },
-        };
         var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/water.gdshader") };
-        material.SetShaderParameter("noise", noise);
+        material.SetShaderParameter("noise", SoftNoise.Texture);
         material.SetShaderParameter("world_size", new Vector2((float)map.WorldWidth, (float)map.WorldHeight));
         Material = material;
     }

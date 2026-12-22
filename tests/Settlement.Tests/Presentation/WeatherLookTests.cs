@@ -3,6 +3,7 @@ using Settlement.Presentation.Buildings;
 using Settlement.Presentation.Colour;
 using Settlement.Presentation.Weather;
 using Settlement.Simulation.Climate;
+using Settlement.Simulation.World;
 
 namespace Settlement.Tests.Presentation;
 
@@ -115,6 +116,33 @@ public class WeatherLookTests
     }
 
     [Fact]
+    public void FogAndSingleCloudsBelongToTheirWeather()
+    {
+        Assert.All(TestData.Defs.Weather, w => Assert.True(At(Spell(w.Id)).Fog <= At(Spell("fog")).Fog, w.Id));
+        Assert.True(At(Spell("fog")).Fog > 0.9);
+        Assert.Equal(At(Spell("fog")).Fog / 2, At(Spell("fog", 0.5)).Fog, 9);
+        Assert.Equal(0, At(Spell("clear")).Fog);
+        // Shadows of single clouds need the sun: none under a closed sky.
+        Assert.True(At(Spell("clear")).Patches > 0);
+        foreach (var id in new[] { "rain", "storm", "thunder", "fog", "snow", "blizzard" }) Assert.Equal(0, At(Spell(id)).Patches);
+        Assert.True(Look.Air.Drift.At(1) > Look.Air.Drift.At(0));
+    }
+
+    [Fact]
+    public void FogGathersOverWaterAndThinsAwayFromIt()
+    {
+        var map = new TerrainMap(128, 128, 2);
+        var river = TestData.Defs.Terrains.Select((t, i) => (t, i)).First(x => x.t.Water).i;
+        for (var y = 0; y < 128; y++) for (var x = 0; x < 128; x++) map.SetTerrain(x, y, x < 20 ? river : TestData.Defs.TerrainIndexOf("grass"));
+        var damp = DampMap.Bake(map, TestData.Defs);
+        int At(int x) => damp[32 * DampMap.Size + x];
+        Assert.Equal(DampMap.Size * DampMap.Size, damp.Length);
+        Assert.Equal(255, At(2));
+        Assert.Equal(0, At(40));
+        Assert.InRange(At(10), 1, 254);
+    }
+
+    [Fact]
     public void BrokenWeatherLooksAreRefused()
     {
         void Bad(string from, string to, string expect)
@@ -126,6 +154,8 @@ public class WeatherLookTests
         Bad("\"heat\":", "\"hot\":", "'heat' is missing");
         Bad("\"minGap\": 3.5", "\"minGap\": 0.1", "minGap");
         Bad("\"sway\": [0.5, 2.0]", "\"sway\": [0.5]", "sway");
+        Bad("\"high\": 0.38", "\"high\": 0.9", "air high");
+        Bad("\"darken\": 0.23", "\"darken\": 2", "wet darken");
         Bad("\"lightning\": 7", "\"lightnin\": 7", "lightnin");
         Assert.Equal(0, WeatherLook.Empty(TestData.Defs).At(new ClimateState()).Rain);
     }

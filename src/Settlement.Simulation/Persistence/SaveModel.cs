@@ -250,6 +250,7 @@ public sealed class ClimateData
     public WeatherSpellData? Next { get; set; }
     public long NextStart { get; set; }
     // Stage R10c; missing (0) in earlier format 8 saves: the ground follows within a second.
+    public double Wet { get; set; }
     public int SnowStage { get; set; }
     public Settlement.Simulation.Climate.IceState IceState { get; set; }
 }

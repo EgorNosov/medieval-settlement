@@ -74,7 +74,7 @@ public static class Snapshot
                 From = SpellData(w.Climate.From), To = SpellData(w.Climate.To),
                 ChangeStart = w.Climate.ChangeStart, ChangeTicks = w.Climate.ChangeTicks,
                 Next = w.Climate.Next is { } next ? SpellData(next) : null, NextStart = w.Climate.NextStart,
-                SnowStage = w.Climate.SnowStage, IceState = w.Climate.IceState,
+                Wet = w.Climate.Wet, SnowStage = w.Climate.SnowStage, IceState = w.Climate.IceState,
             },
             Research = new ResearchData
             {
@@ -395,6 +395,8 @@ public static class Snapshot
         w.Climate.Season = d.Climate.Season;
         if (d.Climate.SnowStage < 0 || d.Climate.SnowStage > w.Defs.Climate.Ground.SnowStages.Count || !Enum.IsDefined(d.Climate.IceState))
             throw new InvalidDataException("Snow stage or ice out of range.");
+        if (!(d.Climate.Wet is >= 0 and <= 1)) throw new InvalidDataException("Wetness out of range.");
+        w.Climate.Wet = d.Climate.Wet;
         w.Climate.SnowStage = d.Climate.SnowStage;
         w.Climate.IceState = d.Climate.IceState;
         w.Climate.WeatherDay = d.Climate.WeatherDay;

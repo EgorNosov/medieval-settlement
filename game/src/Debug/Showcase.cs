@@ -512,9 +512,9 @@ public partial class Showcase : Node
         var wv = _main.WorldView;
         foreach (var (id, season, phase) in new[]
                  {
-                     ("clear", "summer", DayPhase.Day), ("heat", "summer", DayPhase.Day), ("rain", "spring", DayPhase.Day), ("storm", "autumn", DayPhase.Day),
+                     ("clear", "summer", DayPhase.Day), ("heat", "summer", DayPhase.Day), ("rain", "spring", DayPhase.Day), ("clear", "spring", DayPhase.Day), ("storm", "autumn", DayPhase.Day),
                      ("thunder", "summer", DayPhase.Day), ("thunder", "summer", DayPhase.Night), ("rain", "autumn", DayPhase.Night),
-                     ("fog", "autumn", DayPhase.Day), ("snow", "winter", DayPhase.Day), ("blizzard", "winter", DayPhase.Day),
+                     ("fog", "autumn", DayPhase.Day), ("fog", "autumn", DayPhase.Night), ("snow", "winter", DayPhase.Day), ("blizzard", "winter", DayPhase.Day),
                      ("blizzard", "winter", DayPhase.Night), ("frost", "winter", DayPhase.Day),
                  })
         {
@@ -526,13 +526,17 @@ public partial class Showcase : Node
             sim.Enqueue(new SetWeatherStrengthCommand(1));
             sim.Enqueue(new SetWindCommand(-0.4, world.Defs.Weather[index].Wind[1]));
             for (var i = 0; i < settle; i++) sim.StepOnce();
-            foreach (var (name, at, zoom) in scenes.Where(x => x.Name is "village" or "people"))
+            // Rain long enough to soak the ground (stage R10e); the clear spring day comes right after it.
+            if (world.WetChangePerDay > 1)
+                for (var i = 0; i < 3000 && world.Climate.Wet < 1; i++) sim.StepOnce();
+            var overview = ("map", new Vec2(map.WorldWidth / 2, map.WorldHeight / 2), _main.Camera.MinZoom);
+            foreach (var (name, at, zoom) in scenes.Where(x => x.Name is "village" or "people" || x.Name == "river").Append(overview))
             {
                 wv.Weather.Held = id == "thunder";
                 if (wv.Weather.Held) wv.Weather.Strike(at + new Vec2(-14, -6));
-                await Shot($"weather_{id}_{phase.ToString().ToLowerInvariant()}_{name}", at, zoom);
+                await Shot($"weather_{id}_{season}_{phase.ToString().ToLowerInvariant()}_{name}", at, zoom);
             }
-            GD.Print($"SHOWCASE {id}: ambient {wv.Atmosphere.Light.Ambient.ToHex()}, rain {wv.Weather.Rain.Amount:0.00}, snow {wv.Weather.Snow.Amount:0.00}, wind {world.Climate.Wind:0.00}, lean {wv.Weather.Lean:0.00}, smoke {wv.Smoke.Count}");
+            GD.Print($"SHOWCASE {id}: ambient {wv.Atmosphere.Light.Ambient.ToHex()}, rain {wv.Weather.Rain.Amount:0.00}, snow {wv.Weather.Snow.Amount:0.00}, wet {world.Climate.Wet:0.00}, fog {wv.Weather.Scene.Fog:0.00}, wind {world.Climate.Wind:0.00}, lean {wv.Weather.Lean:0.00}, smoke {wv.Smoke.Count}");
         }
     }
 
