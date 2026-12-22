@@ -243,6 +243,11 @@ Persistence: Snapshot, SaveFile, SaveStore
     `NavGrid` — сезонна: прохідна, але не належить областям. `IsWalkable` — чи можна пройти зараз,
     `IsGround` — чи можна тут зупинитись, стояти чи починати шлях.
 
+  Вигляд погоди (Р10d): `WeatherLook.At(ClimateState)` → `WeatherScene` (світло, дощ, сніг, частота
+  блискавок, вітер). `WeatherView` у Godot лише застосовує його: `PrecipitationView` (дощ і сніг на
+  `CanvasLayer` 1, HUD — на 2), розряд, глобальний параметр шейдерів `wind`, а `WeatherLight` зі
+  спалахом множиться у `SceneLight`. Час вигляду стоїть, коли стоїть гра.
+
   Творчі команди (`SetWeatherCommand`, `SetWeatherStrengthCommand`, `SetWindCommand`) ставлять
   прапорець `Replan`; зміна приходить за `fronts.creativeTransitionSeconds`. Формат збереження 8.
 * **Ґрунти**: `TerrainMap` має шар родючості 0..1 = генерація × `fertility` типу місцевості.

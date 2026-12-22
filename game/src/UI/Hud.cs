@@ -149,6 +149,7 @@ public partial class Hud : CanvasLayer
 
     public override void _Ready()
     {
+        Layer = 2; // over the rain and snow (WeatherView, layer 1)
         // ----- Top bar: controls and summary, then the stock line -----
         var top = new PanelContainer { Name = "TopBar" };
         top.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);

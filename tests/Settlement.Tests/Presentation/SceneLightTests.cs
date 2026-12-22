@@ -87,10 +87,10 @@ public class SceneLightTests
         Assert.Equal(plain.Ambient.B * grade.B, graded.Ambient.B, 9);
         Assert.Equal(grade, Light.At(1, grade).Ambient);
         // Overcast (stage R10): dimmer, softer shadows; a flash lights everything up.
-        var overcast = Light.At(1, Rgb.White, 1, new WeatherLight(0.8, 0.5, 0));
+        var overcast = Light.At(1, Rgb.White, 1, new WeatherLight(0.8, 0.5, 0, Rgb.White));
         Assert.Equal(0.8, overcast.Ambient.G, 9);
         Assert.Equal(0.5, overcast.Shadow, 9);
-        Assert.Equal(Rgb.White, Light.At(-1, Rgb.White, 1, new WeatherLight(1, 1, 1)).Ambient);
+        Assert.Equal(Rgb.White, Light.At(-1, Rgb.White, 1, new WeatherLight(1, 1, 1, Rgb.White)).Ambient);
     }
 
     [Fact]

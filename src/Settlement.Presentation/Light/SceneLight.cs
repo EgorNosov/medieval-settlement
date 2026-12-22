@@ -25,13 +25,14 @@ public readonly record struct LightState(
 }
 
 /// <summary>
-/// What the weather does to the light (stage R10 fills it in; until then <see cref="Clear"/>):
-/// overcast dims the sun and softens the shadows, rain darkens, a flash of lightning brightens.
+/// What the weather does to the light (stage R10, Weather.WeatherLook): overcast dims and tints the
+/// light, softens the shadows and flattens the contrast, hides the stars and the moon
+/// (<paramref name="Cloud"/> 0..1); a flash of lightning brightens everything.
 /// It is a factor of the same <see cref="SceneLight"/>, never a light of its own.
 /// </summary>
-public readonly record struct WeatherLight(double Dim, double ShadowFactor, double Flash)
+public readonly record struct WeatherLight(double Dim, double ShadowFactor, double Flash, Rgb Tint, double Cloud = 0)
 {
-    public static readonly WeatherLight Clear = new(1, 1, 0);
+    public static readonly WeatherLight Clear = new(1, 1, 0, Rgb.White);
 }
 
 /// <summary>What gives light of its own (stage R8). Each is tied to something real in the game.</summary>
@@ -148,9 +149,15 @@ public sealed class SceneLight
         var luma = Math.Max(1e-6, ambient.Luma);
         var target = Math.Max(MinAmbient, 1 - (1 - luma) * Math.Clamp(nightDarkness, 0, 2));
         ambient = (ambient * (Math.Min(1, target) / luma)).Clamped();
-        ambient = (ambient * grade * weather.Dim + Rgb.White * weather.Flash).Clamped();
+        // Clouds take the sun away; by night there is little left to take, so the night stays readable.
+        var day = Math.Clamp((sunHeight + 0.3) / 0.6, 0, 1);
+        var dim = 1 - (1 - weather.Dim) * (0.35 + 0.65 * day);
+        var lit = ambient * grade * weather.Tint * dim;
+        if (weather.Dim < 1 && lit.Luma < MinAmbient) lit *= MinAmbient / Math.Max(1e-6, lit.Luma);
+        ambient = (lit + Rgb.White * weather.Flash).Clamped();
         return new LightState(ambient, Math.Clamp(sunHeight, 0, 1) * weather.Dim, k.Shadow * weather.ShadowFactor,
-            k.Contrast, k.Glow, k.Sky, k.Stars, k.Moon);
+            k.Contrast * (1 - 0.6 * weather.Cloud), k.Glow, (k.Sky * weather.Tint * weather.Dim + Rgb.White * (0.4 * weather.Flash)).Clamped(),
+            k.Stars * (1 - weather.Cloud), k.Moon * (1 - weather.Cloud));
     }
 
     private Key Sample(double h)

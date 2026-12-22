@@ -25,6 +25,7 @@ public partial class SmokeView : Node2D
         var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/smoke.gdshader") };
         material.SetShaderParameter("smoke_colour", Units.ToColor(look.Colour));
         material.SetShaderParameter("ember_colour", Units.ToColor(look.Ember));
+        material.SetShaderParameter("rise", Units.ToPixels(look.Height));
         Material = material;
         _height = look.Height;
         QueueRedraw();

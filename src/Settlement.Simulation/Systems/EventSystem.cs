@@ -136,6 +136,7 @@ public sealed class EventSystem : ISimulationSystem
         if (targets.Count == 0) return false;
         var b = targets[rng.NextInt(0, targets.Count)];
         if (!w.Ignite(b.Id)) return false;
+        c.Events.Publish(new LightningStruck(b.Id));
         c.Events.Publish(new FireStarted(b.Id));
         return true;
     }

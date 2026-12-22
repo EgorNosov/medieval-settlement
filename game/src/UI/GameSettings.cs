@@ -17,12 +17,16 @@ public sealed class GameSettings
     /// <summary>How dark the night is compared with light.json (1 = as designed; dawn and dusk change in proportion, the colour stays).</summary>
     public static readonly float[] NightDarknessChoices = [0.6f, 0.8f, 1f, 1.2f, 1.4f];
 
+    /// <summary>Strength of lightning flashes (for those whom flashing light harms or annoys): as designed, soft, none.</summary>
+    public static readonly float[] LightningChoices = [1f, 0.35f, 0f];
+
     public bool Fullscreen { get; set; }
     /// <summary>Autosave every N game days; 0 = off.</summary>
     public int AutosaveDays { get; set; } = 1;
     public float UiScale { get; set; } = 1f;
     public float CameraSpeed { get; set; } = 900f;
     public float NightDarkness { get; set; } = 1f;
+    public float LightningFlash { get; set; } = 1f;
     /// <summary>Written to disk on change (false for the autotest, which must not touch the player's settings).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool Persistent { get; set; }
 
@@ -61,6 +65,7 @@ public sealed class GameSettings
         if (Array.IndexOf(UiScaleChoices, UiScale) < 0) UiScale = 1f;
         if (Array.IndexOf(CameraSpeedChoices, CameraSpeed) < 0) CameraSpeed = 900f;
         if (Array.IndexOf(NightDarknessChoices, NightDarkness) < 0) NightDarkness = 1f;
+        if (Array.IndexOf(LightningChoices, LightningFlash) < 0) LightningFlash = 1f;
         Persistent = true;
         return this;
     }

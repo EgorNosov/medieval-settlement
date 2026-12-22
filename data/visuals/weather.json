@@ -1,0 +1,32 @@
+{
+  // How the weather looks (redesign stage R10d; the simulation never reads this file). Which weather
+  // there is, how strong it is and where the wind blows come from the simulation (data/defs/climate.json);
+  // the values below are those at full strength, and a change of weather blends the two looks.
+  "weather": {
+    // dim:    the light is multiplied by this; tint: and by this colour;
+    // shadow: strength of the shadows (overcast softens them);
+    // cloud:  0..1, flattens the sunny/shaded contrast of walls and hides the stars and the moon;
+    // rain, snow: how thick it falls, 0..1; lightning: strikes per minute.
+    "clear":    {},
+    "rain":     { "dim": 0.84, "tint": "#e8eef8", "shadow": 0.3,  "cloud": 0.85, "rain": 0.6 },
+    "heat":     { "dim": 1.0,  "tint": "#fff3d6" },
+    "storm":    { "dim": 0.74, "tint": "#d6e2f4", "shadow": 0.12, "cloud": 1.0,  "rain": 0.85 },
+    "thunder":  { "dim": 0.62, "tint": "#dcdff4", "shadow": 0.12, "cloud": 1.0,  "rain": 1.0, "lightning": 7 },
+    "fog":      { "dim": 0.92, "tint": "#eef1f2", "shadow": 0.2,  "cloud": 0.9 },
+    "snow":     { "dim": 0.9,  "tint": "#eaf0fa", "shadow": 0.35, "cloud": 0.85, "snow": 0.45 },
+    "blizzard": { "dim": 0.78, "tint": "#e2eaf6", "shadow": 0.1,  "cloud": 1.0,  "snow": 1.0 },
+    "frost":    { "dim": 1.0,  "tint": "#eef5ff" }
+  },
+  // What falls: "count" drops or flakes on a 1600 × 900 screen at full thickness, their speed and size
+  // in screen pixels at zoom 1, opacity, and how far they are blown sideways per unit of fall in the
+  // strongest wind.
+  "rain": { "colour": "#c3d3e6", "opacity": 0.5,  "count": 1500, "speed": 1300, "size": 24,  "slant": 0.75 },
+  "snow": { "colour": "#ffffff", "opacity": 0.9,  "count": 2600, "speed": 100,  "size": 2.9, "slant": 5.5 },
+  // The wind in what it moves: [in a calm, in the strongest wind].
+  //   sway: how far plants swing (1 = 3.5 % of their height); pace: how fast; lean: how far plants
+  //   stay bent and smoke is blown over; sails: how fast windmills turn.
+  "wind": { "sway": [0.5, 2.0], "pace": [0.8, 1.9], "lean": [0.0, 1.0], "sails": [0.3, 1.9] },
+  // flash: how much light a strike adds; minGap: seconds between strikes at least (never a strobe);
+  // boltShare: strikes with a visible bolt, the others light up the clouds only, more weakly.
+  "lightning": { "colour": "#e6ebff", "flash": 0.5, "minGap": 3.5, "boltShare": 0.6 }
+}

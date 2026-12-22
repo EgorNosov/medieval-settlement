@@ -1571,6 +1571,10 @@ public partial class AutoTest : Node
         for (var i = 0; i < 4; i++) await ClickButton("set:night");
         Check("night darkness back to 100%", Math.Abs(_main.Settings.NightDarkness - 1f) < 1e-3 && Math.Abs(_main.WorldView.NightDarkness - 1f) < 1e-3,
             $"{_main.Settings.NightDarkness}");
+        await ClickButton("set:lightning");
+        Check("lightning flashes can be softened", _main.WorldView.Weather.FlashStrength is > 0 and < 1 && menus.SettingsBody.Text.Contains("Спалахи блискавки: м'які"), menus.SettingsBody.Text);
+        for (var i = 0; i < 2; i++) await ClickButton("set:lightning");
+        Check("lightning flashes back to full", _main.WorldView.Weather.FlashStrength == 1f, $"{_main.WorldView.Weather.FlashStrength}");
         await ClickButton("set:back");
         Check("settings return to the game menu", menus.Current == GameMenus.Screen.Game);
 
@@ -1638,6 +1642,7 @@ public partial class AutoTest : Node
         await Step();
         Check("creative: weather chosen", world.Creative.Weather == 0 && world.Climate.Weather == 0);
         await CheckSeasonLooks(world);
+        await CheckWeatherLooks(world);
         await ClickButton("cr:infinite");
         await Step();
         Check("creative: infinite resources off", !world.Creative.InfiniteResources);
@@ -1833,6 +1838,72 @@ public partial class AutoTest : Node
         if (!wasPaused) await TapKey(Key.Space);
         await Frames(2);
         if (hud.CreativePanel.Visible) await ClickButton("creative");
+    }
+
+    /// <summary>
+    /// Stage R10d: the weather chosen with the button comes in on the screen as the simulation says:
+    /// rain and snow fall, the light dims, lightning flashes, all of it stops on pause; clear again after.
+    /// </summary>
+    private async Task CheckWeatherLooks(GameWorld world)
+    {
+        var view = _main.WorldView;
+        var weather = view.Weather;
+        var settle = (int)(world.Defs.Climate.Fronts.CreativeTransitionSeconds * _main.Sim.Clock.TicksPerSecond) + 2;
+        async Task Choose(string? id)
+        {
+            for (var i = 0; i <= world.Defs.Weather.Count + 1 && (world.Creative.Weather is { } now ? world.Defs.Weather[now].Id : null) != id; i++)
+            {
+                await ClickButton("cr:weather");
+                await Step();
+            }
+            await Step(settle);
+            await Frames(3);
+        }
+        async Task Season(int? season)
+        {
+            for (var i = 0; i <= world.Defs.Seasons.Count + 1 && world.Creative.Season != season; i++)
+            {
+                await ClickButton("cr:season");
+                await Step();
+            }
+        }
+        var seasonBefore = world.Creative.Season;
+        var snowBefore = world.Creative.Snow;
+        var pausedBefore = _main.Sim.Clock.IsPaused;
+        await Choose("clear");
+        var clear = view.Atmosphere.Light;
+        Check("clear weather: nothing falls", !weather.Rain.Visible && !weather.Snow.Visible && weather.Scene.Lightning == 0);
+        await Choose("rain");
+        var rain = view.Atmosphere.Light;
+        Check("rain falls on the screen and dims the light", weather.Rain.Visible && !weather.Snow.Visible && weather.Rain.Amount > 0.2
+            && rain.Ambient.Luma < clear.Ambient.Luma - 0.03 && rain.Shadow < clear.Shadow, $"amount {weather.Rain.Amount:0.00}, {clear.Ambient.ToHex()} -> {rain.Ambient.ToHex()}");
+        await Shot("32e_rain");
+        if (_main.Sim.Clock.IsPaused) await TapKey(Key.Space);
+        await Frames(3);
+        var shift = weather.Rain.Shift;
+        await Frames(3);
+        Check("the rain moves while the game runs", weather.Rain.Shift != shift);
+        await Season(world.Defs.Seasons.ToList().FindIndex(x => x.Id == "summer")); // no thunderstorms in winter
+        await Choose("thunder");
+        var strikes = weather.Strikes;
+        for (var i = 0; i < 1500 && weather.Strikes == strikes; i++) await Frames(1);
+        await Frames(1);
+        Check("lightning flashes in a thunderstorm", weather.Strikes > strikes && weather.Flash > 0, $"{weather.Strikes - strikes} strikes, flash {weather.Flash:0.00}");
+        await Shot("32f_thunder");
+        await TapKey(Key.Space);
+        await Frames(3);
+        shift = weather.Rain.Shift;
+        await Frames(5);
+        Check("on pause the rain hangs and no flash stays", _main.Sim.Clock.IsPaused && weather.Rain.Shift == shift && weather.Flash == 0, $"flash {weather.Flash:0.00}");
+        await Season(seasonBefore);
+        await Choose("snow");
+        Check("snow falls, no rain", weather.Snow.Visible && !weather.Rain.Visible, $"{weather.Snow.Amount:0.00}");
+        await Choose("clear");
+        Check("clear again: the light is back", !weather.Rain.Visible && !weather.Snow.Visible
+            && weather.Light == Settlement.Presentation.Light.WeatherLight.Clear && world.Creative.Season == seasonBefore && world.Creative.Snow == snowBefore,
+            $"{weather.Light}");
+        if (_main.Sim.Clock.IsPaused != pausedBefore) await TapKey(Key.Space);
+        await Frames(2);
     }
 
     /// <summary>

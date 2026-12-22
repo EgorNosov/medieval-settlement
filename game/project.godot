@@ -25,6 +25,10 @@ project/solution_directory="../"
 ; The scene light (stage R8, set by Atmosphere from Settlement.Presentation.Light.SceneLight; one
 ; model for every light): the ambient the world is multiplied by (CanvasModulate), and what the
 ; shaders read from it.
+wind={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
 light_stars={
 "type": "float",
 "value": 0.0

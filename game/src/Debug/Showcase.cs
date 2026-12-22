@@ -75,6 +75,14 @@ public partial class Showcase : Node
             return;
         }
 
+        if (only == "weather")
+        {
+            await Weather(world, map);
+            GD.Print("SHOWCASE done");
+            GetTree().Quit(0);
+            return;
+        }
+
         if (only == "seasons")
         {
             await Seasons(world, map);
@@ -492,6 +500,39 @@ public partial class Showcase : Node
                 sim.StepOnce();
                 await Shot($"hours_{season}_{h:00}", world.Map.StartPosition, 1.7f);
             }
+        }
+    }
+
+    /// <summary>Stage R10d: every weather at full strength over the village, by day and some by night, with their winds.</summary>
+    private async Task Weather(GameWorld world, TerrainMap map)
+    {
+        var sim = _main.Sim;
+        var scenes = await Village(world, map);
+        var settle = (int)(world.Defs.Climate.Fronts.CreativeTransitionSeconds * sim.Clock.TicksPerSecond) + 2;
+        var wv = _main.WorldView;
+        foreach (var (id, season, phase) in new[]
+                 {
+                     ("clear", "summer", DayPhase.Day), ("heat", "summer", DayPhase.Day), ("rain", "spring", DayPhase.Day), ("storm", "autumn", DayPhase.Day),
+                     ("thunder", "summer", DayPhase.Day), ("thunder", "summer", DayPhase.Night), ("rain", "autumn", DayPhase.Night),
+                     ("fog", "autumn", DayPhase.Day), ("snow", "winter", DayPhase.Day), ("blizzard", "winter", DayPhase.Day),
+                     ("blizzard", "winter", DayPhase.Night), ("frost", "winter", DayPhase.Day),
+                 })
+        {
+            sim.Enqueue(new SetSeasonCommand(world.Defs.Seasons.Select((x, i) => (x, i)).First(x => x.x.Id == season).i));
+            sim.Enqueue(new SetSnowCommand(season == "winter" ? 0.75 : null));
+            sim.Enqueue(new SetTimeOfDayCommand(phase));
+            var index = world.Defs.Weather.Select((x, i) => (x, i)).First(x => x.x.Id == id).i;
+            sim.Enqueue(new SetWeatherCommand(index));
+            sim.Enqueue(new SetWeatherStrengthCommand(1));
+            sim.Enqueue(new SetWindCommand(-0.4, world.Defs.Weather[index].Wind[1]));
+            for (var i = 0; i < settle; i++) sim.StepOnce();
+            foreach (var (name, at, zoom) in scenes.Where(x => x.Name is "village" or "people"))
+            {
+                wv.Weather.Held = id == "thunder";
+                if (wv.Weather.Held) wv.Weather.Strike(at + new Vec2(-14, -6));
+                await Shot($"weather_{id}_{phase.ToString().ToLowerInvariant()}_{name}", at, zoom);
+            }
+            GD.Print($"SHOWCASE {id}: ambient {wv.Atmosphere.Light.Ambient.ToHex()}, rain {wv.Weather.Rain.Amount:0.00}, snow {wv.Weather.Snow.Amount:0.00}, wind {world.Climate.Wind:0.00}, lean {wv.Weather.Lean:0.00}, smoke {wv.Smoke.Count}");
         }
     }
 

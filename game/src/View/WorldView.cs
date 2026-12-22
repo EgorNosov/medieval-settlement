@@ -60,6 +60,9 @@ public partial class WorldView : Node2D
     private Atmosphere _atmosphere = null!;
     private LightPoolsView _lightPools = null!;
     private SmokeView _smoke = null!;
+    private WeatherView _weather = null!;
+    private double _sailAngle;
+    private double _sailTime = -1;
     /// <summary>Buildings with someone inside this frame (their windows are lit).</summary>
     private readonly HashSet<BuildingId> _occupied = [];
     /// <summary>Torches carried this frame (ground point, settler id), for their pools of light.</summary>
@@ -163,6 +166,8 @@ public partial class WorldView : Node2D
         _xray = new PeopleXRay { Name = "PeopleXRay", TextureFilter = TextureFilterEnum.LinearWithMipmaps };
         AddChild(_xray);
         _xray.Bind(_flora);
+        _weather = new WeatherView { Name = "Weather" };
+        AddChild(_weather);
         _atmosphere = new Atmosphere { Name = "Atmosphere" };
         AddChild(_atmosphere);
         _flora.ShadowsToggled += () => _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
@@ -206,6 +211,9 @@ public partial class WorldView : Node2D
         _atmosphere.SetBackground(Units.ToColor(visuals.Terrain.Diorama.Background));
         Atmosphere.SetSources(visuals.Light);
         _smoke.SetLook(visuals.Light.Smoke);
+        _weather.Bind(visuals.Weather, sim.World.Seed);
+        _sailTime = -1;
+        _sailAngle = 0;
         _lightPools.SetGround(_terrain.Texture, sim.World.Map.WorldWidth, sim.World.Map.WorldHeight);
         foreach (var b in sim.World.Buildings) AddBuilding(b);
         foreach (var r in sim.World.Ruins) AddRuin(r);
@@ -234,6 +242,10 @@ public partial class WorldView : Node2D
         }
 
         // Roads are cobbled near buildings: building changes re-pave them too.
+        _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Threats.LightningStruck>(e =>
+        {
+            if (_sim!.World.GetBuilding(e.Id) is { } hit) _weather.Strike(hit.Position);
+        }));
         _subscriptions.Add(sim.Events.Subscribe<BuildingPlaced>(e => { AddBuilding(e.Building); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<BuildingMoved>(e => { _buildings[e.Building.Id].Place(e.Building.Position, e.Building.Rotation); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<BuildingRemoved>(e => { RemoveBuilding(e.Id); _roadsDirty = true; }));
@@ -271,6 +283,13 @@ public partial class WorldView : Node2D
         foreach (var f in world.Diplomacy.Factions)
             if (_factionMarkers.TryGetValue(f.Id, out var marker)) marker.SetWar(f.Stance == Settlement.Simulation.Diplomacy.Stance.War);
 
+        // Windmill sails turn with game time and the wind: still on pause, faster when the game runs faster.
+        var gameTime = (_sim.Clock.CurrentTick + _sim.Clock.Alpha) * _sim.Clock.TickDuration;
+        var gamePassed = _sailTime < 0 ? 0 : Math.Max(0, gameTime - _sailTime);
+        _sailTime = gameTime;
+        _sailAngle = (_sailAngle + gamePassed * SailSpeed * _visuals.Weather.Sails.At(world.Climate.Wind)) % Math.Tau;
+        _weather.Advance(_visuals.Weather.At(world.Climate), gamePassed > 0 ? delta : 0, delta);
+
         var tick = _sim.Clock.CurrentTick;
         var glow = _atmosphere.Light.Glow > 0.01 && LightPoolsEnabled;
         // Far away (simplified people) the small pools at doors and towers are a few pixels: not drawn.
@@ -298,8 +317,7 @@ public partial class WorldView : Node2D
                 ? (state.Unreachable ? "!" : "")
                 : Units.IsQuiet(state.Status) ? "" : "!";
             view.Level = state.Level;
-            // Windmill sails turn with game time: still on pause, faster when the game runs faster.
-            if (view.HasSails) view.SailAngle = (_sim.Clock.CurrentTick + _sim.Clock.Alpha) * _sim.Clock.TickDuration * SailSpeed + b.Id.Value * 0.7;
+            if (view.HasSails) view.SailAngle = _sailAngle + b.Id.Value * 0.7;
             var def = world.Defs.Building(b.DefId);
             view.Fire = (float)state.Fire;
             view.SimStages = world.StagesOf(b.Id);
@@ -352,6 +370,8 @@ public partial class WorldView : Node2D
     public bool SmokeEnabled { get; set; } = true;
     /// <summary>Pools of light on the ground at night.</summary>
     public LightPoolsView LightPools => _lightPools;
+    /// <summary>Rain, snow, lightning and the wind on the screen.</summary>
+    public WeatherView Weather => _weather;
     /// <summary>Smoke over burning hearths.</summary>
     public SmokeView Smoke => _smoke;
 
@@ -381,7 +401,7 @@ public partial class WorldView : Node2D
         DayPosition = world.DayPosition(seconds);
         var (rise, set) = world.Defs.SunTimes(year);
         SunHeight = SceneLight.SunHeight(DayPosition, rise, set);
-        var light = _visuals.Light.At(SunHeight, SeasonGrade.At(_visuals.Seasons, world.Defs, year), NightDarkness);
+        var light = _visuals.Light.At(SunHeight, SeasonGrade.At(_visuals.Seasons, world.Defs, year), NightDarkness, _weather.Light);
         _atmosphere.SetLight(light);
         // People's soft shadows fade with the sun's (redrawn in a few steps, not every frame).
         var shadow = Mathf.Snapped((float)light.Shadow, 0.1f);

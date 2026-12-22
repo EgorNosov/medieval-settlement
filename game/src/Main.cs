@@ -201,7 +201,9 @@ public partial class Main : Node2D
             DisplayServer.WindowSetMode(s.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
         GetTree().Root.ContentScaleFactor = s.UiScale;
         Camera.PanSpeed = s.CameraSpeed;
-        if (WorldView is not null) WorldView.NightDarkness = s.NightDarkness;
+        if (WorldView is null) return;
+        WorldView.NightDarkness = s.NightDarkness;
+        WorldView.Weather.FlashStrength = s.LightningFlash;
     }
 
     public override void _Process(double delta)

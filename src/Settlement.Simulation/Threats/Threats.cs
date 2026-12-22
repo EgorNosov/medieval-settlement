@@ -19,6 +19,8 @@ public sealed record BuildingDestroyed(BuildingId Id, string DefId, string Cause
     public const string Storm = "storm";
 }
 public sealed record FireStarted(BuildingId Id) : IDomainEvent;
+/// <summary>Lightning set this building on fire (a <see cref="FireStarted"/> follows).</summary>
+public sealed record LightningStruck(BuildingId Id) : IDomainEvent;
 public sealed record FireOut(BuildingId Id) : IDomainEvent;
 public sealed record SettlerFellSick(SettlerId Id, string Disease) : IDomainEvent;
 public sealed record SettlerRecovered(SettlerId Id, bool Treated) : IDomainEvent;

@@ -21,9 +21,10 @@ uniform sampler2D species_table : filter_nearest, repeat_disable;
 // One row per species, one column per timing group: leaf, turn, fresh, bloom (0..1).
 uniform sampler2D phenology : filter_nearest, repeat_disable;
 uniform vec2 atlas_size = vec2(2048.0, 512.0);
-// Wind: global strength (weather later drives it) and how gusty it is.
-uniform float wind_strength = 1.0;
-uniform float wind_speed = 1.0;
+// The wind of the weather (stage R10d, WeatherView): x = steady lean on the screen (right is
+// positive), y = sway, z = how far the gusts have run (seconds at a pace that follows the wind).
+global uniform vec4 wind;
+uniform float wind_strength = 1.0; // benchmark knob: 0 = off
 uniform float bare_sway = 0.45;
 // Snow cover 0..1 (from the climate): settles on up-facing surfaces, hides low plants.
 uniform float snow = 0.0;
@@ -86,11 +87,11 @@ void vertex() {
 	if (shadow <= 0.0 && wind_strength > 0.0) {
 		// Sway grows towards the top of the sprite; amplitude ~3.5 % of the object's height.
 		float top = 1.0 - UV.y;
-		float t = TIME * 1.25 * wind_speed + INSTANCE_CUSTOM.z * 6.2831;
-		float gust = sin(t) * 0.6 + sin(t * 2.3 + 1.7) * 0.25 + sin(TIME * 0.27 * wind_speed + INSTANCE_CUSTOM.z * 3.1) * 0.35;
+		float t = wind.z * 1.25 + INSTANCE_CUSTOM.z * 6.2831;
+		float gust = sin(t) * 0.6 + sin(t * 2.3 + 1.7) * 0.25 + sin(wind.z * 0.27 + INSTANCE_CUSTOM.z * 3.1) * 0.35;
 		float aspect = (r.w * atlas_size.y) / max(1.0, r.z * atlas_size.x);
 		float leafy = v_has_bare > 0.5 ? mix(bare_sway, 1.0, v_state.x) : 1.0;
-		VERTEX.x += gust * INSTANCE_CUSTOM.y * leafy * wind_strength * 0.035 * aspect * top * top;
+		VERTEX.x += (gust * wind.y + wind.x) * INSTANCE_CUSTOM.y * leafy * wind_strength * 0.035 * aspect * top * top;
 	}
 }
 
