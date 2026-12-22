@@ -62,7 +62,7 @@ public class ThreatTests
         var lightning = Event("lightning");
         w.Day = 20;
         Assert.False(EventSystem.CanHappen(w, lightning)); // clear sky
-        ClimateTests.SetClimate(w, "summer", "storm");
+        ClimateTests.SetClimate(w, "summer", "thunder");
         Assert.True(EventSystem.CanHappen(w, lightning));
     }
 
@@ -82,7 +82,7 @@ public class ThreatTests
         for (var d = 1; d <= days; d++)
         {
             w.Day = d;
-            ClimateTests.SetClimate(w, "autumn", d % 3 == 0 ? "storm" : "rain");
+            ClimateTests.SetClimate(w, "autumn", d % 3 == 0 ? "thunder" : "rain");
             system.Tick(new SimContext(w, bus, d * 1000L, 0.1));
             bus.Flush();
             // Nobody stays sick or burning: only the roll is under test.
@@ -240,6 +240,8 @@ public class ThreatTests
     {
         var f = new EconomyFixture(settlers: 0, wood: 50, stone: 0, forest: false);
         var destroyed = Collect<BuildingDestroyed>(f);
+        f.Run(0.1);
+        ClimateTests.SetClimate(f.World, "summer"); // dry: rain would put it out
         Assert.True(f.World.Ignite(f.Store));
         f.RunUntil(() => destroyed.Count > 0, 600);
         Assert.Equal(f.Store, destroyed[0].Id);

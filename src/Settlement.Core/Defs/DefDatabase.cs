@@ -553,7 +553,31 @@ public sealed partial class DefDatabase
             if (w.Growth < 0 || w.CropDamage < 0 || w.WalkSpeed <= 0) errors.Add($"weather '{w.Id}': growth, cropDamage must be >= 0 and walkSpeed > 0");
             CheckNeedFactors($"weather '{w.Id}'", w.NeedDecay, needIds, errors);
             if (Math.Abs(w.Snow) > 1 || Math.Abs(w.Ice) > 1) errors.Add($"weather '{w.Id}': snow and ice change per day must be within -1..1");
+            // Stage R10: fronts.
+            if (w.Persist is < 0 or >= 1) errors.Add($"weather '{w.Id}': persist must be within 0..1 (below 1)");
+            if (w.Intensity.Count != 2 || w.Intensity[0] <= 0 || w.Intensity[1] > 1 || w.Intensity[0] > w.Intensity[1])
+                errors.Add($"weather '{w.Id}': intensity must be [min, max] within (0, 1]");
+            if (w.Wind.Count != 2 || w.Wind[0] < 0 || w.Wind[1] > 1 || w.Wind[0] > w.Wind[1])
+                errors.Add($"weather '{w.Id}': wind must be [min, max] within 0..1");
+            if (w.Until is <= 0 or >= 1) errors.Add($"weather '{w.Id}': until must be within (0, 1)");
+            if (w.Visibility is <= 0 or > 1) errors.Add($"weather '{w.Id}': visibility must be within (0, 1]");
+            foreach (var (next, k) in w.Next)
+            {
+                if (!c.Weather.Any(x => x.Id == next)) errors.Add($"weather '{w.Id}': next uses unknown weather '{next}'");
+                if (k < 0) errors.Add($"weather '{w.Id}': next weights must not be negative");
+            }
+            // A morning weather must give way to a weather that lasts, in every season it can come in.
+            if (w.Until is not null)
+                foreach (var season in c.Seasons.Where(x => w.Chance.GetValueOrDefault(x.Id) > 0))
+                    if (!c.Weather.Any(x => x.Until is null && x.Chance.GetValueOrDefault(season.Id) * w.Next.GetValueOrDefault(x.Id, 1) > 0))
+                        errors.Add($"weather '{w.Id}': nothing to follow it in season '{season.Id}'");
         }
+        var fronts = c.Fronts;
+        if (fronts.TransitionDays is <= 0 or > 0.5 || fronts.FormDays is <= 0 or > 0.5) errors.Add("climate: fronts transitionDays and formDays must be within (0, 0.5]");
+        if (fronts.ChangeWindow.Count != 2 || fronts.ChangeWindow[0] < 0 || fronts.ChangeWindow[1] + fronts.TransitionDays > 1 || fronts.ChangeWindow[0] > fronts.ChangeWindow[1])
+            errors.Add("climate: fronts changeWindow must be [from, to] within the day, leaving room for the change");
+        if (fronts.CreativeTransitionSeconds <= 0) errors.Add("climate: fronts creativeTransitionSeconds must be positive");
+        if (fronts.WindReturn is < 0 or > 1 || fronts.WindDrift is < 0 or > 180) errors.Add("climate: fronts windReturn must be within 0..1 and windDrift within 0..180");
         if (s.Creative.SnowSteps.Any(x => x < 0 || x > 1)) errors.Add("creative: snowSteps must be within 0..1");
         if (s.Creative.DamageStep is <= 0 or > 1) errors.Add("creative: damageStep must be within (0, 1]");
         foreach (var season in c.Seasons)

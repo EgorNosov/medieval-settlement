@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Settlement.Core.Defs;
 using Settlement.Core.Time;
 using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Climate;
 using Settlement.Simulation.Construction;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Engine;
@@ -42,6 +43,9 @@ public static class Snapshot
                 Weather = w.Creative.Weather,
                 Snow = w.Creative.Snow,
                 TimeOfDay = w.Creative.TimeOfDay,
+                Intensity = w.Creative.Intensity,
+                Wind = w.Creative.Wind,
+                WindAngle = w.Creative.WindAngle,
             },
             NextBuildingId = ids.Building,
             NextRoadId = ids.Road,
@@ -67,6 +71,9 @@ public static class Snapshot
                 Season = w.Climate.Season, Weather = w.Climate.Weather, WeatherDay = w.Climate.WeatherDay,
                 CoverDay = w.Climate.CoverDay, SnowBefore = w.Climate.SnowBefore, Snow = w.Climate.Snow,
                 IceBefore = w.Climate.IceBefore, Ice = w.Climate.Ice,
+                From = SpellData(w.Climate.From), To = SpellData(w.Climate.To),
+                ChangeStart = w.Climate.ChangeStart, ChangeTicks = w.Climate.ChangeTicks,
+                Next = w.Climate.Next is { } next ? SpellData(next) : null, NextStart = w.Climate.NextStart,
             },
             Research = new ResearchData
             {
@@ -142,7 +149,7 @@ public static class Snapshot
         {
             RestoreMap(map, d);
             var w = new GameWorld(defs, map, save.Seed);
-            RestoreWorld(w, d);
+            RestoreWorld(w, d, save.Tick);
             var sim = new GameSimulation(w, clock);
             sim.Clock.RestoreTick(save.Tick);
             return sim;
@@ -256,7 +263,17 @@ public static class Snapshot
         map.Deposits.Restore(Convert.FromBase64String(d.DepositResources), ToUShorts(Convert.FromBase64String(d.DepositAmounts)), d.ReservedDeposits);
     }
 
-    private static void RestoreWorld(GameWorld w, WorldData d)
+    private static WeatherSpellData SpellData(WeatherSpell x) =>
+        new() { Weather = x.Weather, Intensity = x.Intensity, WindAngle = x.WindAngle, Wind = x.Wind };
+
+    private static WeatherSpell Spell(GameWorld w, WeatherSpellData x)
+    {
+        if (x.Weather < 0 || x.Weather >= w.Defs.Weather.Count || x.Intensity is < 0 or > 1 || x.Wind is < 0 or > 1 || !double.IsFinite(x.WindAngle))
+            throw new InvalidDataException("Weather spell out of range.");
+        return new WeatherSpell(x.Weather, x.Intensity, x.WindAngle, x.Wind);
+    }
+
+    private static void RestoreWorld(GameWorld w, WorldData d, long tick)
     {
         w.Day = d.Day;
         w.LastArrivalDay = d.LastArrivalDay;
@@ -270,6 +287,11 @@ public static class Snapshot
         w.Creative.Snow = d.Creative.Snow;
         if (d.Creative.TimeOfDay is { } phase && !Enum.IsDefined(phase)) throw new InvalidDataException("Creative time of day unknown.");
         w.Creative.TimeOfDay = d.Creative.TimeOfDay;
+        if (d.Creative.Intensity is <= 0 or > 1 || d.Creative.Wind is < 0 or > 1 || d.Creative.WindAngle is { } wa && !double.IsFinite(wa))
+            throw new InvalidDataException("Creative weather out of range.");
+        w.Creative.Intensity = d.Creative.Intensity;
+        w.Creative.Wind = d.Creative.Wind;
+        w.Creative.WindAngle = d.Creative.WindAngle;
         w.NextIds = (d.NextBuildingId, d.NextRoadId, d.NextSettlerId);
         w.NextCaravanId = d.NextCaravanId;
         w.NextEnemyId = d.NextEnemyId;
@@ -370,10 +392,22 @@ public static class Snapshot
         }
 
         w.Climate.Season = d.Climate.Season;
-        w.Climate.Weather = d.Climate.Weather;
         w.Climate.WeatherDay = d.Climate.WeatherDay;
-        if (d.Climate.Season >= w.Defs.Seasons.Count || d.Climate.Weather >= w.Defs.Weather.Count)
+        if (d.Climate.Season < 0 || d.Climate.Season >= w.Defs.Seasons.Count || d.Climate.Weather < 0 || d.Climate.Weather >= w.Defs.Weather.Count)
             throw new InvalidDataException("Seasons or weather changed.");
+        if (d.Climate is { From: { } from, To: { } to })
+        {
+            w.Climate.Hold(Spell(w, from));
+            w.Climate.ChangeTo(Spell(w, to), d.Climate.ChangeStart, d.Climate.ChangeTicks);
+            if (d.Climate.ChangeTicks < 1 || to.Weather != d.Climate.Weather) throw new InvalidDataException("Weather change out of range.");
+            w.Climate.From = Spell(w, from); // ChangeTo starts from the spell as it stands; the saved one is exact
+            w.Climate.Next = d.Climate.Next is { } next ? Spell(w, next) : null;
+            w.Climate.NextStart = d.Climate.NextStart;
+            w.Climate.Blend = Math.Clamp((double)(tick - d.Climate.ChangeStart) / d.Climate.ChangeTicks, 0, 1);
+        }
+        else
+            // A save from before weather fronts (format 7 and older): the saved weather holds.
+            w.Climate.Hold(Systems.ClimateSystem.OldSpell(w.Defs, w.Seed, w.Day, d.Climate.Weather));
         if (d.Climate is { CoverDay: { } coverDay, SnowBefore: { } snowBefore, Snow: { } snowNow, IceBefore: { } iceBefore, Ice: { } iceNow })
         {
             if (new[] { snowBefore, snowNow, iceBefore, iceNow }.Any(v => v < 0 || v > 1))

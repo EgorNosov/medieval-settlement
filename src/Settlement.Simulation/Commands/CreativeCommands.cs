@@ -49,7 +49,7 @@ public sealed record SetSeasonCommand(int? Season) : IGameCommand
         if (!CreativeGuard.Allowed(c, this)) return;
         if (Season is { } s && (s < 0 || s >= c.World.Defs.Seasons.Count)) { c.Reject(this, PlacementError.UnknownDefinition); return; }
         c.World.Creative.Season = Season;
-        c.World.Climate.WeatherDay = -1; // the climate system applies it on the next tick
+        c.World.Climate.Replan = true; // the climate system applies it on the next tick
         CreativeGuard.Changed(c);
     }
 }
@@ -62,7 +62,41 @@ public sealed record SetWeatherCommand(int? Weather) : IGameCommand
         if (!CreativeGuard.Allowed(c, this)) return;
         if (Weather is { } x && (x < 0 || x >= c.World.Defs.Weather.Count)) { c.Reject(this, PlacementError.UnknownDefinition); return; }
         c.World.Creative.Weather = Weather;
-        c.World.Climate.WeatherDay = -1;
+        c.World.Climate.Replan = true;
+        CreativeGuard.Changed(c);
+    }
+}
+
+/// <summary>Fixes the strength of the weather (0..1, stage R10) or returns it to the spell's own (null).</summary>
+public sealed record SetWeatherStrengthCommand(double? Intensity) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        if (Intensity is { } x && (double.IsNaN(x) || x <= 0 || x > 1)) { c.Reject(this, PlacementError.UnknownDefinition); return; }
+        c.World.Creative.Intensity = Intensity;
+        c.World.Climate.Replan = true;
+        CreativeGuard.Changed(c);
+    }
+}
+
+/// <summary>
+/// Fixes the wind (stage R10): the direction it blows towards (radians, world) and its strength
+/// 0..1; null for either returns it to the weather's own.
+/// </summary>
+public sealed record SetWindCommand(double? Angle, double? Strength) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (!CreativeGuard.Allowed(c, this)) return;
+        if (Strength is { } x && (double.IsNaN(x) || x < 0 || x > 1) || Angle is { } a && !double.IsFinite(a))
+        {
+            c.Reject(this, PlacementError.UnknownDefinition);
+            return;
+        }
+        c.World.Creative.WindAngle = Angle is { } angle ? Math.IEEERemainder(angle, Math.Tau) : null;
+        c.World.Creative.Wind = Strength;
+        c.World.Climate.Replan = true;
         CreativeGuard.Changed(c);
     }
 }
@@ -78,7 +112,7 @@ public sealed record SetSnowCommand(double? Cover) : IGameCommand
         if (!CreativeGuard.Allowed(c, this)) return;
         if (Cover is { } s && (double.IsNaN(s) || s < 0 || s > 1)) { c.Reject(this, PlacementError.UnknownDefinition); return; }
         c.World.Creative.Snow = Cover;
-        c.World.Climate.WeatherDay = -1;
+        c.World.Climate.Replan = true;
         CreativeGuard.Changed(c);
     }
 }

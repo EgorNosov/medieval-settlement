@@ -785,12 +785,33 @@ public sealed class GameWorld
     /// <summary>Whether a building's hearth burns at a tick (fuel was used there lately).</summary>
     public bool HearthBurns(BuildingId id, long tick) => GetState(id) is { } s && s.HearthUntil > tick;
     public WeatherDef Weather => Defs.Weather[Climate.Weather];
-    /// <summary>How much faster than normal a need decays today (season × weather).</summary>
+
+    // Stage R10: a weather's effects in climate.json are those at full strength. A spell has them
+    // by its strength, and during a change the old spell's give way to the new one's.
+    private double WeatherFactor(Func<WeatherDef, double> f)
+    {
+        double Of(Settlement.Simulation.Climate.WeatherSpell x) => 1 + (f(Defs.Weather[x.Weather]) - 1) * x.Intensity;
+        var c = Climate;
+        return c.Blend >= 1 ? Of(c.To) : Of(c.From) + (Of(c.To) - Of(c.From)) * c.Blend;
+    }
+
+    private double WeatherAmount(Func<WeatherDef, double> f)
+    {
+        double Of(Settlement.Simulation.Climate.WeatherSpell x) => f(Defs.Weather[x.Weather]) * x.Intensity;
+        var c = Climate;
+        return c.Blend >= 1 ? Of(c.To) : Of(c.From) + (Of(c.To) - Of(c.From)) * c.Blend;
+    }
+
+    /// <summary>How much faster than normal a need decays now (season × weather).</summary>
     public double NeedDecayFactor(string needId) =>
-        Season.NeedDecay.GetValueOrDefault(needId, 1) * Weather.NeedDecay.GetValueOrDefault(needId, 1);
-    public double CropGrowthFactor => Season.Growth * Weather.Growth;
-    public double CropDamagePerDay => Season.CropDamage + Weather.CropDamage;
-    public double WalkSpeedFactor => Weather.WalkSpeed;
+        Season.NeedDecay.GetValueOrDefault(needId, 1) * WeatherFactor(x => x.NeedDecay.GetValueOrDefault(needId, 1));
+    public double CropGrowthFactor => Season.Growth * WeatherFactor(x => x.Growth);
+    public double CropDamagePerDay => Season.CropDamage + WeatherAmount(x => x.CropDamage);
+    public double WalkSpeedFactor => WeatherFactor(x => x.WalkSpeed);
+    /// <summary>Fire intensity the weather puts out per second (rain).</summary>
+    public double FireDamp => WeatherAmount(x => x.FireDamp);
+    /// <summary>How far one can see now, 0..1 of a clear day (fog, blizzard; stage R10).</summary>
+    public double Visibility => WeatherFactor(x => x.Visibility);
     public bool IsHarvestBlocked(string resource) => Season.BlockedHarvest.Contains(resource);
 
     /// <summary>Average crop fertility (terrain × soil) of the cells under a footprint.</summary>
@@ -997,10 +1018,16 @@ public sealed class GameWorld
         return true;
     }
 
-    /// <summary>Removes a cleared ruin and puts the salvage (clearSalvageShare of its cost) into storages.</summary>
-    internal bool CompleteClearing(BuildingId id)
+    /// <summary>
+    /// Removes a cleared ruin and puts the salvage (clearSalvageShare of its cost) into storages.
+    /// Everyone else heading for it (other builders) drops that plan at once; <paramref name="finisher"/>,
+    /// the builder who did the last work, finishes its own step.
+    /// </summary>
+    internal bool CompleteClearing(BuildingId id, SettlerId? finisher = null)
     {
         if (GetRuin(id) is not { Clearing.IsComplete: true } ruin) return false;
+        foreach (var s in _settlers.Values)
+            if (s.Id != finisher && (s.Plan.Any(step => step.Building == id) || s.Reservations.Any(r => r.Building == id))) AbortPlan(s);
         var (cost, _) = CostUpToLevel(Defs.Building(ruin.DefId), ruin.Level);
         foreach (var (res, n) in Share(cost, Defs.Condition.ClearSalvageShare, up: false)) AddToStorages(res, n, ruin.Position);
         _ruins.Remove(id.Value);

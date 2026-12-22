@@ -48,8 +48,8 @@
       "cooldownDays": 14, "minPopulation": 6, "seasons": [ "autumn", "winter", "spring" ],
       "message": "У поселенні лихоманка." },
     { "id": "lightning", "name": "Блискавка", "kind": "fire", "weight": 4, "minDay": 4, "cooldownDays": 6,
-      "weather": [ "storm" ], "message": "Блискавка влучила в будівлю — пожежа!" },
+      "weather": [ "thunder" ], "message": "Блискавка влучила в будівлю — пожежа!" },
     { "id": "hail", "name": "Градобій", "kind": "hail", "amount": 0.4, "weight": 2, "minDay": 4, "cooldownDays": 10,
-      "seasons": [ "spring", "summer" ], "weather": [ "storm", "rain" ], "message": "Град побив посіви." }
+      "seasons": [ "spring", "summer" ], "weather": [ "thunder", "storm", "rain" ], "message": "Град побив посіви." }
   ]
 }

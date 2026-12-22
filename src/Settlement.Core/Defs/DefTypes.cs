@@ -575,12 +575,50 @@ public sealed record WeatherDef
     public double Snow { get; init; }
     /// <summary>Change of the ice on a day of this weather, added to the season's (frost +).</summary>
     public double Ice { get; init; }
+    /// <summary>
+    /// Stage R10: chance that a day of this weather is followed by another (fronts last for days).
+    /// Otherwise the next weather is drawn from the season's chances × <see cref="Next"/>.
+    /// </summary>
+    public double Persist { get; init; } = 0.5;
+    /// <summary>Weights of the weather that follows this one (weather id → multiplier of its season chance; default 1).</summary>
+    public Dictionary<string, double> Next { get; init; } = new();
+    /// <summary>Strength range [min, max] of a spell (0..1]; the effects above are those at full strength.</summary>
+    public List<double> Intensity { get; init; } = [1, 1];
+    /// <summary>Wind strength range [min, max] (0..1) of a spell.</summary>
+    public List<double> Wind { get; init; } = [0, 0.3];
+    /// <summary>
+    /// A weather of the morning only (fog): it forms at the start of the day and gives way to the
+    /// next weather at this share of the day. Null: it lasts until the front changes.
+    /// </summary>
+    public double? Until { get; init; }
+    /// <summary>How far one can see (1 = clear; fog and blizzards less). Used by stage R10c.</summary>
+    public double Visibility { get; init; } = 1;
+}
+
+/// <summary>How weather fronts change (stage R10, climate.json "fronts").</summary>
+public sealed record WeatherFrontSettings
+{
+    /// <summary>How long a change of weather takes, in days.</summary>
+    public double TransitionDays { get; init; } = 0.1;
+    /// <summary>A morning weather (fog) forms this fast, in days.</summary>
+    public double FormDays { get; init; } = 0.03;
+    /// <summary>Earliest and latest share of the day a planned change begins.</summary>
+    public List<double> ChangeWindow { get; init; } = [0.05, 0.75];
+    /// <summary>How long a change chosen in creative mode takes, in game seconds.</summary>
+    public double CreativeTransitionSeconds { get; init; } = 8;
+    /// <summary>Direction the wind mostly blows towards, degrees in world coordinates (0 = +X, 90 = +Y).</summary>
+    public double PrevailingWind { get; init; } = 30;
+    /// <summary>Share of the way a new front's wind turns back towards the prevailing one (0..1).</summary>
+    public double WindReturn { get; init; } = 0.3;
+    /// <summary>Largest random turn of the wind from one front to the next, degrees.</summary>
+    public double WindDrift { get; init; } = 50;
 }
 
 public sealed record ClimateSettings
 {
     public List<SeasonDef> Seasons { get; init; } = [];
     public List<WeatherDef> Weather { get; init; } = [];
+    public WeatherFrontSettings Fronts { get; init; } = new();
 }
 
 public sealed record CropDef

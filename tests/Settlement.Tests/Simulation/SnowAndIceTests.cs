@@ -79,6 +79,7 @@ public class SnowAndIceTests
         var sim = new GameSimulation(TestData.Defs, 777, creative: true);
         sim.Enqueue(new SetSeasonCommand(Season("winter")));
         sim.Enqueue(new SetWeatherCommand(Weather("snow")));
+        sim.Enqueue(new SetWeatherStrengthCommand(1)); // the data's numbers are those at full strength
         sim.StepOnce();
         var c = sim.World.Climate;
         var perDay = TestData.Defs.Seasons[Season("winter")].Snow + TestData.Defs.Weather[Weather("snow")].Snow;

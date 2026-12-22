@@ -16,7 +16,7 @@ public class ClimateTests
     internal static void SetClimate(GameWorld w, string season, string weather = "clear")
     {
         w.Climate.Season = Season(season);
-        w.Climate.Weather = Weather(weather);
+        w.Climate.Hold(new WeatherSpell(Weather(weather), 1, 0, 0)); // at full strength
         w.Climate.WeatherDay = w.Day;
     }
 

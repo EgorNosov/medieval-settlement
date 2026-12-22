@@ -274,7 +274,7 @@ public class BuildingConditionTests
         state.Wear = 0.62;
         state.Scorch = 0.4;
         var file = SaveFile.Write(sim);
-        Assert.Equal(7, SaveFile.ReadHeader(file).Version);
+        Assert.Equal(SaveFile.FormatVersion, SaveFile.ReadHeader(file).Version);
         var loaded = SaveFile.Load(D, file);
         var again = loaded.World.GetState(b.Id)!;
         Assert.Equal(0.62, again.Wear);

@@ -20,7 +20,7 @@ public sealed class FireSystem : ISimulationSystem
         var w = c.World;
         var fire = w.Defs.Threats.Fire;
         var dt = c.Dt * Interval;
-        var damp = w.Weather.FireDamp;
+        var damp = w.FireDamp;
         var rng = new DeterministicRng(w.Seed ^ (0xBF58476D1CE4E5B9UL * (ulong)(c.Tick + 1)) ^ 0xF12EUL);
         var destroyed = new List<Building>();
 

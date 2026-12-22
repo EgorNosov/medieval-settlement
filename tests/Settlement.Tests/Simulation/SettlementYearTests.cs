@@ -128,6 +128,9 @@ public class SettlementYearTests(ITestOutputHelper output)
             if (f.World.Famine && famineDay < 0) famineDay = f.World.Day;
         });
         Assert.True(famineDay >= 0, "famine must start once the fields are gone");
+        // Give hunger a few days to tell (when famine starts depends on the weather of the year).
+        var hurtBy = famineDay + 4;
+        if (f.World.Day < hurtBy) f.RunDays((int)(hurtBy - f.World.Day), () => Report(f));
         Assert.True(f.World.Stats.TotalDeaths > 0 || f.World.Settlers.Average(s => s.Health) < 0.5,
             "hunger must hurt the settlers");
     }

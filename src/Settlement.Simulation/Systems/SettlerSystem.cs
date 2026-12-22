@@ -974,7 +974,7 @@ public sealed class SettlerSystem : ISimulationSystem
             return Advance(s);
         }
         if (!site.AddWork(c.Dt * s.Efficiency)) return false;
-        w.CompleteClearing(id);
+        w.CompleteClearing(id, s.Id);
         c.Events.Publish(new RuinCleared(id));
         c.Events.Publish(new RuinRemoved(id));
         Consume(w, s, ReservationKind.SiteBuilder, id, null);

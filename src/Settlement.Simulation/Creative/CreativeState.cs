@@ -16,6 +16,12 @@ public sealed class CreativeState
     public int? Season { get; internal set; }
     /// <summary>Weather fixed by the player; null draws it every day.</summary>
     public int? Weather { get; internal set; }
+    /// <summary>Strength of the weather fixed by the player (0..1, stage R10); null: the spell's own.</summary>
+    public double? Intensity { get; internal set; }
+    /// <summary>Wind strength fixed by the player (0..1, stage R10); null: the spell's own.</summary>
+    public double? Wind { get; internal set; }
+    /// <summary>Wind direction fixed by the player (radians, the way it blows; stage R10); null: the spell's own.</summary>
+    public double? WindAngle { get; internal set; }
     /// <summary>Snow cover fixed by the player (0..1, where snow can lie in the season); null follows the climate.</summary>
     public double? Snow { get; internal set; }
     /// <summary>Time of day fixed by the player (stage R8, shown only); null follows the clock.</summary>

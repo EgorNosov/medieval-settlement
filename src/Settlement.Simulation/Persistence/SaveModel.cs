@@ -95,6 +95,10 @@ public sealed class CreativeData
     public int? Weather { get; set; }
     public double? Snow { get; set; }
     public Settlement.Core.Defs.DayPhase? TimeOfDay { get; set; }
+    // Format 8 (redesign R10).
+    public double? Intensity { get; set; }
+    public double? Wind { get; set; }
+    public double? WindAngle { get; set; }
 }
 
 public sealed class SiteData
@@ -237,6 +241,22 @@ public sealed class ClimateData
     public double? Snow { get; set; }
     public double? IceBefore { get; set; }
     public double? Ice { get; set; }
+    // Format 8 (redesign R10): weather fronts. Null in older saves: the loader holds the saved
+    // weather at its middle strength with a wind from the seed.
+    public WeatherSpellData? From { get; set; }
+    public WeatherSpellData? To { get; set; }
+    public long ChangeStart { get; set; }
+    public long ChangeTicks { get; set; } = 1;
+    public WeatherSpellData? Next { get; set; }
+    public long NextStart { get; set; }
+}
+
+public sealed class WeatherSpellData
+{
+    public int Weather { get; set; }
+    public double Intensity { get; set; }
+    public double WindAngle { get; set; }
+    public double Wind { get; set; }
 }
 
 public sealed class ResearchData

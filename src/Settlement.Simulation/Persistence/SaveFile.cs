@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 7;
+    public const int FormatVersion = 8;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -129,6 +129,11 @@ public static class SaveFile
             case 6:
                 // v7 (redesign R9) keeps each building's wear and soot. A v6 building is as good as
                 // new and clean (0, the loader's default), so nothing changes here.
+                break;
+            case 7:
+                // v8 (redesign R10) keeps weather fronts: the spells, the change under way and the
+                // one planned. A v7 body has the day's weather only; the loader holds it at its
+                // middle strength (ClimateSystem.OldSpell), so nothing changes here.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");
