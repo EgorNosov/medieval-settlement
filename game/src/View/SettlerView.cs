@@ -40,8 +40,10 @@ public partial class SettlerView : Node2D
     /// <summary>Current crowd offset (metres), eased towards <see cref="TargetOffset"/>.</summary>
     public Vec2 Offset;
     public Vec2 TargetOffset;
+    /// <summary>In a building, at its door or outside (stage R11a).</summary>
+    public Doorway Door = Doorway.Outside;
     /// <summary>0 = fully inside a building (hidden) .. 1 = outside.</summary>
-    public double Presence = 1;
+    public double Presence => Door.Presence;
 
     public PersonLook Person => _person;
     /// <summary>Wears winter clothes now (stage R7, looks only).</summary>

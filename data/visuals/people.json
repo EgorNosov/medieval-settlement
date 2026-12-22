@@ -238,7 +238,8 @@
   // Pose and tool for what a person is doing; the first rule that matches wins. Fields that are
   // left out match anything. step: the simulation's task step; activity: its activity; moving:
   // walking or not; building / category: the step's building; resource: the step's resource.
-  // inside: the person goes into the building (fades out at the door) — rest at home.
+  // inside: done under a roof (stage R11a): the person goes in at the door and is not drawn
+  // outdoors; the windows are lit. Work without it is done in the yard (woodshed) or the open.
   "work": [
     { "step": "hide", "anim": "idle", "inside": true },
     { "activity": "resting", "moving": false, "anim": "idle", "inside": true },
@@ -249,22 +250,23 @@
     { "step": "harvest", "moving": false, "anim": "gather" },
     { "step": "build", "moving": false, "anim": "hammer", "tool": "hammer" },
     { "step": "produce", "building": "woodshed", "anim": "chop", "tool": "axe" },
-    { "step": "produce", "building": "smithy", "anim": "hammer", "tool": "hammer" },
-    { "step": "produce", "building": "weaponsmith", "anim": "hammer", "tool": "hammer" },
-    { "step": "produce", "building": "armorer", "anim": "hammer", "tool": "hammer" },
-    { "step": "produce", "building": "spearmaker", "anim": "craft", "tool": "knife" },
-    { "step": "produce", "building": "bowyer", "anim": "craft", "tool": "knife" },
-    { "step": "produce", "building": "bakery", "anim": "knead" },
-    { "step": "produce", "building": "smelter", "anim": "tend" },
-    { "step": "produce", "building": "tavern", "anim": "craft", "tool": "ladle" },
-    { "step": "produce", "anim": "craft" },
+    { "step": "produce", "moving": false, "building": "smithy", "anim": "hammer", "tool": "hammer", "inside": true },
+    { "step": "produce", "moving": false, "building": "weaponsmith", "anim": "hammer", "tool": "hammer", "inside": true },
+    { "step": "produce", "moving": false, "building": "armorer", "anim": "hammer", "tool": "hammer", "inside": true },
+    { "step": "produce", "moving": false, "building": "spearmaker", "anim": "craft", "tool": "knife", "inside": true },
+    { "step": "produce", "moving": false, "building": "bowyer", "anim": "craft", "tool": "knife", "inside": true },
+    { "step": "produce", "moving": false, "building": "bakery", "anim": "knead", "inside": true },
+    { "step": "produce", "moving": false, "building": "smelter", "anim": "tend", "inside": true },
+    { "step": "produce", "moving": false, "building": "tavern", "anim": "craft", "tool": "ladle", "inside": true },
+    { "step": "produce", "moving": false, "anim": "craft", "inside": true },
     { "step": "sow", "moving": false, "anim": "sow", "tool": "seedbag" },
     { "step": "reap", "moving": false, "anim": "reap", "tool": "sickle" },
-    { "step": "tend", "moving": false, "anim": "tend" },
-    { "step": "research", "anim": "read", "tool": "book" },
-    { "step": "treat", "anim": "tend" },
+    { "step": "tend", "moving": false, "anim": "tend", "inside": true },
+    { "step": "research", "moving": false, "anim": "read", "tool": "book", "inside": true },
+    { "step": "treat", "moving": false, "anim": "tend", "inside": true },
     { "step": "extinguish", "anim": "throw", "tool": "bucket" },
     { "activity": "fetchingWater", "moving": true, "anim": "walk", "tool": "bucket" },
+    { "step": "visit", "building": "tavern", "moving": false, "anim": "eat", "inside": true },
     { "step": "consume", "anim": "eat" },
     { "step": "pickUp", "moving": false, "anim": "handle" },
     { "step": "store", "moving": false, "anim": "handle" },

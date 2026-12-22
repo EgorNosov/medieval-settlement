@@ -15,6 +15,7 @@ using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Persistence;
 using Settlement.Simulation.Military;
+using Settlement.Simulation.Population;
 using Settlement.Simulation.World;
 using Aabb = Settlement.Core.Geometry.Aabb;
 
@@ -865,6 +866,7 @@ public partial class AutoTest : Node
         Check("tech button selects research", world.Research.Current == "commerce", world.Research.Current ?? "none");
         await Frames(15);
         await Shot("18_research");
+        await CheckIndoorWork(world);
         var researched = await StepUntil(() => world.Research.IsDone("commerce"), 30000);
         Check("school researches the technology", researched, $"{world.Research.ProgressOf("commerce"):0} points");
         await ClickButton("research");
@@ -1798,7 +1800,7 @@ public partial class AutoTest : Node
         {
             if (view.GetBuildingView(b.Id) is not { } bv || world.GetState(b.Id) is not { } st) continue;
             var hearth = st.Site is null && world.HearthBurns(b.Id, tick);
-            var someoneIn = world.Settlers.Any(s => s.CurrentStep?.Building == b.Id) || st.Garrison.Count > 0;
+            var someoneIn = view.PeopleInside(b.Id).Count > 0;
             if (bv.Lit) lit++;
             if (bv.Lit && (st.Site is not null || st.Fire > 0 || !(hearth || someoneIn))) wrong.Add($"{b.DefId} lit");
             if (hearth && st.Fire <= 0 && !bv.Lit) wrong.Add($"{b.DefId} with a hearth dark");
@@ -2367,6 +2369,48 @@ public partial class AutoTest : Node
         Check("a load is carried in the arms", carrying);
         var wrongCargo = world.Settlers.Count(x => view.GetSettlerView(x.Id) is { } v && (v.Action.Cargo is not null) != (x.HasCargo && !v.Action.Inside));
         Check("only people with cargo hold a load", wrongCargo == 0, $"{wrongCargo} wrong");
+    }
+
+    /// <summary>
+    /// Stage R11a: the scholar works inside the school — not drawn, the building occupied, no
+    /// flicker between work cycles — and is picked from the list in the building's panel.
+    /// </summary>
+    private async Task CheckIndoorWork(GameWorld world)
+    {
+        var view = _main.WorldView;
+        var hud = _main.Hud;
+        bool Studies(Settler s) => s.CurrentStep?.Kind == StepKind.Research && s.Position.DistanceTo(s.PreviousPosition) < 1e-6;
+        Settler? scholar = null;
+        var at = await StepUntil(() => (scholar = world.Settlers.FirstOrDefault(Studies)) is not null, 6000);
+        if (!at || scholar?.Workplace is not { } school) { Fail("the scholar works inside the school", "nobody came to study"); return; }
+        // Through a few cycles: once in, never seen at the door while the work goes on.
+        var hidden = false;
+        var seen = 0;
+        for (var i = 0; i < 60; i++)
+        {
+            for (var t = 0; t < 5; t++) _main.Sim.StepOnce();
+            await Frames(1);
+            if (!Studies(scholar)) continue;
+            var visible = view.GetSettlerView(scholar.Id)!.Visible;
+            if (!visible) hidden = true;
+            else if (hidden) seen++;
+        }
+        await StepUntil(() => Studies(scholar), 6000);
+        Check("the scholar works inside the school, without flicker", hidden && seen == 0 && view.PeopleInside(school).Contains(scholar.Id), $"hidden {hidden}, seen {seen}");
+        await CancelTool();
+        await ClickButton("tool:select");
+        _main.Camera.CenterOn(Units.ToScreen(world.GetBuilding(school)!.Position));
+        await Frames(2);
+        await ClickWorld(world.GetBuilding(school)!.Position);
+        await Frames(15);
+        var slot = hud.Buttons.FirstOrDefault(b => b.Key.StartsWith("inside:") && b.Value.IsVisibleInTree() && b.Value.Text == scholar.Name).Key;
+        Check("the building's panel lists who is inside", _main.Tools.Selected == school && slot is not null, $"selected {_main.Tools.Selected?.Value}");
+        await Shot("18a_inside_the_school");
+        if (slot is null) return;
+        await ClickButton(slot);
+        await Frames(15);
+        Check("a person inside is selected from the panel", _main.Tools.SelectedSettler == scholar.Id && hud.InfoBody.Text.Contains("Усередині: Школа"), hud.InfoBody.Text);
+        await CancelTool();
     }
 
     /// <summary>

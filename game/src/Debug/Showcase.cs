@@ -759,7 +759,7 @@ public partial class Showcase : Node
 
             // Work poses with the tool each task shows (one rule per animation), two frames each.
             gallery.Clear();
-            var poses = look.Work.Where(w => !w.Inside && w.Anim is not ("walk" or "idle")).GroupBy(w => w.Anim).Select(g => g.First()).ToList();
+            var poses = look.Work.Where(w => w.Anim is not ("walk" or "idle")).GroupBy(w => w.Anim).Select(g => g.First()).ToList();
             for (var i = 0; i < poses.Count; i++)
             {
                 var rule = poses[i];

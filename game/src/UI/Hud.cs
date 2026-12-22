@@ -78,6 +78,11 @@ public partial class Hud : CanvasLayer
     private VBoxContainer _debugButtons = null!;
     private HBoxContainer _trainButtons = null!;
     private HBoxContainer _ruinButtons = null!;
+    // Who is inside the selected building (stage R11a): a button per person, up to InsideSlots.
+    private const int InsideSlots = 10;
+    private VBoxContainer _insideBox = null!;
+    private Label _insideTitle = null!;
+    private readonly List<SettlerId> _inside = [];
     private HBoxContainer _repairButtons = null!;
     private HBoxContainer _conditionButtons = null!;
     private HBoxContainer _soldierButtons = null!;
@@ -347,6 +352,23 @@ public partial class Hud : CanvasLayer
             if (_tools.SelectedSettler is { } sid) { _sim.Enqueue(new DisbandSoldierCommand(sid)); _infoRefresh = 0; }
         });
         AddButton(_soldierButtons, "show_squad", "Загін", ShowSelectedSquad);
+        // Last in the panel: the list changes often and must not move the other buttons.
+        _insideBox = new VBoxContainer { Name = "Inside", Visible = false };
+        info.AddChild(_insideBox);
+        _insideTitle = AddLabel(_insideBox, "", 0);
+        _insideTitle.AddThemeFontSizeOverride("font_size", 14);
+        var insideFlow = new HFlowContainer();
+        _insideBox.AddChild(insideFlow);
+        for (var i = 0; i < InsideSlots; i++)
+        {
+            var slot = i;
+            AddButton(insideFlow, $"inside:{i}", "", () =>
+            {
+                if (slot >= _inside.Count || _sim.World.GetSettler(_inside[slot]) is null) return;
+                _tools.SelectSettler(_inside[slot]);
+                _infoRefresh = 0;
+            });
+        }
 
         // ----- Statistics panel -----
         _statsPanel = new PanelContainer { Name = "StatsPanel", Visible = false };
@@ -1368,6 +1390,27 @@ public partial class Hud : CanvasLayer
         _ruinButtons.Visible = _showRuinRow;
         _repairButtons.Visible = _showRepairRow;
         _conditionButtons.Visible = _showConditionRow;
+        RefreshInside();
+    }
+
+    private void RefreshInside()
+    {
+        var w = _sim.World;
+        _inside.Clear();
+        if (_tools.Selected is { } id && w.GetBuilding(id) is not null) _inside.AddRange(_tools.PeopleInside(id));
+        _insideTitle.Text = $"Усередині: {_inside.Count}" + (_inside.Count > InsideSlots ? $" (показано {InsideSlots})" : "");
+        for (var i = 0; i < InsideSlots; i++)
+        {
+            var button = Buttons[$"inside:{i}"];
+            var person = i < _inside.Count ? w.GetSettler(_inside[i]) : null;
+            if (person is not null)
+            {
+                button.Text = person.Name;
+                button.TooltipText = $"{person.Name}: {Units.Describe(person.Activity)}";
+            }
+            button.Visible = person is not null;
+        }
+        _insideBox.Visible = _inside.Count > 0;
     }
 
     private void RefreshInfoPanel()
@@ -1380,6 +1423,7 @@ public partial class Hud : CanvasLayer
             var text = new StringBuilder();
             text.AppendLine($"Раса: {defs.Race(s.RaceId).Name}");
             text.AppendLine($"Зараз: {Units.Describe(s.Activity)}");
+            if (BuildingName(_tools.InsideOf(sid)) is { } within) text.AppendLine($"Усередині: {within}");
             text.AppendLine($"Житло: {BuildingName(s.Home) ?? "немає"}");
             text.AppendLine($"Робота: {BuildingName(s.Workplace) ?? "різнороб (будівництво)"}");
             text.AppendLine($"Несе: {(s.HasCargo ? $"{defs.Resource(s.CargoResource!).Name} × {s.CargoAmount}" : "нічого")}");

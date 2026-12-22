@@ -5,6 +5,7 @@ using Settlement.Core.Geometry;
 using Settlement.Presentation.Colour;
 using Settlement.Presentation.Iso;
 using Settlement.Presentation.People;
+using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Population;
 
 namespace Settlement.Tests.Presentation;
@@ -164,10 +165,49 @@ public class PeopleTests
         Assert.Equal("hammer", Anim(Do(StepKind.Produce, SettlerActivity.Producing, false, "smithy")));
         Assert.Equal("craft", Anim(Do(StepKind.Produce, SettlerActivity.Producing, false, "tailor")));
         Assert.Equal("read", Anim(Do(StepKind.Research, SettlerActivity.Researching, false, "school")));
+        // Indoor work (stage R11a): workshops, school, healer, tavern; the woodshed works in the yard.
+        foreach (var recipe in TestData.Defs.Recipes)
+            Assert.Equal(recipe.Building != "woodshed", Do(StepKind.Produce, SettlerActivity.Producing, false, recipe.Building).Inside);
+        Assert.True(Do(StepKind.Research, SettlerActivity.Researching, false, "school").Inside);
+        Assert.True(Do(StepKind.Tend, SettlerActivity.Treating, false, "healer").Inside);
+        Assert.True(Do(StepKind.Treat, SettlerActivity.BeingTreated, false, "healer").Inside);
+        Assert.True(Do(StepKind.Visit, SettlerActivity.Visiting, false, "tavern").Inside);
+        Assert.False(Do(StepKind.Visit, SettlerActivity.Visiting, false, "well").Inside);
+        Assert.False(Do(StepKind.Build, SettlerActivity.Building, false, "bakery").Inside);
+        Assert.False(Do(StepKind.Produce, SettlerActivity.Producing, true, "bakery").Inside);
         Assert.True(Do(StepKind.Wait, SettlerActivity.Resting, false).Inside);
         Assert.False(Do(StepKind.Wait, SettlerActivity.Idle, false).Inside);
         Assert.False(Do(StepKind.MoveTo, SettlerActivity.GoingHome, true).Inside);
         Assert.Equal("idle", Anim(Do(StepKind.Wait, SettlerActivity.Waiting, false)));
+    }
+
+    [Fact]
+    public void PeopleGoInAndStayInBetweenJobs()
+    {
+        var bakery = new BuildingId(3);
+        var door = Doorway.Outside;
+        for (var i = 0; i < 10; i++) door = door.Next(bakery, false, 0.1);
+        Assert.Equal(bakery, door.Building);
+        Assert.Equal(0, door.Presence);
+
+        // One frame without a job (the plan is made anew), even a long one at high speed: still inside.
+        door = door.Next(null, false, 1).Next(bakery, false, 0.1);
+        Assert.Equal((bakery, 0.0), (door.Building!.Value, door.Presence));
+        // Paused: nothing changes however long it lasts.
+        var paused = door.Next(null, false, 0);
+        for (var i = 0; i < 100; i++) paused = paused.Next(null, false, 0);
+        Assert.Equal(bakery, paused.Building);
+
+        // Nothing to do for longer: out at the door.
+        var idle = door;
+        for (var i = 0; i < 30; i++) idle = idle.Next(null, false, 0.1);
+        Assert.Equal(Doorway.Outside, idle);
+        // Walking off: out at once, fading in.
+        var leaving = door.Next(null, true, 0.1);
+        Assert.Null(leaving.Building);
+        Assert.InRange(leaving.Presence, 0.01, 0.5);
+        // Someone who stands outdoors without a job never goes in.
+        Assert.Equal(Doorway.Outside, Doorway.Outside.Next(null, false, 5));
     }
 
     [Fact]

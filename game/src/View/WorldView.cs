@@ -115,6 +115,14 @@ public partial class WorldView : Node2D
 
     public BuildingView? GetBuildingView(BuildingId id) => _buildings.GetValueOrDefault(id);
     public SettlerView? GetSettlerView(SettlerId id) => _settlers.GetValueOrDefault(id);
+
+    /// <summary>People drawn as being inside a building, its garrison included, by id (stage R11a).</summary>
+    public List<SettlerId> PeopleInside(BuildingId building)
+    {
+        var garrison = _sim.World.GetState(building)?.Garrison;
+        return [.. _settlers.Where(kv => kv.Value.Door.Building == building || garrison?.Contains(kv.Key) == true)
+            .Select(kv => kv.Key).OrderBy(id => id.Value)];
+    }
     public EnemyView? GetEnemyView(int id) => _enemies.GetValueOrDefault(id);
     public PartyView? GetPartyView(int id) => _parties.GetValueOrDefault(id);
     public int PartyViewCount => _parties.Count;
@@ -828,8 +836,6 @@ public partial class WorldView : Node2D
 
     /// <summary>Below this camera zoom people are drawn with their body and main garment only.</summary>
     public const float SimplifiedZoom = 0.5f;
-    /// <summary>Game seconds to fade in or out at a door.</summary>
-    private const double DoorFade = 0.8;
 
     private double _lastGameTime = -1;
     private long _crowdTick = -1;
@@ -897,10 +903,11 @@ public partial class WorldView : Node2D
                 : building is not null && building.Position.DistanceTo(p) > 0.3 ? building.Position - p : default;
             var facing = PersonAnimator.FacingOf(dir, view.Facing);
 
-            // Going in: fade out at the door; coming out: fade in there and walk off.
-            var target = action.Inside ? 0.0 : 1.0;
-            if (action.Inside && step?.Building is { } inside) _occupied.Add(inside);
-            view.Presence = view.Presence < target ? Math.Min(target, view.Presence + dt / DoorFade) : Math.Max(target, view.Presence - dt / DoorFade);
+            // Going in: fade out at the door; coming out: fade in there and walk off. Rest at home
+            // names no building in its step; it leaves the windows dark unless the hearth burns.
+            var asleep = action.Inside && step?.Building is null;
+            view.Door = view.Door.Next(!action.Inside ? null : step?.Building ?? s.Home, moving, dt);
+            if (!asleep && view.Door.Building is { } inside) _occupied.Add(inside);
 
             if (moving) view.TargetOffset = default;
             var ease = Math.Min(1, dt * 3);
