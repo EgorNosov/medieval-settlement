@@ -11,6 +11,7 @@ src/Settlement.Core/        чистий C#: математика, ID, RNG, ча
 src/Settlement.Simulation/  чистий C#: стан світу та ігрові системи
 src/Settlement.Presentation/ чистий C#: вигляд без Godot (ізо-проєкція, тіла будівель, дані вигляду)
 tests/Settlement.Tests/     xUnit-тести Core і Simulation
+tools/Settlement.Balance/   замірник балансу: гравець-скрипт на багатьох картах
 game/                       Godot-проєкт (тільки презентація: рендер, ввід, UI)
 data/defs/                  JSON-дефініції ресурсів, будівель, рецептів, технологій, рас
 data/visuals/               JSON вигляду (висоти, дахи, кольори) — симуляція їх не читає
@@ -33,6 +34,7 @@ docs/                       ТЗ, архітектура, план, статус
 ```
 dotnet build MedievalSettlement.sln          # збирає й game/
 dotnet test  MedievalSettlement.sln          # unit-тести Core і Simulation
+dotnet run -c Release --project tools/Settlement.Balance -- --seeds=1-40 --styles=careful,slow   # баланс їжі (ще --days --start --soil --peaceful --csv --defs)
 godot --path game                            # запустити гру
 godot --path game -- --seed=777              # гра з фіксованою картою
 godot --path game -- --autotest --seed=777 --shots=<папка>   # наскрізний UI-тест, код виходу 0 = успіх
