@@ -14,6 +14,18 @@ namespace Settlement.Presentation.Interface;
 public sealed record YearPage(int Year, bool Over, IReadOnlyList<string> Summary, IReadOnlyList<LogEntry> Events, bool Whole);
 
 /// <summary>
+/// A name a year may get (interface.json "years"), when the history of the year has at least
+/// <paramref name="Least"/> such things.
+/// </summary>
+/// <param name="Event">Id of the lines; ending in ':' or '_' it stands for all that begin so.</param>
+/// <param name="Bad">Only lines of trouble (a declared war, not a treaty).</param>
+public sealed record YearNameRule(string Event, string Name, int Least, bool Bad)
+{
+    public bool Fits(IEnumerable<LogEntry> lines) => lines.Where(e => (!Bad || e.Bad)
+        && (Event[^1] is ':' or '_' ? e.EventId.StartsWith(Event, StringComparison.Ordinal) : e.EventId == Event)).Sum(e => e.Count) >= Least;
+}
+
+/// <summary>
 /// The chronicle of the settlement by years, read out of its history (<see cref="GameWorld.EventLog"/>):
 /// nothing of it is kept anywhere else, so it goes back as far as the history does.
 /// </summary>
@@ -29,6 +41,25 @@ public static class YearBook
     /// <summary>The earliest year the history still tells of.</summary>
     public static int First(GameWorld w) =>
         w.EventLog.Count < w.Defs.Threats.LogSize ? 1 : YearOf(w.Defs, w.EventLog[0].Day);
+
+    /// <summary>
+    /// What people call a year that is over: the first rule that fits it. When the year before it
+    /// had the same at its head, the next rule that fits, so wolves every autumn do not name every year.
+    /// </summary>
+    /// <param name="quiet">The name of a year no rule fits.</param>
+    public static string NameOf(GameWorld w, int year, IReadOnlyList<YearNameRule> rules, string quiet)
+    {
+        var fit = Fitting(year);
+        if (fit.Count == 0) return quiet;
+        var before = year > First(w) ? Fitting(year - 1).FirstOrDefault() : null;
+        return (fit.FirstOrDefault(r => r.Name != before?.Name) ?? fit[0]).Name;
+
+        List<YearNameRule> Fitting(int y)
+        {
+            var lines = w.EventLog.Where(e => YearOf(w.Defs, e.Day) == y).ToList();
+            return [.. rules.Where(r => r.Fits(lines))];
+        }
+    }
 
     public static YearPage Of(GameWorld w, int year)
     {

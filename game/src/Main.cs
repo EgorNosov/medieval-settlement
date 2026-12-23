@@ -36,6 +36,10 @@ public partial class Main : Node2D
     private bool _wasPaused;
     private KeyMap _keys = null!;
     private ScreenHint _hint = null!;
+    private ShowMode _show = null!;
+    /// <summary>The camera walking by itself.</summary>
+    public ShowMode ShowMode => _show;
+    public ScreenHint Hint => _hint;
     private CameraBookmarks _bookmarks = null!;
 
     public GameSimulation Sim { get; private set; } = null!;
@@ -83,7 +87,7 @@ public partial class Main : Node2D
         _seedChain = seed;
         // The autotest never touches the player's own saves.
         Saves = new SaveStore(savesDir ?? ProjectSettings.GlobalizePath(autotest ? "user://autotest_saves" : "user://saves"));
-        Settings = autotest ? new GameSettings() : GameSettings.Load();
+        Settings = autotest || Array.IndexOf(args, "--film") >= 0 ? new GameSettings() : GameSettings.Load();
 
         WorldView = new WorldView { Name = "WorldView" };
         Tools = new ToolController { Name = "Tools" };
@@ -98,6 +102,8 @@ public partial class Main : Node2D
         AddChild(Menus);
         _hint = new ScreenHint { Name = "Hint" };
         AddChild(_hint);
+        _show = new ShowMode(this) { Name = "ShowMode" };
+        AddChild(_show);
         Camera.MakeCurrent();
         GetWindow().SizeChanged += ApplyUiScale;
 
@@ -108,6 +114,7 @@ public partial class Main : Node2D
         Menus.LoadRequested += LoadSlot;
         Menus.SaveRequested += SaveSlot;
         Menus.ResumeRequested += CloseGameMenu;
+        Menus.ShowModeRequested += () => { CloseGameMenu(); _show.Start(Sim); };
         Menus.MainMenuRequested += () => Menus.Show(GameMenus.Screen.Main);
         Menus.SettingsChanged += ApplySettings;
         Hud.MinimapToggled += () =>
@@ -118,7 +125,7 @@ public partial class Main : Node2D
         };
         _bookmarks = new CameraBookmarks(Settings.Bookmarks);
         Hud.Map.Minimap.Bookmarks = () => _bookmarks.Of(Sim.World.Seed);
-        Hud.AlarmRaised += at => Camera.GlideTo(Units.ToScreen(at));
+        Hud.AlarmRaised += at => { if (!_show.On) Camera.GlideTo(Units.ToScreen(at)); };
         Menus.Bind(Saves.List, Settings, DayText, _defs.Races, _defs.Start.Race);
         ApplySettings(Settings);
 
@@ -133,6 +140,7 @@ public partial class Main : Node2D
             AddChild(new Debug.Bench { Name = "Bench" });
         }
         if (Array.IndexOf(args, "--showcase") >= 0) AddChild(new Debug.Showcase { Name = "Showcase" });
+        if (Array.IndexOf(args, "--film") >= 0) AddChild(new Debug.Film { Name = "Film" });
     }
 
     public void StartNewGame(ulong seed, bool creative = false, string? race = null)
@@ -148,6 +156,7 @@ public partial class Main : Node2D
         WorldView.Bind(Sim, Visuals);
         Tools.Bind(Sim, WorldView);
         Hud.Bind(Sim, Tools);
+        _show.End();
         ShowInterface(true);
         _lastAutosaveDay = Sim.World.Day;
 
@@ -279,6 +288,12 @@ public partial class Main : Node2D
     public override void _UnhandledKeyInput(InputEvent @event)
     {
         if (Sim is null || Menus.IsOpen || @event is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (@event.IsActionPressed(InputActions.ShowMode))
+        {
+            _show.Start(Sim);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (@event.IsActionPressed(InputActions.HideInterface) || !Hud.Visible && @event.IsActionPressed(InputActions.Cancel))
         {
             ShowInterface(!Hud.Visible);

@@ -301,7 +301,7 @@ public partial class Hud : CanvasLayer
         if (YearBook.YearOf(w.Defs, w.Day) is var year && year != _year)
         {
             _year = year;
-            _feed.Feed.Add(FeedPanel.YearKey, $"Минув рік {year - 1}: літопис року готовий");
+            _feed.Feed.Add(FeedPanel.YearKey, $"Минув рік {year - 1}, «{_years.NameOf(year - 1)}»: літопис готовий");
             // The page opens by itself, but never in place of what the player is looking at or doing.
             if (_open is null && !_selection.HasTarget && _shell.Tools.Mode == ToolMode.Select) ShowYear(year - 1);
         }

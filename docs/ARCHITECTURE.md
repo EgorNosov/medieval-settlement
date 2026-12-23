@@ -390,7 +390,9 @@ Persistence: Snapshot, SaveFile, SaveStore
 * **Панелі вибраного** (Р12c): `BuildingText` і `PersonText` повертають `PanelInfo` (головне, смужки, розділи), `InfoView` показує
   його однаково у вибраному й закріпленому. Хто з панелей видимий, вирішує `Hud.Arrange` за чистою функцією `PanelLayout`.
   Масштаб інтерфейсу обмежує `PanelLayout.Scale` за розміром вікна (Р12g).
-  `YearBook` складає сторінку року з `EventLog`; нічого свого не зберігає.
+  `YearBook` складає сторінку року з `EventLog` і дає рокові назву за правилами `interface.json`; нічого свого не зберігає.
+  `ShowTour` (Р12h) вибирає, на що дивитися в режимі показу: реальний час, власні кубики, світ лише читає. Камеру веде
+  `game/Controls/ShowMode` через `CameraController.Lead`.
   `EventMessages` перетворює події симуляції на рядки `MessageFeed` (час справжній, у збереження не входить);
   `ResourceReport` і `StockTrend` читають світ та історію днів (`DayRecord.Stock`).
 * **Меню й налаштування** (`game/src/UI/GameMenus`, `GameSettings`): головне меню, меню паузи,

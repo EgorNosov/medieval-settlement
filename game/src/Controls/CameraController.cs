@@ -34,6 +34,45 @@ public partial class CameraController : Camera2D
     public void GlideTo(Vector2 pixels) => _glide = pixels;
     public bool Gliding => _glide is not null;
 
+    // The show leads the camera: it follows softly, speeding up and slowing down.
+    private (Vector2 At, float Zoom, float Smooth)? _led;
+    private Vector2 _speed;
+    private float _zoomSpeed;
+
+    public bool Led => _led is not null;
+
+    /// <summary>
+    /// Goes softly after a place and a zoom, call after call (the place may move); a far one is
+    /// reached from higher up. Null lets the camera go.
+    /// </summary>
+    public void Lead((Vector2 At, float Zoom, float Smooth)? target)
+    {
+        if (_led is null || target is null) (_speed, _zoomSpeed) = (Vector2.Zero, 0);
+        _led = target;
+        _glide = null;
+    }
+
+    private void FollowLead(Vector2 at, float zoom, float smooth, float dt)
+    {
+        var far = Position.DistanceTo(at);
+        var high = Mathf.Min(zoom, Mathf.Max(0.5f, GetViewportRect().Size.X / Mathf.Max(1, far)));
+        Position = new Vector2(Damp(Position.X, at.X, ref _speed.X, smooth, dt), Damp(Position.Y, at.Y, ref _speed.Y, smooth, dt));
+        var z = Mathf.Exp(Damp(Mathf.Log(Zoom.X), Mathf.Log(high), ref _zoomSpeed, smooth, dt));
+        Zoom = Vector2.One * Mathf.Clamp(z, MinZoom, MaxZoom);
+        ClampPosition();
+    }
+
+    /// <summary>A critically damped spring, exact for any step.</summary>
+    private static float Damp(float x, float goal, ref float speed, float smooth, float dt)
+    {
+        var w = 2 / smooth;
+        var fade = Mathf.Exp(-w * dt);
+        var off = x - goal;
+        var push = (speed + w * off) * dt;
+        speed = (speed - w * push) * fade;
+        return goal + (off + push) * fade;
+    }
+
     public void CenterOn(Vector2 pixels)
     {
         _glide = null;
@@ -43,6 +82,11 @@ public partial class CameraController : Camera2D
 
     public override void _Process(double delta)
     {
+        if (_led is { } led)
+        {
+            FollowLead(led.At, led.Zoom, led.Smooth, (float)delta);
+            return;
+        }
         var dir = KeysEnabled ? Input.GetVector(InputActions.CameraLeft, InputActions.CameraRight, InputActions.CameraUp, InputActions.CameraDown) : Vector2.Zero;
         if (dir != Vector2.Zero) _glide = null;
         if (_glide is { } target)

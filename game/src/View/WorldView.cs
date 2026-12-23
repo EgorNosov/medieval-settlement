@@ -247,6 +247,7 @@ public partial class WorldView : Node2D
         _roadIds.Clear();
         _settlers.Clear();
         _selected = null;
+        ShownOpen = null;
         _selectedSettler = null;
         CellUpdates = 0;
 
@@ -323,6 +324,8 @@ public partial class WorldView : Node2D
     public bool InteriorsEnabled { get; set; } = true;
     /// <summary>Every building that can opens at once (showcase only).</summary>
     public bool OpenEverything { get; set; }
+    /// <summary>A building to open though nobody selected it (the show).</summary>
+    public BuildingId? ShownOpen { get; set; }
     /// <summary>The building opened or opening now.</summary>
     public BuildingId? OpenBuilding { get; private set; }
 
@@ -333,7 +336,7 @@ public partial class WorldView : Node2D
     private void UpdateCutaway(double delta)
     {
         OpenBuilding = !InteriorsEnabled ? null
-            : _selected ?? (_selectedSettler is { } sid && _settlers.TryGetValue(sid, out var sv) ? sv.Door.Building : null);
+            : ShownOpen ?? _selected ?? (_selectedSettler is { } sid && _settlers.TryGetValue(sid, out var sv) ? sv.Door.Building : null);
         var seconds = _visuals.Interiors.Cutaway.Seconds;
         var step = seconds <= 0 ? 1f : (float)(delta / seconds);
         BuildingView? widest = null;

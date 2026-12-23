@@ -15,6 +15,9 @@ public sealed partial class YearPanel : SidePanel
     private int _year = 1;
 
     public int Year => _year;
+    /// <summary>What people call a year that is over.</summary>
+    public string NameOf(int year) => YearBook.NameOf(World, year, Shell.Art.Look.YearNames, Shell.Art.Look.QuietYear);
+    public string PageTitle => _pageLabel.Text;
     public string Text => _summary.Text + "\n" + string.Join("\n", _lines.Where(b => b.Visible).Select(b => b.Text));
     public IReadOnlyList<LogEntry> Shown => _shown;
 
@@ -24,7 +27,7 @@ public sealed partial class YearPanel : SidePanel
     {
         var pages = AddRow(column);
         AddButton(pages, "year:older", "<", () => Turn(-1), "Попередній рік");
-        _pageLabel = AddLabel(pages, "", 150);
+        _pageLabel = AddLabel(pages, "", 230);
         _pageLabel.HorizontalAlignment = HorizontalAlignment.Center;
         AddButton(pages, "year:newer", ">", () => Turn(1), "Наступний рік");
         _summary = AddBody(column, wrap: true);
@@ -57,7 +60,7 @@ public sealed partial class YearPanel : SidePanel
         var (first, last) = (YearBook.First(World), YearBook.YearOf(Defs, World.Day));
         _year = Math.Clamp(_year, first, last);
         var page = YearBook.Of(World, _year);
-        _pageLabel.Text = page.Over ? $"Рік {_year}" : $"Рік {_year} (триває)";
+        _pageLabel.Text = page.Over ? $"Рік {_year}: {NameOf(_year)}" : $"Рік {_year} (триває)";
         Buttons["year:older"].Disabled = _year == first;
         Buttons["year:newer"].Disabled = _year == last;
         _summary.Text = string.Join("\n", page.Summary);

@@ -571,6 +571,7 @@ public partial class AutoTest : Node
         await CheckPanels(world, shed.Id);
         await CheckMap(world);
         await CheckHidingAndBookmarks(world);
+        await CheckShow(world);
 
         // ---- Settler needs ----
         var settler = world.Settlers.First();
@@ -2252,7 +2253,8 @@ public partial class AutoTest : Node
         sim.Clock.RestoreTick((long)(year * (double)w.Defs.Calendar.DaysPerYear * w.Defs.Calendar.SecondsPerDay / sim.Clock.TickDuration) - 1);
         await Step(3);
         await Frames(20);
-        Check("the page of the year opens when it is over", book.Visible && book.Year == year && hud.FeedText.Contains($"Минув рік {year}"), $"year {book.Year}, day {w.Day}; {hud.FeedText}");
+        Check("the page of the year opens when it is over", book.Visible && book.Year == year && hud.FeedText.Contains($"Минув рік {year}, «{book.NameOf(year)}»")
+            && book.PageTitle == $"Рік {year}: {book.NameOf(year)}" && book.NameOf(year).StartsWith("Рік "), $"{book.PageTitle}; year {book.Year}, day {w.Day}; {hud.FeedText}");
         await Shot("34_chronicle");
         await ClickButton("year:newer");
         await Frames(3);
@@ -2324,6 +2326,33 @@ public partial class AutoTest : Node
     }
 
     /// <summary>Stage R12e: the bare world, and views the player remembers.</summary>
+    /// <summary>The camera walks by itself, tells what it looks at, and any key gives it back.</summary>
+    private async Task CheckShow(GameWorld world)
+    {
+        var (hud, cam, show, speed) = (_main.Hud, _main.Camera, _main.ShowMode, _main.Sim.Clock.Speed);
+        var (zoom, at) = (cam.Zoom, cam.Position);
+        await TapKey(Key.C);
+        await Frames(5);
+        Check("the show hides the interface and leads the camera", show.On && !hud.Visible && cam.Led && show.Caption.Length > 0 && _main.Hint.Text == show.Caption, show.Caption);
+        var moved = await WaitFor(() => show.Stops >= 2 && show.Stop!.Kind != Settlement.Presentation.Interface.ShowKind.Overview && cam.Position.DistanceTo(at) > 1, 40);
+        Check("it goes on to the next place by itself", moved, $"{show.Stops} places, {show.Stop?.Kind}, {show.Caption}");
+        await Frames(30);
+        await Shot("12i_show");
+        await TapKey(Key.Key2);
+        await Frames(3);
+        Check("any key ends the show and does nothing more", !show.On && hud.Visible && !cam.Led && _main.WorldView.ShownOpen is null && _main.Sim.Clock.Speed == speed && _main.Hint.Text == "");
+        await TapKey(Key.F10);
+        await ClickButton("game:show");
+        await Frames(3);
+        Check("the show starts from the menu", show.On && !_main.Menus.IsOpen);
+        await TapKey(Key.Escape);
+        await Frames(3);
+        Check("Esc ends the show and opens no menu", !show.On && !_main.Menus.IsOpen && hud.Visible);
+        cam.Zoom = zoom;
+        cam.CenterOn(at);
+        await Frames(2);
+    }
+
     private async Task CheckHidingAndBookmarks(GameWorld world)
     {
         var hud = _main.Hud;

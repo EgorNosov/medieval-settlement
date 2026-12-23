@@ -20,6 +20,7 @@ public static class InputActions
     public const string Demolish = "tool_demolish";
     public const string Road = "tool_road";
     public const string HideInterface = "hide_interface";
+    public const string ShowMode = "show_mode";
     public const string DebugPanel = "debug_panel";
     public const string GameMenu = "game_menu";
 
@@ -39,6 +40,7 @@ public static class InputActions
         new(Road, "Дорога", nameof(Key.R)),
         new(Demolish, "Знесення", nameof(Key.X)),
         new(HideInterface, "Сховати інтерфейс", nameof(Key.H)),
+        new(ShowMode, "Режим показу", nameof(Key.C)),
     ];
 
     /// <summary>Keys that always do the same, besides the ones the player chose.</summary>

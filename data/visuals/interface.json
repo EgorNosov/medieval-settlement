@@ -23,6 +23,34 @@
     "clusterPixels": 60,     // marks nearer than this on the screen become one with a number
     "alarmSeconds": 20       // the camera turns to a raid or a fire by itself (a setting) at most this often
   },
+  // What people call a year when it is over: the first line that fits. "event" is the id of lines of the history
+  // (ending in ':' or '_': all that begin so), "least" how many of them, "bad" only those of trouble. When the
+  // year before began with the same name, the next one that fits is taken.
+  "years": {
+    "quiet": "Тихий рік",
+    "names": [
+      { "event": "famine", "name": "Рік голоду" },
+      { "event": "diplomacy", "bad": true, "name": "Рік війни" },
+      { "event": "war_", "name": "Рік війни" },
+      { "event": "troll", "name": "Рік троля" },
+      { "event": "destroyed", "least": 3, "name": "Рік руїн" },
+      { "event": "fire", "least": 3, "name": "Рік великої пожежі" },
+      { "event": "bandits", "name": "Рік бандитів" },
+      { "event": "wolves", "name": "Рік вовків" },
+      { "event": "fever", "name": "Рік лихоманки" },
+      { "event": "lightning", "name": "Рік блискавок" },
+      { "event": "fire", "name": "Рік пожежі" },
+      { "event": "lost:", "name": "Рік неврожаю" },
+      { "event": "hail", "name": "Рік граду" },
+      { "event": "built:", "least": 8, "name": "Рік великої будови" },
+      { "event": "tech:", "least": 3, "name": "Рік знань" },
+      { "event": "arrived", "least": 3, "name": "Рік новоселів" },
+      { "event": "built:", "name": "Рік сокири" }
+    ]
+  },
+  // The show: the camera goes through the settlement by itself. Real seconds at a place, before news may interrupt it,
+  // and how softly the camera moves; the zooms.
+  "show": { "seconds": 9, "newsSeconds": 4, "smooth": 1.6, "overviewZoom": 1, "buildingZoom": 3.7, "personZoom": 3.2, "newsZoom": 2.4 },
   // Stocks marked as running out: what is left of a need's goods lasts fewer days than this. With
   // "seasons" the rule holds only then, and reckons with the hungriest of those seasons (firewood in autumn as if it were winter).
   "scarce": [

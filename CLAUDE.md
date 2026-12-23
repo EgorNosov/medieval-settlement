@@ -40,6 +40,7 @@ godot --path game -- --bench [--shots=<папка>] [--crowd-only]  # замір
 godot --path game -- --autotest --panels                      # усі панелі на трьох розмірах вікна й у трьох масштабах
 godot --path game -- --showcase --seed=777 --shots=<папка>  # знімки біомів, переходів, доріг, будівель, людей
                                                             # (--only=buildings, people або interiors — лише їх)
+godot --path game --write-movie film.avi --fixed-fps 30 -- --film --scenes=title,build   # сцени відео (STATUS, «Як зняти відео»)
 ```
 
 * `godot` = консольний exe Godot (шлях вище). Перед запуском гри виконати `dotnet build`.

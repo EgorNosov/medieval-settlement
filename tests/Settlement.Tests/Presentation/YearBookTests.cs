@@ -67,6 +67,36 @@ public class YearBookTests
         Assert.False(YearBook.Of(sim.World, 2).Whole);
     }
 
+    private static string Name(GameSimulation sim, int year) => YearBook.NameOf(sim.World, year, InterfaceTests.Catalog.Interface.YearNames, "quiet");
+
+    [Fact]
+    public void AYearIsCalledAfterItsWeightiestEvent()
+    {
+        Assert.Equal("Рік вовків", Name(Game(Line(3, "built:house"), Line(9, "hail"), Line(20, "wolves")), 1));
+        Assert.Equal("Рік пожежі", Name(Game(Line(3, "fire", count: 2)), 1));
+        Assert.Equal("Рік великої пожежі", Name(Game(Line(3, "fire", count: 2), Line(5, "fire")), 1));
+        Assert.Equal("Рік сокири", Name(Game(Line(3, "built:house"), Line(4, "ripe:wheat")), 1));
+        Assert.Equal("quiet", Name(Game(Line(4, "ripe:wheat")), 1));
+        // A war names the year, a treaty does not.
+        Assert.Equal("quiet", Name(Game(new LogEntry(4, LogEntry.Diplomacy, "treaty") { Major = true }), 1));
+        Assert.Equal("Рік війни", Name(Game(new LogEntry(4, LogEntry.Diplomacy, "war") { Major = true, Bad = true }), 1));
+    }
+
+    [Fact]
+    public void TwoYearsRunningAreCalledTheSameOnlyWhenNothingElseHappened()
+    {
+        var sim = Game(Line(3, "wolves"), Line(Days + 3, "wolves"), Line(Days + 9, "hail"), Line(2 * Days + 1, "wolves"));
+        Assert.Equal(["Рік вовків", "Рік граду", "Рік вовків"], new[] { 1, 2, 3 }.Select(y => Name(sim, y)));
+    }
+
+    [Fact]
+    public void EveryNameOfAYearWaitsForSomethingTheHistoryWrites()
+    {
+        var known = TestData.Defs.Threats.Events.Select(e => e.Id)
+            .Concat(["famine", "arrived", "died", "sick", "lost:", LogEntry.Diplomacy, LogEntry.War, Chronicle.FireEvent, Chronicle.Destroyed, Chronicle.Built, Chronicle.Tech]).ToList();
+        Assert.All(InterfaceTests.Catalog.Interface.YearNames, r => Assert.Contains(r.Event, known));
+    }
+
     [Fact]
     public void WarAndPeaceBelongToTheChronicleAlsoAfterLoading()
     {

@@ -31,6 +31,12 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
     /// <summary>Least real seconds between two turns of the camera to an alarm.</summary>
     public double AlarmSeconds { get; init; } = 20;
 
+    /// <summary>Names of the years, the weightiest first, and the name of a year with nothing to tell.</summary>
+    public IReadOnlyList<YearNameRule> YearNames { get; init; } = [];
+    public string QuietYear { get; init; } = "Тихий рік";
+    /// <summary>How the camera walks by itself in the show.</summary>
+    public ShowRules Show { get; init; } = ShowRules.Default;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -96,8 +102,21 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
         var m = file.Map ?? new MapData();
         var (mini, far, cluster, alarm) = (m.Minimap ?? Default.MinimapWidth, m.FarZoom ?? Default.FarZoom, m.ClusterPixels ?? Default.ClusterPixels, m.AlarmSeconds ?? Default.AlarmSeconds);
         if (mini is < 100 or > 600 || far < 0 || cluster < 0 || alarm < 0) errors.Add($"{FileName}: map needs minimap 100..600 and no negative numbers");
+        var names = new List<YearNameRule>();
+        foreach (var n in file.Years?.Names ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(n.Event) || string.IsNullOrWhiteSpace(n.Name) || n.Least < 1) errors.Add($"{FileName}: a name of a year needs event, name and least >= 1");
+            else names.Add(new YearNameRule(n.Event, n.Name, n.Least, n.Bad));
+        }
+        var quiet = file.Years?.Quiet ?? Default.QuietYear;
+        if (string.IsNullOrWhiteSpace(quiet)) errors.Add($"{FileName}: the quiet year needs a name");
+        var (s, ds) = (file.Show ?? new ShowData(), ShowRules.Default);
+        var show = new ShowRules(s.Seconds ?? ds.Seconds, s.NewsSeconds ?? ds.NewsSeconds, s.Smooth ?? ds.Smooth,
+            s.OverviewZoom ?? ds.OverviewZoom, s.BuildingZoom ?? ds.BuildingZoom, s.PersonZoom ?? ds.PersonZoom, s.NewsZoom ?? ds.NewsZoom);
+        if (new[] { show.Seconds, show.NewsSeconds, show.Smooth, show.OverviewZoom, show.BuildingZoom, show.PersonZoom, show.NewsZoom }.Any(v => v <= 0))
+            errors.Add($"{FileName}: show needs positive numbers");
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
-        return new InterfaceLook(colours, night, resource, building, rules) { TrendDays = trend, FeedLines = lines, FeedSeconds = seconds, MinimapWidth = mini, FarZoom = far, ClusterPixels = cluster, AlarmSeconds = alarm };
+        return new InterfaceLook(colours, night, resource, building, rules) { TrendDays = trend, FeedLines = lines, FeedSeconds = seconds, MinimapWidth = mini, FarZoom = far, ClusterPixels = cluster, AlarmSeconds = alarm, YearNames = names, QuietYear = quiet, Show = show };
     }
 
     private sealed class FileData
@@ -110,6 +129,33 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
         public int? TrendDays { get; set; }
         public FeedData? Feed { get; set; }
         public MapData? Map { get; set; }
+        public YearsData? Years { get; set; }
+        public ShowData? Show { get; set; }
+    }
+
+    private sealed class YearsData
+    {
+        public string? Quiet { get; set; }
+        public YearNameData[]? Names { get; set; }
+    }
+
+    private sealed class YearNameData
+    {
+        public string? Event { get; set; }
+        public string? Name { get; set; }
+        public int Least { get; set; } = 1;
+        public bool Bad { get; set; }
+    }
+
+    private sealed class ShowData
+    {
+        public double? Seconds { get; set; }
+        public double? NewsSeconds { get; set; }
+        public double? Smooth { get; set; }
+        public double? OverviewZoom { get; set; }
+        public double? BuildingZoom { get; set; }
+        public double? PersonZoom { get; set; }
+        public double? NewsZoom { get; set; }
     }
 
     private sealed class MapData

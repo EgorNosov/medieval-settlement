@@ -38,6 +38,8 @@ public partial class GameMenus : CanvasLayer
     public event Action<string>? LoadRequested;
     public event Action<string>? SaveRequested;
     public event Action? ResumeRequested;
+    /// <summary>The camera is to walk by itself (from the game menu).</summary>
+    public event Action? ShowModeRequested;
     public event Action? MainMenuRequested;
     public event Action<GameSettings>? SettingsChanged;
 
@@ -99,6 +101,7 @@ public partial class GameMenus : CanvasLayer
         AddButton(game, "game:save", "Зберегти", () => Show(Screen.Save));
         AddButton(game, "game:load", "Завантажити", () => Show(Screen.Load));
         AddButton(game, "game:settings", "Налаштування", () => Show(Screen.Settings));
+        AddButton(game, "game:show", "Режим показу", () => ShowModeRequested?.Invoke());
         AddButton(game, "game:mainmenu", "Головне меню", () => MainMenuRequested?.Invoke());
 
         // ----- Save / load slots -----

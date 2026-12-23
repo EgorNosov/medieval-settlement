@@ -9,6 +9,9 @@ public sealed partial class ScreenHint : CanvasLayer
     private readonly Label _label = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private double _left;
 
+    /// <summary>The words stay until others come (the show).</summary>
+    public bool Stays { get; set; }
+
     public string Text => _label.Text;
 
     public override void _Ready()
@@ -31,7 +34,7 @@ public sealed partial class ScreenHint : CanvasLayer
 
     public override void _Process(double delta)
     {
-        if (_label.Text.Length == 0) return;
+        if (_label.Text.Length == 0 || Stays) return;
         _left -= delta;
         if (_left <= 0) _label.Text = "";
     }

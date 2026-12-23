@@ -27,6 +27,7 @@ public sealed partial class HelpPanel : SidePanel
         (() => "", "Інше"),
         (() => $"Esc, {Key(InputActions.GameMenu)}", "меню"),
         (() => Key(InputActions.HideInterface), "сховати інтерфейс"),
+        (() => Key(InputActions.ShowMode), "режим показу: камера гуляє сама"),
         (() => "F9", "викликати подію (налагодження)"),
     ];
 

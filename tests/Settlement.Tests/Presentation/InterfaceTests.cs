@@ -8,7 +8,7 @@ namespace Settlement.Tests.Presentation;
 /// <summary>Icons, parchment and stock warnings of the interface (stage R12b).</summary>
 public class InterfaceTests
 {
-    private static readonly VisualCatalog Catalog = VisualCatalog.LoadFromDirectory(Path.Combine(TestData.RepoRoot, "data", "visuals"), TestData.Defs);
+    internal static readonly VisualCatalog Catalog = VisualCatalog.LoadFromDirectory(Path.Combine(TestData.RepoRoot, "data", "visuals"), TestData.Defs);
 
     private static int Covered(IconImage image)
     {
@@ -139,6 +139,9 @@ public class InterfaceTests
     [InlineData("""{ "night": 0 }""", "night")]
     [InlineData("""{ "trendDays": 0 }""", "trendDays")]
     [InlineData("""{ "feed": { "lines": 0 } }""", "feed")]
+    [InlineData("""{ "years": { "names": [ { "event": "wolves" } ] } }""", "year")]
+    [InlineData("""{ "years": { "names": [ { "event": "wolves", "name": "x", "least": 0 } ] } }""", "least")]
+    [InlineData("""{ "show": { "seconds": 0 } }""", "show")]
     public void BadInterfaceDataIsReported(string json, string expected) =>
         Assert.Contains(expected, Assert.Throws<InvalidDataException>(() => InterfaceLook.Parse(json, TestData.Defs)).Message);
 }
