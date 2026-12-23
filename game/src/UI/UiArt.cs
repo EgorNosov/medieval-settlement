@@ -29,6 +29,8 @@ public sealed class UiArt
     public InterfaceLook Look => _visuals.Interface;
     public Color Ink => ToColor(Look.Colours.Ink);
     public Color Faint => ToColor(Look.Colours.Faint);
+    public Color Good => ToColor(Look.Colours.Good);
+    public Color Wood => ToColor(Look.Colours.Wood);
     public Color Bad => ToColor(Look.Colours.Bad);
     public Color Accent => ToColor(Look.Colours.Accent);
     public Color Scarce => ToColor(Look.Colours.Scarce);
@@ -48,7 +50,7 @@ public sealed class UiArt
     }
 
     /// <summary>A picture of the given size that lets the mouse through to its parent.</summary>
-    public static TextureRect Picture(Texture2D texture, float size) => new()
+    public static TextureRect Picture(Texture2D? texture, float size) => new()
     {
         Texture = texture, CustomMinimumSize = new Vector2(size, size), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps,
@@ -98,6 +100,47 @@ public sealed class UiArt
         theme.SetColor("font_disabled_color", "Button", new Color(ink, 0.55f));
         theme.SetColor("icon_disabled_color", "Button", new Color(1, 1, 1, 0.35f));
         theme.SetFontSize("font_size", "Button", 15);
+
+        // Header of a folding section: words on a faint strip, not a plank.
+        theme.AddType("SectionHeader");
+        theme.SetTypeVariation("SectionHeader", "Button");
+        foreach (var (state, alpha) in new[] { ("normal", 0.16f), ("hover", 0.32f), ("pressed", 0.4f), ("hover_pressed", 0.4f) })
+        {
+            var strip = new StyleBoxFlat { BgColor = new Color(faint, alpha) };
+            strip.ContentMarginLeft = strip.ContentMarginRight = 6;
+            strip.ContentMarginTop = strip.ContentMarginBottom = 1;
+            theme.SetStylebox(state, "SectionHeader", strip);
+        }
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
+            theme.SetColor(state, "SectionHeader", ink);
+
+        // A line of the message feed: a slip of paper.
+        theme.AddType("FeedLine");
+        theme.SetTypeVariation("FeedLine", "Button");
+        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed" }) theme.SetStylebox(state, "FeedLine", Box(PanelArt.Sheet(c), 9, 4));
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
+            theme.SetColor(state, "FeedLine", ink);
+
+        // The number of a resource in the top bar: no plank, a light strip under the mouse.
+        theme.AddType("Chip");
+        theme.SetTypeVariation("Chip", "Button");
+        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed" })
+        {
+            var chip = new StyleBoxFlat { BgColor = new Color(faint, state == "normal" ? 0 : 0.3f) };
+            chip.SetCornerRadiusAll(4);
+            chip.ContentMarginLeft = chip.ContentMarginRight = 1;
+            theme.SetStylebox(state, "Chip", chip);
+        }
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
+            theme.SetColor(state, "Chip", ink);
+        theme.SetConstant("h_separation", "Chip", 2);
+        theme.SetFontSize("font_size", "Chip", 16);
+
+        foreach (var (name, alpha) in new[] { ("grabber", 0.7f), ("grabber_highlight", 0.9f), ("grabber_pressed", 1f) })
+            theme.SetStylebox(name, "VScrollBar", new StyleBoxFlat { BgColor = new Color(ToColor(c.Wood), alpha) });
+        var track = new StyleBoxFlat { BgColor = new Color(faint, 0.2f) };
+        track.ContentMarginLeft = track.ContentMarginRight = 4;
+        theme.SetStylebox("scroll", "VScrollBar", track);
 
         foreach (var (type, vertical) in new[] { ("HSeparator", false), ("VSeparator", true) })
             theme.SetStylebox("separator", type, new StyleBoxLine { Color = new Color(faint, 0.6f), Thickness = 1, Vertical = vertical });

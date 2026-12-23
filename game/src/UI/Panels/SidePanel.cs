@@ -6,7 +6,9 @@ namespace Settlement.Game.UI.Panels;
 public abstract partial class SidePanel : HudPanel
 {
     protected abstract string Title { get; }
-    protected virtual float Width => 460;
+    protected Label TitleLabel { get; private set; } = null!;
+    /// <summary>Width of the panel; longer lines wrap.</summary>
+    public virtual float Width => 460;
 
     protected override void Build()
     {
@@ -16,8 +18,13 @@ public abstract partial class SidePanel : HudPanel
         OffsetRight = 10 + Width;
         var column = new VBoxContainer();
         AddChild(column);
-        AddLabel(column, Title).AddThemeFontSizeOverride("font_size", 18);
-        Fill(column);
+        TitleLabel = AddLabel(column, Title);
+        TitleLabel.AddThemeFontSizeOverride("font_size", 18);
+        var content = new VBoxContainer();
+        Fill(content);
+        Scroll = new FitScroll();
+        column.AddChild(Scroll);
+        Scroll.Hold(content);
     }
 
     protected abstract void Fill(VBoxContainer column);

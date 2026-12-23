@@ -322,6 +322,21 @@ public partial class ToolController : Node2D
         LookAtRequested?.Invoke(_sim.World.GetBuilding(next)!.Position);
     }
 
+    /// <summary>Selects a building or a ruin and brings it into view (a click in a panel).</summary>
+    public void ShowBuilding(BuildingId id)
+    {
+        var at = _sim.World.GetBuilding(id)?.Position ?? _sim.World.GetRuin(id)?.Position;
+        if (at is not { } p) return;
+        if (Mode != ToolMode.Select) SetMode(ToolMode.Select);
+        Select(id);
+        LookAtRequested?.Invoke(p);
+    }
+
+    /// <summary>Brings a place of the map into view.</summary>
+    public void LookAt(Vec2 at) => LookAtRequested?.Invoke(at);
+
+    public void ClearSelected() => Select(null);
+
     /// <summary>People inside a building now, by id (stage R11a).</summary>
     public IReadOnlyList<SettlerId> PeopleInside(BuildingId id) => _worldView?.PeopleInside(id) ?? [];
 

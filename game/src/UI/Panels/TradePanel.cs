@@ -22,7 +22,7 @@ public sealed partial class TradePanel : SidePanel
 
     protected override void Fill(VBoxContainer column)
     {
-        _body = AddBody(column);
+        _body = AddBody(column, wrap: true);
         var tradeRow = AddRow(column);
         AddButton(tradeRow, "trade_prev", "<", () => { _index = (_index + Goods().Count - 1) % Goods().Count; Refresh(); });
         AddButton(tradeRow, "trade_next", ">", () => { _index = (_index + 1) % Goods().Count; Refresh(); });

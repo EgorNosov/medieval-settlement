@@ -12,12 +12,10 @@ public sealed partial class CombosPanel : SidePanel
     public Label Body => _body;
 
     protected override string Title => "Комбінації будівель";
-    protected override float Width => 610;
 
     protected override void Fill(VBoxContainer column)
     {
         _body = AddBody(column, size: 12, wrap: true);
-        _body.CustomMinimumSize = new Vector2(590, 0);
     }
 
     public override void Refresh()

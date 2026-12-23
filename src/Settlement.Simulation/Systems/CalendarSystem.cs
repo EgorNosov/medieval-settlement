@@ -27,6 +27,7 @@ public sealed class CalendarSystem : ISimulationSystem
                 settlers.Count == 0 ? 0 : settlers.Average(s => s.Mood),
                 settlers.Count == 0 ? 0 : settlers.Average(s => s.Health),
                 w.StockValueFor(w.Defs.NeedSettings.FoodNeed),
+                new SortedDictionary<string, int>(w.Defs.Resources.ToDictionary(r => r.Id, r => w.StockTotal(r.Id)), StringComparer.Ordinal),
                 cal.StatsDays);
             w.Day++;
             c.Events.Publish(new DayEnded(record));

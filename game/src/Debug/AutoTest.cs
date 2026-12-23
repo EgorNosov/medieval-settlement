@@ -9,6 +9,7 @@ using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
 using Settlement.Game.UI;
+using Settlement.Game.UI.Panels;
 using Settlement.Game.View;
 using Settlement.Presentation.Buildings;
 using Settlement.Presentation.Interiors;
@@ -53,12 +54,14 @@ public partial class AutoTest : Node
     {
         try
         {
+            await CheckScrolling();
             await Steps();
         }
         catch (Exception ex)
         {
             Fail("exception", ex.ToString());
         }
+        Check("the panels were looked over in the pictures", _panelLooks > 30, $"{_panelLooks}");
         GD.Print($"AUTOTEST RESULT: {_passed} passed, {_failed} failed");
         GetTree().Quit(_failed == 0 ? 0 : 1);
     }
@@ -465,8 +468,8 @@ public partial class AutoTest : Node
         await ClickButton("tool:select");
         await ClickScreen(_main.WorldView.GetSettlerView(settler.Id)!.GetGlobalTransformWithCanvas().Origin);
         await Frames(15); // HUD refreshes its info text a few times per second
-        Check("click selects a settler", _main.Tools.SelectedSettler == settler.Id && _main.Hud.InfoBody.Text.Contains("Зараз:"),
-            $"{_main.Tools.SelectedSettler} {_main.Hud.InfoBody.Text}");
+        Check("click selects a settler", _main.Tools.SelectedSettler == settler.Id && _main.Hud.InfoText.Contains("Зараз:"),
+            $"{_main.Tools.SelectedSettler} {_main.Hud.InfoText}");
         await Shot("09_settler_selected");
 
         var store = world.Storages().First().Building;
@@ -474,7 +477,7 @@ public partial class AutoTest : Node
         await Frames(2);
         await ClickWorld(store.Position);
         await Frames(15);
-        Check("storehouse panel lists stock", _main.Tools.Selected == store.Id && _main.Hud.InfoBody.Text.Contains("Склад:") && !_main.Hud.InfoBody.Text.Contains('\r'), _main.Hud.InfoBody.Text);
+        Check("storehouse panel lists stock", _main.Tools.Selected == store.Id && _main.Hud.InfoText.Contains("Склад:") && !_main.Hud.InfoText.Contains('\r'), _main.Hud.InfoText);
         Check("finished building cannot be moved", !_main.Hud.Buttons["move"].Visible);
         await Shot("10_storehouse");
 
@@ -535,7 +538,7 @@ public partial class AutoTest : Node
         await ClickButton("tool:select");
         await ClickWorld(shed.Position);
         await Frames(15);
-        Check("workshop panel shows recipe and buffers", hud.InfoBody.Text.Contains("Рецепт:") && hud.InfoBody.Text.Contains("Сировина:"), hud.InfoBody.Text);
+        Check("workshop panel shows recipe and buffers", hud.InfoText.Contains("Рецепт:") && hud.InfoText.Contains("Сировина:"), hud.InfoText);
         await Shot("12_workshop_panel");
 
         var state = world.GetState(shed.Id)!;
@@ -554,10 +557,12 @@ public partial class AutoTest : Node
         await Step(10); // the labour system reassigns jobs every few ticks
         Check("pause stops the workshop", state.Paused && state.Workers.Count == 0, $"paused {state.Paused}, workers {state.Workers.Count}");
         await Frames(15);
-        Check("panel shows the pause", hud.InfoBody.Text.Contains("ПРИЗУПИНЕНО"), hud.InfoBody.Text);
+        Check("panel shows the pause", hud.InfoText.Contains("ПРИЗУПИНЕНО"), hud.InfoText);
         await ClickButton("pause_building");
         await Step();
         Check("resume button restarts it", !state.Paused);
+
+        await CheckPanels(world, shed.Id);
 
         // ---- Settler needs ----
         var settler = world.Settlers.First();
@@ -565,7 +570,7 @@ public partial class AutoTest : Node
         await Frames(2);
         await ClickScreen(_main.WorldView.GetSettlerView(settler.Id)!.GetGlobalTransformWithCanvas().Origin);
         await Frames(15);
-        Check("settler panel shows needs and mood", hud.InfoBody.Text.Contains("Потреби:") && hud.InfoBody.Text.Contains("Настрій:"), hud.InfoBody.Text);
+        Check("settler panel shows needs and mood", hud.InfoText.Contains("Потреби:") && hud.InfoText.Contains("Настрій:"), hud.InfoText);
         await Shot("13_settler_needs");
 
         // ---- Statistics ----
@@ -839,7 +844,7 @@ public partial class AutoTest : Node
         await Frames(2);
         await ClickButton("tool:select");
         await SelectBuilding(world, field);
-        Check("field panel shows crop and soil", hud.InfoBody.Text.Contains("Культура:") && hud.InfoBody.Text.Contains("Родючість"), hud.InfoBody.Text);
+        Check("field panel shows crop and soil", hud.InfoText.Contains("Культура:") && hud.InfoText.Contains("Родючість"), hud.InfoText);
         await ClickButton("crop_next");
         await Step();
         Check("crop button changes the next crop", world.GetState(field.Id)!.Field!.Crop == "flax", world.GetState(field.Id)!.Field!.Crop);
@@ -887,7 +892,7 @@ public partial class AutoTest : Node
         await ClickWorld(store.Position);
         await Frames(15);
         Check("locked upgrade is shown but disabled", hud.Buttons["upgrade"].Visible && hud.Buttons["upgrade"].Disabled
-            && hud.InfoBody.Text.Contains("Рівень: 1") && hud.InfoBody.Text.Contains("Потрібна технологія"), hud.InfoBody.Text);
+            && hud.InfoText.Contains("Рівень: 1") && hud.InfoText.Contains("Потрібна технологія"), hud.InfoText);
 
         // ---- Trading post, order and caravan ----
         await ClickButton("cat:trade");
@@ -993,7 +998,7 @@ public partial class AutoTest : Node
         await Frames(2);
         await ClickButton("tool:select");
         await SelectBuilding(world, barracks);
-        Check("barracks panel offers units", hud.Buttons["train:militia"].IsVisibleInTree() && hud.InfoBody.Text.Contains("Навчити"), hud.InfoBody.Text);
+        Check("barracks panel offers units", hud.Buttons["train:militia"].IsVisibleInTree() && hud.InfoText.Contains("Навчити"), hud.InfoText);
         Check("unit needing a technology is disabled", hud.Buttons["train:heavy_infantry"].Disabled);
         for (var i = 0; i < 3; i++) await ClickButton("train:militia");
         await Step();
@@ -1031,14 +1036,19 @@ public partial class AutoTest : Node
         Check("wolves come", world.EnemyCount > 0 && view.EnemyViewCount == world.EnemyCount, $"{world.EnemyCount} / views {view.EnemyViewCount}");
         await Frames(15);
         Check("top bar warns of enemies", hud.AlertLabel.Text.Contains("Вовк"), hud.AlertLabel.Text);
-        Check("event message shown", hud.StatusLabel.Text.Contains("вовча зграя"), hud.StatusLabel.Text);
+        Check("event message shown", hud.FeedText.Contains("вовча зграя"), hud.FeedText);
         await TapKey(Key.F9);
         if (world.Enemies.FirstOrDefault() is not { } wolf) return;
+        var raidLine = hud.Feed.Feed.Items.ToList().FindIndex(m => m.Text.Contains("вовча зграя"));
+        await ClickButton($"feed:{Math.Max(0, raidLine)}");
+        await Frames(3);
+        Check("a click on the message shows the place and takes the line away", !hud.FeedText.Contains("вовча зграя")
+            && (Bridge.Units.ToScreen(wolf.Position) - cam.GetScreenCenterPosition()).Length() < 60, $"{Bridge.Units.ToScreen(wolf.Position)}, camera {cam.GetScreenCenterPosition()}");
         cam.CenterOn(Bridge.Units.ToScreen(wolf.Position));
         await Frames(3);
         await ClickWorld(wolf.Position);
         await Frames(15);
-        Check("click selects an enemy", _main.Tools.SelectedEnemy == wolf.Id && hud.InfoPanel.Visible && hud.InfoBody.Text.Contains("Сили"), hud.InfoBody.Text);
+        Check("click selects an enemy", _main.Tools.SelectedEnemy == wolf.Id && hud.InfoPanel.Visible && hud.InfoText.Contains("Сили"), hud.InfoText);
         await Shot("21_wolves");
 
         await ClickButton("order_attack");
@@ -1133,8 +1143,8 @@ public partial class AutoTest : Node
         await Frames(2);
         await ClickWorld(Drawn(soldier));
         await Frames(15);
-        Check("selected soldier shows unit and squad", _main.Tools.SelectedSettler == soldier.Id && hud.InfoBody.Text.Contains("Солдат") && hud.Buttons["disband"].IsVisibleInTree(),
-            hud.InfoBody.Text);
+        Check("selected soldier shows unit and squad", _main.Tools.SelectedSettler == soldier.Id && hud.InfoText.Contains("Солдат") && hud.Buttons["disband"].IsVisibleInTree(),
+            hud.InfoText);
         var army = world.Settlers.Count(s => s.IsSoldier);
         await ClickButton("disband");
         await Step();
@@ -1319,7 +1329,7 @@ public partial class AutoTest : Node
             await ClickButton("tool:select");
             await ClickWorld(envoy.Position);
             await Frames(15);
-            Check("click selects the envoy", _main.Tools.SelectedParty == envoy.Id && hud.InfoBody.Text.Contains("несе"), hud.InfoBody.Text);
+            Check("click selects the envoy", _main.Tools.SelectedParty == envoy.Id && hud.InfoText.Contains("несе"), hud.InfoText);
             await Shot("38_envoy");
             await CancelTool();
             var at = double.NaN;
@@ -1618,7 +1628,7 @@ public partial class AutoTest : Node
             await ClickScreen(_main.WorldView.GetSettlerView(founder.Id)!.GetGlobalTransformWithCanvas().Origin);
             await Frames(15);
             Check("settler panel shows the race", _main.Tools.SelectedSettler == founder.Id
-                && hud.InfoBody.Text.Contains("Раса: " + world.Defs.Race("dwarf").Name), hud.InfoBody.Text);
+                && hud.InfoText.Contains("Раса: " + world.Defs.Race("dwarf").Name), hud.InfoText);
             await TapKey(Key.Escape);
             if (!wasPaused) creative.Clock.Resume();
         }
@@ -1695,6 +1705,7 @@ public partial class AutoTest : Node
         await CheckDayAndNight(world);
         CheckConditionsMatch("the night");
         await CheckWinterSave();
+        await CheckTrend(_main.Sim.World);
 
         // ---------- Load from the main menu ----------
         await TapKey(Key.Escape);
@@ -2034,6 +2045,150 @@ public partial class AutoTest : Node
     }
 
     /// <summary>
+    /// Stage R12c, with a workshop selected: sections fold, a pinned panel stays beside the next
+    /// selection, a click on a resource tells who makes it and leads there.
+    /// </summary>
+    private async Task CheckPanels(GameWorld world, BuildingId shed)
+    {
+        var hud = _main.Hud;
+        var low = hud.InfoPanel.Size.Y;
+        await ClickButton("fold:about");
+        await Frames(3);
+        var high = hud.InfoPanel.Size.Y;
+        Check("a section unfolds", high > low + 20, $"{low:0} -> {high:0}");
+        await ClickButton("fold:about");
+        await Frames(3);
+        Check("and folds again", Math.Abs(hud.InfoPanel.Size.Y - low) < 1, $"{hud.InfoPanel.Size.Y:0}");
+
+        await ClickButton("pin");
+        var store = world.Storages().First().Building;
+        await SelectBuilding(world, store);
+        await Frames(15);
+        Check("a pinned building stays beside the selected one", hud.Pinned.Visible && hud.Pinned.Building == shed && hud.InfoPanel.Visible && _main.Tools.Selected == store.Id
+            && hud.Pinned.Info!.Title == world.Defs.Building("woodshed").Name && hud.InfoTitle.Text == world.Defs.Building(store.DefId).Name);
+        await Shot("12b_pinned");
+        await ClickButton("pin:show");
+        await Frames(15);
+        Check("the pinned building is selected from its panel", _main.Tools.Selected == shed);
+        await ClickButton("pin:close");
+        await Frames(15);
+        Check("and is unpinned", !hud.Pinned.Visible && hud.Pinned.Building is null);
+
+        await ClickButton("info:close");
+        await Frames(3);
+        Check("the selection closes by its button", !hud.InfoPanel.Visible && _main.Tools.Selected is null);
+        await ClickButton("res:firewood");
+        await Frames(15);
+        Check("a click on a resource tells where it comes from and goes", hud.ResourcePanel.Visible && hud.ResourcePanel.Resource == "firewood"
+            && hud.ResourcePanel.Text.Contains("вогнища") && hud.Buttons["res_make:0"].IsVisibleInTree() && hud.Buttons["res_store:0"].IsVisibleInTree(), hud.ResourcePanel.Text);
+        await ClickButton("res_make:0");
+        await Frames(15);
+        Check("its maker is shown on the map", _main.Tools.Selected == shed && hud.InfoPanel.Visible && hud.ResourcePanel.Visible);
+        await Shot("12c_resource");
+        await ClickButton("res:wood");
+        Check("another resource takes its place", hud.ResourcePanel.Visible && hud.ResourcePanel.Resource == "wood");
+        await ClickButton("res:wood");
+        await Frames(2);
+        Check("a second click closes it", !hud.ResourcePanel.Visible);
+    }
+
+    /// <summary>
+    /// Stage R12c: a wrapped line that fits only beside no scroll bar. The bar used to widen the panel, the line
+    /// got shorter, the bar went, the line broke again, until the engine ran out of memory within one frame.
+    /// </summary>
+    private async Task CheckScrolling()
+    {
+        // Built like the selection panel, about a settler who is given a spear and gives it back.
+        var panel = new PanelContainer { Theme = _main.Hud.Art.Theme };
+        panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+        panel.GrowHorizontal = Control.GrowDirection.Begin;
+        var outer = new VBoxContainer();
+        panel.AddChild(outer);
+        outer.AddChild(new Label { Text = "Богдан" });
+        var scroll = new FitScroll();
+        outer.AddChild(scroll);
+        var view = new InfoView(new HudShell(_main.Hud.Art), SelectionPanel.TextWidth, named: false);
+        scroll.Hold(view);
+        var layer = new CanvasLayer(); // the HUD is hidden in the main menu, and hidden panels are not laid out
+        AddChild(layer);
+        layer.AddChild(panel);
+
+        InfoSection life = new("life", "Побут", "Раса: Люди\nЖитло: Хата\nРобота: різнороб (будівництво)\nІнструменти: є (99%)", []);
+        InfoSection spear = new("soldier", "Солдат", "Селянин зі списом (атака 7, захист 1, дальність 2 м)\nЗагін: Загін 2, наказ: охорона", []);
+        IReadOnlyList<InfoBar> bars = [InfoBar.Level("Здоров'я", 0.9), InfoBar.Level("Настрій", 0.5)];
+        PanelInfo without = new("Богдан", "Зараз: відпочиває", bars, [life]), with = new("Богдан", "Зараз: іде", bars, [spear, life]);
+
+        var changes = 0;
+        var worst = 0;
+        view.MinimumSizeChanged += () =>
+        {
+            worst = Math.Max(worst, ++changes);
+            if (changes == 2001) scroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowAlways; // let the game go on, the check fails
+        };
+        var bad = new List<string>();
+        for (var width = 330; width < 460; width++)
+        {
+            view.CustomMinimumSize = new Vector2(width, 0);
+            // Little room and the bar shows, then plenty; new words come together with the room or after it.
+            foreach (var (info, room) in new[] { (without, 100f), (with, 600f), (without, 600f), (with, 600f), (with, 100f), (with, 600f), (with, 232f), (without, 600f) })
+            {
+                view.Show(info);
+                scroll.Limit = room;
+                changes = 0;
+                await Frames(1);
+                if (changes > 2000) bad.Add($"{width}/{room:0}");
+            }
+        }
+        Check("a wrapped line settles beside the scroll bar", worst is > 0 and < 100, $"{worst} changes at widths {string.Join(", ", bad)}");
+        layer.QueueFree();
+    }
+
+    /// <summary>Stage R12c: a stock that shrinks for days gets an arrow down. The creative game, left right after.</summary>
+    private async Task CheckTrend(GameWorld world)
+    {
+        var hud = _main.Hud;
+        var days = hud.Art.Look.TrendDays;
+        var before = world.Stats.History.Count;
+        _main.Sim.Clock.Pause();
+        if (!hud.CreativePanel.Visible) await ClickButton("creative");
+        for (var i = 0; i < world.Defs.Resources.Count && hud.CreativeResource != "stone"; i++) await ClickButton("cr:res_next");
+        while (world.StockTotal("stone") < (days + 1) * 50)
+        {
+            var had = world.StockTotal("stone");
+            await ClickButton("cr:res_add");
+            await Step();
+            if (world.StockTotal("stone") <= had) break;
+        }
+        for (var day = 0; day <= days; day++)
+        {
+            var closed = world.Stats.History.LastOrDefault()?.Day;
+            await StepUntil(() => world.Stats.History.LastOrDefault()?.Day != closed, 20000);
+            await ClickButton("cr:res_remove");
+            await Step();
+        }
+        await Frames(20);
+        Check("an arrow shows a stock that shrinks for days", hud.Stock("stone").Trend == -1 && hud.Stock("stone").Hint.Contains("тане"),
+            $"{hud.Stock("stone")}; stocks {string.Join(", ", world.Stats.History.TakeLast(days + 1).Select(d => d.Stock.GetValueOrDefault("stone")))}, {before} days before");
+        await Shot("33a_trend");
+    }
+
+    /// <summary>No big panel lies on another one or runs off the screen; looked at in every picture taken.</summary>
+    private void CheckPanelRoom(string where)
+    {
+        if (!_main.Hud.Visible || _main.Menus.Current != GameMenus.Screen.None) return;
+        var screen = new Rect2(Vector2.Zero, GetViewport().GetVisibleRect().Size).Grow(0.5f);
+        var panels = _main.Hud.OpenPanels.Select(p => (p.Name, Rect: p.GetGlobalRect())).ToList();
+        foreach (var (name, rect) in panels)
+            if (!screen.Encloses(rect)) Fail($"panels fit the screen in {where}", $"{name} {rect}");
+        for (var i = 0; i < panels.Count; i++)
+            for (var j = i + 1; j < panels.Count; j++)
+                if (panels[i].Rect.Grow(-0.5f).Intersects(panels[j].Rect)) Fail($"panels do not overlap in {where}", $"{panels[i]} and {panels[j]}");
+        _panelLooks++;
+    }
+
+    private int _panelLooks;
+
+    /// <summary>
     /// Stage R12b: every building has a picture, a hint with its price and, under the mouse, a line
     /// about it; the "?" opens the keys; the panels do not lie on each other.
     /// </summary>
@@ -2174,15 +2329,15 @@ public partial class AutoTest : Node
         if (world.FindBuildingAt(spot) is not { } house || world.GetState(house.Id) is not { } state) { Fail("condition tools", "the house was not built"); return; }
         await SelectBuilding(world, house);
         await Frames(15);
-        Check("panel shows the condition and the repair priority", hud.InfoBody.Text.Contains("Стан: ціла") && hud.Buttons["repair:normal"].IsVisibleInTree()
-            && hud.Buttons["repair:normal"].ButtonPressed && !hud.Buttons["repair:urgent"].ButtonPressed && hud.Buttons["cr:age"].IsVisibleInTree(), hud.InfoBody.Text);
+        Check("panel shows the condition and the repair priority", hud.InfoText.Contains("Стан: ціла") && hud.Buttons["repair:normal"].IsVisibleInTree()
+            && hud.Buttons["repair:normal"].ButtonPressed && !hud.Buttons["repair:urgent"].ButtonPressed && hud.Buttons["cr:age"].IsVisibleInTree(), hud.InfoText);
 
         // No repairs while the look is tried, so the house keeps its wear.
         await ClickButton("repair:off");
         await Step();
         await Frames(15);
         Check("repair priority set by its button", state.RepairPriority == RepairPriority.Off && hud.Buttons["repair:off"].ButtonPressed
-            && !hud.Buttons["repair:normal"].ButtonPressed && hud.InfoBody.Text.Contains("Ремонт вимкнено"), hud.InfoBody.Text);
+            && !hud.Buttons["repair:normal"].ButtonPressed && hud.InfoText.Contains("Ремонт вимкнено"), hud.InfoText);
         var bv = view.GetBuildingView(house.Id)!;
         var steps = new List<int>();
         for (var k = 0; k < world.Defs.Condition.WearStages.Count; k++)
@@ -2194,8 +2349,8 @@ public partial class AutoTest : Node
         }
         await Frames(15);
         Check("creative tool ages a house stage by stage; the look follows", steps.SequenceEqual(Enumerable.Range(1, steps.Count))
-            && bv.Stages == world.StagesOf(house.Id) && bv.Condition == BuildingCondition.Worn && hud.InfoBody.Text.Contains("Стан: зношена"),
-            string.Join(",", steps) + " / " + hud.InfoBody.Text);
+            && bv.Stages == world.StagesOf(house.Id) && bv.Condition == BuildingCondition.Worn && hud.InfoText.Contains("Стан: зношена"),
+            string.Join(",", steps) + " / " + hud.InfoText);
         await ClickButton("cr:soot");
         await Step();
         await Frames(2);
@@ -2619,7 +2774,7 @@ public partial class AutoTest : Node
         if (slot is null) { Fail("the panel lists who is inside again", "no button"); return; }
         await ClickButton(slot);
         await Frames(15);
-        Check("a person inside is selected from the panel", _main.Tools.SelectedSettler == scholar.Id && hud.InfoBody.Text.Contains("Усередині: Школа"), hud.InfoBody.Text);
+        Check("a person inside is selected from the panel", _main.Tools.SelectedSettler == scholar.Id && hud.InfoText.Contains("Усередині: Школа"), hud.InfoText);
         Check("it stays open while someone inside is selected", view.OpenBuilding == school && room.Open >= 1);
         await CancelTool();
         Check("it closes with the selection gone", await WaitFor(() => room.Open == 0, 5) && view.OpenBuilding is null && room.FaceCount(FaceKind.Roof) > 0 && room.FaceCount(FaceKind.Floor) == 0);
@@ -2735,7 +2890,7 @@ public partial class AutoTest : Node
 
         // Figures are drawn bigger than true scale (figureScale): a click on the head picks the person.
         // The person whose head stands clearest of everybody else's figure (and of buildings).
-        var figures = world.Settlers.Select(x => view.GetSettlerView(x.Id)).OfType<SettlerView>().Where(v => v.Visible && v.Alpha > 0.99f).ToList();
+        List<SettlerView> figures = [];
         Vector2 Head(SettlerView v) => v.Position - new Vector2(0, v.FigureHeight * 0.85f);
         float Clearance(SettlerView v) => figures.Where(o => o != v).Select(o =>
         {
@@ -2743,8 +2898,15 @@ public partial class AutoTest : Node
             var y = Math.Clamp(h.Y, o.Position.Y - o.FigureHeight * 1.1f, o.Position.Y + 2);
             return new Vector2(h.X, y).DistanceTo(new Vector2(o.Position.X, y)) + Math.Abs(h.Y - y);
         }).DefaultIfEmpty(float.MaxValue).Min();
-        var lone = figures.Where(v => !view.XRay.People.Contains(v) && view.BuildingAtCanvas(Head(v)) is null)
-            .OrderByDescending(Clearance).FirstOrDefault(v => Clearance(v) > 3);
+        SettlerView? lone = null;
+        for (var tries = 0; lone is null && tries < 40; tries++)
+        {
+            if (tries > 0) await Step(20); // everybody is indoors or in one crowd: wait for somebody to walk away
+            await Frames(2);
+            figures = world.Settlers.Select(x => view.GetSettlerView(x.Id)).OfType<SettlerView>().Where(v => v.Visible && v.Alpha > 0.99f).ToList();
+            lone = figures.Where(v => !view.XRay.People.Contains(v) && view.BuildingAtCanvas(Head(v)) is null)
+                .OrderByDescending(Clearance).FirstOrDefault(v => Clearance(v) > 3);
+        }
         if (lone is not null)
         {
             await ClickButton("tool:select");
@@ -2918,6 +3080,7 @@ public partial class AutoTest : Node
     private async Task Shot(string name)
     {
         await Frames(2);
+        CheckPanelRoom(name);
         if (DisplayServer.GetName() == "headless") return;
         var image = GetViewport().GetTexture().GetImage();
         image.SavePng(Path.Combine(_shotsDir, name + ".png"));
@@ -2987,6 +3150,8 @@ public partial class AutoTest : Node
         // A slow frame can re-lay the panel out between press and release, and a button only fires
         // when released over itself: click again (still with real input events) if it did not fire.
         // A disabled button never fires, so the retries are bounded.
+        for (var parent = button.GetParent(); parent is not null; parent = parent.GetParent())
+            if (parent is FitScroll scroll) { scroll.EnsureControlVisible(button); await Frames(1); } // a player would scroll to it
         var fired = false;
         void OnPressed() => fired = true;
         button.Pressed += OnPressed;

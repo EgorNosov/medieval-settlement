@@ -15,6 +15,8 @@ public sealed record DayRecord
     public double AverageHealth { get; init; }
     /// <summary>Food in storage at the end of the day (sum of food values).</summary>
     public double FoodStock { get; init; }
+    /// <summary>Every resource in storage at the end of the day; empty = not known (days from older saves).</summary>
+    public IReadOnlyDictionary<string, int> Stock { get; init; } = new SortedDictionary<string, int>();
 }
 
 /// <summary>
@@ -87,7 +89,7 @@ public sealed class EconomyStats
     public void Died() { DeathsToday++; TotalDeaths++; }
 
     /// <summary>Archives the running totals as day <paramref name="day"/> and starts a new day.</summary>
-    public DayRecord CloseDay(long day, int population, double mood, double health, double food, int keepDays)
+    public DayRecord CloseDay(long day, int population, double mood, double health, double food, IReadOnlyDictionary<string, int> stock, int keepDays)
     {
         var record = new DayRecord
         {
@@ -100,6 +102,7 @@ public sealed class EconomyStats
             AverageMood = mood,
             AverageHealth = health,
             FoodStock = food,
+            Stock = stock,
         };
         _history.Add(record);
         if (_history.Count > keepDays) _history.RemoveRange(0, _history.Count - keepDays);

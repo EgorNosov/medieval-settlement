@@ -25,5 +25,12 @@ public sealed class HudShell(UiArt art)
 
     public void Bind(GameSimulation sim, ToolController tools) => (Sim, Tools) = (sim, tools);
     public void ShowMessage(string text, double seconds = 3) => Message?.Invoke(text, seconds);
+
+    private readonly Dictionary<string, bool> _open = new();
+
+    /// <summary>Whether a section of a panel is unfolded: as the player left it, else as it comes.</summary>
+    public bool IsOpen(InfoSection section) => _open.GetValueOrDefault(section.Key, !section.Folded);
+    public void Fold(InfoSection section) => _open[section.Key] = !IsOpen(section);
+
     public void RequestRefresh() => RefreshRequested?.Invoke();
 }

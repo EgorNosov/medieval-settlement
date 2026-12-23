@@ -294,6 +294,8 @@ public sealed class DayData
     public double AverageMood { get; set; }
     public double AverageHealth { get; set; }
     public double FoodStock { get; set; }
+    /// <summary>Missing in saves made before stage R12c: that day's stock is not known.</summary>
+    public SortedDictionary<string, int> Stock { get; set; } = new(StringComparer.Ordinal);
 
     public static DayData From(DayRecord r) => new()
     {
@@ -306,6 +308,7 @@ public sealed class DayData
         AverageMood = r.AverageMood,
         AverageHealth = r.AverageHealth,
         FoodStock = r.FoodStock,
+        Stock = new(r.Stock.ToDictionary(), StringComparer.Ordinal),
     };
 
     public DayRecord ToRecord() => new()
@@ -319,6 +322,7 @@ public sealed class DayData
         AverageMood = AverageMood,
         AverageHealth = AverageHealth,
         FoodStock = FoodStock,
+        Stock = new SortedDictionary<string, int>(Stock, StringComparer.Ordinal),
     };
 }
 

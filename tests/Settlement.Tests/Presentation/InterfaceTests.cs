@@ -137,6 +137,8 @@ public class InterfaceTests
     [InlineData("""{ "scarce": [ { "need": "food", "days": 0 } ] }""", "days")]
     [InlineData("""{ "scarce": [ { "need": "food", "days": 1, "seasons": [ "monsoon" ] } ] }""", "monsoon")]
     [InlineData("""{ "night": 0 }""", "night")]
+    [InlineData("""{ "trendDays": 0 }""", "trendDays")]
+    [InlineData("""{ "feed": { "lines": 0 } }""", "feed")]
     public void BadInterfaceDataIsReported(string json, string expected) =>
         Assert.Contains(expected, Assert.Throws<InvalidDataException>(() => InterfaceLook.Parse(json, TestData.Defs)).Message);
 }

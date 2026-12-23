@@ -15,6 +15,8 @@
   "night": 0.74,             // brightness of the panels at full night (1 = as by day)
   "resourceIcon": 24,        // pixels at 100 % interface scale
   "buildingIcon": 48,
+  "trendDays": 3,            // an arrow at a stock that grew (or shrank) this many days in a row
+  "feed": { "lines": 4, "seconds": 14 }, // messages of events: how many at once, how long each stays
   // Stocks marked as running out: what is left of a need's goods lasts fewer days than this. With
   // "seasons" the rule holds only then, and reckons with the hungriest of those seasons (firewood in autumn as if it were winter).
   "scarce": [

@@ -23,7 +23,6 @@ public sealed partial class WeatherPanel : SidePanel
         _now = AddBody(row, size: 14);
         AddBody(column, size: 15).Text = "Вплив зараз";
         _effects = AddBody(column, wrap: true);
-        _effects.CustomMinimumSize = new Vector2(440, 0);
     }
 
     public override void Refresh()

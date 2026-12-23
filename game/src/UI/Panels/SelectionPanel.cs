@@ -15,12 +15,14 @@ public sealed partial class SelectionPanel : HudPanel
 {
     private const int StockLimitStep = 10;
     /// <summary>Width of the panel's text, pixels.</summary>
-    private const float TextWidth = 420;
+    public const float TextWidth = 420;
     /// <summary>Who is inside the selected building (stage R11a): a button per person, up to this many.</summary>
     private const int InsideSlots = 10;
 
     private Label _title = null!;
-    private Label _body = null!;
+    private InfoView _view = null!;
+    private Control _labour = null!;
+    private Label _priority = null!, _workers = null!, _limit = null!;
     private HBoxContainer _ruinButtons = null!;
     private HBoxContainer _repairButtons = null!;
     private HBoxContainer _conditionButtons = null!;
@@ -40,35 +42,44 @@ public sealed partial class SelectionPanel : HudPanel
     public event Action<int>? SquadRequested;
 
     public Label TitleLabel => _title;
-    public Label Body => _body;
+    public PanelInfo? Info => _view.Info;
+
+    /// <summary>Something that exists is selected. The HUD decides whether there is room to show it.</summary>
+    public bool HasTarget { get; private set; }
+
+    /// <summary>The player wants to keep the selected building or settler on the screen, or no longer.</summary>
+    public event Action<BuildingId?, SettlerId?>? PinRequested;
 
     protected override void Build()
     {
         Name = "InfoPanel";
         Visible = false;
         SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
-        OffsetLeft = -340;
-        OffsetRight = -10;
+        OffsetLeft = OffsetRight = -10;
         GrowHorizontal = GrowDirection.Begin;
         var info = new VBoxContainer();
         AddChild(info);
-        _title = AddBody(info, size: 18);
+        var top = AddRow(info);
+        _title = AddBody(top, size: 18);
+        _title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        AddButton(top, "pin", "Закріпити", () => PinRequested?.Invoke(Tools.Selected, Tools.SelectedSettler), "Лишити цю панель, щоб порівняти з іншою");
+        AddButton(top, "info:close", "×", () => Tools.ClearSelected(), "Закрити");
         // A fixed width with wrapped lines: the panel does not jump sideways (and move its
         // buttons) when a longer line appears.
-        _body = AddBody(info, size: 14, wrap: true);
-        _body.CustomMinimumSize = new Vector2(TextWidth, 0);
-        var labourRow = AddRow(info);
-        AddButton(labourRow, "prio_down", "Пріор −", () => Labour((id, s) => new SetBuildingPriorityCommand(id, s.Priority - 1)));
-        AddButton(labourRow, "prio_up", "Пріор +", () => Labour((id, s) => new SetBuildingPriorityCommand(id, s.Priority + 1)));
-        AddButton(labourRow, "workers_down", "Роб −", () => Labour((id, s) => new SetWorkerLimitCommand(id, s.WorkerLimit - 1)));
-        AddButton(labourRow, "workers_up", "Роб +", () => Labour((id, s) => new SetWorkerLimitCommand(id, s.WorkerLimit + 1)));
-        var limitRow = AddRow(info);
-        AddButton(limitRow, "limit_down", "Ліміт −", () => Labour((id, s) =>
-            new SetStockLimitCommand(id, Math.Max(0, (s.StockLimit ?? StockLimitStep) - StockLimitStep))));
-        AddButton(limitRow, "limit_up", "Ліміт +", () => Labour((id, s) =>
-            new SetStockLimitCommand(id, (s.StockLimit ?? 0) + StockLimitStep)));
-        AddButton(limitRow, "pause_building", "Пауза", () => Labour((id, s) => new SetBuildingPausedCommand(id, !s.Paused)));
+        _view = new InfoView(Shell, TextWidth, named: true);
+        Scroll = new FitScroll();
+        info.AddChild(Scroll);
+        Scroll.Hold(_view);
+        var labour = new GridContainer { Columns = 4, Name = "Labour" };
+        labour.AddThemeConstantOverride("h_separation", 6);
+        info.AddChild(labour);
+        _labour = labour;
+        _priority = Stepper(labour, "Пріоритет", "prio_down", "prio_up", d => (id, s) => new SetBuildingPriorityCommand(id, s.Priority + d));
+        _workers = Stepper(labour, "Працівники", "workers_down", "workers_up", d => (id, s) => new SetWorkerLimitCommand(id, s.WorkerLimit + d));
+        _limit = Stepper(labour, "Ліміт запасу", "limit_down", "limit_up", d => (id, s) =>
+            new SetStockLimitCommand(id, Math.Max(0, (s.StockLimit ?? (d < 0 ? StockLimitStep : 0)) + d * StockLimitStep)));
         var actionRow = AddRow(info);
+        AddButton(actionRow, "pause_building", "Пауза", () => Labour((id, s) => new SetBuildingPausedCommand(id, !s.Paused)));
         AddButton(actionRow, "move", "Перемістити", () => Tools.BeginMovingSelected());
         AddButton(actionRow, "demolish_selected", "Знести", () => Tools.DemolishSelected());
         AddButton(actionRow, "upgrade", "Покращити", () =>
@@ -140,6 +151,18 @@ public sealed partial class SelectionPanel : HudPanel
                 RequestRefresh();
             });
         }
+    }
+
+    /// <summary>"Words − value +"; returns the label of the value.</summary>
+    private Label Stepper(Container grid, string words, string down, string up, Func<int, Func<BuildingId, BuildingState, IGameCommand>> change)
+    {
+        AddBody(grid, size: 14).Text = words;
+        AddButton(grid, down, "−", () => Labour(change(-1)));
+        var value = AddLabel(grid, "", 90);
+        value.HorizontalAlignment = HorizontalAlignment.Center;
+        value.AddThemeFontSizeOverride("font_size", 14);
+        AddButton(grid, up, "+", () => Labour(change(1)));
+        return value;
     }
 
     public override void Bind()
@@ -220,37 +243,48 @@ public sealed partial class SelectionPanel : HudPanel
         _insideBox.Visible = _inside.Count > 0;
     }
 
+    /// <summary>What there is to say about a building or a ruin; null when it is gone.</summary>
+    public static PanelInfo? InfoOf(GameWorld w, BuildingId id) =>
+        w.GetRuin(id) is { } ruin ? BuildingText.OfRuin(w, ruin)
+        : w.GetBuilding(id) is { } b && w.GetState(id) is { } state ? BuildingText.OfBuilding(w, b, state) : null;
+
     private void RefreshSelected()
     {
         var w = World;
+        HasTarget = true;
+        Buttons["pin"].Visible = Tools.Selected is not null || Tools.SelectedSettler is not null;
         if (Tools.SelectedSettler is { } sid && w.GetSettler(sid) is { } s)
-            ShowTextOnly(s.Name, PersonText.OfSettler(w, s, Tools.InsideOf(sid)), soldier: s.IsSoldier);
+            ShowTextOnly(PersonText.OfSettler(w, s, Tools.InsideOf(sid)), soldier: s.IsSoldier);
         else if (Tools.SelectedParty is { } pid && w.Diplomacy.Parties.FirstOrDefault(p => p.Id == pid) is { } party)
-            ShowTextOnly(Units.PartyCaption(w, party), PersonText.OfParty(w, party));
+            ShowTextOnly(PersonText.OfParty(w, party));
         else if (Tools.SelectedEnemy is { } eid && w.GetEnemy(eid) is { } enemy)
-            ShowTextOnly(Defs.Enemy(enemy.DefId).Name, PersonText.OfEnemy(w, enemy));
+            ShowTextOnly(PersonText.OfEnemy(w, enemy));
         else if (Tools.Selected is { } ruinId && w.GetRuin(ruinId) is { } ruin)
         {
-            ShowTextOnly($"Руїна: {Defs.Building(ruin.DefId).Name}", BuildingText.OfRuin(w, ruin));
+            ShowTextOnly(InfoOf(w, ruinId)!);
             _showRuinRow = true;
             Buttons["ruin_clear"].Text = ruin.Clearing is null ? "Розчистити" : "Не розчищати";
         }
         else if (Tools.Selected is { } id && w.GetBuilding(id) is { } b && w.GetState(id) is { } state)
             ShowBuilding(b, state);
-        else Visible = false;
+        else HasTarget = false;
+    }
+
+    private void Show(PanelInfo info)
+    {
+        _title.Text = info.Title;
+        _view.Show(info);
     }
 
     /// <summary>A selection without the actions of buildings; <paramref name="soldier"/> shows those of a soldier.</summary>
-    private void ShowTextOnly(string title, string text, bool soldier = false)
+    private void ShowTextOnly(PanelInfo info, bool soldier = false)
     {
-        _title.Text = title;
-        _body.Text = text;
+        Show(info);
         ShowButtons(move: false, demolish: false, labour: false);
         Buttons["upgrade"].Visible = false;
         Buttons["crop_next"].Visible = false;
         _trainButtons.Visible = false;
         _soldierButtons.Visible = soldier;
-        Visible = true;
     }
 
     private void ShowBuilding(Building b, BuildingState state)
@@ -259,8 +293,10 @@ public sealed partial class SelectionPanel : HudPanel
         var defs = w.Defs;
         var id = b.Id;
         var def = defs.Building(b.DefId);
-        _title.Text = def.Name;
-        _body.Text = BuildingText.OfBuilding(w, b, state);
+        Show(InfoOf(w, id)!);
+        _priority.Text = $"{state.Priority}/{BuildingState.MaxPriority}";
+        _workers.Text = $"{state.Workers.Count}/{state.WorkerLimit} (місць {w.WorkersOf(id)})";
+        _limit.Text = state.StockLimit is { } most ? most.ToString() : "немає";
         _soldierButtons.Visible = false;
         ShowButtons(move: state.Site is not null, demolish: true, labour: state.Site is null && w.WorkersOf(id) > 0);
         var upgrade = w.CheckUpgrade(id);
@@ -285,14 +321,13 @@ public sealed partial class SelectionPanel : HudPanel
                 var equipment = unit.Equipment.Count == 0 ? "без спорядження" : string.Join(", ", unit.Equipment.Select(kv => $"{defs.Resource(kv.Key).Name} {kv.Value}"));
                 button.TooltipText = locked ? $"Потрібна технологія: {defs.Tech(unit.RequiresTech!).Name}" : $"Навчити: {equipment}";
             }
-        Visible = true;
     }
 
     private void ShowButtons(bool move, bool demolish, bool labour)
     {
         Buttons["move"].Visible = move; // only unfinished sites can be moved
         Buttons["demolish_selected"].Visible = demolish;
-        foreach (var key in new[] { "prio_down", "prio_up", "workers_down", "workers_up", "limit_down", "limit_up", "pause_building" })
-            Buttons[key].Visible = labour;
+        Buttons["pause_building"].Visible = labour;
+        _labour.Visible = labour;
     }
 }

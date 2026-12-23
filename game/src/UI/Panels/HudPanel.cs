@@ -35,6 +35,17 @@ public abstract partial class HudPanel : PanelContainer
 
     public abstract void Refresh();
 
+    /// <summary>The part that scrolls when the panel would be too high; null = the panel is always small.</summary>
+    protected FitScroll? Scroll { get; set; }
+
+    /// <summary>Keeps the whole panel within a height: what does not fit scrolls.</summary>
+    public void LimitHeight(float height)
+    {
+        if (Scroll is null) return;
+        var rest = GetCombinedMinimumSize().Y - Scroll.CustomMinimumSize.Y;
+        Scroll.Limit = Math.Max(60, height - rest);
+    }
+
     protected void RequestRefresh() => Shell.RequestRefresh();
 
     protected static Label AddLabel(Container parent, string text, float minWidth = 0)

@@ -16,7 +16,7 @@ public sealed partial class ResearchPanel : SidePanel
 
     protected override void Fill(VBoxContainer column)
     {
-        _body = AddBody(column);
+        _body = AddBody(column, wrap: true);
         _techs = new VBoxContainer();
         column.AddChild(_techs);
     }
@@ -44,6 +44,7 @@ public sealed partial class ResearchPanel : SidePanel
                 AddButton(_techs, key, "", () => { Sim.Enqueue(new SetResearchCommand(id)); RequestRefresh(); });
                 button = Buttons[key];
                 button.Alignment = HorizontalAlignment.Left;
+                button.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             }
             var done = r.IsDone(tech.Id);
             var state = done ? "досліджено"

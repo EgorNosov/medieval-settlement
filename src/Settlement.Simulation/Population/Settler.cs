@@ -140,7 +140,7 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public bool Sheltered => Hiding || Soldier?.GarrisonedIn is not null;
 }
 
-public sealed record SettlerDied(SettlerId Id, string Name, string Cause) : IDomainEvent;
+public sealed record SettlerDied(SettlerId Id, string Name, string Cause, Vec2 Position) : IDomainEvent;
 public sealed record SettlerArrived(Settler Settler) : IDomainEvent;
 
 public sealed record SettlerSpawned(Settler Settler) : IDomainEvent;

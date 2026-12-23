@@ -1,6 +1,4 @@
-using System.Text;
 using Godot;
-using Settlement.Core.Defs;
 using Settlement.Presentation.Interface;
 using Settlement.Presentation.Weather;
 
@@ -24,14 +22,16 @@ public sealed partial class TopBar : HudPanel
     /// <summary>A side panel to open or close: the key of its button.</summary>
     public event Action<string>? PanelRequested;
     public event Action? NewMapRequested;
+    /// <summary>A click on a resource.</summary>
+    public event Action<string>? ResourceRequested;
     public event Action? MenuRequested;
 
     public Label Time => _time;
     public Label Summary => _summary;
     /// <summary>Room taken in the stores.</summary>
     public Label Store => _store;
-    public (string Text, string Hint, bool Scarce) Stock(string resource) =>
-        _chips.TryGetValue(resource, out var c) ? (c.Number.Text, c.Box.TooltipText, c.Scarce) : ("", "", false);
+    public (string Text, string Hint, bool Scarce, int Trend) Stock(string resource) =>
+        _chips.TryGetValue(resource, out var c) ? (c.Number.Text, c.Number.TooltipText, c.Scarce, c.Arrow.Trend) : ("", "", false, 0);
     public Label Alert => _alert;
     public WindArrow WindArrow => _windArrow;
 
@@ -127,21 +127,18 @@ public sealed partial class TopBar : HudPanel
         Sim.Clock.Resume();
     }
 
-    private sealed class Chip(PanelContainer box, Label number)
+    private sealed class Chip(PanelContainer box, Button number, TrendArrow arrow)
     {
         public PanelContainer Box { get; } = box;
-        public Label Number { get; } = number;
+        public Button Number { get; } = number;
+        public TrendArrow Arrow { get; } = arrow;
         public bool Scarce { get; set; }
     }
 
     /// <summary>An icon and a number per resource, and the room in the stores.</summary>
     private void BuildStock()
     {
-        foreach (var child in _stock.GetChildren())
-        {
-            _stock.RemoveChild(child);
-            child.QueueFree();
-        }
+        ClearButtons(_stock, "res:");
         _chips.Clear();
         foreach (var r in Defs.Resources)
         {
@@ -150,10 +147,16 @@ public sealed partial class TopBar : HudPanel
             _stock.AddChild(box);
             var row = AddRow(box);
             row.MouseFilter = MouseFilterEnum.Ignore;
-            row.AddThemeConstantOverride("separation", 2);
-            row.AddChild(UiArt.Picture(Shell.Art.Resource(r), Shell.Art.Look.ResourceIcon));
-            var number = AddLabel(row, "", 24);
-            _chips[r.Id] = new Chip(box, number);
+            row.AddThemeConstantOverride("separation", 0);
+            var id = r.Id;
+            var number = AddButton(row, "res:" + id, "", () => ResourceRequested?.Invoke(id));
+            number.ThemeTypeVariation = "Chip";
+            number.Icon = Shell.Art.Resource(r);
+            number.AddThemeConstantOverride("icon_max_width", Shell.Art.Look.ResourceIcon);
+            number.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
+            var arrow = new TrendArrow(Shell.Art);
+            row.AddChild(arrow);
+            _chips[r.Id] = new Chip(box, number, arrow);
         }
         _store = AddLabel(_stock, "");
     }
@@ -175,7 +178,8 @@ public sealed partial class TopBar : HudPanel
             var chip = _chips[r.Id];
             var need = scarce.FirstOrDefault(x => x.Resources.Contains(r.Id));
             chip.Number.Text = w.StockTotal(r.Id).ToString();
-            chip.Box.TooltipText = StockHint(r, need);
+            chip.Number.TooltipText = ResourceText.Stock(w, r, Shell.Art.Look) + "\nКлік — звідки й куди";
+            chip.Arrow.Show(StockTrend.Of(w.Stats.History, r.Id, Shell.Art.Look.TrendDays));
             if (chip.Scarce == need is not null) continue;
             chip.Scarce = need is not null;
             chip.Box.AddThemeStyleboxOverride("panel", chip.Scarce ? ScarceBox() : new StyleBoxEmpty());
@@ -192,19 +196,6 @@ public sealed partial class TopBar : HudPanel
         _summary.TooltipText = $"Працюють: {working}\nБез житла: {homeless}";
         _summary.MouseFilter = MouseFilterEnum.Pass;
         _summary.AddThemeColorOverride("font_color", w.Famine ? Shell.Art.Bad : Shell.Art.Ink);
-    }
-
-    private string StockHint(ResourceDef r, ScarceNeed? scarce)
-    {
-        var stats = World.Stats;
-        var text = new StringBuilder();
-        text.AppendLine($"{r.Name}: {World.StockTotal(r.Id)}");
-        text.AppendLine($"Сьогодні: +{stats.ProducedToday.GetValueOrDefault(r.Id)} / −{stats.ConsumedToday.GetValueOrDefault(r.Id)}");
-        if (stats.History.Count > 0)
-            text.AppendLine($"За день у середньому: +{stats.AveragePerDay(r.Id, produced: true):0.#} / −{stats.AveragePerDay(r.Id, produced: false):0.#}");
-        if (scarce is not null)
-            text.AppendLine($"Мало! {World.Defs.Needs[World.Defs.NeedIndex(scarce.Need)].Name}: запасу на ≈{scarce.DaysLeft:0.#} дн.");
-        return text.Tidy();
     }
 
     /// <summary>Top-bar warning: enemies, fires and the sick.</summary>

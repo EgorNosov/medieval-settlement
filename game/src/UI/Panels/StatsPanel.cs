@@ -11,7 +11,7 @@ public sealed partial class StatsPanel : SidePanel
     public Label Body => _body;
 
     protected override string Title => "Економіка";
-    protected override float Width => 420;
+    public override float Width => 420;
 
     protected override void Fill(VBoxContainer column)
     {

@@ -21,7 +21,7 @@ public sealed partial class MilitaryPanel : SidePanel
 
     protected override void Fill(VBoxContainer column)
     {
-        _body = AddBody(column);
+        _body = AddBody(column, wrap: true);
         var squadRow = AddRow(column);
         AddButton(squadRow, "squad_prev", "<", () => { StepSquad(-1); Refresh(); });
         AddButton(squadRow, "squad_next", ">", () => { StepSquad(1); Refresh(); });

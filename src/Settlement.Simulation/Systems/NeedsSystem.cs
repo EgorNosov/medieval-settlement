@@ -70,7 +70,7 @@ public sealed class NeedsSystem : ISimulationSystem
         {
             w.RemoveSettler(s.Id);
             w.Stats.Died();
-            c.Events.Publish(new SettlerDied(s.Id, s.Name, cause));
+            c.Events.Publish(new SettlerDied(s.Id, s.Name, cause, s.Position));
         }
 
         var food = defs.NeedIndex(settings.FoodNeed);

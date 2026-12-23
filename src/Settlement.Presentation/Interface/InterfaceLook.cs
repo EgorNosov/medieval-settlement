@@ -16,6 +16,13 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
 {
     public const string FileName = "interface.json";
 
+    /// <summary>Days in a row a stock must grow or shrink to get an arrow.</summary>
+    public int TrendDays { get; init; } = 3;
+    /// <summary>Messages of events shown at once.</summary>
+    public int FeedLines { get; init; } = 4;
+    /// <summary>Real seconds a message stays.</summary>
+    public double FeedSeconds { get; init; } = 14;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -74,8 +81,12 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
             }
             rules.Add(new ScarceRule(r.Need!, r.Days, seasons));
         }
+        var trend = file.TrendDays ?? Default.TrendDays;
+        if (trend < 1) errors.Add($"{FileName}: trendDays must be at least 1");
+        var (lines, seconds) = (file.Feed?.Lines ?? Default.FeedLines, file.Feed?.Seconds ?? Default.FeedSeconds);
+        if (lines is < 1 or > 10 || seconds <= 0) errors.Add($"{FileName}: feed needs 1..10 lines and seconds > 0");
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
-        return new InterfaceLook(colours, night, resource, building, rules);
+        return new InterfaceLook(colours, night, resource, building, rules) { TrendDays = trend, FeedLines = lines, FeedSeconds = seconds };
     }
 
     private sealed class FileData
@@ -85,6 +96,14 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
         public int? ResourceIcon { get; set; }
         public int? BuildingIcon { get; set; }
         public ScarceData[]? Scarce { get; set; }
+        public int? TrendDays { get; set; }
+        public FeedData? Feed { get; set; }
+    }
+
+    private sealed class FeedData
+    {
+        public int? Lines { get; set; }
+        public double? Seconds { get; set; }
     }
 
     private sealed class ScarceData

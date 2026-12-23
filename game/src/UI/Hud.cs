@@ -1,11 +1,11 @@
 using Godot;
 using Settlement.Game.Controls;
 using Settlement.Game.UI.Panels;
+using Settlement.Presentation.Interface;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Military;
-using Settlement.Simulation.Population;
 using Settlement.Simulation.Threats;
 
 namespace Settlement.Game.UI;
@@ -23,12 +23,20 @@ public partial class Hud : CanvasLayer
     private readonly List<HudPanel> _panels = [];
     /// <summary>The panels on the left by the key of their button; one is open at a time.</summary>
     private readonly Dictionary<string, SidePanel> _side = new();
+    /// <summary>The side panel the player has open; hidden while there is no room for it.</summary>
+    private SidePanel? _open;
+    /// <summary>The side panel was opened after the present selection was made.</summary>
+    private bool _sideNewer;
+    private object? _selected;
     private readonly List<IDisposable> _subscriptions = [];
 
     private TopBar _top = null!;
     private BuildBar _build = null!;
     private ConfirmPanel _confirm = null!;
     private SelectionPanel _selection = null!;
+    private PinnedPanel _pinned = null!;
+    private FeedPanel _feed = null!;
+    private ResourcePanel _resource = null!;
     private StatsPanel _stats = null!;
     private ResearchPanel _research = null!;
     private TradePanel _trade = null!;
@@ -65,7 +73,7 @@ public partial class Hud : CanvasLayer
     public PanelContainer HelpPanel => _help;
     public Label StoreLabel => _top.Store;
     /// <summary>The number shown at a resource's icon, its hint, and whether it is marked as running out.</summary>
-    public (string Text, string Hint, bool Scarce) Stock(string resource) => _top.Stock(resource);
+    public (string Text, string Hint, bool Scarce, int Trend) Stock(string resource) => _top.Stock(resource);
     public Label SummaryLabel => _top.Summary;
     public Label TimeLabel => _top.Time;
     public Label AlertLabel => _top.Alert;
@@ -75,8 +83,13 @@ public partial class Hud : CanvasLayer
     public string ModeText => _build.ModeText;
     public PanelContainer InfoPanel => _selection;
     public Label InfoTitle => _selection.TitleLabel;
-    public Label InfoBody => _selection.Body;
-    public string InfoText => _selection.Body.Text;
+    /// <summary>All words of the selection panel, folded sections too.</summary>
+    public string InfoText => _selection.Info?.AllText ?? "";
+    public PinnedPanel Pinned => _pinned;
+    public FeedPanel Feed => _feed;
+    public ResourcePanel ResourcePanel => _resource;
+    public string FeedText => string.Join("\n", _feed.Feed.Items.Select(m => m.Text));
+    public IEnumerable<Control> OpenPanels => _panels.Where(p => p.Visible && p is SidePanel or SelectionPanel or PinnedPanel or FeedPanel or Panels.TopBar or Panels.BuildBar);
     public PanelContainer StatsPanel => _stats;
     public Label StatsBody => _stats.Body;
     public PanelContainer ResearchPanel => _research;
@@ -115,6 +128,7 @@ public partial class Hud : CanvasLayer
 
         _top = Add(new TopBar());
         _top.PanelRequested += key => Toggle(_side[key]);
+        _top.ResourceRequested += ShowResource;
         _top.NewMapRequested += () => NewMapRequested?.Invoke();
         _top.MenuRequested += () => MenuRequested?.Invoke();
         _build = Add(new BuildBar());
@@ -124,6 +138,14 @@ public partial class Hud : CanvasLayer
         _confirm = Add(new ConfirmPanel());
         _selection = Add(new SelectionPanel());
         _selection.SquadRequested += ShowSquad;
+        _pinned = Add(new PinnedPanel());
+        _selection.PinRequested += (building, settler) =>
+        {
+            var same = _pinned.Building == building && _pinned.Settler == settler;
+            _pinned.Pin(same ? null : building, same ? null : settler);
+        };
+        _feed = Add(new FeedPanel());
+        _resource = AddSide("resource", new ResourcePanel());
         _stats = AddSide("stats", new StatsPanel());
         _research = AddSide("research", new ResearchPanel());
         _trade = AddSide("trade", new TradePanel());
@@ -135,8 +157,8 @@ public partial class Hud : CanvasLayer
         _diplomacy = AddSide("diplomacy", new DiplomacyPanel());
         _help = AddSide("help", new HelpPanel());
         _debug = Add(new DebugPanel());
-        _top.Resized += PlaceUnderTopBar;
-        PlaceUnderTopBar();
+        _top.Resized += Arrange;
+        _build.Resized += Arrange;
     }
 
     private T Add<T>(T panel) where T : HudPanel
@@ -181,30 +203,22 @@ public partial class Hud : CanvasLayer
         tools.PartyAttackRequested += _confirm.Ask;
         SubscribeMessages(sim);
         foreach (var panel in _panels) panel.Bind();
-        foreach (var panel in _side.Values) panel.Visible = false;
+        _open = null;
+        _selected = null;
         RefreshTools();
     }
 
-    /// <summary>Events of the simulation told in the status line.</summary>
+    /// <summary>News goes to the feed, answers to the player's own actions to the status line.</summary>
     private void SubscribeMessages(GameSimulation sim)
     {
         foreach (var sub in _subscriptions) sub.Dispose();
         _subscriptions.Clear();
-        _subscriptions.Add(sim.Events.Subscribe<ThreatStarted>(e => ShowMessage(e.Text, 6)));
-        _subscriptions.Add(sim.Events.Subscribe<RaidEnded>(_ => ShowMessage(sim.World.EventLog.LastOrDefault()?.Text ?? "", 6)));
-        _subscriptions.Add(sim.Events.Subscribe<BuildingDestroyed>(e =>
-            ShowMessage($"Знищено: {sim.World.Defs.Building(e.DefId).Name} ({Names.Cause(sim.World, e.Cause)})", 5)));
-        _subscriptions.Add(sim.Events.Subscribe<SettlerDied>(e => ShowMessage($"Помер(ла) {e.Name}: {Names.Cause(sim.World, e.Cause)}", 5)));
+        _subscriptions.AddRange(EventMessages.Subscribe(sim, _feed.Feed));
         _subscriptions.Add(sim.Events.Subscribe<LevyChanged>(e =>
             ShowMessage(e.Count > 0 ? $"До зброї! Озброєно мешканців: {e.Count}" : "Відбій: ополченці повернули списи на склад", 4)));
         _subscriptions.Add(sim.Events.Subscribe<ThreatImpossible>(e => ShowMessage($"Подія «{Names.Event(sim.World, e.EventId)}» зараз неможлива", 4)));
         _subscriptions.Add(sim.Events.Subscribe<SettlerRemoved>(_ => _refreshIn = 0));
         _subscriptions.Add(sim.Events.Subscribe<DiplomacyChanged>(_ => _refreshIn = 0));
-        _subscriptions.Add(sim.Events.Subscribe<WarDeclared>(e =>
-            ShowMessage(e.ByPlayer ? $"Війну оголошено: {Names.Faction(sim.World, e.Faction)}" : $"{Names.Faction(sim.World, e.Faction)} оголошує вам війну!", 6)));
-        _subscriptions.Add(sim.Events.Subscribe<PeaceMade>(e => ShowMessage($"Мир: {Names.Faction(sim.World, e.Faction)}", 5)));
-        _subscriptions.Add(sim.Events.Subscribe<RequestReceived>(_ => ShowMessage("Нове звернення (Дипломатія)", 4)));
-        _subscriptions.Add(sim.Events.Subscribe<OfferReceived>(_ => ShowMessage("Нова пропозиція (Дипломатія)", 4)));
     }
 
     public void ShowMessage(string text) => ShowMessage(text, 3.0);
@@ -233,8 +247,10 @@ public partial class Hud : CanvasLayer
             _refreshIn = RefreshEvery;
             _top.Refresh();
             _selection.Refresh();
+            _pinned.Refresh();
             RefreshSide();
             _build.Refresh();
+            Arrange();
         }
 
         if (_statusTimeLeft > 0)
@@ -244,12 +260,41 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    /// <summary>The top bar grows when the window is narrow: the panels start below it.</summary>
-    private void PlaceUnderTopBar()
+    /// <summary>
+    /// Shows the panels there is room for (<see cref="PanelLayout"/>), under the top bar and above
+    /// the building bar and the messages; what is too high scrolls.
+    /// </summary>
+    private void Arrange()
     {
-        var y = _top.Size.Y + 8;
-        foreach (var panel in _side.Values) panel.OffsetTop = y;
-        _selection.OffsetTop = y;
+        if (_shell.Sim is null) return;
+        const float gap = 8;
+        var width = GetViewport().GetVisibleRect().Size.X;
+        var top = _top.Size.Y + gap;
+        var bottom = _build.Position.Y - gap;
+        var selected = (object?)_shell.Tools.Selected ?? (object?)_shell.Tools.SelectedSettler ?? (object?)_shell.Tools.SelectedEnemy ?? _shell.Tools.SelectedParty;
+        if (selected is not null && !Equals(selected, _selected)) _sideNewer = false;
+        _selected = selected;
+
+        static float Wide(Control panel) => Math.Max(panel.GetCombinedMinimumSize().X, panel is SidePanel side ? side.Width : 0);
+        var selection = Wide(_selection);
+        var shown = PanelLayout.Fit(width, _open is null ? null : Wide(_open), _pinned.HasTarget ? Wide(_pinned) : null, _selection.HasTarget ? selection : null, _sideNewer, 10);
+        foreach (var panel in _side.Values) panel.Visible = shown.Side && panel == _open;
+        _selection.Visible = shown.Selection;
+        _pinned.Visible = shown.Pinned;
+
+        _feed.OffsetTop = _feed.OffsetBottom = -(_build.Size.Y + gap);
+        var overFeed = bottom - (_feed.Visible ? _feed.GetCombinedMinimumSize().Y + gap : 0);
+        if (_open is not null) Place(_open, overFeed);
+        Place(_selection, bottom);
+        // Beside the selection, whether something is selected or not: the pinned panel stays put.
+        _pinned.OffsetLeft = _pinned.OffsetRight = -(10 + selection + 10);
+        Place(_pinned, bottom);
+
+        void Place(HudPanel panel, float end)
+        {
+            panel.OffsetTop = panel.OffsetBottom = top;
+            panel.LimitHeight(end - top);
+        }
     }
 
     /// <summary>Messages stand just above the building bar, whatever its height.</summary>
@@ -273,21 +318,21 @@ public partial class Hud : CanvasLayer
     {
         _build.ShowMode();
         _selection.Refresh();
+        Arrange();
     }
 
     private void RefreshSide()
     {
-        foreach (var panel in _side.Values)
-            if (panel.Visible) panel.Refresh();
+        _open?.Refresh();
     }
 
     /// <summary>Opens or closes a side panel; the others close.</summary>
     private void Toggle(SidePanel panel)
     {
-        var open = !panel.Visible;
-        foreach (var p in _side.Values) p.Visible = false;
-        panel.Visible = open;
+        _open = panel.Visible ? null : panel;
+        _sideNewer = true;
         RefreshSide();
+        Arrange();
     }
 
     private void Open(SidePanel panel)
@@ -300,6 +345,15 @@ public partial class Hud : CanvasLayer
     private void ShowFaction(string factionId)
     {
         if (_diplomacy.Select(factionId)) Open(_diplomacy);
+    }
+
+    /// <summary>Opens the panel of a resource; a second click on the same one closes it.</summary>
+    private void ShowResource(string id)
+    {
+        var same = _resource.Resource == id;
+        _resource.Choose(id);
+        if (same) Toggle(_resource);
+        else Open(_resource);
     }
 
     /// <summary>Opens the army panel on a squad.</summary>
