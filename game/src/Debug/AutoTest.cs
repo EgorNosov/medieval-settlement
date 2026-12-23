@@ -572,6 +572,10 @@ public partial class AutoTest : Node
         await Shot("14_stats");
         await ClickButton("stats");
         Check("statistics panel closes", !hud.StatsPanel.Visible);
+        await ClickButton("stats");
+        await ClickButton("log");
+        Check("another side panel closes the statistics", hud.LogPanel.Visible && !hud.StatsPanel.Visible);
+        await ClickButton("log");
 
         await Combos();
         await Seasons();

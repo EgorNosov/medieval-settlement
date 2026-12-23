@@ -1,0 +1,299 @@
+using Godot;
+using Settlement.Game.Bridge;
+using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Commands;
+using Settlement.Simulation.Population;
+using Settlement.Simulation.World;
+
+namespace Settlement.Game.UI.Panels;
+
+/// <summary>
+/// The panel of what is selected: a building, a ruin, a settler, a party or an enemy, with the
+/// actions that apply to it. The words are in <see cref="BuildingText"/> and <see cref="PersonText"/>.
+/// </summary>
+public sealed partial class SelectionPanel : HudPanel
+{
+    private const int StockLimitStep = 10;
+    /// <summary>Width of the panel's text, pixels.</summary>
+    private const float TextWidth = 420;
+    /// <summary>Who is inside the selected building (stage R11a): a button per person, up to this many.</summary>
+    private const int InsideSlots = 10;
+
+    private Label _title = null!;
+    private Label _body = null!;
+    private HBoxContainer _ruinButtons = null!;
+    private HBoxContainer _repairButtons = null!;
+    private HBoxContainer _conditionButtons = null!;
+    private HBoxContainer _trainButtons = null!;
+    private HBoxContainer _soldierButtons = null!;
+    private HBoxContainer _roomNav = null!;
+    private Label _roomNavLabel = null!;
+    private VBoxContainer _insideBox = null!;
+    private Label _insideTitle = null!;
+    private readonly List<SettlerId> _inside = [];
+
+    // Rows shown by the last refresh: decided first, applied once at the end, so a row is never
+    // hidden and shown again within a refresh (hiding a button drops a click being made on it).
+    private bool _showRuinRow, _showRepairRow, _showConditionRow;
+
+    /// <summary>The player wants to see the squad of the selected soldier.</summary>
+    public event Action<int>? SquadRequested;
+
+    public Label TitleLabel => _title;
+    public Label Body => _body;
+
+    protected override void Build()
+    {
+        Name = "InfoPanel";
+        Visible = false;
+        SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
+        OffsetTop = 105;
+        OffsetLeft = -340;
+        OffsetRight = -10;
+        GrowHorizontal = GrowDirection.Begin;
+        var info = new VBoxContainer();
+        AddChild(info);
+        _title = AddBody(info, size: 18);
+        // A fixed width with wrapped lines: the panel does not jump sideways (and move its
+        // buttons) when a longer line appears.
+        _body = AddBody(info, size: 14, wrap: true);
+        _body.CustomMinimumSize = new Vector2(TextWidth, 0);
+        var labourRow = AddRow(info);
+        AddButton(labourRow, "prio_down", "Пріор −", () => Labour((id, s) => new SetBuildingPriorityCommand(id, s.Priority - 1)));
+        AddButton(labourRow, "prio_up", "Пріор +", () => Labour((id, s) => new SetBuildingPriorityCommand(id, s.Priority + 1)));
+        AddButton(labourRow, "workers_down", "Роб −", () => Labour((id, s) => new SetWorkerLimitCommand(id, s.WorkerLimit - 1)));
+        AddButton(labourRow, "workers_up", "Роб +", () => Labour((id, s) => new SetWorkerLimitCommand(id, s.WorkerLimit + 1)));
+        var limitRow = AddRow(info);
+        AddButton(limitRow, "limit_down", "Ліміт −", () => Labour((id, s) =>
+            new SetStockLimitCommand(id, Math.Max(0, (s.StockLimit ?? StockLimitStep) - StockLimitStep))));
+        AddButton(limitRow, "limit_up", "Ліміт +", () => Labour((id, s) =>
+            new SetStockLimitCommand(id, (s.StockLimit ?? 0) + StockLimitStep)));
+        AddButton(limitRow, "pause_building", "Пауза", () => Labour((id, s) => new SetBuildingPausedCommand(id, !s.Paused)));
+        var actionRow = AddRow(info);
+        AddButton(actionRow, "move", "Перемістити", () => Tools.BeginMovingSelected());
+        AddButton(actionRow, "demolish_selected", "Знести", () => Tools.DemolishSelected());
+        AddButton(actionRow, "upgrade", "Покращити", () =>
+        {
+            if (Tools.Selected is { } id) { Sim.Enqueue(new UpgradeBuildingCommand(id)); RequestRefresh(); }
+        });
+        AddButton(actionRow, "crop_next", "Інша культура", NextCrop);
+        // Ruins (stage R9d): clear (builders, part of the cost back) or restore the same building.
+        _ruinButtons = AddRow(info, "RuinButtons");
+        AddButton(_ruinButtons, "ruin_clear", "Розчистити", () =>
+        {
+            if (Tools.Selected is { } id && World.GetRuin(id) is { } r) { Sim.Enqueue(new ClearRuinCommand(id, r.Clearing is null)); RequestRefresh(); }
+        });
+        AddButton(_ruinButtons, "ruin_restore", "Відновити", () =>
+        {
+            if (Tools.Selected is { } id) { Sim.Enqueue(new RestoreRuinCommand(id)); RequestRefresh(); }
+        });
+        // Repair priority (stage R9e): off, normal, high, urgent; the chosen one is pressed.
+        _repairButtons = AddRow(info, "RepairButtons");
+        AddLabel(_repairButtons, "Ремонт:", 0);
+        foreach (var priority in Enum.GetValues<RepairPriority>())
+        {
+            var p = priority;
+            var label = p switch { RepairPriority.Off => "Ні", RepairPriority.Normal => "Звич.", RepairPriority.High => "Висок.", _ => "Термін." };
+            var key = "repair:" + p.ToString().ToLowerInvariant();
+            AddButton(_repairButtons, key, label, () =>
+            {
+                if (Tools.Selected is { } id) { Sim.Enqueue(new SetRepairPriorityCommand(id, p)); RequestRefresh(); }
+            });
+            var button = Buttons[key];
+            button.ToggleMode = true;
+            button.TooltipText = "Пріоритет ремонту: " + Units.Describe(p);
+        }
+        // Creative condition tool (stage R9e): age, damage, soot or renew the selected building.
+        _conditionButtons = AddRow(info, "ConditionButtons");
+        AddButton(_conditionButtons, "cr:age", "Постарити", () => Condition(ConditionTool.Age));
+        AddButton(_conditionButtons, "cr:damage", "Пошкодити", () => Condition(ConditionTool.Damage));
+        AddButton(_conditionButtons, "cr:soot", "Закоптити", () => Condition(ConditionTool.Soot));
+        AddButton(_conditionButtons, "cr:renew", "Як нова", () => Condition(ConditionTool.Renew));
+        _trainButtons = AddRow(info, "TrainButtons");
+        _soldierButtons = AddRow(info);
+        AddButton(_soldierButtons, "disband", "Розпустити", () =>
+        {
+            if (Tools.SelectedSettler is { } sid) { Sim.Enqueue(new DisbandSoldierCommand(sid)); RequestRefresh(); }
+        });
+        AddButton(_soldierButtons, "show_squad", "Загін", RequestSquad);
+        // Rooms of one kind in turn (stage R11e).
+        _roomNav = new HBoxContainer { Name = "RoomNav", Visible = false };
+        info.AddChild(_roomNav);
+        AddButton(_roomNav, "room:prev", "<", () => { Tools.SelectNextRoom(-1); RequestRefresh(); });
+        _roomNavLabel = AddLabel(_roomNav, "", 0);
+        AddButton(_roomNav, "room:next", ">", () => { Tools.SelectNextRoom(1); RequestRefresh(); });
+        Buttons["room:prev"].TooltipText = "Попередня будівля цього типу";
+        Buttons["room:next"].TooltipText = "Наступна будівля цього типу";
+        // Last in the panel: the list changes often and must not move the other buttons.
+        _insideBox = new VBoxContainer { Name = "Inside", Visible = false };
+        info.AddChild(_insideBox);
+        _insideTitle = AddLabel(_insideBox, "", 0);
+        _insideTitle.AddThemeFontSizeOverride("font_size", 14);
+        var insideFlow = new HFlowContainer();
+        _insideBox.AddChild(insideFlow);
+        for (var i = 0; i < InsideSlots; i++)
+        {
+            var slot = i;
+            AddButton(insideFlow, $"inside:{i}", "", () =>
+            {
+                if (slot >= _inside.Count || World.GetSettler(_inside[slot]) is null) return;
+                Tools.SelectSettler(_inside[slot]);
+                RequestRefresh();
+            });
+        }
+    }
+
+    public override void Bind()
+    {
+        ClearButtons(_trainButtons, "train:");
+        foreach (var unit in Defs.Units)
+        {
+            var id = unit.Id;
+            AddButton(_trainButtons, "train:" + id, unit.Name, () =>
+            {
+                if (Tools.Selected is { } b) { Sim.Enqueue(new TrainSoldierCommand(b, id)); RequestRefresh(); }
+            });
+        }
+    }
+
+    private void RequestSquad()
+    {
+        if (Tools.SelectedSettler is { } sid && World.GetSettler(sid)?.Soldier is { } soldier) SquadRequested?.Invoke(soldier.Squad);
+    }
+
+    /// <summary>Sends a labour command for the selected building.</summary>
+    private void Labour(Func<BuildingId, BuildingState, IGameCommand> make)
+    {
+        if (Tools.Selected is { } id && World.GetState(id) is { } state)
+        {
+            Sim.Enqueue(make(id, state));
+            RequestRefresh(); // show the result as soon as the command is applied
+        }
+    }
+
+    private void Condition(ConditionTool tool)
+    {
+        if (Tools.Selected is not { } id) return;
+        Sim.Enqueue(new ChangeConditionCommand(id, tool));
+        RequestRefresh();
+    }
+
+    private void NextCrop()
+    {
+        if (Tools.Selected is not { } id || World.GetState(id)?.Field is not { } field) return;
+        var crops = Defs.Crops;
+        var i = crops.ToList().FindIndex(c => c.Id == field.Crop);
+        Sim.Enqueue(new SetFieldCropCommand(id, crops[(i + 1) % crops.Count].Id));
+        RequestRefresh();
+    }
+
+    public override void Refresh()
+    {
+        _showRuinRow = _showRepairRow = _showConditionRow = false;
+        RefreshSelected();
+        _ruinButtons.Visible = _showRuinRow;
+        _repairButtons.Visible = _showRepairRow;
+        _conditionButtons.Visible = _showConditionRow;
+        RefreshInside();
+        var rooms = Tools.RoomsLikeSelected();
+        _roomNav.Visible = rooms.Count > 1;
+        if (Tools.Selected is { } room && _roomNav.Visible)
+            _roomNavLabel.Text = $"{rooms.ToList().IndexOf(room) + 1} з {rooms.Count}";
+    }
+
+    private void RefreshInside()
+    {
+        var w = World;
+        _inside.Clear();
+        if (Tools.Selected is { } id && w.GetBuilding(id) is not null) _inside.AddRange(Tools.PeopleInside(id));
+        _insideTitle.Text = $"Усередині: {_inside.Count}" + (_inside.Count > InsideSlots ? $" (показано {InsideSlots})" : "");
+        for (var i = 0; i < InsideSlots; i++)
+        {
+            var button = Buttons[$"inside:{i}"];
+            var person = i < _inside.Count ? w.GetSettler(_inside[i]) : null;
+            if (person is not null)
+            {
+                button.Text = person.Name;
+                button.TooltipText = $"{person.Name}: {Units.Describe(person.Activity)}";
+            }
+            button.Visible = person is not null;
+        }
+        _insideBox.Visible = _inside.Count > 0;
+    }
+
+    private void RefreshSelected()
+    {
+        var w = World;
+        if (Tools.SelectedSettler is { } sid && w.GetSettler(sid) is { } s)
+            ShowTextOnly(s.Name, PersonText.OfSettler(w, s, Tools.InsideOf(sid)), soldier: s.IsSoldier);
+        else if (Tools.SelectedParty is { } pid && w.Diplomacy.Parties.FirstOrDefault(p => p.Id == pid) is { } party)
+            ShowTextOnly(Units.PartyCaption(w, party), PersonText.OfParty(w, party));
+        else if (Tools.SelectedEnemy is { } eid && w.GetEnemy(eid) is { } enemy)
+            ShowTextOnly(Defs.Enemy(enemy.DefId).Name, PersonText.OfEnemy(w, enemy));
+        else if (Tools.Selected is { } ruinId && w.GetRuin(ruinId) is { } ruin)
+        {
+            ShowTextOnly($"Руїна: {Defs.Building(ruin.DefId).Name}", BuildingText.OfRuin(w, ruin));
+            _showRuinRow = true;
+            Buttons["ruin_clear"].Text = ruin.Clearing is null ? "Розчистити" : "Не розчищати";
+        }
+        else if (Tools.Selected is { } id && w.GetBuilding(id) is { } b && w.GetState(id) is { } state)
+            ShowBuilding(b, state);
+        else Visible = false;
+    }
+
+    /// <summary>A selection without the actions of buildings; <paramref name="soldier"/> shows those of a soldier.</summary>
+    private void ShowTextOnly(string title, string text, bool soldier = false)
+    {
+        _title.Text = title;
+        _body.Text = text;
+        ShowButtons(move: false, demolish: false, labour: false);
+        Buttons["upgrade"].Visible = false;
+        Buttons["crop_next"].Visible = false;
+        _trainButtons.Visible = false;
+        _soldierButtons.Visible = soldier;
+        Visible = true;
+    }
+
+    private void ShowBuilding(Building b, BuildingState state)
+    {
+        var w = World;
+        var defs = w.Defs;
+        var id = b.Id;
+        var def = defs.Building(b.DefId);
+        _title.Text = def.Name;
+        _body.Text = BuildingText.OfBuilding(w, b, state);
+        _soldierButtons.Visible = false;
+        ShowButtons(move: state.Site is not null, demolish: true, labour: state.Site is null && w.WorkersOf(id) > 0);
+        var upgrade = w.CheckUpgrade(id);
+        Buttons["upgrade"].Visible = upgrade is UpgradeError.None or UpgradeError.Locked;
+        Buttons["upgrade"].Disabled = upgrade != UpgradeError.None;
+        Buttons["upgrade"].Text = $"Покращити до рів. {state.Level + 1}";
+        Buttons["crop_next"].Visible = state.Field is not null && defs.Crops.Count > 1;
+        Buttons["pause_building"].Text = state.Paused ? "Відновити" : "Пауза";
+        _trainButtons.Visible = def.Barracks is not null && state.Site is null;
+        var ages = state.Site is null && (defs.WearDaysOf(def) > 0 || def.Hp > 0);
+        _showRepairRow = ages;
+        foreach (var p in Enum.GetValues<RepairPriority>())
+            Buttons["repair:" + p.ToString().ToLowerInvariant()].SetPressedNoSignal(state.RepairPriority == p);
+        _showConditionRow = ages && w.Creative.Enabled;
+        if (def.Barracks is { } barracksDef)
+            foreach (var unit in defs.Units)
+            {
+                var button = Buttons["train:" + unit.Id];
+                button.Visible = barracksDef.Units.Contains(unit.Id);
+                var locked = !w.Research.IsDone(unit.RequiresTech);
+                button.Disabled = locked;
+                var equipment = unit.Equipment.Count == 0 ? "без спорядження" : string.Join(", ", unit.Equipment.Select(kv => $"{defs.Resource(kv.Key).Name} {kv.Value}"));
+                button.TooltipText = locked ? $"Потрібна технологія: {defs.Tech(unit.RequiresTech!).Name}" : $"Навчити: {equipment}";
+            }
+        Visible = true;
+    }
+
+    private void ShowButtons(bool move, bool demolish, bool labour)
+    {
+        Buttons["move"].Visible = move; // only unfinished sites can be moved
+        Buttons["demolish_selected"].Visible = demolish;
+        foreach (var key in new[] { "prio_down", "prio_up", "workers_down", "workers_up", "limit_down", "limit_up", "pause_building" })
+            Buttons[key].Visible = labour;
+    }
+}
