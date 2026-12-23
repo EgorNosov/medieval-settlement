@@ -5,7 +5,7 @@ namespace Settlement.Game.UI.Panels;
 
 /// <summary>
 /// The latest events at the lower left (stage R12c): a click brings the place into view and takes
-/// the line away. The words come from <see cref="EventMessages"/>.
+/// the line away. The words are the history's (<see cref="HistoryReader"/>).
 /// </summary>
 public sealed partial class FeedPanel : HudPanel
 {
@@ -74,12 +74,7 @@ public sealed partial class FeedPanel : HudPanel
     {
         if (slot >= Feed.Items.Count) return;
         var m = Feed.Items[slot];
-        if (m.Place is { } place)
-        {
-            Tools.LookAt(place.Now(World));
-            if (place.Settler is { } s && World.GetSettler(s) is not null) Tools.SelectSettler(s);
-            else if (place.Building is { } b) Tools.ShowBuilding(b);
-        }
+        if (m.Place is { } place) ShowPlace(place);
         Feed.Remove(m.Id);
         Refresh();
     }

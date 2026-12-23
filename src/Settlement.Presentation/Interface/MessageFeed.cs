@@ -1,20 +1,36 @@
 using Settlement.Core.Geometry;
-using Settlement.Simulation.Buildings;
-using Settlement.Simulation.Population;
+using Settlement.Simulation.Threats;
 using Settlement.Simulation.World;
 
 namespace Settlement.Presentation.Interface;
 
-/// <summary>Where something happened: a point, and what to follow from there while it still exists.</summary>
-public sealed record FeedPlace(Vec2 At, BuildingId? Building = null, SettlerId? Settler = null, int? Raid = null)
+/// <summary>Following what an event was about.</summary>
+public static class EventPlaces
 {
     /// <summary>Where to look now: raiders and people walk on.</summary>
-    public Vec2 Now(GameWorld w)
+    public static Vec2 Now(this EventPlace place, GameWorld w)
     {
-        if (Settler is { } s && w.GetSettler(s) is { } settler) return settler.Position;
-        if (Raid is { } raid && w.Enemies.Where(e => e.Raid == raid).OrderBy(e => e.Id).FirstOrDefault() is { } enemy) return enemy.Position;
-        if (Building is { } b && w.GetBuilding(b) is { } building) return building.Position;
-        return At;
+        if (place.Settler is { } s && w.GetSettler(s) is { } settler) return settler.Position;
+        if (place.Raid is { } raid && w.Enemies.Where(e => e.Raid == raid).OrderBy(e => e.Id).FirstOrDefault() is { } enemy) return enemy.Position;
+        if (place.Building is { } b && w.GetBuilding(b) is { } building) return building.Position;
+        return place.At;
+    }
+}
+
+/// <summary>What the history has gained since it was last asked (stage R12d).</summary>
+public sealed class HistoryReader(GameWorld world)
+{
+    private long _seen = world.LogSerial;
+
+    /// <summary>New lines, oldest first. A line that only counted up again is new too.</summary>
+    public IReadOnlyList<LogEntry> News()
+    {
+        if (world.LogSerial == _seen) return [];
+        var news = new List<LogEntry>();
+        for (var i = world.EventLog.Count - 1; i >= 0 && world.EventLog[i].Serial > _seen; i--) news.Add(world.EventLog[i]);
+        news.Reverse();
+        _seen = world.LogSerial;
+        return news;
     }
 }
 
@@ -28,7 +44,7 @@ public sealed class FeedMessage(int id, string key, string text, bool bad)
     public bool Bad { get; } = bad;
     public int Count { get; internal set; } = 1;
     public double SecondsLeft { get; internal set; }
-    public FeedPlace? Place { get; internal set; }
+    public EventPlace? Place { get; internal set; }
 }
 
 /// <summary>
@@ -45,22 +61,27 @@ public sealed class MessageFeed(int lines, double seconds)
 
     /// <summary>
     /// Adds a message. One with the same <paramref name="key"/> still on the screen is counted up,
-    /// takes the new words and place and stays for the whole time again. When there is no room the
+    /// takes the new words and place and stays for the whole time again (<paramref name="count"/>: the
+    /// number is known already). When there is no room the
     /// oldest harmless line goes first.
     /// </summary>
-    public void Add(string key, string text, FeedPlace? place = null, bool bad = false)
+    public void Add(string key, string text, EventPlace? place = null, bool bad = false, int? count = null)
     {
         if (_items.FirstOrDefault(m => m.Key == key) is { } same)
         {
             same.Text = text;
             same.Place = place ?? same.Place;
-            same.Count++;
+            same.Count = count ?? same.Count + 1;
             same.SecondsLeft = seconds;
             return;
         }
         while (_items.Count >= lines) _items.Remove(_items.FirstOrDefault(m => !m.Bad) ?? _items[0]);
-        _items.Add(new FeedMessage(_nextId++, key, text, bad) { SecondsLeft = seconds, Place = place });
+        _items.Add(new FeedMessage(_nextId++, key, text, bad) { SecondsLeft = seconds, Place = place, Count = count ?? 1 });
     }
+
+    /// <summary>Tells a line of the history. Lines that may share one there share one here.</summary>
+    public void Add(LogEntry entry) =>
+        Add(entry.Joins ? entry.EventId : entry.EventId + entry.Text, entry.Text, entry.Place, entry.Bad, entry.Joins ? entry.Count : null);
 
     public void Remove(int id) => _items.RemoveAll(m => m.Id == id);
     public void Clear() => _items.Clear();

@@ -27,6 +27,18 @@ public partial class FactionMarkerView : Node2D
         return new FactionMarkerView { _colour = colour, _label = settlement, _size = size };
     }
 
+    private bool _far;
+    /// <summary>Seen from afar: the name is written by <see cref="FarMarksView"/>, over the woods.</summary>
+    public bool Far
+    {
+        get => _far;
+        set { if (_far == value) return; _far = value; _marks?.QueueRedraw(); }
+    }
+
+    /// <summary>The name with the war, and its colour.</summary>
+    public string Caption => _war ? _label + " (війна)" : _label;
+    public Color CaptionColour => _war ? new Color(1f, 0.5f, 0.4f) : Colors.White;
+
     public void SetWar(bool war)
     {
         if (war == _war) return;
@@ -74,11 +86,10 @@ public partial class FactionMarkerView : Node2D
     /// <summary>The camp's name: not darkened by the scene light.</summary>
     private void DrawMarks(Marks m)
     {
+        if (_far) return;
         var half = _size / 2.0;
-        Vector2 At(double x, double y, double z = 0) => Units.ScreenOffset(new Vec2(x, y), z);
         var font = ThemeDB.FallbackFont;
-        var text = _war ? _label + " (війна)" : _label;
-        var width = font.GetStringSize(text, HorizontalAlignment.Left, -1, 13).X;
-        m.DrawString(font, new Vector2(-width / 2, At(half, half).Y + 14), text, HorizontalAlignment.Left, -1, 13, _war ? new Color(1f, 0.5f, 0.4f) : Colors.White);
+        var width = font.GetStringSize(Caption, HorizontalAlignment.Left, -1, 13).X;
+        m.DrawString(font, new Vector2(-width / 2, Units.ScreenOffset(new Vec2(half, half)).Y + 14), Caption, HorizontalAlignment.Left, -1, 13, CaptionColour);
     }
 }

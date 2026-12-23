@@ -72,11 +72,13 @@ public sealed class EventSystem : ISimulationSystem
     internal static bool Trigger(SimContext c, EventDef e, DeterministicRng rng)
     {
         var w = c.World;
+        var text = e.Message;
+        EventPlace? place = null;
         var done = e.Kind switch
         {
-            ThreatKind.Raid => SpawnRaid(c, e),
+            ThreatKind.Raid => SpawnRaid(c, e, out place),
             ThreatKind.Disease => Infect(c, e, rng),
-            ThreatKind.Fire => Lightning(c, rng),
+            ThreatKind.Fire => Lightning(c, rng, out place),
             ThreatKind.Hail => Hail(w, e),
             ThreatKind.Migrants => Migrants(c, e),
             _ => false,
@@ -84,7 +86,8 @@ public sealed class EventSystem : ISimulationSystem
         if (!done) return false;
         w.EventLastDay[e.Id] = w.Day;
         w.LastThreatDay = w.Day;
-        w.Log(e.Id, e.Message);
+        if (place?.Building is { } struck && w.GetBuilding(struck) is { } b) text += $" ({w.Defs.Building(b.DefId).Name})";
+        w.Log(e.Id, text, place, bad: e.Kind != ThreatKind.Migrants);
         c.Events.Publish(new ThreatStarted(e.Id, e.Message));
         return true;
     }
@@ -100,12 +103,14 @@ public sealed class EventSystem : ISimulationSystem
     private static int FreeBeds(GameWorld w) =>
         w.Buildings.Where(b => w.IsComplete(b.Id)).Sum(b => Math.Max(0, w.BedsOf(b.Id) - w.GetState(b.Id)!.Residents.Count));
 
-    private static bool SpawnRaid(SimContext c, EventDef e)
+    private static bool SpawnRaid(SimContext c, EventDef e, out EventPlace? place)
     {
         var w = c.World;
+        place = null;
         if (w.EdgeEntry(Heart(w)) is not { } entry) return false;
         var count = e.Count + (e.CountPerSettlers > 0 ? w.SettlerCount / e.CountPerSettlers : 0);
         var raid = w.StartRaid(e.Id, e.Enemy!, entry, count, c.Tick * c.Dt);
+        place = new EventPlace(entry, Raid: raid.Id);
         foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));
         c.Events.Publish(new RaidArrived(raid.Id, e.Id, e.Enemy!, count));
         return true;
@@ -129,13 +134,15 @@ public sealed class EventSystem : ISimulationSystem
         return infected > 0;
     }
 
-    private static bool Lightning(SimContext c, DeterministicRng rng)
+    private static bool Lightning(SimContext c, DeterministicRng rng, out EventPlace? place)
     {
         var w = c.World;
+        place = null;
         var targets = FireTargets(w).ToList();
         if (targets.Count == 0) return false;
         var b = targets[rng.NextInt(0, targets.Count)];
         if (!w.Ignite(b.Id)) return false;
+        place = new EventPlace(b.Position, b.Id);
         c.Events.Publish(new LightningStruck(b.Id));
         c.Events.Publish(new FireStarted(b.Id));
         return true;

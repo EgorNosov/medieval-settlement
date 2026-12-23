@@ -377,6 +377,10 @@ Persistence: Snapshot, SaveFile, SaveStore
   ресурсу з його речі в `interiors.json` (або з розділу `icons`), значок будівлі — з її архітектури; `PanelArt` — пергамент,
   рамки й дошки; `StockWatch` рахує, на скільки днів стане запасу. Усе — чисті функції без Godot. `game/src/UI/UiArt`
   лише перетворює їх на текстури й `Theme`.
+* **Історія поселення** (`Simulation/Engine/Chronicle`, Р12d): підписана на події, пише рядки `GameWorld.EventLog` із місцем
+  (`EventPlace`); більше нічого не змінює. Гра читає нове через `HistoryReader`: стрічка, журнал і камера мають одне джерело.
+* **Карта й фільтри** (`Presentation/Interface`, Р12d): `MapFilters`, `MarkClusters`, `MinimapProjection`, `IdleWatch`, `AlarmCamera` —
+  чисті функції з тестами; `Minimap`, `FarMarksView` і `BuildingView` лише малюють.
 * **Панелі вибраного** (Р12c): `BuildingText` і `PersonText` повертають `PanelInfo` (головне, смужки, розділи), `InfoView` показує
   його однаково у вибраному й закріпленому. Хто з панелей видимий, вирішує `Hud.Arrange` за чистою функцією `PanelLayout`.
   `EventMessages` перетворює події симуляції на рядки `MessageFeed` (час справжній, у збереження не входить);

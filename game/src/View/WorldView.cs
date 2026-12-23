@@ -6,6 +6,7 @@ using Settlement.Game.Bridge;
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Presentation.Buildings;
+using Settlement.Presentation.Interface;
 using Settlement.Presentation.Interiors;
 using Settlement.Presentation.Light;
 using Settlement.Presentation.Seasons;
@@ -82,6 +83,31 @@ public partial class WorldView : Node2D
 
     /// <summary>Whether "!" marks are drawn over buildings with problems (the showcase hides them).</summary>
     public bool ShowWarnings { get; set; } = true;
+
+    private FarMarksView _farMarks = null!;
+    private readonly List<Vec2> _warningsAt = [];
+    /// <summary>Gathered marks of the map seen from afar (stage R12d).</summary>
+    public FarMarksView FarMarks => _farMarks;
+    /// <summary>The camera is so far that bars and captions are hidden and marks gather.</summary>
+    public bool Far { get; private set; }
+
+    /// <summary>What the colour of the buildings tells now (stage R12d).</summary>
+    public MapFilter Filter { get; set; }
+    /// <summary>Colour of a building under the filter; null when it says nothing about it.</summary>
+    public Color? FilterColour(BuildingId id) =>
+        MapFilters.Of(_sim.World, id, Filter) is { } value ? FilterColour(value) : null;
+    private Color FilterColour(FilterValue value)
+    {
+        var c = _visuals.Interface.Colours;
+        var (bad, middling, good) = (Units.ToColor(c.Bad), Units.ToColor(c.Accent), Units.ToColor(c.Good).Lightened(0.15f));
+        var share = (float)value.Good;
+        return share < 0.5f ? bad.Lerp(middling, share * 2) : middling.Lerp(good, share * 2 - 1);
+    }
+
+    public FactionMarkerView? GetFactionMarker(string id) => _factionMarkers.GetValueOrDefault(id);
+
+    /// <summary>The whole ground small, for the map in the corner.</summary>
+    public Texture2D Overview() => _terrain.Overview(_sim.World.Defs, new Color(0.16f, 0.36f, 0.55f));
 
     /// <summary>Windmill sails turn rate, radians per game second.</summary>
     private const double SailSpeed = 0.9;
@@ -182,6 +208,8 @@ public partial class WorldView : Node2D
         MoveChild(_weather.LowAir, floraGround.GetIndex() + 1);
         _atmosphere = new Atmosphere { Name = "Atmosphere" };
         AddChild(_atmosphere);
+        _farMarks = Marks.Unshaded(new FarMarksView { Name = "FarMarks", ZIndex = 4 });
+        AddChild(_farMarks);
         _flora.ShadowsToggled += () => _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
     }
 
@@ -346,6 +374,9 @@ public partial class WorldView : Node2D
         var small = glow && (GetViewport()?.GetCamera2D()?.Zoom.X ?? 1f) >= SimplifiedZoom;
         _lightPools.Begin();
         _smoke.Begin();
+        var zoomNow = GetViewport()?.GetCamera2D()?.Zoom.X ?? 1f;
+        Far = zoomNow < _visuals.Interface.FarZoom;
+        _warningsAt.Clear();
         foreach (var b in world.Buildings)
         {
             if (!_buildings.TryGetValue(b.Id, out var view) || world.GetState(b.Id) is not { } state) continue;
@@ -362,10 +393,12 @@ public partial class WorldView : Node2D
                 _lightPools.Add(_visuals.Light.Pool(LightKind.Torch, view.Doorstep, 1, (ulong)b.Id.Value + 7919));
             if (glow && state.Fire > 0) _lightPools.Add(_visuals.Light.Pool(LightKind.Fire, b.Position, state.Fire, (ulong)b.Id.Value));
             view.SiteProgress = state.Site is { } site ? (float)site.Progress : null;
-            view.Warning = !ShowWarnings ? ""
-                : state.Site is not null
-                ? (state.Unreachable ? "!" : "")
-                : Units.IsQuiet(state.Status) ? "" : "!";
+            var warn = ShowWarnings && (state.Site is not null ? state.Unreachable : !Units.IsQuiet(state.Status));
+            view.Warning = warn && !Far ? "!" : "";
+            if (warn && Far) _warningsAt.Add(new Vec2(view.Position.X, view.Position.Y));
+            view.Far = Far;
+            if (MapFilters.Of(world, b.Id, Filter) is { } value) view.SetFilter(FilterColour(value), value.Text);
+            else view.SetFilter(null, "");
             view.Level = state.Level;
             view.SetPeople(state.Residents.Count, world.WorkersOf(b.Id));
             if (view.HasSails) view.SailAngle = _sailAngle + b.Id.Value * 0.7;
@@ -389,6 +422,11 @@ public partial class WorldView : Node2D
                     Units.ToColor(_visuals.Seasons.Snow), Units.ToColor(_visuals.Seasons.Ground.TurnLight));
             }
         }
+
+        _farMarks.Show(_warningsAt, Far ? [.. world.Enemies.Select(e => Units.Iso.Project(e.Position))] : [], zoomNow, _visuals.Interface.ClusterPixels);
+        foreach (var party in _parties.Values) party.Far = Far;
+        foreach (var marker in _factionMarkers.Values) marker.Far = Far;
+        _farMarks.ShowNames(Far ? [.. _factionMarkers.Values.Select(m => (new Vec2(m.Position.X, m.Position.Y), m.Caption, m.CaptionColour))] : [], zoomNow);
 
         // A ruin being cleared shows how far the builders have got (stage R9e).
         foreach (var r in world.Ruins)

@@ -117,13 +117,20 @@ public partial class GameMenus : CanvasLayer
         settings.AddChild(setTitle);
         _settingsBody = new Label();
         settings.AddChild(_settingsBody);
-        AddButton(settings, "set:fullscreen", "Повний екран", () => Change(p => p.Fullscreen = !p.Fullscreen));
-        AddButton(settings, "set:autosave", "Автозбереження", () => Change(p => p.AutosaveDays = GameSettings.Next(GameSettings.AutosaveChoices, p.AutosaveDays)));
-        AddButton(settings, "set:uiscale", "Масштаб інтерфейсу", () => Change(p => p.UiScale = GameSettings.Next(GameSettings.UiScaleChoices, p.UiScale)));
-        AddButton(settings, "set:camspeed", "Швидкість камери", () => Change(p => p.CameraSpeed = GameSettings.Next(GameSettings.CameraSpeedChoices, p.CameraSpeed)));
-        AddButton(settings, "set:night", "Темрява ночі", () => Change(p => p.NightDarkness = GameSettings.Next(GameSettings.NightDarknessChoices, p.NightDarkness)));
-        AddButton(settings, "set:lightning", "Спалахи блискавки", () => Change(p => p.LightningFlash = GameSettings.Next(GameSettings.LightningChoices, p.LightningFlash)));
-        AddButton(settings, "set:interiors", "Інтер'єри", () => Change(p => p.Interiors = !p.Interiors));
+        var choices = new GridContainer { Columns = 2 };
+        choices.AddThemeConstantOverride("h_separation", 10);
+        choices.AddThemeConstantOverride("v_separation", 8);
+        settings.AddChild(choices);
+        AddButton(choices, "set:fullscreen", "Повний екран", () => Change(p => p.Fullscreen = !p.Fullscreen));
+        AddButton(choices, "set:autosave", "Автозбереження", () => Change(p => p.AutosaveDays = GameSettings.Next(GameSettings.AutosaveChoices, p.AutosaveDays)));
+        AddButton(choices, "set:uiscale", "Масштаб інтерфейсу", () => Change(p => p.UiScale = GameSettings.Next(GameSettings.UiScaleChoices, p.UiScale)));
+        AddButton(choices, "set:camspeed", "Швидкість камери", () => Change(p => p.CameraSpeed = GameSettings.Next(GameSettings.CameraSpeedChoices, p.CameraSpeed)));
+        AddButton(choices, "set:night", "Темрява ночі", () => Change(p => p.NightDarkness = GameSettings.Next(GameSettings.NightDarknessChoices, p.NightDarkness)));
+        AddButton(choices, "set:lightning", "Спалахи блискавки", () => Change(p => p.LightningFlash = GameSettings.Next(GameSettings.LightningChoices, p.LightningFlash)));
+        AddButton(choices, "set:interiors", "Інтер'єри", () => Change(p => p.Interiors = !p.Interiors));
+        AddButton(choices, "set:minimap", "Мінікарта", () => Change(p => p.Minimap = !p.Minimap));
+        AddButton(choices, "set:follow", "Камера до тривоги", () => Change(p => p.FollowAlarms = !p.FollowAlarms));
+        foreach (var child in choices.GetChildren()) ((Control)child).SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         AddButton(settings, "set:back", "Назад", () => Show(_back));
     }
 
@@ -220,7 +227,9 @@ public partial class GameMenus : CanvasLayer
             $"Швидкість камери: {_prefs.CameraSpeed:0}\n" +
             $"Темрява ночі: {_prefs.NightDarkness * 100:0}%\n" +
             $"Спалахи блискавки: {(_prefs.LightningFlash >= 1 ? "повні" : _prefs.LightningFlash > 0 ? "м'які" : "вимкнено")}\n" +
-            $"Інтер'єри вибраної будівлі: {(_prefs.Interiors ? "показувати" : "ні")}";
+            $"Інтер'єри вибраної будівлі: {(_prefs.Interiors ? "показувати" : "ні")}\n" +
+            $"Мінікарта: {(_prefs.Minimap ? "показувати" : "ні")}\n" +
+            $"Камера сама показує напади й пожежі: {(_prefs.FollowAlarms ? "так" : "ні")}";
     }
 
     private ulong? ParseSeed() => ulong.TryParse(_seed.Text.Trim(), out var s) && s > 0 ? s : null;

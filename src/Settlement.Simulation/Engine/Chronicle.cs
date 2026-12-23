@@ -1,0 +1,89 @@
+using Settlement.Core.Events;
+using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Commands;
+using Settlement.Simulation.Economy;
+using Settlement.Simulation.Farming;
+using Settlement.Simulation.Military;
+using Settlement.Simulation.Population;
+using Settlement.Simulation.Research;
+using Settlement.Simulation.Threats;
+using Settlement.Simulation.Trade;
+using Settlement.Simulation.World;
+
+namespace Settlement.Simulation.Engine;
+
+/// <summary>
+/// Writes the settlement's history (stage R12d): turns domain events into lines of
+/// <see cref="GameWorld.EventLog"/> with their places. Raids, random events and diplomacy are
+/// written by their own systems. The events come at the end of each step, so the history does not
+/// depend on who watches the game. Changes nothing but the history.
+/// </summary>
+public sealed class Chronicle
+{
+    private readonly GameWorld _w;
+    private BuildingId? _struck;
+
+    public Chronicle(GameWorld world, EventBus events)
+    {
+        _w = world;
+        // Lightning is told by its event; the fire it lit is the same news.
+        events.Subscribe<LightningStruck>(e => _struck = e.Id);
+        events.Subscribe<FireStarted>(e =>
+        {
+            var told = _struck == e.Id;
+            _struck = null;
+            if (!told && _w.GetBuilding(e.Id) is { } b) Bad(FireEvent, $"Пожежа: {Name(b.DefId)}", At(e.Id));
+        });
+        events.Subscribe<BuildingDestroyed>(e => Bad("destroyed", $"Знищено: {Name(e.DefId)} ({CauseName(_w, e.Cause)})", At(e.Id)));
+        events.Subscribe<SettlerDied>(e => Bad("died", $"Помер(ла) {e.Name}: {CauseName(_w, e.Cause)}", new EventPlace(e.Position)));
+        events.Subscribe<SettlerFellSick>(e =>
+        {
+            if (_w.GetSettler(e.Id) is { } s) Bad("sick", $"Хворіє {s.Name}: {_w.Defs.Disease(e.Disease).Name.ToLowerInvariant()}", At(s));
+        });
+        events.Subscribe<FamineChanged>(e => { if (e.Famine) Bad("famine", "Голод! Їжі не вистачає", null); });
+        events.Subscribe<SettlerArrived>(e => Good("arrived", $"Новий мешканець: {e.Settler.Name}", At(e.Settler)));
+        events.Subscribe<SoldierTrained>(e =>
+        {
+            if (_w.GetSettler(e.Settler) is { } s) Good("trained", $"Навчено: {s.Name} ({_w.Defs.Unit(e.Unit).Name.ToLowerInvariant()})", At(s));
+        });
+        // In the creative game everything stands at once: no news.
+        events.Subscribe<BuildingCompleted>(e =>
+        {
+            if (!_w.Creative.Enabled && _w.GetBuilding(e.Id) is { } b) Good("built:" + b.DefId, $"Збудовано: {Name(b.DefId)}", At(e.Id));
+        });
+        events.Subscribe<BuildingUpgraded>(e =>
+        {
+            if (!_w.Creative.Enabled && _w.GetBuilding(e.Id) is { } b) Good("upgraded:" + b.DefId, $"Покращено до рівня {e.Level}: {Name(b.DefId)}", At(e.Id));
+        });
+        events.Subscribe<CropRipe>(e => Good("ripe:" + e.Crop, $"Дозріло: {_w.Defs.Crop(e.Crop).Name}", At(e.Field)));
+        events.Subscribe<CropLost>(e => Bad("lost:" + e.Crop, $"Урожай загинув: {_w.Defs.Crop(e.Crop).Name}", At(e.Field)));
+        events.Subscribe<TechResearched>(e => { if (!_w.Creative.Enabled) Good("tech:" + e.Tech, $"Досліджено: {_w.Defs.Tech(e.Tech).Name}", null); });
+        events.Subscribe<CaravanSpawned>(e => Good("caravan", "Іде торговий караван", new EventPlace(e.Caravan.Position, e.Caravan.Post)));
+    }
+
+    /// <summary>EventId of a fire that lightning did not light.</summary>
+    public const string FireEvent = "fire";
+
+    private void Good(string id, string text, EventPlace? place) => _w.Log(id, text, place, join: true);
+    private void Bad(string id, string text, EventPlace? place) => _w.Log(id, text, place, bad: true, join: true);
+
+    private string Name(string def) => _w.Defs.Building(def).Name;
+    private static EventPlace At(Settler s) => new(s.Position, Settler: s.Id);
+    private EventPlace? At(BuildingId id) =>
+        _w.GetBuilding(id) is { } b ? new EventPlace(b.Position, id) : _w.GetRuin(id) is { } r ? new EventPlace(r.Position, id) : null;
+
+    /// <summary>What killed a settler or destroyed a building, in words.</summary>
+    public static string CauseName(GameWorld w, string cause)
+    {
+        var defs = w.Defs;
+        if (cause == BuildingDestroyed.Fire) return "пожежа";
+        if (cause == BuildingDestroyed.Decay) return "занепад";
+        if (cause == BuildingDestroyed.Storm) return "буря";
+        if (cause == DebugWreckBuildingCommand.Cause) return "налагодження";
+        if (cause == ChangeConditionCommand.Cause) return "творчий інструмент";
+        if (defs.Threats.Enemies.FirstOrDefault(e => e.Id == cause) is { } enemy) return enemy.Name.ToLowerInvariant();
+        if (defs.Threats.Diseases.FirstOrDefault(d => d.Id == cause) is { } disease) return disease.Name.ToLowerInvariant();
+        if (defs.TryGetNeedIndex(cause, out var need)) return "брак: " + defs.Needs[need].Name.ToLowerInvariant();
+        return cause;
+    }
+}

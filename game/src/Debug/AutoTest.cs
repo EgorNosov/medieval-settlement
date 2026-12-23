@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using Settlement.Presentation.Interface;
 using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
@@ -563,6 +564,7 @@ public partial class AutoTest : Node
         Check("resume button restarts it", !state.Paused);
 
         await CheckPanels(world, shed.Id);
+        await CheckMap(world);
 
         // ---- Settler needs ----
         var settler = world.Settlers.First();
@@ -925,13 +927,17 @@ public partial class AutoTest : Node
         await ClickButton("trade_sell");
         await Step();
         // Keep nothing back: the caravan may buy all the wood.
+        var amounts = new List<int?>();
         for (var i = 0; i < 40 && world.TradeOrders.GetValueOrDefault("wood")?.Amount > 0; i++)
         {
+            amounts.Add(world.TradeOrders["wood"].Amount);
+            // The panel may grow under the mouse, and the click then lands on the neighbour that turns the goods.
+            while (hud.TradeResource != "wood") await ClickButton("trade_next");
             await ClickButton("trade_amount_down");
             await Step();
         }
         var order = world.TradeOrders.GetValueOrDefault("wood");
-        Check("trade panel sets a sell order", order is { Mode: Settlement.Simulation.Trade.TradeMode.Sell, Amount: 0 }, $"{order}");
+        Check("trade panel sets a sell order", order is { Mode: Settlement.Simulation.Trade.TradeMode.Sell, Amount: 0 }, $"{order} after {string.Join(", ", amounts)}, panel on {hud.TradeResource}");
         var coins0 = world.StockTotal("coins");
         var trade0 = world.LastTrade; // a caravan may already have called while the field ripened
         var came = await StepUntil(() => world.Caravans.Count > 0, 20000);
@@ -1064,10 +1070,28 @@ public partial class AutoTest : Node
         Check("soldiers kill wolves", killed > 0, $"killed {killed}");
         await ClickButton("log");
         await Frames(15);
-        Check("event log shows the raid", hud.LogPanel.Visible && hud.LogBody.Text.Contains("вовча зграя") && hud.LogBody.Text.Contains("Напад відбито"), hud.LogBody.Text);
+        Check("event log shows the raid", hud.LogPanel.Visible && hud.LogText.Contains("вовча зграя") && hud.LogText.Contains("Напад відбито"), hud.LogText);
+        var told = -1;
+        for (var i = 0; i < hud.LogShown.Count && told < 0; i++)
+            if (hud.LogShown[i]?.Place is { Raid: null, Settler: null }) told = i;
+        if (told < 0) Fail("a line of the history with a place", hud.LogText);
+        else
+        {
+            var place = hud.LogShown[told]!.Place!;
+            cam.CenterOn(Bridge.Units.ToScreen(new Vec2(world.Map.WorldWidth / 2, 10)));
+            await ClickButton($"log:{told}");
+            await Frames(3);
+            Check("a click on a line of the history shows its place", _main.Tools.ScreenToWorld(GetViewport().GetVisibleRect().Size / 2).DistanceTo(place.Now(world)) < 3,
+                $"{hud.LogShown[told]} at {_main.Tools.ScreenToWorld(GetViewport().GetVisibleRect().Size / 2)}");
+        }
+        await Shot("21b_history");
         await ClickButton("log");
 
         // ---- Fire ----
+        await ToggleFollow();
+        Check("the camera may turn to alarms", hud.FollowAlarms && _main.Settings.FollowAlarms);
+        cam.CenterOn(Bridge.Units.ToScreen(new Vec2(world.Map.WorldWidth / 2, 10)));
+        await Frames(2);
         await TapKey(Key.F9);
         await ClickButton("event:lightning");
         await Step(12);
@@ -1075,6 +1099,10 @@ public partial class AutoTest : Node
         Check("lightning sets a building on fire", burning is not null);
         if (burning is not null)
         {
+            Check("the camera turns to the fire by itself", await WaitFor(() => cam.Position.DistanceTo(Bridge.Units.ToScreen(burning.Position)) < 60, 15),
+                $"{cam.Position} -> {Bridge.Units.ToScreen(burning.Position)}");
+            await ToggleFollow();
+            Check("and no longer when switched off", !hud.FollowAlarms);
             cam.CenterOn(Bridge.Units.ToScreen(burning.Position));
             await Frames(15);
             Check("fire drawn and announced", view.GetBuildingView(burning.Id)!.Fire > 0 && hud.AlertLabel.Text.Contains("Пожежі"), hud.AlertLabel.Text);
@@ -1377,7 +1405,7 @@ public partial class AutoTest : Node
             $"log: {string.Join(" | ", world.EventLog.TakeLast(5).Select(e => e.Text))}");
         await ClickButton("log");
         await Frames(5);
-        Check("the journal tells of the battle", hud.LogBody.Text.Contains("Бій на карті"));
+        Check("the journal tells of the battle", hud.LogText.Contains("Бій на карті"));
         await ClickButton("log");
         a.AtWarWith = b.AtWarWith = null;
         foreach (var p in parties.Where(p => p.Kind == PartyKind.Army)) p.Phase = PartyPhase.Returning;
@@ -1604,6 +1632,10 @@ public partial class AutoTest : Node
         Check("interiors can be switched off", !_main.Settings.Interiors && !_main.WorldView.InteriorsEnabled && menus.SettingsBody.Text.Contains("Інтер'єри вибраної будівлі: ні"), menus.SettingsBody.Text);
         await ClickButton("set:interiors");
         Check("and on again", _main.WorldView.InteriorsEnabled);
+        await ClickButton("set:minimap");
+        Check("the small map can be hidden in the settings", !_main.Hud.MinimapShown && menus.SettingsBody.Text.Contains("Мінікарта: ні"), menus.SettingsBody.Text);
+        await ClickButton("set:minimap");
+        Check("the camera leaves the player alone unless told", !_main.Settings.FollowAlarms && menus.SettingsBody.Text.Contains("напади й пожежі: ні"), menus.SettingsBody.Text);
         await ClickButton("set:back");
         Check("settings return to the game menu", menus.Current == GameMenus.Screen.Game);
 
@@ -2092,6 +2124,97 @@ public partial class AutoTest : Node
         Check("a second click closes it", !hud.ResourcePanel.Visible);
     }
 
+    private async Task ToggleFollow()
+    {
+        await TapKey(Key.F10); // Esc would first drop the selection
+        await ClickButton("game:settings");
+        await ClickButton("set:follow");
+        await ClickButton("set:back");
+        await ClickButton("game:resume");
+        await Frames(3);
+    }
+
+    /// <summary>Stage R12d: the small map, the filters, marks seen from afar, idle hands.</summary>
+    private async Task CheckMap(GameWorld world)
+    {
+        var hud = _main.Hud;
+        var view = _main.WorldView;
+        var cam = _main.Camera;
+        var (zoomWas, at) = (cam.Zoom, cam.Position);
+        var small = hud.Map.Minimap;
+        Vector2 OnSmall(Vec2 p) => GetViewport().GetFinalTransform() * (small.GetGlobalRect().Position + Bridge.Units.ToGodot(small.Projection.ToMap(p)));
+        Vec2 Middle() => _main.Tools.ScreenToWorld(GetViewport().GetVisibleRect().Size / 2);
+
+        var goal = new Vec2(world.Map.WorldWidth * 0.6, world.Map.WorldHeight * 0.45);
+        await ClickScreen(OnSmall(goal));
+        await Frames(3);
+        var metre = 1 / small.Projection.Scale;
+        Check("a click on the small map moves the camera", Middle().DistanceTo(goal) < 3 * metre, $"{Middle()} for {goal}");
+        Check("its frame stands around what the camera shows",
+            small.Frame.GetCenter().DistanceTo(Bridge.Units.ToGodot(small.Projection.ToMap(Middle()))) < 1.5f && small.Frame.Size.X > 4, $"{small.Frame}");
+        await ClickButton("map:toggle");
+        await Frames(3);
+        Check("the small map can be hidden", !small.IsVisibleInTree() && !_main.Settings.Minimap && hud.Buttons["filter:wear"].IsVisibleInTree());
+        await ClickButton("map:toggle");
+        await Frames(3);
+        Check("and shown again", small.IsVisibleInTree() && _main.Settings.Minimap);
+
+        cam.Zoom = Vector2.One;
+        cam.CenterOn(Bridge.Units.ToScreen(world.Storages().First().Building.Position));
+        foreach (var (key, filter) in new[] { ("filter:wear", MapFilter.Wear), ("filter:mood", MapFilter.Mood), ("filter:stock", MapFilter.Stock) })
+        {
+            await ClickButton(key);
+            await Frames(3);
+            var wrong = world.Buildings.Where(b => view.GetBuildingView(b.Id)!.FilterColour.HasValue != MapFilters.Of(world, b.Id, filter).HasValue).ToList();
+            Check($"{key} colours the buildings it concerns", view.Filter == filter && wrong.Count == 0
+                && (filter == MapFilter.Mood || world.Buildings.Any(b => view.FilterColour(b.Id) is not null)), // nobody may have a home yet
+               
+                $"{view.Filter}, wrong {wrong.Count}");
+            await Shot("12d_" + key.Replace(':', '_'));
+        }
+        await ClickButton("filter:stock");
+        await Frames(3);
+        Check("a second click takes the colours off", view.Filter == MapFilter.None && world.Buildings.All(b => view.GetBuildingView(b.Id)!.FilterColour is null));
+
+        // From afar: every warning is in some mark, and no two marks lie on each other.
+        cam.Zoom = new Vector2(cam.MinZoom, cam.MinZoom);
+        await Frames(4);
+        var warned = world.Buildings.Count(b => world.GetState(b.Id) is { } st && (st.Site is not null ? st.Unreachable : !Bridge.Units.IsQuiet(st.Status)));
+        var marks = view.FarMarks.Warnings;
+        Check("from afar near warnings gather into one", view.Far && marks.Sum(m => m.Count) == warned && marks.Count <= warned
+            && world.Buildings.All(b => view.GetBuildingView(b.Id)!.Warning == ""), $"{warned} warnings in {marks.Count} marks");
+        Check("names of the camps stand over the woods", view.FarMarks.Names.Select(n => n.Text).Order().SequenceEqual(world.Diplomacy.Factions.Select(f => view.GetFactionMarker(f.Id)!.Caption).Order()));
+        await Shot("12e_far");
+        cam.Zoom = Vector2.One;
+        await Frames(4);
+        Check("near they are as before", !view.Far && view.FarMarks.Warnings.Count == 0 && view.FarMarks.Names.Count == 0);
+
+        var idle = IdleWatch.People(world);
+        if (idle.Count > 0)
+        {
+            await Frames(15);
+            await ClickButton("idle:people");
+            var first = _main.Tools.SelectedSettler;
+            await Frames(3);
+            Check("the button shows somebody without work", first is { } id && idle.Contains(id) && Middle().DistanceTo(world.GetSettler(id)!.Position) < 5, $"{first} of {idle.Count}");
+            await ClickButton("idle:people");
+            Check("and the next one with the next click", idle.Count == 1 || _main.Tools.SelectedSettler is { } next && next != first, $"{first} -> {_main.Tools.SelectedSettler}");
+        }
+        else Check("nobody idle, no button", !hud.Buttons["idle:people"].Visible);
+        var standing = IdleWatch.Buildings(world);
+        if (standing.Count > 0)
+        {
+            await Frames(15);
+            await ClickButton("idle:buildings");
+            Check("the button shows a workshop that stands", _main.Tools.Selected is { } b && standing.Contains(b), $"{_main.Tools.Selected}");
+        }
+        await Shot("12f_idle");
+        _main.Tools.ClearSelected();
+        cam.Zoom = zoomWas;
+        cam.CenterOn(at);
+        await Frames(3);
+    }
+
     /// <summary>
     /// Stage R12c: a wrapped line that fits only beside no scroll bar. The bar used to widen the panel, the line
     /// got shorter, the bar went, the line broke again, until the engine ran out of memory within one frame.
@@ -2170,6 +2293,14 @@ public partial class AutoTest : Node
         Check("an arrow shows a stock that shrinks for days", hud.Stock("stone").Trend == -1 && hud.Stock("stone").Hint.Contains("тане"),
             $"{hud.Stock("stone")}; stocks {string.Join(", ", world.Stats.History.TakeLast(days + 1).Select(d => d.Stock.GetValueOrDefault("stone")))}, {before} days before");
         await Shot("33a_trend");
+        await ClickButton("res:stone");
+        await Frames(15);
+        var chart = hud.ResourcePanel.Chart;
+        Check("the stock of the last days is drawn as bars", chart.IsVisibleInTree() && chart.Size.X > 100
+            && chart.Days.SequenceEqual(world.Stats.History.Where(d => d.Stock.ContainsKey("stone")).Select(d => (d.Day, d.Stock["stone"]))), string.Join(", ", chart.Days));
+        await MoveScreen(GetViewport().GetFinalTransform() * chart.GetGlobalRect().GetCenter());
+        await Shot("33b_chart");
+        await ClickButton("res:stone");
     }
 
     /// <summary>No big panel lies on another one or runs off the screen; looked at in every picture taken.</summary>

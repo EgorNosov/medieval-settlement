@@ -71,6 +71,20 @@ public partial class TerrainView : Sprite2D
         _snow = -1;
     }
 
+    /// <summary>The ground small, for the map in the corner: as at the start of the game, the water in its own colour.</summary>
+    public ImageTexture Overview(DefDatabase defs, Color water)
+    {
+        const int side = 384;
+        var small = (Image)_image.Duplicate();
+        small.Resize(side, side, Image.Interpolation.Trilinear);
+        for (var y = 0; y < side; y++)
+            for (var x = 0; x < side; x++)
+                if (defs.Terrains[_map.TerrainAtWorld(new Settlement.Core.Geometry.Vec2((x + 0.5) * _map.WorldWidth / side, (y + 0.5) * _map.WorldHeight / side))].Water)
+                    small.SetPixel(x, y, small.GetPixel(x, y).Lerp(water, 0.75f));
+        small.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(small);
+    }
+
     /// <summary>Lays the baked plant shadows (whole-map opacity texture) on the ground; null or off hides them.</summary>
     public void SetPlantShadows(Texture2D? shadows, bool on)
     {

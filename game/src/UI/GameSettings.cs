@@ -29,6 +29,10 @@ public sealed class GameSettings
     public float LightningFlash { get; set; } = 1f;
     /// <summary>The selected building opens to show its room (stage R11b).</summary>
     public bool Interiors { get; set; } = true;
+    /// <summary>The small map in the corner (stage R12d).</summary>
+    public bool Minimap { get; set; } = true;
+    /// <summary>The camera turns to raids and fires by itself.</summary>
+    public bool FollowAlarms { get; set; }
     /// <summary>Written to disk on change (false for the autotest, which must not touch the player's settings).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool Persistent { get; set; }
 

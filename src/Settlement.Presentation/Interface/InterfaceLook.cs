@@ -22,6 +22,14 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
     public int FeedLines { get; init; } = 4;
     /// <summary>Real seconds a message stays.</summary>
     public double FeedSeconds { get; init; } = 14;
+    /// <summary>Width of the small map, pixels at 100 % interface scale.</summary>
+    public int MinimapWidth { get; init; } = 250;
+    /// <summary>Below this camera zoom bars and small captions go and near marks gather.</summary>
+    public double FarZoom { get; init; } = 0.6;
+    /// <summary>Marks nearer than this on the screen become one with a number.</summary>
+    public double ClusterPixels { get; init; } = 60;
+    /// <summary>Least real seconds between two turns of the camera to an alarm.</summary>
+    public double AlarmSeconds { get; init; } = 20;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -85,8 +93,11 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
         if (trend < 1) errors.Add($"{FileName}: trendDays must be at least 1");
         var (lines, seconds) = (file.Feed?.Lines ?? Default.FeedLines, file.Feed?.Seconds ?? Default.FeedSeconds);
         if (lines is < 1 or > 10 || seconds <= 0) errors.Add($"{FileName}: feed needs 1..10 lines and seconds > 0");
+        var m = file.Map ?? new MapData();
+        var (mini, far, cluster, alarm) = (m.Minimap ?? Default.MinimapWidth, m.FarZoom ?? Default.FarZoom, m.ClusterPixels ?? Default.ClusterPixels, m.AlarmSeconds ?? Default.AlarmSeconds);
+        if (mini is < 100 or > 600 || far < 0 || cluster < 0 || alarm < 0) errors.Add($"{FileName}: map needs minimap 100..600 and no negative numbers");
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
-        return new InterfaceLook(colours, night, resource, building, rules) { TrendDays = trend, FeedLines = lines, FeedSeconds = seconds };
+        return new InterfaceLook(colours, night, resource, building, rules) { TrendDays = trend, FeedLines = lines, FeedSeconds = seconds, MinimapWidth = mini, FarZoom = far, ClusterPixels = cluster, AlarmSeconds = alarm };
     }
 
     private sealed class FileData
@@ -98,6 +109,15 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
         public ScarceData[]? Scarce { get; set; }
         public int? TrendDays { get; set; }
         public FeedData? Feed { get; set; }
+        public MapData? Map { get; set; }
+    }
+
+    private sealed class MapData
+    {
+        public int? Minimap { get; set; }
+        public double? FarZoom { get; set; }
+        public double? ClusterPixels { get; set; }
+        public double? AlarmSeconds { get; set; }
     }
 
     private sealed class FeedData

@@ -3,6 +3,7 @@ using Settlement.Presentation.Interface;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.Economy;
 using Settlement.Simulation.Engine;
+using Settlement.Simulation.Threats;
 
 namespace Settlement.Tests.Presentation;
 
@@ -77,9 +78,9 @@ public class InterfacePanelsTests
     public void EqualEventsBecomeOneLine()
     {
         var feed = new MessageFeed(4, 10);
-        feed.Add("sick", "Захворів Іван", new FeedPlace(new Vec2(1, 1)));
+        feed.Add("sick", "Захворів Іван", new EventPlace(new Vec2(1, 1)));
         feed.Advance(6);
-        feed.Add("sick", "Захворіла Олена", new FeedPlace(new Vec2(2, 2)));
+        feed.Add("sick", "Захворіла Олена", new EventPlace(new Vec2(2, 2)));
         var line = Assert.Single(feed.Items);
         Assert.Equal(2, line.Count);
         Assert.Equal("Захворіла Олена", line.Text);
@@ -109,10 +110,10 @@ public class InterfacePanelsTests
         var w = new GameSimulation(TestData.Defs, 7).World;
         var s = w.Settlers.First();
         var gone = new Vec2(3, 4);
-        Assert.Equal(s.Position, new FeedPlace(gone, Settler: s.Id).Now(w));
-        Assert.Equal(gone, new FeedPlace(gone, Raid: 99).Now(w));
+        Assert.Equal(s.Position, new EventPlace(gone, Settler: s.Id).Now(w));
+        Assert.Equal(gone, new EventPlace(gone, Raid: 99).Now(w));
         var b = w.Buildings.First();
-        Assert.Equal(b.Position, new FeedPlace(gone, Building: b.Id).Now(w));
+        Assert.Equal(b.Position, new EventPlace(gone, Building: b.Id).Now(w));
     }
 
     [Fact]

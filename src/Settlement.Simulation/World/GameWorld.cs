@@ -1211,10 +1211,26 @@ public sealed class GameWorld
         return best;
     }
 
-    /// <summary>Writes a line into the event history, dropping the oldest beyond the log size.</summary>
-    internal void Log(string eventId, string text)
+    /// <summary>Serial of the last line written into the history (0 = none since the start or loading).</summary>
+    public long LogSerial { get; private set; }
+
+    /// <summary>
+    /// Writes a line into the settlement's history, dropping the oldest beyond the log size. With
+    /// <paramref name="join"/> an equal event of the same day (a wall of thirty segments, a
+    /// famine's dead) becomes one line with a count.
+    /// </summary>
+    internal void Log(string eventId, string text, EventPlace? place = null, bool bad = false, bool join = false)
     {
-        EventLog.Add(new LogEntry(Day, eventId, text));
+        var count = 1;
+        if (join)
+            for (var i = EventLog.Count - 1; i >= 0 && EventLog[i].Day == Day; i--)
+            {
+                if (EventLog[i].EventId != eventId) continue;
+                count += EventLog[i].Count;
+                EventLog.RemoveAt(i);
+                break;
+            }
+        EventLog.Add(new LogEntry(Day, eventId, text) { Place = place, Bad = bad, Count = count, Joins = join, Serial = ++LogSerial });
         while (EventLog.Count > Defs.Threats.LogSize) EventLog.RemoveAt(0);
     }
 

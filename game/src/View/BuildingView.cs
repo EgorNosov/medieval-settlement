@@ -788,8 +788,30 @@ public partial class BuildingView : Node2D
     /// Selection, bars, hints, flames and warnings over the building: not darkened by the scene
     /// light (the flames give light of their own).
     /// </summary>
+    private Color? _filterColour;
+    private string _filterText = "";
+    private bool _far;
+
+    /// <summary>Colour and number of the map filter over the building; null = none (stage R12d).</summary>
+    public void SetFilter(Color? colour, string text)
+    {
+        if (colour == _filterColour && text == _filterText) return;
+        (_filterColour, _filterText) = (colour, text);
+        _marks?.QueueRedraw();
+    }
+    public Color? FilterColour => _filterColour;
+
+    /// <summary>Seen from afar: bars, numbers and the small captions go.</summary>
+    public bool Far
+    {
+        get => _far;
+        set { if (_far == value) return; _far = value; _marks?.QueueRedraw(); }
+    }
+
     private void DrawMarks(Marks m)
     {
+        if (_filterColour is { } tint && _hull.Length > 2)
+            m.DrawColoredPolygon([.. _hull.Select(v => Units.ToGodot(v) - Position)], tint with { A = 0.6f });
 
         // An opened building needs no outline of its body: the room itself shows which one it is,
         // and its ground outline stays.
@@ -805,6 +827,8 @@ public partial class BuildingView : Node2D
 
         var barWidth = Mathf.Max(halfWidth * 1.2f, 16);
         var barY = top - 8;
+        if (_far) DrawFire(m, top, halfWidth);
+        if (_far) return;
         if (_siteProgress is { } progress && _ghost == GhostState.None)
         {
             DrawBar(m, barY, barWidth, progress, new Color(0.95f, 0.8f, 0.3f));
@@ -841,6 +865,29 @@ public partial class BuildingView : Node2D
             }
         }
 
+        DrawFire(m, top, halfWidth);
+        if (_filterText.Length > 0)
+        {
+            var fw = font.GetStringSize(_filterText, HorizontalAlignment.Left, -1, 13).X;
+            var at = new Vector2(-fw / 2, top / 2 + 5);
+            m.DrawStringOutline(font, at, _filterText, HorizontalAlignment.Left, -1, 13, 4, Colors.Black);
+            m.DrawString(font, at, _filterText, HorizontalAlignment.Left, -1, 13, Colors.White);
+        }
+
+        if (_badge.Length > 0 && _ghost == GhostState.None)
+            m.DrawString(font, new Vector2(halfWidth + 2, top + 10), _badge, HorizontalAlignment.Left, -1, 11, new Color(0.8f, 0.9f, 1f));
+
+        if (_warning.Length > 0 && _ghost == GhostState.None)
+        {
+            var ws = font.GetStringSize(_warning, HorizontalAlignment.Left, -1, 16).X;
+            var pos = new Vector2(-ws / 2, barY - 6);
+            m.DrawCircle(pos + new Vector2(ws / 2, -5), 10, new Color(0.15f, 0.05f, 0.0f, 0.8f));
+            m.DrawString(font, pos, _warning, HorizontalAlignment.Left, -1, 16, new Color(1f, 0.45f, 0.2f));
+        }
+    }
+
+    private void DrawFire(Marks m, float top, float halfWidth)
+    {
         if (_ghost == GhostState.None && _fire > 0)
         {
             // Orange-yellow tongues over the roof, more and taller as the fire grows.
@@ -854,17 +901,6 @@ public partial class BuildingView : Node2D
                 m.DrawColoredPolygon([new Vector2(x - 5, baseY), new Vector2(x + 5, baseY), new Vector2(x, baseY - h)], new Color(0.95f, 0.45f, 0.1f, 0.9f));
                 m.DrawColoredPolygon([new Vector2(x - 2, baseY), new Vector2(x + 2, baseY), new Vector2(x, baseY - h * 0.6f)], new Color(1f, 0.85f, 0.3f, 0.95f));
             }
-        }
-
-        if (_badge.Length > 0 && _ghost == GhostState.None)
-            m.DrawString(font, new Vector2(halfWidth + 2, top + 10), _badge, HorizontalAlignment.Left, -1, 11, new Color(0.8f, 0.9f, 1f));
-
-        if (_warning.Length > 0 && _ghost == GhostState.None)
-        {
-            var ws = font.GetStringSize(_warning, HorizontalAlignment.Left, -1, 16).X;
-            var pos = new Vector2(-ws / 2, barY - 6);
-            m.DrawCircle(pos + new Vector2(ws / 2, -5), 10, new Color(0.15f, 0.05f, 0.0f, 0.8f));
-            m.DrawString(font, pos, _warning, HorizontalAlignment.Left, -1, 16, new Color(1f, 0.45f, 0.2f));
         }
     }
 

@@ -46,6 +46,7 @@ public sealed class GameSimulation
             new SettlerSystem(), new MilitarySystem(), new EnemySystem(), new PartySystem(), new CaravanSystem(), new CreativeSystem(),
         ]);
         if (applyStart) ApplyStart();
+        _ = new Chronicle(World, Events); // after the start: the founding camp is no news
         // Combinations are derived from the buildings: known right away, also for a loaded world.
         ComboRules.Refresh(World);
     }

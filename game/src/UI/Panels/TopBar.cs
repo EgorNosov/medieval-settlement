@@ -1,6 +1,8 @@
 using Godot;
 using Settlement.Presentation.Interface;
 using Settlement.Presentation.Weather;
+using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Population;
 
 namespace Settlement.Game.UI.Panels;
 
@@ -71,6 +73,8 @@ public sealed partial class TopBar : HudPanel
                      ("log", "Журнал"), ("stats", "Статистика"), ("combos", "Комбінації"), ("creative", "Творчість") })
             AddButton(alertRow, key, text, () => PanelRequested?.Invoke(key));
         AddButton(alertRow, "newmap", "Нова карта", () => NewMapRequested?.Invoke());
+        AddButton(alertRow, "idle:people", "", () => ShowIdle(ref _lastPerson, IdleWatch.People(World), Tools.ShowSettler), "Люди без роботи: клік показує наступного");
+        AddButton(alertRow, "idle:buildings", "", () => ShowIdle(ref _lastBuilding, IdleWatch.Buildings(World), Tools.ShowBuilding), "Майстерні, що стоять: клік показує наступну");
         _alert = AddLabel(alertRow, "");
         _alert.Name = "Alert";
         _alert.AddThemeColorOverride("font_color", Shell.Art.Bad);
@@ -80,8 +84,31 @@ public sealed partial class TopBar : HudPanel
         _seed.SizeFlagsVertical = SizeFlags.ShrinkCenter;
     }
 
+    private SettlerId? _lastPerson;
+    private BuildingId? _lastBuilding;
+
+    private static void ShowIdle<T>(ref T? last, List<T> idle, Action<T> show) where T : struct
+    {
+        last = IdleWatch.Next(idle, last);
+        if (last is { } next) show(next);
+    }
+
+    private void RefreshIdle()
+    {
+        Count("idle:people", "Без діла", IdleWatch.People(World).Count);
+        Count("idle:buildings", "Стоять", IdleWatch.Buildings(World).Count);
+
+        void Count(string key, string words, int count)
+        {
+            Buttons[key].Text = $"{words}: {count}";
+            Buttons[key].Visible = count > 0;
+        }
+    }
+
     public override void Bind()
     {
+        _lastPerson = null;
+        _lastBuilding = null;
         BuildStock();
         _seed.Text = World.Creative.Enabled ? $"Творчість · Seed: {World.Seed}" : $"Seed: {World.Seed}";
         Buttons["creative"].Visible = World.Creative.Enabled;
@@ -100,6 +127,7 @@ public sealed partial class TopBar : HudPanel
     {
         RefreshEconomy();
         RefreshAlert();
+        RefreshIdle();
         Buttons["weather"].Text = WeatherReport.Short(World);
         _windArrow.Show(World.Climate.WindVector);
     }

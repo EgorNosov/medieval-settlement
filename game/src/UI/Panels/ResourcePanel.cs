@@ -15,12 +15,15 @@ public sealed partial class ResourcePanel : SidePanel
     private TextureRect _icon = null!;
     private Label _stock = null!;
     private Label _makers = null!;
+    private StockChart _chart = null!;
+    private Label _chartNote = null!;
     private Label _uses = null!;
     private Label _stores = null!;
     private HFlowContainer _makerLinks = null!;
     private HFlowContainer _storeLinks = null!;
     private readonly Dictionary<string, BuildingId> _targets = new();
 
+    public StockChart Chart => _chart;
     public string Resource { get; private set; } = "";
     public string Text => string.Join("\n", _stock.Text, _makers.Text, _uses.Text, _stores.Text);
 
@@ -33,6 +36,9 @@ public sealed partial class ResourcePanel : SidePanel
         _icon = UiArt.Picture(null, Shell.Art.Look.BuildingIcon);
         top.AddChild(_icon);
         _stock = AddBody(top, size: 14);
+        _chartNote = Part(column, "Запас за останні дні");
+        _chart = new StockChart(Shell.Art);
+        column.AddChild(_chart);
         _makers = Part(column, "Звідки береться");
         _makerLinks = Links(column, "res_make");
         _uses = Part(column, "Куди йде");
@@ -69,6 +75,10 @@ public sealed partial class ResourcePanel : SidePanel
         TitleLabel.Text = def.Name;
         _icon.Texture = Shell.Art.Resource(def);
         _stock.Text = ResourceText.Stock(w, def, Shell.Art.Look);
+
+        _chart.Show(w.Stats.History, Resource);
+        _chart.Visible = _chart.Days.Count > 0;
+        Say(_chartNote, _chart.Visible ? "" : "Перший стовпчик з'явиться, коли мине день.");
 
         // Who stands is a button below; the words are for those not built yet.
         var missing = report.Makers.Where(m => m.Standing.Count == 0).Select(m => m.Def.Name).ToList();

@@ -1,4 +1,6 @@
 using Godot;
+using Settlement.Presentation.Interface;
+using Settlement.Simulation.Threats;
 using Settlement.Core.Defs;
 using Settlement.Game.Controls;
 using Settlement.Simulation.Engine;
@@ -44,6 +46,14 @@ public abstract partial class HudPanel : PanelContainer
         if (Scroll is null) return;
         var rest = GetCombinedMinimumSize().Y - Scroll.CustomMinimumSize.Y;
         Scroll.Limit = Math.Max(60, height - rest);
+    }
+
+    /// <summary>Turns the camera to where something happened and selects whom or what it was about.</summary>
+    protected void ShowPlace(EventPlace place)
+    {
+        Tools.LookAt(place.Now(World));
+        if (place.Settler is { } s && World.GetSettler(s) is not null) Tools.SelectSettler(s);
+        else if (place.Building is { } b && (World.GetBuilding(b) is not null || World.GetRuin(b) is not null)) Tools.ShowBuilding(b);
     }
 
     protected void RequestRefresh() => Shell.RequestRefresh();

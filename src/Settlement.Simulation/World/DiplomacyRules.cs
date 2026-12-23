@@ -1,4 +1,5 @@
 using Settlement.Core.Defs;
+using Settlement.Simulation.Threats;
 using Settlement.Simulation.Diplomacy;
 
 namespace Settlement.Simulation.World;
@@ -64,7 +65,7 @@ public static class DiplomacyRules
         }
         w.Log("diplomacy", byPlayer
             ? $"Ви оголосили війну: {Def(w, f).Name}."
-            : $"{Def(w, f).Name} оголошує вам війну!");
+            : $"{Def(w, f).Name} оголошує вам війну!", CampPlace(w, f.Id), bad: true);
     }
 
     public static void MakePeace(GameWorld w, Faction f)
@@ -73,8 +74,11 @@ public static class DiplomacyRules
         f.StanceSince = w.Day;
         f.Attitude = Math.Max(f.Attitude, w.Defs.Diplomacy.PeaceAttitude);
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id && o.Kind == OfferKind.Peace);
-        w.Log("diplomacy", $"Укладено мир: {Def(w, f).Name}.");
+        w.Log("diplomacy", $"Укладено мир: {Def(w, f).Name}.", CampPlace(w, f.Id));
     }
+
+    /// <summary>A faction's camp as the place of an event.</summary>
+    public static EventPlace? CampPlace(GameWorld w, string faction) => w.Outposts.TryGetValue(faction, out var camp) ? new EventPlace(camp.Center) : null;
 
     /// <summary>Journal line for a request handed over by an envoy.</summary>
     public static string RequestText(GameWorld w, DiplomaticRequest r) => r.Kind == RequestKind.Support

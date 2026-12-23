@@ -17,6 +17,12 @@
   "buildingIcon": 48,
   "trendDays": 3,            // an arrow at a stock that grew (or shrank) this many days in a row
   "feed": { "lines": 4, "seconds": 14 }, // messages of events: how many at once, how long each stays
+  "map": {
+    "minimap": 280,          // width of the small map, pixels at 100 % interface scale
+    "farZoom": 0.6,          // below this camera zoom bars and small captions go, near marks gather
+    "clusterPixels": 60,     // marks nearer than this on the screen become one with a number
+    "alarmSeconds": 20       // the camera turns to a raid or a fire by itself (a setting) at most this often
+  },
   // Stocks marked as running out: what is left of a need's goods lasts fewer days than this. With
   // "seasons" the rule holds only then, and reckons with the hungriest of those seasons (firewood in autumn as if it were winter).
   "scarce": [

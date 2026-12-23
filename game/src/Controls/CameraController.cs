@@ -25,8 +25,15 @@ public partial class CameraController : Camera2D
         _mapHeight = worldHeight;
     }
 
+    private Vector2? _glide;
+
+    /// <summary>Moves to a place softly; any camera key, drag or zoom of the player stops it.</summary>
+    public void GlideTo(Vector2 pixels) => _glide = pixels;
+    public bool Gliding => _glide is not null;
+
     public void CenterOn(Vector2 pixels)
     {
+        _glide = null;
         Position = pixels;
         ClampPosition();
     }
@@ -34,6 +41,13 @@ public partial class CameraController : Camera2D
     public override void _Process(double delta)
     {
         var dir = Input.GetVector(InputActions.CameraLeft, InputActions.CameraRight, InputActions.CameraUp, InputActions.CameraDown);
+        if (dir != Vector2.Zero) _glide = null;
+        if (_glide is { } target)
+        {
+            Position = Position.Lerp(target, 1 - Mathf.Exp(-5f * (float)delta));
+            if (Position.DistanceTo(target) * Zoom.X < 2) _glide = null;
+            ClampPosition();
+        }
         if (dir == Vector2.Zero) return;
         Position += dir * PanSpeed * (float)delta / Zoom.X;
         ClampPosition();
@@ -52,6 +66,7 @@ public partial class CameraController : Camera2D
                 GetViewport().SetInputAsHandled();
                 break;
             case InputEventMouseMotion motion when (motion.ButtonMask & MouseButtonMask.Middle) != 0:
+                _glide = null;
                 Position -= motion.Relative / Zoom.X;
                 ClampPosition();
                 GetViewport().SetInputAsHandled();
@@ -62,6 +77,7 @@ public partial class CameraController : Camera2D
     /// <summary>Zooms keeping the world point under <paramref name="screenPos"/> fixed.</summary>
     public void ZoomAt(Vector2 screenPos, float factor)
     {
+        _glide = null;
         var half = GetViewportRect().Size / 2;
         var before = Position + (screenPos - half) / Zoom.X;
         var z = Mathf.Clamp(Zoom.X * factor, MinZoom, MaxZoom);

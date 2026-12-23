@@ -39,6 +39,8 @@ public partial class ToolController : Node2D
 
     public ToolMode Mode { get; private set; } = ToolMode.Select;
     public string? BuildingDefId { get; private set; }
+    /// <summary>What the map shows (the small map draws the same).</summary>
+    public WorldView WorldView => _worldView;
     public double GhostRotation { get; private set; }
     public BuildingId? Selected { get; private set; }
     public SettlerId? SelectedSettler { get; private set; }
@@ -320,6 +322,15 @@ public partial class ToolController : Node2D
         var next = rooms[((rooms.IndexOf(Selected!.Value) + step) % rooms.Count + rooms.Count) % rooms.Count];
         Select(next);
         LookAtRequested?.Invoke(_sim.World.GetBuilding(next)!.Position);
+    }
+
+    /// <summary>Selects a settler and turns the camera to them.</summary>
+    public void ShowSettler(SettlerId id)
+    {
+        if (_sim.World.GetSettler(id) is not { } s) return;
+        if (Mode != ToolMode.Select) SetMode(ToolMode.Select);
+        SelectSettler(id);
+        LookAt(s.Position);
     }
 
     /// <summary>Selects a building or a ruin and brings it into view (a click in a panel).</summary>

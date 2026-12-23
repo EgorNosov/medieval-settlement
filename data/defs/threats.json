@@ -7,7 +7,7 @@
   "maxStaySeconds": 300,     // enemies leave after this long (one day)
   "stealTime": 4,            // seconds a raider spends filling its sack
   "salvageShare": 0.5,       // goods saved to other storages when enemies wreck a storehouse (fire burns all)
-  "logSize": 30,
+  "logSize": 1000,           // lines of the settlement's history kept (and saved)
   // behavior: raider (steals from storages, runs with loot), predator (hunts settlers), monster (smashes buildings).
   // leavesAfterKill: the enemy carries its prey off and leaves after killing a settler.
   // maxStaySeconds: this enemy's own time limit on the map (0 or missing = the common one above).

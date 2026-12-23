@@ -59,6 +59,14 @@ public partial class PartyView : Node2D
         QueueRedraw();
     }
 
+    private bool _far;
+    /// <summary>Seen from afar: no caption (the selected party keeps it).</summary>
+    public bool Far
+    {
+        get => _far;
+        set { if (_far == value) return; _far = value; QueueRedraw(); }
+    }
+
     public bool Selected
     {
         get => _selected;
@@ -107,6 +115,7 @@ public partial class PartyView : Node2D
         if (_selected) m.DrawArc(Vector2.Zero, (_count / 2 + 2) * spread, 0, Mathf.Tau, 28, SelectionColour, 2f);
         if (_fighting) m.DrawArc(Vector2.Zero, (_count / 2 + 1.5f) * spread, 0, Mathf.Tau, 28, new Color(0.9f, 0.2f, 0.1f, 0.8f), 1.5f);
 
+        if (Far && !_selected) return;
         var font = ThemeDB.FallbackFont;
         var width = font.GetStringSize(_caption, HorizontalAlignment.Left, -1, 12).X;
         var y = (_count + 1) / 2 * spread / 2 + 1.4f * s;

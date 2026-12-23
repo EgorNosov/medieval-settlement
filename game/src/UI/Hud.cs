@@ -1,4 +1,5 @@
 using Godot;
+using Settlement.Core.Geometry;
 using Settlement.Game.Controls;
 using Settlement.Game.UI.Panels;
 using Settlement.Presentation.Interface;
@@ -36,6 +37,9 @@ public partial class Hud : CanvasLayer
     private SelectionPanel _selection = null!;
     private PinnedPanel _pinned = null!;
     private FeedPanel _feed = null!;
+    private MapPanel _map = null!;
+    private HistoryReader? _history;
+    private AlarmCamera _alarms = null!;
     private ResourcePanel _resource = null!;
     private StatsPanel _stats = null!;
     private ResearchPanel _research = null!;
@@ -62,6 +66,18 @@ public partial class Hud : CanvasLayer
 
     public event Action? NewMapRequested;
     public event Action? MenuRequested;
+    /// <summary>The player wants the small map shown or hidden.</summary>
+    public event Action? MinimapToggled;
+    /// <summary>A raid or a fire the camera should turn to (only with <see cref="FollowAlarms"/>).</summary>
+    public event Action<Vec2>? AlarmRaised;
+
+    public bool FollowAlarms { get; set; }
+    public bool MinimapShown
+    {
+        get => _map.MapShown;
+        set => _map.MapShown = value;
+    }
+    public MapPanel Map => _map;
 
     /// <summary>Named buttons, so the automated UI test can click them like a player.</summary>
     public Dictionary<string, Button> Buttons => _shell.Buttons;
@@ -89,7 +105,7 @@ public partial class Hud : CanvasLayer
     public FeedPanel Feed => _feed;
     public ResourcePanel ResourcePanel => _resource;
     public string FeedText => string.Join("\n", _feed.Feed.Items.Select(m => m.Text));
-    public IEnumerable<Control> OpenPanels => _panels.Where(p => p.Visible && p is SidePanel or SelectionPanel or PinnedPanel or FeedPanel or Panels.TopBar or Panels.BuildBar);
+    public IEnumerable<Control> OpenPanels => _panels.Where(p => p.Visible && p is SidePanel or SelectionPanel or PinnedPanel or FeedPanel or MapPanel or Panels.TopBar or Panels.BuildBar);
     public PanelContainer StatsPanel => _stats;
     public Label StatsBody => _stats.Body;
     public PanelContainer ResearchPanel => _research;
@@ -101,7 +117,8 @@ public partial class Hud : CanvasLayer
     public Label MilitaryBody => _military.Body;
     public Squad? SelectedSquad => _military.Selected;
     public PanelContainer LogPanel => _log;
-    public Label LogBody => _log.Body;
+    public string LogText => _log.Text;
+    public IReadOnlyList<LogEntry?> LogShown => _log.Shown;
     public PanelContainer CombosPanel => _combos;
     public string CombosText => _combos.Body.Text;
     public PanelContainer WeatherPanel => _weather;
@@ -145,6 +162,10 @@ public partial class Hud : CanvasLayer
             _pinned.Pin(same ? null : building, same ? null : settler);
         };
         _feed = Add(new FeedPanel());
+        _map = Add(new MapPanel());
+        _map.Toggled += () => MinimapToggled?.Invoke();
+        _map.Resized += Arrange;
+        _alarms = new AlarmCamera(Art.Look.AlarmSeconds);
         _resource = AddSide("resource", new ResourcePanel());
         _stats = AddSide("stats", new StatsPanel());
         _research = AddSide("research", new ResearchPanel());
@@ -213,7 +234,7 @@ public partial class Hud : CanvasLayer
     {
         foreach (var sub in _subscriptions) sub.Dispose();
         _subscriptions.Clear();
-        _subscriptions.AddRange(EventMessages.Subscribe(sim, _feed.Feed));
+        _history = new HistoryReader(sim.World);
         _subscriptions.Add(sim.Events.Subscribe<LevyChanged>(e =>
             ShowMessage(e.Count > 0 ? $"До зброї! Озброєно мешканців: {e.Count}" : "Відбій: ополченці повернули списи на склад", 4)));
         _subscriptions.Add(sim.Events.Subscribe<ThreatImpossible>(e => ShowMessage($"Подія «{Names.Event(sim.World, e.EventId)}» зараз неможлива", 4)));
@@ -241,6 +262,7 @@ public partial class Hud : CanvasLayer
     {
         if (_shell.Sim is null) return;
         DarkenByNight();
+        TellNews(delta);
         _refreshIn -= delta;
         if (_refreshIn <= 0)
         {
@@ -250,6 +272,7 @@ public partial class Hud : CanvasLayer
             _pinned.Refresh();
             RefreshSide();
             _build.Refresh();
+            _map.Refresh();
             Arrange();
         }
 
@@ -258,6 +281,15 @@ public partial class Hud : CanvasLayer
             _statusTimeLeft -= delta;
             if (_statusTimeLeft <= 0) _status.Text = "";
         }
+    }
+
+    private void TellNews(double delta)
+    {
+        var w = _shell.Sim.World;
+        var news = _history!.News();
+        foreach (var line in news) _feed.Feed.Add(line);
+        // Not while the player is placing something: the ground would slip from under the mouse.
+        if (_alarms.Next(w, FollowAlarms && _shell.Tools.Mode == ToolMode.Select ? news : [], delta) is { } place) AlarmRaised?.Invoke(place.Now(w));
     }
 
     /// <summary>
@@ -270,7 +302,10 @@ public partial class Hud : CanvasLayer
         const float gap = 8;
         var width = GetViewport().GetVisibleRect().Size.X;
         var top = _top.Size.Y + gap;
+        // The small map stands in the lower right corner, the building bar beside it.
+        _build.OffsetRight = -_map.GetCombinedMinimumSize().X;
         var bottom = _build.Position.Y - gap;
+        var right = Math.Min(bottom, _map.Position.Y - gap);
         var selected = (object?)_shell.Tools.Selected ?? (object?)_shell.Tools.SelectedSettler ?? (object?)_shell.Tools.SelectedEnemy ?? _shell.Tools.SelectedParty;
         if (selected is not null && !Equals(selected, _selected)) _sideNewer = false;
         _selected = selected;
@@ -285,10 +320,10 @@ public partial class Hud : CanvasLayer
         _feed.OffsetTop = _feed.OffsetBottom = -(_build.Size.Y + gap);
         var overFeed = bottom - (_feed.Visible ? _feed.GetCombinedMinimumSize().Y + gap : 0);
         if (_open is not null) Place(_open, overFeed);
-        Place(_selection, bottom);
+        Place(_selection, right);
         // Beside the selection, whether something is selected or not: the pinned panel stays put.
         _pinned.OffsetLeft = _pinned.OffsetRight = -(10 + selection + 10);
-        Place(_pinned, bottom);
+        Place(_pinned, right);
 
         void Place(HudPanel panel, float end)
         {

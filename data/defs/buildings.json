@@ -10,7 +10,7 @@
     { "id": "residential",  "name": "Житлові" },
     { "id": "utility",      "name": "Господарські" },
     { "id": "production",   "name": "Виробничі" },
-    { "id": "agricultural", "name": "Сільськогосподарські" },
+    { "id": "agricultural", "name": "Сільські" },
     { "id": "storage",      "name": "Складські" },
     { "id": "trade",        "name": "Торговельні" },
     { "id": "public",       "name": "Громадські" },

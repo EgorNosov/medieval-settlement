@@ -1,6 +1,7 @@
 using Settlement.Core.Randomness;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Military;
+using Settlement.Simulation.Threats;
 using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Systems;
@@ -258,7 +259,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             var raid = w.StartRaid("war_" + f.Id, d.WarEnemy, at, count, c.Tick * c.Dt, f.Id);
             foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));
             c.Events.Publish(new RaidArrived(raid.Id, raid.EventId, d.WarEnemy, count));
-            w.Log(raid.EventId, $"Загін «{DiplomacyRules.Name(w, f.Id)}» іде на поселення!");
+            w.Log(raid.EventId, $"Загін «{DiplomacyRules.Name(w, f.Id)}» іде на поселення!", new EventPlace(at, Raid: raid.Id), bad: true);
             changed = true;
         }
         return changed;

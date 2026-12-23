@@ -1,7 +1,6 @@
 using System.Text;
 using Settlement.Simulation.Buildings;
-using Settlement.Simulation.Commands;
-using Settlement.Simulation.Threats;
+using Settlement.Simulation.Engine;
 using Settlement.Simulation.World;
 
 namespace Settlement.Game.UI;
@@ -9,19 +8,7 @@ namespace Settlement.Game.UI;
 /// <summary>Words of the interface for ids of the simulation.</summary>
 public static class Names
 {
-    public static string Cause(GameWorld w, string cause)
-    {
-        var defs = w.Defs;
-        if (cause == BuildingDestroyed.Fire) return "пожежа";
-        if (cause == BuildingDestroyed.Decay) return "занепад";
-        if (cause == BuildingDestroyed.Storm) return "буря";
-        if (cause == DebugWreckBuildingCommand.Cause) return "налагодження";
-        if (cause == ChangeConditionCommand.Cause) return "творчий інструмент";
-        if (defs.Threats.Enemies.FirstOrDefault(e => e.Id == cause) is { } enemy) return enemy.Name.ToLowerInvariant();
-        if (defs.Threats.Diseases.FirstOrDefault(d => d.Id == cause) is { } disease) return disease.Name.ToLowerInvariant();
-        if (defs.TryGetNeedIndex(cause, out var need)) return "брак: " + defs.Needs[need].Name.ToLowerInvariant();
-        return cause;
-    }
+    public static string Cause(GameWorld w, string cause) => Chronicle.CauseName(w, cause);
 
     public static string Event(GameWorld w, string id) => w.Defs.Threats.Events.FirstOrDefault(e => e.Id == id)?.Name ?? id;
 

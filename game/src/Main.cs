@@ -101,6 +101,13 @@ public partial class Main : Node2D
         Menus.ResumeRequested += CloseGameMenu;
         Menus.MainMenuRequested += () => Menus.Show(GameMenus.Screen.Main);
         Menus.SettingsChanged += ApplySettings;
+        Hud.MinimapToggled += () =>
+        {
+            Settings.Minimap = !Settings.Minimap;
+            Settings.Save();
+            ApplySettings(Settings);
+        };
+        Hud.AlarmRaised += at => Camera.GlideTo(Units.ToScreen(at));
         Menus.Bind(Saves.List, Settings, DayText, _defs.Races, _defs.Start.Race);
         ApplySettings(Settings);
 
@@ -203,6 +210,8 @@ public partial class Main : Node2D
             DisplayServer.WindowSetMode(s.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
         GetTree().Root.ContentScaleFactor = s.UiScale;
         Camera.PanSpeed = s.CameraSpeed;
+        Hud.MinimapShown = s.Minimap;
+        Hud.FollowAlarms = s.FollowAlarms;
         if (WorldView is null) return;
         WorldView.NightDarkness = s.NightDarkness;
         WorldView.Weather.FlashStrength = s.LightningFlash;
