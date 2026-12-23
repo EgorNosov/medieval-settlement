@@ -71,7 +71,28 @@ public sealed record RaceLook(
 /// <summary>Picks the animation, tool and load for what a person is doing (first matching rule wins).</summary>
 public sealed record WorkRule(
     StepKind? Step, SettlerActivity? Activity, bool? Moving, string? Building, string? Category, string? Resource,
-    string Anim, string? Tool, string? Cargo, bool Inside);
+    string Anim, string? Tool, string? Cargo, bool Inside)
+{
+    /// <summary>What for the person is in the room (stage R11d).</summary>
+    public RoomTask Room { get; init; }
+    /// <summary>The animation used when the place in the room is a seat.</summary>
+    public string Seated { get; init; } = "sit";
+}
+
+/// <summary>What brings a person into a room (people.json "room"): decides which places suit them.</summary>
+public enum RoomTask
+{
+    /// <summary>Just being there (hiding from raiders).</summary>
+    Stand,
+    /// <summary>Resting: in bed by night, seated by day.</summary>
+    Rest,
+    /// <summary>Doing the building's work.</summary>
+    Work,
+    /// <summary>A guest at a table.</summary>
+    Sit,
+    /// <summary>Lying down (the healer's patient).</summary>
+    Lie,
+}
 
 /// <summary>
 /// Winter clothes (data/visuals/people.json "winter"; looks only, no equipment system): a share
@@ -343,7 +364,8 @@ public sealed class PeopleLook
             if (w.Building is not null && defs.Buildings.All(b => b.Id != w.Building)) errors.Add($"{where}: unknown building '{w.Building}'");
             if (w.Category is not null && defs.Categories.All(c => c.Id != w.Category)) errors.Add($"{where}: unknown category '{w.Category}'");
             if (w.Resource is not null && defs.Resources.All(r => r.Id != w.Resource)) errors.Add($"{where}: unknown resource '{w.Resource}'");
-            work.Add(new WorkRule(w.Step, w.Activity, w.Moving, w.Building, w.Category, w.Resource, w.Anim ?? "idle", w.Tool, w.Cargo, w.Inside));
+            work.Add(new WorkRule(w.Step, w.Activity, w.Moving, w.Building, w.Category, w.Resource, w.Anim ?? "idle", w.Tool, w.Cargo, w.Inside) { Room = w.Room, Seated = w.Seated ?? "sit" });
+            if (!names.Contains(w.Seated ?? "sit") && (w.Seated is not null || w.Inside)) errors.Add($"{where}: unknown seated animation '{w.Seated ?? "sit"}'");
         }
 
         var cargo = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -534,6 +556,8 @@ public sealed class PeopleLook
         public string? Tool { get; set; }
         public string? Cargo { get; set; }
         public bool Inside { get; set; }
+        public RoomTask Room { get; set; }
+        public string? Seated { get; set; }
     }
 
     private sealed class GearData

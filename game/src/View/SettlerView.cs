@@ -14,8 +14,8 @@ namespace Settlement.Game.View;
 /// </summary>
 public partial class SettlerView : Node2D
 {
-    private static readonly Color SelectionColour = new(1f, 0.85f, 0.2f);
-    private static readonly Color SickColour = new(0.3f, 0.85f, 0.3f);
+    internal static readonly Color SelectionColour = new(1f, 0.85f, 0.2f);
+    internal static readonly Color SickColour = new(0.3f, 0.85f, 0.3f);
 
     private PersonLook _person = null!;
     private string _name = "";
@@ -42,6 +42,9 @@ public partial class SettlerView : Node2D
     public Vec2 TargetOffset;
     /// <summary>In a building, at its door or outside (stage R11a).</summary>
     public Doorway Door = Doorway.Outside;
+    /// <summary>What the person does in the opened building they are in (stage R11d), null elsewhere.</summary>
+    public (Settlement.Simulation.Buildings.BuildingId Building, PersonAction Action, bool Asleep)? RoomAction;
+    public string PersonName => _name;
     /// <summary>0 = fully inside a building (hidden) .. 1 = outside.</summary>
     public double Presence => Door.Presence;
 

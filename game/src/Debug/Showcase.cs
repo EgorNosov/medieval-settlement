@@ -439,6 +439,7 @@ public partial class Showcase : Node
                     var level = items[i].Variant is { } shown ? visuals.Building(defs[i].Id).Levels.Where(l => l.Value.Contains(shown)).Select(l => l.Key).DefaultIfEmpty(1).First() : 1;
                     view.UseOverride = new RoomUse(level, level > 1 ? defs[i].Levels[level - 2].Beds ?? defs[i].Beds : defs[i].Beds, GameWorld.WorkersOf(defs[i], level));
                 }
+                if (interiors is not null) Inhabit(world, b.Id, view, i);
                 if (items[i].Variant is { } v) view.VariantOverride = v;
                 if (items[i].Condition is { } c) _main.WorldView.SetStagesOverride(b.Id, c);
                 if (name == "repair_scaffolding") _main.WorldView.ForcedScaffold.Add(b.Id);
@@ -514,6 +515,41 @@ public partial class Showcase : Node
             _main.WorldView.SetSelected(null);
         }
         await Shot("buildings_overview", world.Map.StartPosition, 1.2f);
+    }
+
+    private readonly Dictionary<BuildingId, (IReadOnlyList<RoomGuest>, IReadOnlyDictionary<long, PersonAction>, RoomStocks)> _inhabited = [];
+
+    /// <summary>
+    /// People and goods in a room of the gallery (stage R11d): borrowed settlers at work, at rest
+    /// (asleep in every other house) or as guests, half-full stocks.
+    /// </summary>
+    private void Inhabit(GameWorld world, BuildingId id, BuildingView view, int number)
+    {
+        var look = PeopleSprites.Look;
+        var def = view.Def;
+        var use = view.UseOverride ?? new RoomUse(1, def.Beds, GameWorld.WorkersOf(def, 1));
+        var actions = new Dictionary<long, PersonAction>();
+        var guests = new List<RoomGuest>();
+        var people = world.Settlers.ToList();
+        void Add(int count, RoomTask task, StepKind? step, SettlerActivity activity)
+        {
+            for (var k = 0; k < count && guests.Count < people.Count; k++)
+            {
+                var s = people[(guests.Count + number * 3) % people.Count];
+                if (_main.WorldView.GetSettlerView(s.Id)?.Person is not { } p || !actions.TryAdd(s.Id.Value, PersonAnimator.Choose(look, new PersonState(step, activity, false, def.Id, def.Category, null, null)))) continue;
+                guests.Add(new RoomGuest(s.Id.Value, task, k, number % 2 == 0, look.HeightOf(p) / look.FigureScale, p.Tint(TintKey.Skin), p.Tint(TintKey.Hair)));
+            }
+        }
+        Add(use.Workers, RoomTask.Work, def.Research is not null ? StepKind.Research : def.Healing is not null ? StepKind.Tend : StepKind.Produce, SettlerActivity.Producing);
+        Add(use.Residents, RoomTask.Rest, StepKind.Wait, SettlerActivity.Resting);
+        if (def.Healing is not null) Add(1, RoomTask.Lie, StepKind.Treat, SettlerActivity.BeingTreated);
+        if (def.Services.Count > 0) Add(6, RoomTask.Sit, StepKind.Visit, SettlerActivity.Visiting);
+        var recipe = world.Defs.RecipeFor(def.Id);
+        StockLook Half(IEnumerable<string>? goods) => new([.. (goods ?? []).Select(g => (g, 5))], 10 * Math.Max(1, goods?.Count() ?? 0));
+        var village = new StockLook([.. world.Defs.Resources.Select((r, k) => (r.Id, 2 + k * 5 % 23))], 300);
+        _inhabited[id] = (guests, actions, new RoomStocks(village, Half(recipe?.Inputs.Keys), Half(recipe?.Outputs.Keys), village, 0));
+        _main.WorldView.RoomOverride = b => _inhabited.TryGetValue(b, out var x) ? x : null;
+        _main.WorldView.ForcedLit.Add(id);
     }
 
     /// <summary>No building and no forest in a square around a point (gallery rows keep their yards and their view).</summary>

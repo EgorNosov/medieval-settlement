@@ -11,6 +11,13 @@ namespace Settlement.Presentation.Interiors;
 /// </summary>
 public sealed record CutawayFaces(List<DrawFace> Back, List<RoomPiece> Room, List<DrawFace> Front);
 
+/// <summary>What is in a room besides its furniture (stage R11d).</summary>
+/// <param name="Fire">The fire burns in the hearths, ovens and forges.</param>
+public sealed record RoomLife(IReadOnlyList<StoredGoods> Goods, IReadOnlyList<RoomFigure> People, bool Fire)
+{
+    public static readonly RoomLife None = new([], [], false);
+}
+
 /// <summary>
 /// Cuts a building open (stage R11b): the roof fades, the walls towards the viewer sink to a sill,
 /// the far walls show their inner side. The room is the building's main body (with the door, else
@@ -35,7 +42,7 @@ public static class BuildingCutaway
 
     /// <param name="open">0 = closed (every wall at its height, the roof solid) .. 1 = open.</param>
     public static CutawayFaces Build(OrientedRect footprint, ArchitectureVariant variant, BuildingStyle style, IsoProjection projection,
-        InteriorLook interiors, RoomLook room, double open, double sailAngle = 0, IReadOnlyList<PlacedFurniture>? furniture = null)
+        InteriorLook interiors, RoomLook room, double open, double sailAngle = 0, IReadOnlyList<PlacedFurniture>? furniture = null, RoomLife? life = null)
     {
         open = Math.Clamp(open, 0, 1);
         var back = new List<DrawFace>();
@@ -73,6 +80,22 @@ public static class BuildingCutaway
             pieces.Add(new RoomPiece(null, new RoomBlock(at.X - box.Width / 2, at.Y - box.Depth / 2, at.X + box.Width / 2, at.Y + box.Depth / 2, 0, cut.WallHeight), faces));
         }
         foreach (var piece in furniture ?? []) pieces.AddRange(RoomContents.Solids(inside, main.Base, piece, projection));
+        life ??= RoomLife.None;
+        foreach (var g in life.Goods) pieces.AddRange(RoomContents.Solids(inside, main.Base, g.Look, projection, g.Z));
+        foreach (var f in life.People)
+        {
+            if (f.Place.Use != RoomUseKind.Sleep)
+            {
+                pieces.Add(new RoomPiece(null, f.Place.Block, [], f.Guest.Id));
+                continue;
+            }
+            var (body, tints) = RoomPeople.Sleeper(f);
+            pieces.AddRange(RoomContents.Solids(inside, main.Base, body, projection, f.Place.Z)
+                .Select((p, i) => tints[i] is { } tint ? p with { Faces = [.. p.Faces.Select(x => x with { Tint = tint })] } : p));
+        }
+        if (life.Fire)
+            foreach (var p in furniture ?? [])
+                if (p.Item.Flame is { } flame) pieces.Add(RoomContents.Flame(inside, main.Base, p, flame, look.FlameMaterial));
         foreach (var p in off.Where(p => p.Kind is PartKind.Body or PartKind.Canopy && !ReferenceEquals(p, main)).OrderBy(p => IsoProjection.Depth(BoxOf(footprint, p).Center)))
             AddRoom(p, front, front, look.Sill);
         if (open < 1)

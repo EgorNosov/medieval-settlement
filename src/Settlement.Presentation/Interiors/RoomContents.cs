@@ -5,8 +5,9 @@ using Settlement.Presentation.Iso;
 namespace Settlement.Presentation.Interiors;
 
 /// <summary>One convex solid in the room with what is seen of it.</summary>
-/// <param name="Item">The furniture it belongs to; null for the hearth's stack.</param>
-public sealed record RoomPiece(PlacedFurniture? Item, RoomBlock Block, List<DrawFace> Faces);
+/// <param name="Item">The furniture it belongs to; null for the hearth's stack, flames and people.</param>
+/// <param name="Person">A person on their feet or seated, drawn as a figure in place of faces (stage R11d).</param>
+public sealed record RoomPiece(PlacedFurniture? Item, RoomBlock Block, List<DrawFace> Faces, long? Person = null);
 
 /// <summary>
 /// Turns furniture into faces and puts every solid in the room into drawing order (stage R11c):
@@ -16,10 +17,11 @@ public static class RoomContents
 {
     private const int DrumSides = 8;
 
-    public static IEnumerable<RoomPiece> Solids(OrientedRect room, double floor, PlacedFurniture p, IsoProjection projection)
+    public static IEnumerable<RoomPiece> Solids(OrientedRect room, double floor, PlacedFurniture p, IsoProjection projection, double z = 0)
     {
-        foreach (var s in p.Item.Solids)
+        foreach (var solid in p.Item.Solids)
         {
+            var s = z == 0 ? solid : solid with { Z = solid.Z + z };
             var material = s.Materials[p.Lot % s.Materials.Count];
             var foot = new List<Vec2>();
             var top = new List<Vec2>();
@@ -51,6 +53,20 @@ public static class RoomContents
                     faces.Add(new DrawFace(FaceKind.Furniture, points, BuildingAssembly.SurfaceUv(points, normal), normal, material, SunLight.Default.Brightness(normal)) { Indoors = true });
             }
         }
+    }
+
+    /// <summary>A flame: an upright face turned to the viewer, 0..1 across and up it.</summary>
+    public static RoomPiece Flame(OrientedRect room, double floor, PlacedFurniture p, FlameLook flame, int material)
+    {
+        const double depth = 0.05;
+        var at = p.ToRoom(flame.X, flame.Y);
+        var c = room.ToWorld(at);
+        // Along the screen: the world direction in which the view depth does not change.
+        var half = new Vec2(1, -1) * (flame.Width / 2 / Math.Sqrt(2));
+        Vec3 P(Vec2 q, double z) => new(q, floor + flame.Z + z);
+        Vec3[] points = [P(c - half, 0), P(c + half, 0), P(c + half, flame.Height), P(c - half, flame.Height)];
+        var face = new DrawFace(FaceKind.Furniture, points, [new(0, 0), new(1, 0), new(1, 1), new(0, 1)], new Vec3(1, 1, 0).Normalized(), material, 1) { Indoors = true };
+        return new RoomPiece(null, new RoomBlock(at.X - depth, at.Y - depth, at.X + depth, at.Y + depth, flame.Z, flame.Z + flame.Height), [face]);
     }
 
     /// <summary>

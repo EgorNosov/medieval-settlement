@@ -5,6 +5,7 @@
 // + 100 on the windows of a lit building: people inside or its hearth burning, stage R8);
 // Added to the pattern (stage R11b): 40 = inside an opened building (out of the weather; + 100 on its
 // light = lit from inside), 80 = the roof being taken off (translucent, but part of the world).
+// Pattern 16 = embers, 18 = the same while the fire burns, 17 = a flame (stage R11d).
 // COLOR = material base colour (alpha < 1 for the placement ghost). Patterns match
 // Settlement.Presentation.Buildings.MaterialPattern.
 // Condition (stage R9): wear darkens, streaks and fades, and at its last stages leaves odd boards
@@ -41,6 +42,8 @@ global uniform vec4 light_window;
 // open, y = the canvas Y of its ground point: what stands nearer to the viewer is see-through there.
 global uniform vec4 cutaway;
 global uniform vec4 cutaway_state;
+// The fire of the opened room (stage R11d): its canvas point, reach in canvas pixels and strength.
+global uniform vec4 room_fire;
 
 varying vec2 v_canvas;
 varying flat float v_foot;
@@ -176,7 +179,20 @@ vec3 pattern(int p, vec2 uv, vec3 base) {
 	if (p == 14) { // canvas: woven cloth with faint stripes
 		return base * (0.94 + 0.06 * noise(uv * 12.0) - lines(uv.x, 0.5, 0.25) * 0.06);
 	}
+	if (p == 16) return base * (0.8 + 0.5 * noise(uv * 14.0)); // cold embers
 	return base * (0.95 + 0.08 * noise(uv * 4.0));
+}
+
+// Tongues of fire over a face, 0..1 both ways: colour and cover. Still on pause (the weather's clock).
+vec4 flame(vec2 uv) {
+	float t = weather.w * 1.7;
+	float x = uv.x + (noise(vec2(uv.x * 3.0, uv.y * 2.0 - t * 1.6)) - 0.5) * 0.35 * uv.y;
+	float tongues = 0.55 + 0.45 * noise(vec2(uv.x * 5.0 + 3.0, t));
+	float side = 1.0 - abs(x - 0.5) * 2.0;
+	float body = side * 1.25 * tongues - uv.y;
+	float cover = smoothstep(0.0, 0.14, body) * smoothstep(0.0, 0.06, uv.x) * smoothstep(0.0, 0.06, 1.0 - uv.x);
+	vec3 c = mix(vec3(0.95, 0.36, 0.08), vec3(1.0, 0.86, 0.42), smoothstep(0.08, 0.5, body));
+	return vec4(c, cover * 0.95);
 }
 
 void fragment() {
@@ -264,9 +280,23 @@ void fragment() {
 		vec3 shine = light_window.rgb * (0.75 + 0.25 * (1.0 - uv.y / 0.62)) * flicker / max(scene_ambient.rgb, vec3(0.05));
 		c = mix(c, shine, glass * light_glow);
 	}
+	float alpha = COLOR.a;
+	if (indoors && room_fire.w > 0.0) {
+		// Warm light round the fire, weak by day.
+		float near = 1.0 - smoothstep(0.0, 1.0, length((v_canvas - room_fire.xy) * vec2(1.0, 1.5)) / room_fire.z);
+		float beat = 0.9 + 0.1 * sin(weather.w * 7.0) * sin(weather.w * 3.1);
+		c += c * vec3(1.0, 0.5, 0.18) * near * near * beat * room_fire.w * (0.35 + 0.75 * light_glow);
+	}
+	if (p == 18) { // burning embers shine by themselves
+		float heat = noise(uv * 11.0 + vec2(0.0, weather.w * 0.35));
+		c = mix(vec3(0.55, 0.12, 0.04), vec3(1.0, 0.62, 0.2), smoothstep(0.25, 0.75, heat)) / max(scene_ambient.rgb, vec3(0.05));
+	} else if (p == 17) {
+		vec4 f = flame(uv);
+		c = f.rgb / max(scene_ambient.rgb, vec3(0.05));
+		alpha *= f.a;
+	}
 	// The placement ghost (translucent) is a mark, not a building: the scene light leaves it as drawn.
 	if (COLOR.a < 0.99 && !fading) c /= max(scene_ambient.rgb, vec3(0.05));
-	float alpha = COLOR.a;
 	if (cutaway_state.x > 0.0 && v_foot > cutaway_state.y + 1.0) {
 		float hole = 1.0 - smoothstep(0.8, 1.1, length((v_canvas - cutaway.xy) / cutaway.zw));
 		alpha *= 1.0 - 0.75 * hole * cutaway_state.x;

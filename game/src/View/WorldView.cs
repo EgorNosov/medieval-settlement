@@ -6,6 +6,7 @@ using Settlement.Game.Bridge;
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Presentation.Buildings;
+using Settlement.Presentation.Interiors;
 using Settlement.Presentation.Light;
 using Settlement.Presentation.Seasons;
 using Settlement.Presentation.People;
@@ -304,6 +305,8 @@ public partial class WorldView : Node2D
         var c = room.GetCenter();
         RenderingServer.GlobalShaderParameterSet("cutaway", new Vector4(c.X, c.Y, Math.Max(1, room.Size.X / 2), Math.Max(1, room.Size.Y / 2)));
         RenderingServer.GlobalShaderParameterSet("cutaway_state", new Vector4(open, widest?.Position.Y ?? 0, 0, 0));
+        var fire = OpenEverything ? null : widest?.FirePoint;
+        RenderingServer.GlobalShaderParameterSet("room_fire", fire is { } at ? new Vector4(at.X, at.Y, Units.ToPixels(5), open) : new Vector4(0, 0, 1, 0));
         var screen = GetViewport().GetCanvasTransform() * room;
         _weather.Rain.SetRoom(screen, open);
         _weather.Snow.SetRoom(screen, open);
@@ -768,8 +771,8 @@ public partial class WorldView : Node2D
     /// </summary>
     /// <summary>
     /// The settler drawn nearest a ground point (within <paramref name="radius"/> metres of its feet):
-    /// where the figure stands on screen, crowd offset included; people inside a building cannot be
-    /// clicked. Ties go to the lower id.
+    /// where the figure stands on screen, crowd offset included; people inside a building are found
+    /// by <see cref="SettlerAtCanvas"/> when it is open. Ties go to the lower id.
     /// </summary>
     public SettlerId? SettlerAt(Vec2 ground, double radius = 1.5)
     {
@@ -797,6 +800,13 @@ public partial class WorldView : Node2D
     /// </summary>
     public SettlerId? SettlerAtCanvas(Vector2 canvas)
     {
+        // Those in an opened room first (stage R11d): what stands before it is see-through.
+        if (OpenBuilding is { } open && _buildings.TryGetValue(open, out var room))
+        {
+            var nearest = room.People.Select(p => (p.Key, Distance: p.Value.DistanceTo(canvas - room.Position)))
+                .Where(p => p.Distance < 1).OrderBy(p => p.Distance).ThenBy(p => p.Key).Select(p => (long?)p.Key).FirstOrDefault();
+            if (nearest is { } inside) return new SettlerId((int)inside);
+        }
         SettlerId? best = null;
         var bestY = float.MinValue;
         var bestAxis = float.MaxValue;
@@ -913,6 +923,7 @@ public partial class WorldView : Node2D
 
         var visible = 0;
         _occupied.Clear();
+        foreach (var guests in _roomGuests.Values) guests.Clear();
         _torches.Clear();
         var torches = TorchesEnabled && _atmosphere.Light.Glow > TorchGlow;
         foreach (var s in world.Settlers)
@@ -956,6 +967,19 @@ public partial class WorldView : Node2D
             var anim = look.Animation(view.Person.Race, look.AnimationNames[action.Anim]);
             var frame = PersonAnimator.Frame(anim, moving, view.Walked, gameTime, view.Person.Phase);
             view.SetPose(action, frame, facing, (float)view.Presence, simplified);
+            // In an opened room everyone inside has a place of their own (stage R11d). Between two jobs
+            // the last indoor work goes on, so nobody jumps about.
+            if (view.Door.Building is { } roomId && _buildings.TryGetValue(roomId, out var roomView) && roomView.Open > 0 && world.GetState(roomId) is { } home)
+            {
+                if (action.Inside || view.RoomAction is null || view.RoomAction.Value.Building != roomId)
+                    view.RoomAction = (roomId, action, asleep && SunHeight < 0);
+                var (_, act, sleeps) = view.RoomAction.Value;
+                var person = view.Person;
+                if (!_roomGuests.TryGetValue(roomId, out var list)) _roomGuests[roomId] = list = [];
+                list.Add(new RoomGuest(s.Id.Value, act.Room, act.Room == RoomTask.Work ? home.Workers.IndexOf(s.Id) : home.Residents.IndexOf(s.Id), sleeps,
+                    look.HeightOf(person) / look.FigureScale, person.Tint(TintKey.Skin), person.Tint(TintKey.Hair)));
+            }
+            else view.RoomAction = null;
 
             // Settlers hiding in buildings and soldiers in towers are not on the map.
             view.Visible = !s.Sheltered && view.Presence > 0;
@@ -968,6 +992,7 @@ public partial class WorldView : Node2D
             view.Health = (float)s.Health;
         }
         VisibleSettlerCount = visible;
+        SyncRooms(world, gameTime, simplified, zoom);
         if (findHidden)
         {
             var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -976,6 +1001,58 @@ public partial class WorldView : Node2D
         }
         if (_xray.Count > 0) _xray.RedrawFigures();
         PeopleSyncMs += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+    }
+
+    private readonly Dictionary<BuildingId, List<RoomGuest>> _roomGuests = [];
+    private readonly Dictionary<BuildingId, (long Tick, RoomStocks Stocks)> _roomStocks = [];
+
+    /// <summary>
+    /// Opened rooms (stage R11d): the people inside at their places, the real stocks on the shelves,
+    /// the fire. A home's fire burns while the simulation burns its firewood; the simulation knows no
+    /// fuel of forges, ovens and public rooms, so theirs burn while somebody is in.
+    /// </summary>
+    private void SyncRooms(GameWorld world, double gameTime, bool simplified, float zoom)
+    {
+        var look = PeopleSprites.Look;
+        var tick = _sim.Clock.CurrentTick;
+        foreach (var (id, view) in _buildings)
+        {
+            if (view.Open <= 0 || world.GetState(id) is not { } state)
+            {
+                _roomStocks.Remove(id);
+                continue;
+            }
+            if (!_roomStocks.TryGetValue(id, out var stocks) || stocks.Tick != tick) _roomStocks[id] = stocks = (tick, RoomStock.Read(world, id));
+            IReadOnlyList<RoomGuest> guests = _roomGuests.TryGetValue(id, out var list) ? list : [];
+            var shown = RoomOverride?.Invoke(id);
+            if (shown is { } o) (guests, stocks.Stocks) = (o.Guests, o.Stocks);
+            var home = world.Defs.Building(view.Def.Id).Beds > 0;
+            view.SetRoom([.. guests], stocks.Stocks, state.Fire <= 0 && (home ? world.HearthBurns(id, tick) : guests.Count > 0) || ForcedLit.Contains(id));
+            var light = RoomLight(view.Lit);
+            foreach (var (key, person) in view.People)
+            {
+                if (!_settlers.TryGetValue(new SettlerId((int)key), out var s) || (shown?.Actions.TryGetValue(key, out var forced) == true ? forced : s.RoomAction?.Action) is not { } action) continue;
+                var place = person.Place;
+                if (place.Seat && action.Seated >= 0) action = action with { Anim = action.Seated };
+                else if (place.Pose is { } pose && look.AnimationIndex(pose) is >= 0 and var anim) action = action with { Anim = anim, Tool = null };
+                var frame = PersonAnimator.Frame(look.Animation(s.Person.Race, look.AnimationNames[action.Anim]), false, 0, gameTime, s.Person.Phase);
+                person.Show(s, action, frame, PersonAnimator.FacingOf(person.Facing, (Facing)(int)(key % 2)), shown is null ? 1 - (float)s.Presence : 1, simplified, light, zoom);
+            }
+        }
+    }
+
+    /// <summary>Forces who and what is in a room (showcase only).</summary>
+    public Func<BuildingId, (IReadOnlyList<RoomGuest> Guests, IReadOnlyDictionary<long, PersonAction> Actions, RoomStocks Stocks)?>? RoomOverride { get; set; }
+
+    /// <summary>What a lit room adds to the light of the night, as building.gdshader does for its walls.</summary>
+    private Color RoomLight(bool lit)
+    {
+        if (!lit) return Colors.White;
+        var glow = (float)_atmosphere.Light.Glow * 0.75f;
+        var a = PeopleSprites.Ambient;
+        var w = _visuals.Light.Source(LightKind.Window).Colour;
+        float Mix(double window, float ambient) => 1 + (((float)window * 0.55f + 0.45f) * 0.95f / Math.Max(ambient, 0.05f) - 1) * glow;
+        return new Color(Mix(w.R, a.R), Mix(w.G, a.G), Mix(w.B, a.B));
     }
 
     /// <summary>

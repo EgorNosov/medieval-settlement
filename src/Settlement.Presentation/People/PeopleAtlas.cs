@@ -73,6 +73,7 @@ public sealed class PeopleAtlas
         {
             Add(rule.Anim, rule.Tool);
             Add(rule.Anim, rule.Cargo);
+            if (rule.Inside) Add(rule.Seated, rule.Tool);
         }
         var gearAnims = GearAnimations(look);
         var gear = new List<string?> { look.EnvoyProp, look.BannerProp };

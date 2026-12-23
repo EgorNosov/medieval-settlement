@@ -11,6 +11,7 @@ using Settlement.Game.Controls;
 using Settlement.Game.UI;
 using Settlement.Game.View;
 using Settlement.Presentation.Buildings;
+using Settlement.Presentation.Interiors;
 using Settlement.Presentation.People;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Engine;
@@ -1832,6 +1833,33 @@ public partial class AutoTest : Node
             Check("a house has a bed for everyone living there", await WaitFor(() => house.Open >= 1, 5)
                 && house.Furniture.Count(f => f.Item.Id == "bed") == residents, $"{string.Join(", ", house.Furniture.Select(f => f.Item.Id))}; {residents} residents");
             await Shot("32d_house_inside");
+            // Stage R11d: by night they sleep in their beds, and the fire is that of the simulation.
+            var stood = _main.Sim.Clock.IsPaused;
+            _main.Sim.Clock.Resume();
+            var asleep = await WaitFor(() => house.Figures.Any(f => f.Place.Use == RoomUseKind.Sleep), 60);
+            if (stood) _main.Sim.Clock.Pause();
+            await Frames(2);
+            var resting = house.Figures.Where(f => f.Guest is { Task: RoomTask.Rest, Asleep: true }).ToList();
+            Check("people resting at home by night lie in beds of their own", asleep && resting.All(f => f.Place.Use == RoomUseKind.Sleep)
+                && resting.Select(f => f.Place).Distinct().Count() == resting.Count, $"{resting.Count} resting, {string.Join(", ", house.Figures.Select(f => f.Place.Use))}");
+            Check("the fire burns in the hearth while the simulation burns firewood", house.Burning == world.HearthBurns(home.Id, _main.Sim.Clock.CurrentTick)
+                && house.FirePoint is not null == house.Burning, $"burning {house.Burning}");
+            await Shot("32e_house_asleep");
+            view.SetSelected(null);
+        }
+        // The storehouse shows every kind of goods it holds.
+        if (world.Buildings.FirstOrDefault(b => world.GetState(b.Id) is { Site: null, Storage.Total: > 0 }) is not { } store) Fail("shelves show the real stock", "no storehouse with goods");
+        else
+        {
+            var shelves = view.GetBuildingView(store.Id)!;
+            _main.Camera.CenterOn(Units.ToScreen(store.Position));
+            view.SetSelected(store.Id);
+            await WaitFor(() => shelves.Open >= 1, 5);
+            await Frames(3);
+            var kinds = world.GetState(store.Id)!.Storage!.Contents.Select(c => c.Key).Where(r => view.Visuals.Interiors.Goods(r) is not null).Order(StringComparer.Ordinal).ToList();
+            var shown = shelves.Goods.Select(g => g.Look.Item.Id).Distinct().Order(StringComparer.Ordinal).ToList();
+            Check("shelves show the real stock", kinds.SequenceEqual(shown), $"stored {string.Join(", ", kinds)}; shown {string.Join(", ", shown)}");
+            await Shot("32f_storehouse_inside");
             view.SetSelected(null);
         }
 
@@ -2432,7 +2460,28 @@ public partial class AutoTest : Node
         Check("the others stay closed", world.Buildings.All(b => b.Id == school || view.GetBuildingView(b.Id)!.Open == 0));
         Check("the building's panel lists who is inside", _main.Tools.Selected == school && slot is not null, $"selected {_main.Tools.Selected?.Value}");
         await Shot("18a_inside_the_school");
-        if (slot is null) return;
+        // Stage R11d: the scholar is seen at a place of work in the room and can be clicked there.
+        await StepUntil(() => Studies(scholar), 6000);
+        await Frames(2);
+        var figure = room.Figures.FirstOrDefault(f => f.Guest.Id == scholar.Id.Value);
+        var person = room.People.GetValueOrDefault(scholar.Id.Value);
+        Check("the scholar is seen at a desk or the lectern", figure?.Place.Use == RoomUseKind.Work && person is { LayerCount: > 0, Visible: true },
+            $"{figure?.Place.Use.ToString() ?? "no place"}, {room.Figures.Count} people, {person?.LayerCount} layers");
+        Check("everyone inside is in the room", room.Figures.Select(f => (int)f.Guest.Id).Order().SequenceEqual(view.PeopleInside(school).Select(x => x.Value).Order()));
+        if (person is not null)
+        {
+            await ClickScreen(GetViewport().GetCanvasTransform() * (room.Position + person.Position + person.Middle));
+            await Frames(3);
+            Check("a click on somebody in the room selects them", _main.Tools.SelectedSettler == scholar.Id && room.Open >= 1, $"{_main.Tools.SelectedSettler?.Value}");
+            await Shot("18b_scholar_clicked_in_the_room");
+            await CancelTool();
+            await WaitFor(() => room.Open == 0, 5);
+            Check("a closed building shows nobody", room.People.Count == 0);
+            await ClickWorld(world.GetBuilding(school)!.Position);
+            await Frames(15);
+            slot = hud.Buttons.FirstOrDefault(b => b.Key.StartsWith("inside:") && b.Value.IsVisibleInTree() && b.Value.Text == scholar.Name).Key;
+        }
+        if (slot is null) { Fail("the panel lists who is inside again", "no button"); return; }
         await ClickButton(slot);
         await Frames(15);
         Check("a person inside is selected from the panel", _main.Tools.SelectedSettler == scholar.Id && hud.InfoBody.Text.Contains("Усередині: Школа"), hud.InfoBody.Text);

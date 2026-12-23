@@ -37,6 +37,8 @@ public partial class BuildingView : Node2D
     private const float IndoorCode = 40f;
     /// <summary>Added for the roof being taken off: translucent, but lit like the world (unlike the ghost).</summary>
     private const float FadingCode = 80f;
+    /// <summary>Added to the pattern of embers while their fire burns.</summary>
+    private const float BurningCode = 2f;
 
     private static float _snow;
     private static Color _snowColour = new(0.93f, 0.95f, 0.98f), _snowShade = new(0.72f, 0.78f, 0.86f);
@@ -79,6 +81,19 @@ public partial class BuildingView : Node2D
     private List<DrawFace> _front = [];
     private (Vector2[][] Points, Color[][] Colours, Vector2[][] Uvs) _frontDrawn = ([], [], []);
     private FrontLayer _frontLayer = null!;
+    // The room's contents are drawn in runs of faces with the people between them (stage R11d): the
+    // first run by this node, the others by layers of their own, each after the person before it.
+    private Node2D _room = null!;
+    private int _firstRun;
+    private readonly List<RoomLayer> _layers = [];
+    private readonly Dictionary<long, RoomPersonView> _people = [];
+    private List<(int From, int To, long? Person)> _runs = [];
+    private IReadOnlyList<RoomPlace> _places = [];
+    private IReadOnlyList<RoomGuest> _guests = [];
+    private IReadOnlyList<RoomFigure> _figures = [];
+    private RoomStocks _stocks = RoomStocks.Empty;
+    private IReadOnlyList<StoredGoods> _goods = [];
+    private bool _burning;
     private float _open;
     private int _residents, _workers;
     private (OrientedRect, ArchitectureVariant, RoomUse, ulong)? _furnishedFor;
@@ -110,6 +125,8 @@ public partial class BuildingView : Node2D
     public static BuildingView Create(BuildingDef def, VisualCatalog visuals, Node2D groundLayer)
     {
         var view = new BuildingView { _visuals = visuals };
+        view._room = new Node2D { Name = "Room", UseParentMaterial = true };
+        view.AddChild(view._room);
         view._frontLayer = new FrontLayer(view);
         view.AddChild(view._frontLayer);
         view._scaffoldView = new ScaffoldView { Visible = false };
@@ -451,19 +468,31 @@ public partial class BuildingView : Node2D
         {
             // Eased at both ends.
             var cut = BuildingCutaway.Build(_footprint, Variant, _visuals.Style, Units.Iso, _visuals.Interiors, _visuals.Interiors.Room(_def.Id)!,
-                Mathf.SmoothStep(0f, 1f, _open), _sailAngle, Furnish());
-            (_faces, _front) = ([.. cut.Back, .. cut.Room.SelectMany(p => p.Faces)], cut.Front);
+                Mathf.SmoothStep(0f, 1f, _open), _sailAngle, Furnish(), new RoomLife(_goods, _figures, _burning));
+            _faces = cut.Back;
+            _front = cut.Front;
+            var runs = new List<(int From, int To, long? Person)> { (0, 0, null) };
+            foreach (var piece in cut.Room)
+            {
+                if (piece.Person is { } person) runs.Add((_faces.Count, _faces.Count, person));
+                _faces.AddRange(piece.Faces);
+                runs[^1] = runs[^1] with { To = _faces.Count };
+            }
+            runs[0] = runs[0] with { To = runs.Count > 1 ? runs[1].From : _faces.Count };
+            SetRuns(runs);
         }
         else
         {
             _faces = BuildingAssembly.Build(_footprint, Variant, _visuals.Style, Units.Iso, built, stages.Condition, _sailAngle, _id);
             _front = [];
+            SetRuns([(0, _faces.Count, null)]);
         }
         Material = MaterialFor(stages, !ghost && _fire > 0);
 
         (_points, _colours, _uvs) = Pack(_faces);
         _frontDrawn = Pack(_front);
         _frontLayer.QueueRedraw();
+        foreach (var l in _layers) l.QueueRedraw();
         UpdateScaffold();
         var solid = _faces.Concat(_front.Where(f => !f.Fading)).SelectMany(f => f.Points).Select(Units.Iso.Project).ToList();
         _hull = solid.Count > 0 ? ScreenGeometry.ConvexHull(solid) : _footprint.Corners().Select(c => Units.Iso.Project(c)).ToArray();
@@ -482,7 +511,122 @@ public partial class BuildingView : Node2D
         var key = (_footprint, Variant, UseOverride ?? new RoomUse(_level, _residents, _workers), _pick);
         if (_furnishedFor == key) return Furniture;
         _furnishedFor = key;
-        return Furniture = RoomPlanner.Plan(_footprint, Variant, _visuals.Interiors.Room(_def.Id)!, _visuals.Interiors.Cutaway, Units.Iso, key.Item3, _pick);
+        Furniture = RoomPlanner.Plan(_footprint, Variant, _visuals.Interiors.Room(_def.Id)!, _visuals.Interiors.Cutaway, Units.Iso, key.Item3, _pick);
+        var room = Inside;
+        _places = RoomPeople.Places(room, Furniture, RoomPlanner.Stacks(_footprint, Variant, room));
+        _figures = RoomPeople.Seat(_places, _guests);
+        _goods = RoomStock.Fill(Furniture, _stocks, _visuals.Interiors);
+        return Furniture;
+    }
+
+    private OrientedRect Inside => BuildingCutaway.RoomOf(_footprint, BuildingCutaway.MainBody(Variant)!, _visuals.Interiors.Cutaway);
+
+    /// <summary>Goods shown on the shelves of the opened room (stage R11d).</summary>
+    public IReadOnlyList<StoredGoods> Goods => _goods;
+    /// <summary>People in the opened room with their places.</summary>
+    public IReadOnlyList<RoomFigure> Figures => _figures;
+    /// <summary>Figures of the people on their feet or seated, and the sleepers, by settler id.</summary>
+    public IReadOnlyDictionary<long, RoomPersonView> People => _people;
+    /// <summary>The fire burns in the opened room.</summary>
+    public bool Burning => _burning;
+    /// <summary>Canvas point of the first fire of the room, null when none burns.</summary>
+    public Vector2? FirePoint { get; private set; }
+
+    /// <summary>
+    /// What is in the opened room now, from the simulation (stage R11d): who is in, the stocks and
+    /// the fire. Rebuilt only when what is shown changes.
+    /// </summary>
+    public void SetRoom(IReadOnlyList<RoomGuest> guests, RoomStocks stocks, bool burning)
+    {
+        if (_open <= 0) return;
+        Furnish();
+        var change = burning != _burning;
+        _burning = burning;
+        if (!guests.SequenceEqual(_guests))
+        {
+            _guests = guests;
+            var figures = RoomPeople.Seat(_places, guests);
+            change |= !figures.SequenceEqual(_figures);
+            _figures = figures;
+        }
+        if (!ReferenceEquals(stocks, _stocks))
+        {
+            _stocks = stocks;
+            var goods = RoomStock.Fill(Furniture, stocks, _visuals.Interiors);
+            change |= !goods.SequenceEqual(_goods);
+            _goods = goods;
+        }
+        if (change) Rebuild();
+    }
+
+    /// <summary>Lays out the layers and the people between them; nodes are moved only when the order has changed.</summary>
+    private void SetRuns(List<(int From, int To, long? Person)> runs)
+    {
+        _firstRun = runs[0].To;
+        var figures = _open > 0 ? _figures : [];
+        FirePoint = null;
+        if (_open > 0)
+        {
+            var room = Inside;
+            var floor = BuildingCutaway.MainBody(Variant)!.Base;
+            foreach (var f in figures)
+            {
+                if (!_people.TryGetValue(f.Guest.Id, out var p)) _people[f.Guest.Id] = p = new RoomPersonView();
+                var place = f.Place;
+                p.Position = Units.ToScreen(room.ToWorld(new Vec2(place.X, place.Y)), floor) - Position;
+                p.Place = place;
+                p.Facing = room.ToWorld(place.Facing) - room.Center;
+                p.Size = _visuals.Interiors.Cutaway.People;
+                if (place.Use == RoomUseKind.Sleep)
+                {
+                    var foot = room.ToWorld(new Vec2(place.X, place.Y) + place.Facing * (1.4 * f.Guest.Height / 1.74));
+                    p.Lying = (Units.ToScreen(room.ToWorld(new Vec2(place.X, place.Y)), floor + place.Z + 0.1) - Position - p.Position,
+                        Units.ToScreen(foot, floor + place.Z + 0.1) - Position - p.Position);
+                }
+                else p.Lying = null;
+            }
+            if (_burning && Furniture.FirstOrDefault(p => p.Item.Flame is not null) is { Item.Flame: { } flame } hearth)
+                FirePoint = Units.ToScreen(room.ToWorld(hearth.ToRoom(flame.X, flame.Y)), floor + flame.Z + flame.Height / 2);
+        }
+        foreach (var gone in _people.Keys.Where(id => figures.All(f => f.Guest.Id != id)).ToList())
+        {
+            _people[gone].QueueFree();
+            _people.Remove(gone);
+        }
+        var same = runs.Count == _runs.Count && _runs.Select(r => r.Person).SequenceEqual(runs.Select(r => r.Person))
+            && _people.Values.All(p => p.GetParent() == _room);
+        _runs = runs;
+        while (_layers.Count > runs.Count - 1)
+        {
+            _layers[^1].QueueFree();
+            _room.RemoveChild(_layers[^1]);
+            _layers.RemoveAt(_layers.Count - 1);
+        }
+        while (_layers.Count < runs.Count - 1) _layers.Add(new RoomLayer(this));
+        for (var i = 1; i < runs.Count; i++) (_layers[i - 1].From, _layers[i - 1].To) = (runs[i].From, runs[i].To);
+        if (same) return;
+        foreach (var child in _room.GetChildren()) _room.RemoveChild(child);
+        for (var i = 1; i < runs.Count; i++)
+        {
+            _room.AddChild(_people[runs[i].Person!.Value]);
+            _room.AddChild(_layers[i - 1]);
+        }
+        // Sleepers are part of the beds' faces; their nodes only mark them and take clicks.
+        foreach (var p in _people.Values.Where(p => p.GetParent() is null)) _room.AddChild(p);
+    }
+
+    /// <summary>A run of the room's faces between two people.</summary>
+    private partial class RoomLayer : Node2D
+    {
+        private readonly BuildingView? _owner;
+        public int From, To;
+        public RoomLayer() { }
+        public RoomLayer(BuildingView owner)
+        {
+            _owner = owner;
+            UseParentMaterial = true;
+        }
+        public override void _Draw() => _owner?.DrawFaces(this, _owner._faces, (_owner._points, _owner._colours, _owner._uvs), From, To);
     }
 
     /// <summary>Forces whom the room is furnished for (showcase only).</summary>
@@ -512,14 +656,15 @@ public partial class BuildingView : Node2D
         {
             var f = faces[i];
             var mat = _visuals.Style.Material(f.Material);
-            var colour = new Color((float)mat.Color.R, (float)mat.Color.G, (float)mat.Color.B);
+            var colour = Units.ToColor(f.Tint ?? mat.Color);
+            var pattern = f.Tint is null ? mat.Pattern : MaterialPattern.Plain;
             if (ghost) colour = colour.Lerp(tint, 0.5f) with { A = 0.6f };
             if (f.Fading) colour.A = RoofAlpha;
             var light = Mathf.Round((float)f.Light * LightSteps) + (_lit && (f.Kind == FaceKind.Window || f.Indoors) ? LitWindow : 0);
             points[i] = f.Points.Select(Local).ToArray();
             colours[i] = Enumerable.Repeat(colour, f.Points.Length).ToArray();
-            var code = (float)mat.Pattern + (f.Kind == FaceKind.Roof ? RoofCode : 0) + (f.Indoors ? IndoorCode : 0) + (f.Fading ? FadingCode : 0);
-            var u0 = code * PatternStride + (f.Kind is FaceKind.Door or FaceKind.Window ? 0 : shift);
+            var code = (float)pattern + (pattern == MaterialPattern.Embers && _burning ? BurningCode : 0) + (f.Kind == FaceKind.Roof ? RoofCode : 0) + (f.Indoors ? IndoorCode : 0) + (f.Fading ? FadingCode : 0);
+            var u0 = code * PatternStride + (f.Kind is FaceKind.Door or FaceKind.Window || pattern == MaterialPattern.Flame ? 0 : shift);
             uvs[i] = f.Uv.Select(uv => new Vector2(u0 + (float)uv.X, light * PatternStride + (float)uv.Y)).ToArray();
         }
         return (points, colours, uvs);
@@ -535,7 +680,7 @@ public partial class BuildingView : Node2D
 
     public override void _Draw()
     {
-        DrawFaces(this, _faces, (_points, _colours, _uvs));
+        DrawFaces(this, _faces, (_points, _colours, _uvs), 0, Math.Min(_firstRun, _faces.Count));
         if (_marks is null)
         {
             _marks = new Marks(DrawMarks);
@@ -544,13 +689,13 @@ public partial class BuildingView : Node2D
         _marks.QueueRedraw();
     }
 
-    private void DrawFaces(CanvasItem on, List<DrawFace> faces, (Vector2[][] Points, Color[][] Colours, Vector2[][] Uvs) drawn)
+    private void DrawFaces(CanvasItem on, List<DrawFace> faces, (Vector2[][] Points, Color[][] Colours, Vector2[][] Uvs) drawn, int from, int to)
     {
-        for (var i = 0; i < drawn.Points.Length; i++)
+        for (var i = from; i < to; i++)
         {
             var points = drawn.Points[i];
             on.DrawPolygon(points, drawn.Colours[i], drawn.Uvs[i]);
-            if (faces[i].Kind == FaceKind.Furniture)
+            if (faces[i].Kind == FaceKind.Furniture && faces[i].Material != _visuals.Interiors.Cutaway.FlameMaterial)
                 on.DrawPolyline([.. points, points[0]], new Color(0.12f, 0.08f, 0.05f, 0.3f), 0.35f);
             // A faint dark edge keeps the shapes readable from afar.
             if (faces[i].Kind is FaceKind.Wall or FaceKind.Gable or FaceKind.Roof)
@@ -573,7 +718,7 @@ public partial class BuildingView : Node2D
             Name = "Front";
             UseParentMaterial = true;
         }
-        public override void _Draw() => _owner?.DrawFaces(this, _owner._front, _owner._frontDrawn);
+        public override void _Draw() => _owner?.DrawFaces(this, _owner._front, _owner._frontDrawn, 0, _owner._front.Count);
     }
 
     /// <summary>

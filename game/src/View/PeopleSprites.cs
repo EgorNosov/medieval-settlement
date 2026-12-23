@@ -40,11 +40,12 @@ public static class PeopleSprites
 
     /// <summary>
     /// Draws one person's layers on <paramref name="item"/> with the foot at <paramref name="foot"/>
-    /// (canvas pixels at zoom 1), faded by <paramref name="alpha"/>.
+    /// (canvas pixels at zoom 1), faded by <paramref name="alpha"/>. <paramref name="scale"/>: size
+    /// against life size (0 = the size of people outdoors).
     /// </summary>
-    public static void Draw(CanvasItem item, Vector2 foot, PersonLook person, ReadOnlySpan<PersonLayer> layers, float alpha)
+    public static void Draw(CanvasItem item, Vector2 foot, PersonLook person, ReadOnlySpan<PersonLayer> layers, float alpha, double scale = 0)
     {
-        var s = (float)Look.FigureScale / Look.SpriteScale;
+        var s = (float)(scale > 0 ? scale : Look.FigureScale) / Look.SpriteScale;
         var sx = s * (float)person.WidthScale;
         var sy = s * (float)person.HeightScale;
         foreach (var l in layers)

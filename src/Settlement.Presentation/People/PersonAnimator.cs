@@ -8,7 +8,13 @@ public readonly record struct PersonState(
     StepKind? Step, SettlerActivity Activity, bool Moving, string? Building, string? Category, string? Resource, string? Cargo);
 
 /// <summary>The animation to play, with the tool in hand and the load carried; <see cref="Inside"/> = the person goes in (fades out).</summary>
-public readonly record struct PersonAction(int Anim, PropLook? Tool, PropLook? Cargo, bool Inside);
+public readonly record struct PersonAction(int Anim, PropLook? Tool, PropLook? Cargo, bool Inside)
+{
+    /// <summary>Where in an opened room the person belongs (stage R11d).</summary>
+    public RoomTask Room { get; init; }
+    /// <summary>The animation when that place is a seat.</summary>
+    public int Seated { get; init; }
+}
 
 /// <summary>
 /// Turns a person's state into an animation, a frame and a facing. Only reads the state: the
@@ -30,7 +36,7 @@ public static class PersonAnimator
             var anim = look.AnimationIndex(rule.Anim);
             var holds = look.Animation(look.Races[0], rule.Anim).HoldsCargo;
             var cargo = look.Prop(rule.Cargo) ?? (holds && s.Cargo is not null ? look.Prop(look.CargoProp(s.Cargo)) : null);
-            return new PersonAction(anim, look.Prop(rule.Tool), cargo, rule.Inside);
+            return new PersonAction(anim, look.Prop(rule.Tool), cargo, rule.Inside) { Room = rule.Room, Seated = look.AnimationIndex(rule.Seated) };
         }
         if (s.Cargo is not null)
         {

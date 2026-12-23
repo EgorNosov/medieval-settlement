@@ -240,9 +240,11 @@
   // walking or not; building / category: the step's building; resource: the step's resource.
   // inside: done under a roof (stage R11a): the person goes in at the door and is not drawn
   // outdoors; the windows are lit. Work without it is done in the yard (woodshed) or the open.
+  // room: what the person does in the opened room (stage R11d): stand | rest (asleep by night) | work | sit | lie;
+  // seated: the animation when their place there is a seat ("sit" if left out).
   "work": [
     { "step": "hide", "anim": "idle", "inside": true },
-    { "activity": "resting", "moving": false, "anim": "idle", "inside": true },
+    { "activity": "resting", "moving": false, "anim": "idle", "inside": true, "room": "rest" },
     { "step": "harvest", "moving": false, "resource": "wood", "anim": "chop", "tool": "axe" },
     { "step": "harvest", "moving": false, "resource": "stone", "anim": "mine", "tool": "pickaxe" },
     { "step": "harvest", "moving": false, "resource": "iron_ore", "anim": "mine", "tool": "pickaxe" },
@@ -250,23 +252,23 @@
     { "step": "harvest", "moving": false, "anim": "gather" },
     { "step": "build", "moving": false, "anim": "hammer", "tool": "hammer" },
     { "step": "produce", "building": "woodshed", "anim": "chop", "tool": "axe" },
-    { "step": "produce", "moving": false, "building": "smithy", "anim": "hammer", "tool": "hammer", "inside": true },
-    { "step": "produce", "moving": false, "building": "weaponsmith", "anim": "hammer", "tool": "hammer", "inside": true },
-    { "step": "produce", "moving": false, "building": "armorer", "anim": "hammer", "tool": "hammer", "inside": true },
-    { "step": "produce", "moving": false, "building": "spearmaker", "anim": "craft", "tool": "knife", "inside": true },
-    { "step": "produce", "moving": false, "building": "bowyer", "anim": "craft", "tool": "knife", "inside": true },
-    { "step": "produce", "moving": false, "building": "bakery", "anim": "knead", "inside": true },
-    { "step": "produce", "moving": false, "building": "smelter", "anim": "tend", "inside": true },
-    { "step": "produce", "moving": false, "building": "tavern", "anim": "craft", "tool": "ladle", "inside": true },
-    { "step": "produce", "moving": false, "anim": "craft", "inside": true },
+    { "step": "produce", "moving": false, "building": "smithy", "anim": "hammer", "tool": "hammer", "inside": true, "room": "work" },
+    { "step": "produce", "moving": false, "building": "weaponsmith", "anim": "hammer", "tool": "hammer", "inside": true, "room": "work" },
+    { "step": "produce", "moving": false, "building": "armorer", "anim": "hammer", "tool": "hammer", "inside": true, "room": "work" },
+    { "step": "produce", "moving": false, "building": "spearmaker", "anim": "craft", "tool": "knife", "inside": true, "room": "work" },
+    { "step": "produce", "moving": false, "building": "bowyer", "anim": "craft", "tool": "knife", "inside": true, "room": "work" },
+    { "step": "produce", "moving": false, "building": "bakery", "anim": "knead", "inside": true, "room": "work" },
+    { "step": "produce", "moving": false, "building": "smelter", "anim": "tend", "inside": true, "room": "work" },
+    { "step": "produce", "moving": false, "building": "tavern", "anim": "craft", "tool": "ladle", "inside": true, "room": "work" },
+    { "step": "produce", "moving": false, "anim": "craft", "inside": true, "room": "work" },
     { "step": "sow", "moving": false, "anim": "sow", "tool": "seedbag" },
     { "step": "reap", "moving": false, "anim": "reap", "tool": "sickle" },
-    { "step": "tend", "moving": false, "anim": "tend", "inside": true },
-    { "step": "research", "moving": false, "anim": "read", "tool": "book", "inside": true },
-    { "step": "treat", "moving": false, "anim": "tend", "inside": true },
+    { "step": "tend", "moving": false, "anim": "tend", "inside": true, "room": "work" },
+    { "step": "research", "moving": false, "anim": "read", "tool": "book", "inside": true, "room": "work", "seated": "sit_read" },
+    { "step": "treat", "moving": false, "anim": "tend", "inside": true, "room": "lie" },
     { "step": "extinguish", "anim": "throw", "tool": "bucket" },
     { "activity": "fetchingWater", "moving": true, "anim": "walk", "tool": "bucket" },
-    { "step": "visit", "building": "tavern", "moving": false, "anim": "eat", "inside": true },
+    { "step": "visit", "building": "tavern", "moving": false, "anim": "eat", "inside": true, "room": "sit", "seated": "sit_eat" },
     { "step": "consume", "anim": "eat" },
     { "step": "pickUp", "moving": false, "anim": "handle" },
     { "step": "store", "moving": false, "anim": "handle" },
@@ -343,6 +345,14 @@
         "eat": { "fps": 2, "frames": [
           { "armR": 30, "elbowR": 60, "armL": 30, "elbowL": 60, "outL": -10, "outR": -10, "headTilt": 8 },
           { "armR": 55, "elbowR": 115, "armL": 30, "elbowL": 60, "outL": -10, "outR": -10, "headTilt": 4 } ] },
+        // Seated on a bench or a stool in an opened room (stage R11d).
+        "sit": { "fps": 0, "frames": [ { "legL": 82, "kneeL": 84, "legR": 82, "kneeR": 84, "drop": 0.5, "armL": 32, "elbowL": 34, "armR": 32, "elbowR": 34, "outL": -6, "outR": -6, "lean": 4 } ] },
+        "sit_eat": { "fps": 2, "frames": [
+          { "legL": 82, "kneeL": 84, "legR": 82, "kneeR": 84, "drop": 0.5, "armR": 30, "elbowR": 60, "armL": 30, "elbowL": 60, "outL": -10, "outR": -10, "lean": 6, "headTilt": 8 },
+          { "legL": 82, "kneeL": 84, "legR": 82, "kneeR": 84, "drop": 0.5, "armR": 55, "elbowR": 115, "armL": 30, "elbowL": 60, "outL": -10, "outR": -10, "lean": 4, "headTilt": 4 } ] },
+        "sit_read": { "fps": 0.5, "frames": [
+          { "legL": 82, "kneeL": 84, "legR": 82, "kneeR": 84, "drop": 0.5, "armL": 35, "elbowL": 70, "armR": 35, "elbowR": 70, "outL": -16, "outR": -16, "headTilt": 18 },
+          { "legL": 82, "kneeL": 84, "legR": 82, "kneeR": 84, "drop": 0.5, "armL": 35, "elbowL": 72, "armR": 35, "elbowR": 72, "outL": -16, "outR": -16, "headTilt": 24 } ] },
         "handle": { "fps": 2, "frames": [
           { "lean": 30, "armL": 55, "elbowL": 15, "armR": 55, "elbowR": 15, "outL": -10, "outR": -10, "legL": 18, "kneeL": 30, "legR": -2, "kneeR": 26, "drop": 0.1 },
           { "lean": 12, "armL": 40, "elbowL": 45, "armR": 40, "elbowR": 45, "outL": -10, "outR": -10, "legL": 8, "kneeL": 10, "legR": -2, "kneeR": 10, "drop": 0.03 } ] },

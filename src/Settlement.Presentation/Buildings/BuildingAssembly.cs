@@ -15,6 +15,8 @@ public sealed record DrawFace(FaceKind Kind, Vec3[] Points, Vec2[] Uv, Vec3 Norm
     public bool Indoors { get; init; }
     /// <summary>Taken off while the building opens: drawn fainter the wider it is open.</summary>
     public bool Fading { get; init; }
+    /// <summary>Colour in place of the material's own (a sleeper's skin and hair, stage R11d).</summary>
+    public Colour.Rgb? Tint { get; init; }
 }
 
 /// <summary>

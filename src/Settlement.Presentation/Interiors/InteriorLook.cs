@@ -2,11 +2,18 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Settlement.Core.Defs;
 using Settlement.Presentation.Buildings;
+using Settlement.Presentation.Iso;
 
 namespace Settlement.Presentation.Interiors;
 
 /// <summary>How a building is cut open (interiors.json "cutaway"): metres, seconds, material index.</summary>
-public sealed record CutawayLook(double Sill, double FarWall, double Chimney, double Wall, double Seconds, int CutMaterial);
+public sealed record CutawayLook(double Sill, double FarWall, double Chimney, double Wall, double Seconds, int CutMaterial)
+{
+    /// <summary>Size of people in a room against life size: true to the furniture by default (outdoors they are drawn bigger).</summary>
+    public double People { get; init; } = 1;
+    /// <summary>Material of the flames of a burning hearth.</summary>
+    public int FlameMaterial { get; init; }
+}
 
 /// <summary>The room of a building type: its floor, its inner walls' material when set, and its furnishing in order of importance.</summary>
 public sealed record RoomLook(int Floor, int? Wall, IReadOnlyList<FurnishingRule> Furnishing);
@@ -28,13 +35,15 @@ public sealed class InteriorLook
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    public static readonly InteriorLook Empty = new(new CutawayLook(0.45, 2.4, 1.3, 0.18, 0.4, 0), new Dictionary<string, RoomLook>(), new Dictionary<int, int>());
+    public static readonly InteriorLook Empty = new(new CutawayLook(0.45, 2.4, 1.3, 0.18, 0.4, 0), new Dictionary<string, RoomLook>(), new Dictionary<int, int>(), new Dictionary<string, FurnitureLook>());
 
     private readonly IReadOnlyDictionary<string, RoomLook> _rooms;
     private readonly IReadOnlyDictionary<int, int> _innerWalls;
+    private readonly IReadOnlyDictionary<string, FurnitureLook> _goods;
 
-    private InteriorLook(CutawayLook cutaway, IReadOnlyDictionary<string, RoomLook> rooms, IReadOnlyDictionary<int, int> innerWalls)
+    private InteriorLook(CutawayLook cutaway, IReadOnlyDictionary<string, RoomLook> rooms, IReadOnlyDictionary<int, int> innerWalls, IReadOnlyDictionary<string, FurnitureLook> goods)
     {
+        _goods = goods;
         Cutaway = cutaway;
         _rooms = rooms;
         _innerWalls = innerWalls;
@@ -44,6 +53,9 @@ public sealed class InteriorLook
 
     /// <summary>The room of a building type, null when it never opens.</summary>
     public RoomLook? Room(string defId) => _rooms.GetValueOrDefault(defId);
+
+    /// <summary>How a resource looks on a shelf or a pallet (stage R11d), null when it is never shown.</summary>
+    public FurnitureLook? Goods(string resource) => _goods.GetValueOrDefault(resource);
 
     /// <summary>What a wall of the given outer material looks like from inside.</summary>
     public int InnerWall(RoomLook room, int outer) => room.Wall ?? _innerWalls.GetValueOrDefault(outer, outer);
@@ -71,7 +83,9 @@ public sealed class InteriorLook
         var d = Empty.Cutaway;
         var c = file.Cutaway ?? new CutawayData();
         var cutaway = new CutawayLook(c.Sill ?? d.Sill, c.FarWall ?? d.FarWall, c.Chimney ?? d.Chimney, c.Wall ?? d.Wall, c.Seconds ?? d.Seconds,
-            Material(c.Cut, "cutaway cut"));
+            Material(c.Cut, "cutaway cut"))
+        { People = c.People ?? d.People, FlameMaterial = c.Flame is null ? 0 : Material(c.Flame, "cutaway flame") };
+        if (cutaway.People <= 0) errors.Add($"{FileName}: cutaway people must be above 0");
         if (cutaway.Sill <= 0 || cutaway.FarWall < cutaway.Sill || cutaway.Chimney <= 0) errors.Add($"{FileName}: cutaway needs 0 < sill <= farWall and chimney > 0");
         if (cutaway.Wall is <= 0 or > 0.4) errors.Add($"{FileName}: cutaway wall must be within 0..0.4 m");
         if (cutaway.Seconds < 0) errors.Add($"{FileName}: cutaway seconds must not be negative");
@@ -82,10 +96,48 @@ public sealed class InteriorLook
         var furniture = new Dictionary<string, FurnitureLook>(StringComparer.Ordinal);
         foreach (var (id, f) in file.Furniture ?? [])
         {
+            if (Look(id, f, $"furniture '{id}'") is not { } look) continue;
+            var spots = new List<FurnitureSpot>();
+            foreach (var s in f.Spots ?? [])
+            {
+                if (s.At is not { Length: 3 } || s.At[2] < 0) errors.Add($"{FileName}: a spot of '{id}' needs at [x, y, z ≥ 0]");
+                else if (s.Use == RoomUseKind.Sleep && s.Cover is null) errors.Add($"{FileName}: a sleeping spot of '{id}' needs a cover");
+                else spots.Add(new FurnitureSpot(s.Use, s.At[0], s.At[1], s.At[2], (int)s.Facing, s.Seat || s.Use == RoomUseKind.Sit, s.Pose, s.Rank,
+                    s.Cover is null ? [] : [.. s.Cover.Split('|').Select(m => Material(m, $"furniture '{id}' cover"))]));
+            }
+            var slots = new List<Vec3>();
+            foreach (var at in f.Slots ?? [])
+            {
+                if (at is not { Length: 3 } || at[2] < 0) errors.Add($"{FileName}: a slot of '{id}' needs [x, y, z ≥ 0]");
+                else slots.Add(new Vec3(at[0], at[1], at[2]));
+            }
+            var holds = new Dictionary<string, FurnitureLook>(StringComparer.Ordinal);
+            foreach (var (resource, h) in f.Holds ?? [])
+            {
+                if (defs.Resources.All(x => x.Id != resource)) errors.Add($"{FileName}: '{id}' holds unknown resource '{resource}'");
+                if (Look(resource, h, $"'{resource}' on '{id}'") is { } held) holds[resource] = held;
+            }
+            if (holds.Count > 0 && slots.Count == 0) errors.Add($"{FileName}: '{id}' holds goods but has no slots");
+            if (f.Flame is { } fl && (fl.At is not { Length: 3 } || fl.Size is not [> 0, > 0])) errors.Add($"{FileName}: the flame of '{id}' needs at [x, y, z] and size [width, height]");
+            furniture[id] = look with
+            {
+                Spots = spots, Slots = slots, Holds = holds,
+                Flame = f.Flame is { At: [var fx, var fy, var fz], Size: [var fw, var fh] } ? new FlameLook(fx, fy, fz, fw, fh) : null,
+            };
+        }
+        var goods = new Dictionary<string, FurnitureLook>(StringComparer.Ordinal);
+        foreach (var (id, g) in file.Goods ?? [])
+        {
+            if (defs.Resources.All(x => x.Id != id)) errors.Add($"{FileName}: goods of unknown resource '{id}'");
+            if (Look(id, g, $"goods '{id}'") is { } look) goods[id] = look;
+        }
+
+        FurnitureLook? Look(string id, ShapeData f, string where)
+        {
             if (f.Size is not [> 0, > 0] || f.Solids is not { Count: > 0 })
             {
-                errors.Add($"{FileName}: furniture '{id}' needs a size [width, depth] and solids");
-                continue;
+                errors.Add($"{FileName}: {where} needs a size [width, depth] and solids");
+                return null;
             }
             var solids = new List<FurnitureSolid>();
             foreach (var s in f.Solids)
@@ -100,9 +152,9 @@ public sealed class InteriorLook
                 if (Math.Abs(at[0]) + s.Size[0] * widest / 2 > f.Size[0] / 2 + 1e-6 || Math.Abs(at[1]) + s.Size[1] * widest / 2 > f.Size[1] / 2 + 1e-6)
                     errors.Add($"{FileName}: a solid of '{id}' sticks out of its size");
                 if (s.Material is not { Length: > 0 }) errors.Add($"{FileName}: a solid of '{id}' has no material");
-                solids.Add(new FurnitureSolid(at[0], at[1], at[2], s.Size[0], s.Size[1], s.Size[2], s.Top, s.Round, [.. (s.Material ?? "").Split('|').Select(m => Material(m, $"furniture '{id}'"))]));
+                solids.Add(new FurnitureSolid(at[0], at[1], at[2], s.Size[0], s.Size[1], s.Size[2], s.Top, s.Round, [.. (s.Material ?? "").Split('|').Select(m => Material(m, where))]));
             }
-            if (solids.Count > 0) furniture[id] = new FurnitureLook(id, f.Size[0], f.Size[1], solids);
+            return solids.Count > 0 ? new FurnitureLook(id, f.Size[0], f.Size[1], solids) : null;
         }
 
         var rooms = new Dictionary<string, RoomLook>(StringComparer.Ordinal);
@@ -114,12 +166,13 @@ public sealed class InteriorLook
             {
                 if (!furniture.TryGetValue(x.Item ?? "", out var item)) errors.Add($"{FileName}: '{id}' has unknown furniture '{x.Item}'");
                 else if (x.Count < 1 || x.Level < 1 || x.Until < x.Level) errors.Add($"{FileName}: '{id}' {x.Item} needs count ≥ 1 and 1 ≤ level ≤ until");
-                else rules.Add(new FurnishingRule(item, x.At, x.Per, x.Count, x.Level, x.Until));
+                else if (x.Goods != GoodsSource.None && item.Slots.Count == 0) errors.Add($"{FileName}: '{id}' {x.Item} shows goods but has no slots for them");
+                else rules.Add(new FurnishingRule(x.Goods == GoodsSource.None ? item : item with { Goods = x.Goods }, x.At, x.Per, x.Count, x.Level, x.Until));
             }
             rooms[id] = new RoomLook(Material(r.Floor, $"'{id}' floor"), r.Wall is null ? null : Material(r.Wall, $"'{id}' wall"), rules);
         }
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
-        return new InteriorLook(cutaway, rooms, inner);
+        return new InteriorLook(cutaway, rooms, inner, goods);
     }
 
     private sealed class FileData
@@ -127,13 +180,41 @@ public sealed class InteriorLook
         public CutawayData? Cutaway { get; set; }
         public Dictionary<string, string>? Walls { get; set; }
         public Dictionary<string, FurnitureData>? Furniture { get; set; }
+        public Dictionary<string, ShapeData>? Goods { get; set; }
         public Dictionary<string, RoomData>? Buildings { get; set; }
     }
 
-    private sealed class FurnitureData
+    private class ShapeData
     {
         public double[]? Size { get; set; }
         public List<SolidData>? Solids { get; set; }
+    }
+
+    private sealed class FurnitureData : ShapeData
+    {
+        public List<SpotData>? Spots { get; set; }
+        public List<double[]>? Slots { get; set; }
+        public Dictionary<string, ShapeData>? Holds { get; set; }
+        public FlameData? Flame { get; set; }
+    }
+
+    private enum SpotFacing { Back, Right, Front, Left }
+
+    private sealed class SpotData
+    {
+        public RoomUseKind Use { get; set; }
+        public double[]? At { get; set; }
+        public SpotFacing Facing { get; set; }
+        public bool Seat { get; set; }
+        public string? Pose { get; set; }
+        public int Rank { get; set; }
+        public string? Cover { get; set; }
+    }
+
+    private sealed class FlameData
+    {
+        public double[]? At { get; set; }
+        public double[]? Size { get; set; }
     }
 
     private sealed class SolidData
@@ -150,6 +231,7 @@ public sealed class InteriorLook
         public string? Item { get; set; }
         public FurniturePlace At { get; set; }
         public FurniturePer Per { get; set; }
+        public GoodsSource Goods { get; set; }
         public int Count { get; set; } = 1;
         public int Level { get; set; } = 1;
         public int Until { get; set; } = int.MaxValue;
@@ -163,6 +245,8 @@ public sealed class InteriorLook
         public double? Wall { get; set; }
         public double? Seconds { get; set; }
         public string? Cut { get; set; }
+        public double? People { get; set; }
+        public string? Flame { get; set; }
     }
 
     private sealed class RoomData

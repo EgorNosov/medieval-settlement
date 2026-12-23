@@ -41,6 +41,10 @@ public enum MaterialPattern
     Window = 13,
     Canvas = 14,
     Brick = 15,
+    /// <summary>Embers: they glow while the fire burns (stage R11d).</summary>
+    Embers = 16,
+    /// <summary>Tongues of fire over a whole face (0..1 both ways).</summary>
+    Flame = 17,
 }
 
 /// <summary>A building material: its pattern and base colour (data/visuals/buildings.json "materials").</summary>

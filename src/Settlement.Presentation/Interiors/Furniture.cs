@@ -1,4 +1,5 @@
 using Settlement.Core.Geometry;
+using Settlement.Presentation.Iso;
 
 namespace Settlement.Presentation.Interiors;
 
@@ -20,6 +21,58 @@ public sealed record FurnitureLook(string Id, double Width, double Depth, IReadO
     public bool Hung => Bottom > 0.5;
     /// <summary>Lies flat on the floor: anything may stand on it.</summary>
     public bool Flat => Height <= 0.05;
+    /// <summary>Where people sleep, sit or work at it (stage R11d).</summary>
+    public IReadOnlyList<FurnitureSpot> Spots { get; init; } = [];
+    /// <summary>Feet of the goods it holds, in the order they are filled.</summary>
+    public IReadOnlyList<Vec3> Slots { get; init; } = [];
+    /// <summary>What it is made to hold, one unit a slot, and how that looks on it (swords on a rack, a horse in its stall); empty = any goods.</summary>
+    public IReadOnlyDictionary<string, FurnitureLook> Holds { get; init; } = NoHolds;
+    /// <summary>Which stock its slots show (set by the room's furnishing rule).</summary>
+    public GoodsSource Goods { get; init; }
+    /// <summary>Where its fire burns: the middle of the flame's foot, null for none.</summary>
+    public FlameLook? Flame { get; init; }
+
+    private static readonly IReadOnlyDictionary<string, FurnitureLook> NoHolds = new Dictionary<string, FurnitureLook>();
+}
+
+/// <summary>A flame on a piece of furniture: the middle of its foot, its width and height (metres).</summary>
+public sealed record FlameLook(double X, double Y, double Z, double Width, double Height);
+
+/// <summary>What a person does at a place in a room.</summary>
+public enum RoomUseKind
+{
+    /// <summary>On one's feet, anywhere there is room.</summary>
+    Stand,
+    /// <summary>On a bench or a stool.</summary>
+    Sit,
+    /// <summary>At the tools of the trade.</summary>
+    Work,
+    /// <summary>In a bed.</summary>
+    Sleep,
+}
+
+/// <summary>A person's place at a piece of furniture, in its own frame.</summary>
+/// <param name="Y">Of the feet (or the seat); in a bed, of the head: the body lies towards the front.</param>
+/// <param name="Z">Height of the seat or of the bedding.</param>
+/// <param name="Quarter">Where the person looks: 0 = to the piece's back, 1 = right, 2 = front, 3 = left.</param>
+/// <param name="Seat">Seated although it is a working place (a school desk).</param>
+/// <param name="Pose">Animation shown here instead of the task's own; null = the task's.</param>
+/// <param name="Rank">Places of a lower rank are taken first.</param>
+/// <param name="Cover">A bed's blanket: the sleeper's body is drawn under it, in the colour drawn by the piece's lot.</param>
+public sealed record FurnitureSpot(RoomUseKind Use, double X, double Y, double Z, int Quarter, bool Seat, string? Pose, int Rank, IReadOnlyList<int> Cover);
+
+/// <summary>Which stock a piece shows (stage R11d): always the simulation's real numbers.</summary>
+public enum GoodsSource
+{
+    None,
+    /// <summary>What this storehouse holds.</summary>
+    Storage,
+    /// <summary>Materials waiting in this workshop.</summary>
+    Input,
+    /// <summary>What this workshop has made and nobody has fetched yet.</summary>
+    Output,
+    /// <summary>The settlement's whole stock.</summary>
+    Village,
 }
 
 /// <summary>Where a piece goes in the room.</summary>
@@ -63,6 +116,13 @@ public sealed record PlacedFurniture(FurnitureLook Item, double X, double Y, int
 {
     public double HalfWidth => (Quarter % 2 == 0 ? Item.Width : Item.Depth) / 2;
     public double HalfDepth => (Quarter % 2 == 0 ? Item.Depth : Item.Width) / 2;
+
+    /// <summary>A direction of the piece's own frame (0 = back, 1 = right, 2 = front, 3 = left) in the room's frame.</summary>
+    public Vec2 Toward(int quarter)
+    {
+        var (x, y) = quarter switch { 0 => (0, -1), 1 => (1, 0), 2 => (0, 1), _ => (-1, 0) };
+        return ToRoom(x, y) - new Vec2(X, Y);
+    }
 
     /// <summary>A point of the piece's own frame in the room's frame.</summary>
     public Vec2 ToRoom(double x, double y) => Quarter switch
