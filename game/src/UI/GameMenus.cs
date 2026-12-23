@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Settlement.Core.Defs;
+using Settlement.Presentation.Interface;
 using Settlement.Simulation.Persistence;
 
 namespace Settlement.Game.UI;
@@ -23,11 +24,10 @@ public partial class GameMenus : CanvasLayer
     private Label _slotsTitle = null!;
     private VBoxContainer _slotList = null!;
     private Label _note = null!;
-    private Label _settingsBody = null!;
+    private SettingsScreen _settingsScreen = null!;
     private LineEdit _seed = null!;
     private Screen _back = Screen.Main;
     private Func<IReadOnlyList<SlotInfo>> _listSlots = () => [];
-    private GameSettings _prefs = new();
     private Func<long, string> _dayText = day => $"день {day + 1}";
     private IReadOnlyList<RaceDef> _races = [];
     private int _race;
@@ -47,13 +47,16 @@ public partial class GameMenus : CanvasLayer
     public bool IsOpen => Current != Screen.None;
     public LineEdit SeedField => _seed;
     public Label Note => _note;
-    public Label SettingsBody => _settingsBody;
+    public SettingsScreen Settings => _settingsScreen;
     /// <summary>The race the next new game's founders are of (null before <see cref="Bind"/>).</summary>
     public string? ChosenRace => _races.Count > 0 ? _races[_race].Id : null;
     public Label RaceInfo => _raceInfo;
 
     /// <summary>Theme; set before the menus enter the tree.</summary>
     public required UiArt Art { get; init; }
+    public required GraphicsLook Graphics { get; init; }
+    /// <summary>The keys, changed on the settings screen.</summary>
+    public required KeyMap Keys { get; init; }
 
     public override void _Ready()
     {
@@ -112,33 +115,17 @@ public partial class GameMenus : CanvasLayer
 
         // ----- Settings -----
         var settings = Panel("Settings", out _settings);
-        var setTitle = new Label { Text = "Налаштування", HorizontalAlignment = HorizontalAlignment.Center };
-        setTitle.AddThemeFontSizeOverride("font_size", 24);
-        settings.AddChild(setTitle);
-        _settingsBody = new Label();
-        settings.AddChild(_settingsBody);
-        var choices = new GridContainer { Columns = 2 };
-        choices.AddThemeConstantOverride("h_separation", 10);
-        choices.AddThemeConstantOverride("v_separation", 8);
-        settings.AddChild(choices);
-        AddButton(choices, "set:fullscreen", "Повний екран", () => Change(p => p.Fullscreen = !p.Fullscreen));
-        AddButton(choices, "set:autosave", "Автозбереження", () => Change(p => p.AutosaveDays = GameSettings.Next(GameSettings.AutosaveChoices, p.AutosaveDays)));
-        AddButton(choices, "set:uiscale", "Масштаб інтерфейсу", () => Change(p => p.UiScale = GameSettings.Next(GameSettings.UiScaleChoices, p.UiScale)));
-        AddButton(choices, "set:camspeed", "Швидкість камери", () => Change(p => p.CameraSpeed = GameSettings.Next(GameSettings.CameraSpeedChoices, p.CameraSpeed)));
-        AddButton(choices, "set:night", "Темрява ночі", () => Change(p => p.NightDarkness = GameSettings.Next(GameSettings.NightDarknessChoices, p.NightDarkness)));
-        AddButton(choices, "set:lightning", "Спалахи блискавки", () => Change(p => p.LightningFlash = GameSettings.Next(GameSettings.LightningChoices, p.LightningFlash)));
-        AddButton(choices, "set:interiors", "Інтер'єри", () => Change(p => p.Interiors = !p.Interiors));
-        AddButton(choices, "set:minimap", "Мінікарта", () => Change(p => p.Minimap = !p.Minimap));
-        AddButton(choices, "set:follow", "Камера до тривоги", () => Change(p => p.FollowAlarms = !p.FollowAlarms));
-        foreach (var child in choices.GetChildren()) ((Control)child).SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        AddButton(settings, "set:back", "Назад", () => Show(_back));
+        _settingsScreen = new SettingsScreen(Art, Graphics, Keys, Buttons);
+        _settingsScreen.Changed += prefs => SettingsChanged?.Invoke(prefs);
+        _settingsScreen.BackRequested += () => Show(_back);
+        settings.AddChild(_settingsScreen);
     }
 
     /// <summary>Where slot lists come from, and the current preferences.</summary>
     public void Bind(Func<IReadOnlyList<SlotInfo>> listSlots, GameSettings prefs, Func<long, string> dayText, IReadOnlyList<RaceDef> races, string startRace)
     {
         _listSlots = listSlots;
-        _prefs = prefs;
+        _settingsScreen.Bind(prefs);
         _dayText = dayText;
         _races = races;
         var start = 0;
@@ -171,7 +158,7 @@ public partial class GameMenus : CanvasLayer
         _slots.Visible = screen is Screen.Save or Screen.Load;
         _settings.Visible = screen == Screen.Settings;
         if (screen is Screen.Save or Screen.Load) FillSlots(screen == Screen.Save);
-        if (screen == Screen.Settings) RefreshSettings();
+        if (screen == Screen.Settings) _settingsScreen.Open(_settingsScreen.Page);
         if (screen != Screen.Save && screen != Screen.Load) _note.Text = "";
     }
 
@@ -208,28 +195,6 @@ public partial class GameMenus : CanvasLayer
             Buttons["slot:" + id].Disabled = !saving && slot.Header is null && slot.Problem is null;
             Buttons["slot:" + id].Alignment = HorizontalAlignment.Left;
         }
-    }
-
-    private void Change(Action<GameSettings> change)
-    {
-        change(_prefs);
-        _prefs.Save();
-        RefreshSettings();
-        SettingsChanged?.Invoke(_prefs);
-    }
-
-    private void RefreshSettings()
-    {
-        _settingsBody.Text =
-            $"Повний екран: {(_prefs.Fullscreen ? "так" : "ні")}\n" +
-            $"Автозбереження: {(_prefs.AutosaveDays == 0 ? "вимкнено" : _prefs.AutosaveDays == 1 ? "щодня" : $"кожні {_prefs.AutosaveDays} дні")}\n" +
-            $"Масштаб інтерфейсу: {_prefs.UiScale * 100:0}%\n" +
-            $"Швидкість камери: {_prefs.CameraSpeed:0}\n" +
-            $"Темрява ночі: {_prefs.NightDarkness * 100:0}%\n" +
-            $"Спалахи блискавки: {(_prefs.LightningFlash >= 1 ? "повні" : _prefs.LightningFlash > 0 ? "м'які" : "вимкнено")}\n" +
-            $"Інтер'єри вибраної будівлі: {(_prefs.Interiors ? "показувати" : "ні")}\n" +
-            $"Мінікарта: {(_prefs.Minimap ? "показувати" : "ні")}\n" +
-            $"Камера сама показує напади й пожежі: {(_prefs.FollowAlarms ? "так" : "ні")}";
     }
 
     private ulong? ParseSeed() => ulong.TryParse(_seed.Text.Trim(), out var s) && s > 0 ? s : null;

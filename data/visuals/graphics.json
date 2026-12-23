@@ -1,0 +1,13 @@
+{
+  // Levels of the picture's quality (stage R12e), best first; the first one is the default.
+  // grass: share of the low plants drawn (0..1; the same ones stay at any share);
+  // seasonColours: autumn colours, blossom and snow on the plants (bare trees and the snow on the ground stay at any level);
+  // plantShadows: shadows of trees and bushes on the ground;
+  // silhouettes: pale shapes of people behind trees and buildings;
+  // minPixels: plants lower than this many screen pixels are not drawn.
+  "levels": [
+    { "id": "high",   "name": "висока",  "grass": 1,    "seasonColours": true,  "plantShadows": true,  "silhouettes": true,  "minPixels": 2 },
+    { "id": "medium", "name": "середня", "grass": 0.5,  "seasonColours": true,  "plantShadows": true,  "silhouettes": true,  "minPixels": 3 },
+    { "id": "low",    "name": "низька",  "grass": 0.25, "seasonColours": false, "plantShadows": false, "silhouettes": false, "minPixels": 4 }
+  ]
+}

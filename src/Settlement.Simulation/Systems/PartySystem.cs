@@ -81,7 +81,7 @@ public sealed class PartySystem : ISimulationSystem
             f.LastReinforcementDay = w.Day;
             var party = PartyRules.Spawn(w, f, PartyKind.Reinforcement, count);
             c.Events.Publish(new PartySpawned(party.Id));
-            w.Log("diplomacy", $"Союзник «{DiplomacyRules.Name(w, f.Id)}» шле на допомогу {count} воїнів.", new EventPlace(party.Position));
+            w.Log(LogEntry.Diplomacy, $"Союзник «{DiplomacyRules.Name(w, f.Id)}» шле на допомогу {count} воїнів.", new EventPlace(party.Position));
         }
     }
 
@@ -121,7 +121,7 @@ public sealed class PartySystem : ISimulationSystem
             w.Diplomacy.Parties.Remove(foe);
             c.Events.Publish(new PartyRemoved(foe.Id));
             c.Events.Publish(new FactionBattle(p.Faction, foe.Faction, p.Lost, foe.Lost));
-            w.Log("battle", $"Бій на карті: загін «{DiplomacyRules.Name(w, p.Faction)}» розбив загін «{DiplomacyRules.Name(w, foe.Faction)}» " +
+            w.Log(LogEntry.Battle, $"Бій на карті: загін «{DiplomacyRules.Name(w, p.Faction)}» розбив загін «{DiplomacyRules.Name(w, foe.Faction)}» " +
                             $"(втрати {p.Lost} проти {foe.Lost}).", new EventPlace(p.Position));
             p.Fighting = null;
         }
@@ -175,7 +175,7 @@ public sealed class PartySystem : ISimulationSystem
         {
             w.Diplomacy.Parties.Remove(p);
             c.Events.Publish(new PartyRemoved(p.Id));
-            w.Log("diplomacy", $"Підмога «{DiplomacyRules.Name(w, p.Faction)}» полягла в бою.", new EventPlace(p.Position), bad: true);
+            w.Log(LogEntry.Diplomacy, $"Підмога «{DiplomacyRules.Name(w, p.Faction)}» полягла в бою.", new EventPlace(p.Position), bad: true);
         }
         return true;
     }
@@ -237,7 +237,7 @@ public sealed class PartySystem : ISimulationSystem
             case PartyKind.Army when p.Target is { } t && w.Diplomacy.Get(t) is { } target && PartyRules.AtWar(w, p.Faction, t):
                 var loss = p.Members.Count * d.CampAttackPerWarrior;
                 target.Strength = Math.Max(0, target.Strength - loss);
-                w.Log("battle", $"Загін «{DiplomacyRules.Name(w, p.Faction)}» дійшов до табору «{DiplomacyRules.Name(w, t)}» і розорив його " +
+                w.Log(LogEntry.Battle, $"Загін «{DiplomacyRules.Name(w, p.Faction)}» дійшов до табору «{DiplomacyRules.Name(w, t)}» і розорив його " +
                                 $"(сила −{loss:0}).", new EventPlace(p.Position));
                 c.Events.Publish(new DiplomacyChanged());
                 break;
@@ -255,7 +255,7 @@ public sealed class PartySystem : ISimulationSystem
             request.Id = w.Diplomacy.NextId++;
             request.Until = w.Day + d.RequestDays;
             w.Diplomacy.Requests.Add(request);
-            w.Log("diplomacy", DiplomacyRules.RequestText(w, request), DiplomacyRules.CampPlace(w, f.Id));
+            w.Log(LogEntry.Diplomacy, DiplomacyRules.RequestText(w, request), DiplomacyRules.CampPlace(w, f.Id));
             c.Events.Publish(new RequestReceived(request.Id));
             c.Events.Publish(new DiplomacyChanged());
         }
@@ -264,7 +264,7 @@ public sealed class PartySystem : ISimulationSystem
             offer.Id = w.Diplomacy.NextId++;
             offer.Until = w.Day + d.OfferDays;
             w.Diplomacy.Offers.Add(offer);
-            w.Log("diplomacy", DiplomacyRules.OfferText(w, offer), DiplomacyRules.CampPlace(w, f.Id));
+            w.Log(LogEntry.Diplomacy, DiplomacyRules.OfferText(w, offer), DiplomacyRules.CampPlace(w, f.Id));
             c.Events.Publish(new OfferReceived(offer.Id));
             c.Events.Publish(new DiplomacyChanged());
         }

@@ -106,6 +106,7 @@ public partial class BuildingView : Node2D
     private float? _siteProgress;
     private string _warning = "";
     private Marks? _marks;
+    private Marks? _flames;
     private bool _lit;
     private int _level = 1;
     private float? _upgradeProgress;
@@ -739,11 +740,18 @@ public partial class BuildingView : Node2D
     /// <summary>Canvas position of a world point relative to this node.</summary>
     private Vector2 Local(Vec3 p) => Units.ToScreen(p.Ground, p.Z) - Position;
 
+    private float HalfWidth => (float)(_hull.Length > 0 ? _hull.Max(v => v.X) - _hull.Min(v => v.X) : 0) / 2;
     private float TopY => _hull.Length > 0 ? (float)_hull.Min(v => v.Y) - Position.Y : 0;
 
     public override void _Draw()
     {
         DrawFaces(this, _faces, (_points, _colours, _uvs), 0, Math.Min(_firstRun, _faces.Count));
+        if (_flames is null && _fire > 0)
+        {
+            _flames = new Marks(DrawFire) { Name = "Flames", VisibilityLayer = 1 };
+            AddChild(_flames);
+        }
+        _flames?.QueueRedraw();
         if (_marks is null)
         {
             _marks = new Marks(DrawMarks);
@@ -823,11 +831,10 @@ public partial class BuildingView : Node2D
 
         var font = ThemeDB.FallbackFont;
         var top = TopY;
-        var halfWidth = (float)(_hull.Length > 0 ? _hull.Max(v => v.X) - _hull.Min(v => v.X) : 0) / 2;
+        var halfWidth = HalfWidth;
 
         var barWidth = Mathf.Max(halfWidth * 1.2f, 16);
         var barY = top - 8;
-        if (_far) DrawFire(m, top, halfWidth);
         if (_far) return;
         if (_siteProgress is { } progress && _ghost == GhostState.None)
         {
@@ -865,7 +872,6 @@ public partial class BuildingView : Node2D
             }
         }
 
-        DrawFire(m, top, halfWidth);
         if (_filterText.Length > 0)
         {
             var fw = font.GetStringSize(_filterText, HorizontalAlignment.Left, -1, 13).X;
@@ -886,8 +892,11 @@ public partial class BuildingView : Node2D
         }
     }
 
-    private void DrawFire(Marks m, float top, float halfWidth)
+    /// <summary>The flames give light themselves, but they are no mark: they burn with the interface hidden too.</summary>
+    private void DrawFire(Marks m)
     {
+        var top = TopY;
+        var halfWidth = HalfWidth;
         if (_ghost == GhostState.None && _fire > 0)
         {
             // Orange-yellow tongues over the roof, more and taller as the fire grows.

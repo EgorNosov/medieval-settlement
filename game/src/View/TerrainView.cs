@@ -71,16 +71,17 @@ public partial class TerrainView : Sprite2D
         _snow = -1;
     }
 
-    /// <summary>The ground small, for the map in the corner: as at the start of the game, the water in its own colour.</summary>
+    /// <summary>The ground small, for the map in the corner: as at the start of the game; the water in its own colour and with alpha 0 (the seasons there are <see cref="UI.MinimapGround"/>'s).</summary>
     public ImageTexture Overview(DefDatabase defs, Color water)
     {
         const int side = 384;
         var small = (Image)_image.Duplicate();
+        small.Convert(Image.Format.Rgba8);
         small.Resize(side, side, Image.Interpolation.Trilinear);
         for (var y = 0; y < side; y++)
             for (var x = 0; x < side; x++)
                 if (defs.Terrains[_map.TerrainAtWorld(new Settlement.Core.Geometry.Vec2((x + 0.5) * _map.WorldWidth / side, (y + 0.5) * _map.WorldHeight / side))].Water)
-                    small.SetPixel(x, y, small.GetPixel(x, y).Lerp(water, 0.75f));
+                    small.SetPixel(x, y, small.GetPixel(x, y).Lerp(water, 0.75f) with { A = 0 });
         small.GenerateMipmaps();
         return ImageTexture.CreateFromImage(small);
     }
@@ -131,6 +132,9 @@ public partial class TerrainView : Sprite2D
     }
     private Settlement.Presentation.Seasons.GroundState _ground = new(-1, -1, -1, -1);
     private double _snow = -1, _ice = -1;
+    /// <summary>Snow and ice as last shown, 0..1.</summary>
+    public double Snow => Math.Max(0, _snow);
+    public double Ice => Math.Max(0, _ice);
 
     /// <summary>Switches the seasons on the ground on or off (bench).</summary>
     public void SetSeasonal(bool on)

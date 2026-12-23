@@ -23,7 +23,14 @@ public partial class Marks : Node2D
         _draw = draw;
         Material = Unlit;
         Name = "Marks";
+        VisibilityLayer = Layer;
     }
+
+    /// <summary>Rendering layer of the marks: the viewport leaves it out while the interface is hidden (stage R12e).</summary>
+    public const uint Layer = 2;
+
+    public static void Show(Viewport viewport, bool shown) =>
+        viewport.CanvasCullMask = shown ? viewport.CanvasCullMask | Layer : viewport.CanvasCullMask & ~Layer;
 
     public override void _Draw() => _draw?.Invoke(this);
 

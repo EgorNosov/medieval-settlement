@@ -55,7 +55,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             if (state.Get(r.Faction) is { } f)
             {
                 DiplomacyRules.ChangeAttitude(f, d.RequestExpiredAttitude);
-                w.Log("diplomacy", $"{DiplomacyRules.Name(w, f.Id)}: відповіді на прохання не дочекались.");
+                w.Log(LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)}: відповіді на прохання не дочекались.");
             }
             changed = true;
         }
@@ -125,7 +125,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             foreach (var p in w.Diplomacy.Parties.Where(p => p.Kind == PartyKind.Army && (p.Faction == f.Id || p.Faction == enemy.Id)))
                 p.Phase = PartyPhase.Returning;
             var loser = Exhausted(f) && (!Exhausted(enemy) || f.Strength <= enemy.Strength) ? f : Exhausted(enemy) ? enemy : null;
-            w.Log("diplomacy", loser is null
+            w.Log(LogEntry.Diplomacy, loser is null
                 ? $"{DiplomacyRules.Name(w, f.Id)} і {DiplomacyRules.Name(w, enemy.Id)} уклали мир."
                 : $"{DiplomacyRules.Name(w, loser.Id)} виснажена війною і просить миру в {DiplomacyRules.Name(w, (loser == f ? enemy : f).Id)}.");
             changed = true;
@@ -146,7 +146,7 @@ public sealed class DiplomacySystem : ISimulationSystem
         pair.A.AtWarWith = pair.B.Id;
         pair.B.AtWarWith = pair.A.Id;
         pair.A.WarUntil = pair.B.WarUntil = w.Day + days;
-        w.Log("diplomacy", $"Війна між фракціями: {DiplomacyRules.Name(w, pair.A.Id)} проти {DiplomacyRules.Name(w, pair.B.Id)}.");
+        w.Log(LogEntry.Diplomacy, $"Війна між фракціями: {DiplomacyRules.Name(w, pair.A.Id)} проти {DiplomacyRules.Name(w, pair.B.Id)}.");
 
         // The side that likes the player more asks for support (if it is not at war with the player).
         var asker = pair.A.Attitude >= pair.B.Attitude ? pair.A : pair.B;
@@ -170,7 +170,7 @@ public sealed class DiplomacySystem : ISimulationSystem
         f.LastArmyDay = w.Day;
         var army = PartyRules.Spawn(w, f, PartyKind.Army, count, enemy.Id);
         c.Events.Publish(new PartySpawned(army.Id));
-        w.Log("battle", $"{DiplomacyRules.Name(w, f.Id)} шле {count} воїнів на {DiplomacyRules.Name(w, enemy.Id)}.");
+        w.Log(LogEntry.Battle, $"{DiplomacyRules.Name(w, f.Id)} шле {count} воїнів на {DiplomacyRules.Name(w, enemy.Id)}.");
     }
 
     /// <summary>The request goes out with an envoy: the player sees it when the envoy arrives.</summary>
@@ -256,7 +256,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             var entry = w.EnemyNav.IsGround(camp) && (region < 0 || w.Nav.RegionOf(camp) == region) ? camp : w.EdgeEntry(heart);
             if (entry is not { } at) continue;
             f.LastWarRaidDay = w.Day;
-            var raid = w.StartRaid("war_" + f.Id, d.WarEnemy, at, count, c.Tick * c.Dt, f.Id);
+            var raid = w.StartRaid(LogEntry.War + f.Id, d.WarEnemy, at, count, c.Tick * c.Dt, f.Id);
             foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));
             c.Events.Publish(new RaidArrived(raid.Id, raid.EventId, d.WarEnemy, count));
             w.Log(raid.EventId, $"Загін «{DiplomacyRules.Name(w, f.Id)}» іде на поселення!", new EventPlace(at, Raid: raid.Id), bad: true);

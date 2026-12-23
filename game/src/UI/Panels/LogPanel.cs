@@ -1,4 +1,5 @@
 using Godot;
+using Settlement.Presentation.Interface;
 using Settlement.Simulation.Threats;
 
 namespace Settlement.Game.UI.Panels;
@@ -8,6 +9,13 @@ public sealed partial class LogPanel : SidePanel
 {
     private const int PageLines = 14;
 
+    private static readonly (HistoryKind Kind, string Key, string Text)[] Kinds =
+    [
+        (HistoryKind.All, "logf:all", "Усе"), (HistoryKind.Trouble, "logf:trouble", "Біди"),
+        (HistoryKind.Building, "logf:building", "Будівництво"), (HistoryKind.Diplomacy, "logf:diplomacy", "Дипломатія"),
+    ];
+
+    private HistoryKind _kind;
     private readonly List<Button> _lines = [];
     private readonly LogEntry?[] _shown = new LogEntry?[PageLines];
     private Label _note = null!;
@@ -23,6 +31,8 @@ public sealed partial class LogPanel : SidePanel
 
     protected override void Fill(VBoxContainer column)
     {
+        var kinds = AddFlow(column);
+        foreach (var (kind, key, text) in Kinds) AddButton(kinds, key, text, () => { _kind = kind; _page = 0; Refresh(); }).ToggleMode = true;
         var pages = AddRow(column);
         AddButton(pages, "log:newer", "<", () => Turn(-1), "Новіші");
         _pageLabel = AddLabel(pages, "", 90);
@@ -40,7 +50,9 @@ public sealed partial class LogPanel : SidePanel
         }
     }
 
-    public override void Bind() => _page = 0;
+    public HistoryKind Kind => _kind;
+
+    public override void Bind() => (_page, _kind) = (0, HistoryKind.All);
 
     private void Turn(int step)
     {
@@ -50,13 +62,14 @@ public sealed partial class LogPanel : SidePanel
 
     public override void Refresh()
     {
-        var log = World.EventLog;
+        var log = _kind == HistoryKind.All ? World.EventLog : World.EventLog.Where(e => HistoryFilter.Shows(Defs, e, _kind)).ToList();
+        foreach (var (kind, key, _) in Kinds) Buttons[key].SetPressedNoSignal(kind == _kind);
         var pages = Math.Max(1, (log.Count + PageLines - 1) / PageLines);
         _page = Math.Clamp(_page, 0, pages - 1);
         _pageLabel.Text = $"{_page + 1} з {pages}";
         Buttons["log:newer"].Disabled = _page == 0;
         Buttons["log:older"].Disabled = _page == pages - 1;
-        _note.Text = log.Count == 0 ? "Поки що нічого не сталося." : World.ThreatsEnabled ? "" : "Напади й біди вимкнено.";
+        _note.Text = log.Count == 0 ? _kind == HistoryKind.All ? "Поки що нічого не сталося." : "Такого ще не було." : World.ThreatsEnabled ? "" : "Напади й біди вимкнено.";
         _note.Visible = _note.Text.Length > 0;
         for (var i = 0; i < PageLines; i++)
         {

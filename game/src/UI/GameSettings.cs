@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using Godot;
+using Settlement.Presentation.Interface;
 
 namespace Settlement.Game.UI;
 
@@ -33,6 +34,12 @@ public sealed class GameSettings
     public bool Minimap { get; set; } = true;
     /// <summary>The camera turns to raids and fires by itself.</summary>
     public bool FollowAlarms { get; set; }
+    /// <summary>Id of the picture's quality level (graphics.json); an unknown one means the best.</summary>
+    public string Quality { get; set; } = "";
+    /// <summary>Keys the player changed, by action.</summary>
+    public SortedDictionary<string, string> Keys { get; set; } = [];
+    /// <summary>Remembered views of the maps.</summary>
+    public List<MapBookmarks> Bookmarks { get; set; } = [];
     /// <summary>Written to disk on change (false for the autotest, which must not touch the player's settings).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool Persistent { get; set; }
 
@@ -72,6 +79,9 @@ public sealed class GameSettings
         if (Array.IndexOf(CameraSpeedChoices, CameraSpeed) < 0) CameraSpeed = 900f;
         if (Array.IndexOf(NightDarknessChoices, NightDarkness) < 0) NightDarkness = 1f;
         if (Array.IndexOf(LightningChoices, LightningFlash) < 0) LightningFlash = 1f;
+        Quality ??= "";
+        Keys ??= [];
+        Bookmarks = [.. (Bookmarks ?? []).Where(m => m?.Places is not null)];
         Persistent = true;
         return this;
     }

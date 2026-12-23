@@ -9,6 +9,7 @@ using Settlement.Core.Geometry;
 using Aabb = Settlement.Core.Geometry.Aabb;
 using Settlement.Game.Bridge;
 using Settlement.Presentation.Flora;
+using Settlement.Presentation.Interface;
 using Settlement.Presentation.Roads;
 using Settlement.Presentation.Seasons;
 using Settlement.Presentation.Terrain;
@@ -196,6 +197,22 @@ public partial class FloraView : Node2D
 
     /// <summary>Benchmark knob: the LOD threshold in screen pixels (huge = every plant collapses, no pixels drawn).</summary>
     public void SetMinPixels(float pixels) => _material.SetShaderParameter("min_pixels", pixels);
+
+    /// <summary>Applies the player's quality level (stage R12e); refills only what it changes.</summary>
+    public void SetQuality(GraphicsLevel level)
+    {
+        SetMinPixels((float)level.MinPixels);
+        _material.SetShaderParameter("season_colours", level.SeasonColours);
+        if (level.PlantShadows != _shadowsEnabled)
+        {
+            _shadowsEnabled = level.PlantShadows;
+            ShadowsToggled?.Invoke();
+        }
+        if ((float)level.Grass == _grass) return;
+        _grass = (float)level.Grass;
+        for (var i = 0; i < _tiles.Length; i++) FillTile(i);
+    }
+    private float _grass = 1f;
 
     /// <summary>
     /// Benchmark knob: keep only this share of plants (a stable subset: the same plants at any
@@ -516,7 +533,7 @@ public partial class FloraView : Node2D
             if (!_coverGrid.TryGetValue((x, y), out var list)) continue;
             foreach (var p in list)
             {
-                if (_density < 1f && (p.Bits >> 16 & 0xFFFF) >= _density * 65536f) continue;
+                if (!p.KeptAt(_density)) continue;
                 // A plant spanning several cells is listed in each: report it once (its home cell
                 // is the first one the rectangle reaches).
                 var box = Settlement.Presentation.People.FigureCover.PlantBox(_atlas, p, Units.Iso);
@@ -632,8 +649,9 @@ public partial class FloraView : Node2D
 
         foreach (var p in list)
         {
-            if (_density < 1f && !_look.Species[p.Species].Prop && (p.Bits >> 16 & 0xFFFF) >= _density * 65536f) continue;
             var sp = _look.Species[p.Species];
+            var kept = sp.Layer == FloraLayer.Ground ? _density * _grass : _density;
+            if (!sp.Prop && !p.KeptAt(kept)) continue;
             var sprite = _atlas.Sprite(p.Species, p.Variant);
             var rect = shadow ? sprite.Shadow : sprite.Body;
             if (rect.IsEmpty) continue;

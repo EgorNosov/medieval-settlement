@@ -15,6 +15,9 @@ public partial class CameraController : Camera2D
     [Export] public float MaxZoom = 4f;
     [Export] public float ZoomStep = 1.15f;
 
+    /// <summary>Off while a menu is open: there the keys are typed, not steered with.</summary>
+    public bool KeysEnabled { get; set; } = true;
+
     private double _mapWidth;
     private double _mapHeight;
 
@@ -40,7 +43,7 @@ public partial class CameraController : Camera2D
 
     public override void _Process(double delta)
     {
-        var dir = Input.GetVector(InputActions.CameraLeft, InputActions.CameraRight, InputActions.CameraUp, InputActions.CameraDown);
+        var dir = KeysEnabled ? Input.GetVector(InputActions.CameraLeft, InputActions.CameraRight, InputActions.CameraUp, InputActions.CameraDown) : Vector2.Zero;
         if (dir != Vector2.Zero) _glide = null;
         if (_glide is { } target)
         {

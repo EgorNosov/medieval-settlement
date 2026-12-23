@@ -102,6 +102,32 @@ public partial class Bench : Node
         await Measure("close (zoom 1)");
 
         var wv = _main.WorldView;
+        // --quality-only (stage R12e): the levels in turn, close, near and over the whole map; two rounds,
+        // and the interface shown against hidden.
+        if (OS.GetCmdlineUserArgs().Contains("--quality-only"))
+        {
+            foreach (var (view, zoom) in new[] { ("near", 2f), ("close", 1f), ("far", 0.5f), ("whole map", _main.Camera.MinZoom) })
+            {
+                _main.Camera.Zoom = new Vector2(zoom, zoom);
+                var sums = new Dictionary<string, double>();
+                for (var round = 0; round < 2; round++)
+                {
+                    foreach (var level in wv.Visuals.Graphics.Levels)
+                    {
+                        wv.Quality = level;
+                        sums[level.Id] = sums.GetValueOrDefault(level.Id) + await Measure($"{view} {level.Id}", 40) / 2;
+                    }
+                    wv.Quality = wv.Visuals.Graphics.Levels[0];
+                    _main.ShowInterface(false);
+                    sums["high without interface"] = sums.GetValueOrDefault("high without interface") + await Measure($"{view} without interface", 40) / 2;
+                    _main.ShowInterface(true);
+                }
+                var best = sums[wv.Visuals.Graphics.Levels[0].Id];
+                foreach (var (name, ms) in sums) GD.Print($"BENCH SUM {view} {name}: {ms:0.00} ms ({(ms / best - 1) * 100:+0;-0;0} %)");
+            }
+            GetTree().Quit(0);
+            return;
+        }
         // --weather-only (stage R10d): each weather against a clear day, in turn, at two zooms.
         if (OS.GetCmdlineUserArgs().Contains("--weather-only"))
         {
@@ -428,12 +454,12 @@ public partial class Bench : Node
         GetTree().Quit(0);
     }
 
-    private async Task<double> Measure(string name)
+    private async Task<double> Measure(string name, int frames = 300)
     {
         await Frames(30); // warm-up
         var times = new List<double>();
         var last = Time.GetTicksUsec();
-        for (var i = 0; i < 300; i++)
+        for (var i = 0; i < frames; i++)
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             var now = Time.GetTicksUsec();

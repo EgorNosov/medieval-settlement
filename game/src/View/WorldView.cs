@@ -91,6 +91,21 @@ public partial class WorldView : Node2D
     /// <summary>The camera is so far that bars and captions are hidden and marks gather.</summary>
     public bool Far { get; private set; }
 
+    private GraphicsLevel _quality = GraphicsLook.Default.Levels[0];
+    /// <summary>How rich the picture is (a setting, stage R12e).</summary>
+    public GraphicsLevel Quality
+    {
+        get => _quality;
+        set
+        {
+            if (_quality == value) return;
+            _quality = value;
+            if (_sim is null) return;
+            _flora.SetQuality(value);
+            if (!value.Silhouettes) _xray.Clear();
+        }
+    }
+
     /// <summary>What the colour of the buildings tells now (stage R12d).</summary>
     public MapFilter Filter { get; set; }
     /// <summary>Colour of a building under the filter; null when it says nothing about it.</summary>
@@ -174,7 +189,7 @@ public partial class WorldView : Node2D
         _lightPools = new LightPoolsView { Name = "LightPools" };
         _ground.AddChild(_lightPools);
         _ground.AddChild(_groundOverlay);
-        _comboLinks = Marks.Unshaded(new ComboLinkView { Name = "ComboLinks" });
+        _comboLinks = Marks.Unshaded(new ComboLinkView { Name = "ComboLinks", VisibilityLayer = Marks.Layer });
         _ground.AddChild(_comboLinks);
         AddChild(_ground);
 
@@ -208,7 +223,7 @@ public partial class WorldView : Node2D
         MoveChild(_weather.LowAir, floraGround.GetIndex() + 1);
         _atmosphere = new Atmosphere { Name = "Atmosphere" };
         AddChild(_atmosphere);
-        _farMarks = Marks.Unshaded(new FarMarksView { Name = "FarMarks", ZIndex = 4 });
+        _farMarks = Marks.Unshaded(new FarMarksView { Name = "FarMarks", ZIndex = 4, VisibilityLayer = Marks.Layer });
         AddChild(_farMarks);
         _flora.ShadowsToggled += () => _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
     }
@@ -262,6 +277,7 @@ public partial class WorldView : Node2D
         _roadsDirty = false;
         _water.Build(sim.World.Map, sim.World.Defs, _terrain.Painter, visuals.Flora.RiverTerrain);
         _flora.Build(sim.World.Map, sim.World.Defs, visuals.Flora, visuals.FloraSeasons, _terrain.Painter, sim.World.Seed);
+        _flora.SetQuality(_quality);
         _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
         _terrain.SetSeasonLook(visuals.Seasons, _flora.CanopyTexture);
         _terrain.SetWater(_water.Data, visuals.Seasons.Ice);
@@ -947,7 +963,8 @@ public partial class WorldView : Node2D
         var zoom = GetViewport()?.GetCamera2D()?.Zoom.X ?? 1f;
         var simplified = zoom < SimplifiedZoom;
         // Far out figures are a few pixels: silhouettes would cost a render pass for nothing.
-        if (_xray.Visible == simplified) _xray.Visible = !simplified;
+        var silhouettes = !simplified && _quality.Silhouettes;
+        if (_xray.Visible != silhouettes) _xray.Visible = silhouettes;
         var look = PeopleSprites.Look;
         var findHidden = false;
         if (clock.CurrentTick != _crowdTick)
@@ -956,7 +973,7 @@ public partial class WorldView : Node2D
             var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             SpreadCrowds(world);
             CrowdLayoutMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-            findHidden = true;
+            findHidden = _quality.Silhouettes;
         }
 
         var visible = 0;

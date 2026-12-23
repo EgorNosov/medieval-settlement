@@ -565,6 +565,7 @@ public partial class AutoTest : Node
 
         await CheckPanels(world, shed.Id);
         await CheckMap(world);
+        await CheckHidingAndBookmarks(world);
 
         // ---- Settler needs ----
         var settler = world.Settlers.First();
@@ -1085,6 +1086,13 @@ public partial class AutoTest : Node
                 $"{hud.LogShown[told]} at {_main.Tools.ScreenToWorld(GetViewport().GetVisibleRect().Size / 2)}");
         }
         await Shot("21b_history");
+        await ClickButton("logf:building");
+        await Frames(3);
+        Check("the history shows buildings alone", hud.LogText.Contains("Збудовано") && !hud.LogText.Contains("вовча") && !hud.LogText.Contains("Напад"), hud.LogText);
+        await ClickButton("logf:trouble");
+        await Frames(3);
+        Check("and troubles alone, with their end", hud.LogText.Contains("вовча") && hud.LogText.Contains("Напад відбито") && !hud.LogText.Contains("Збудовано"), hud.LogText);
+        await ClickButton("logf:all");
         await ClickButton("log");
 
         // ---- Fire ----
@@ -1594,9 +1602,9 @@ public partial class AutoTest : Node
         // ---------- Settings ----------
         await TapKey(Key.Escape);
         await ClickButton("game:settings");
-        Check("settings open from the game menu", menus.Current == GameMenus.Screen.Settings && menus.SettingsBody.Text.Contains("Автозбереження: щодня"));
+        Check("settings open from the game menu", menus.Current == GameMenus.Screen.Settings && menus.Settings.Text.Contains("Автозбереження: щодня"));
         await ClickButton("set:autosave");
-        Check("autosave interval changes", _main.Settings.AutosaveDays == 2 && menus.SettingsBody.Text.Contains("кожні 2"), menus.SettingsBody.Text);
+        Check("autosave interval changes", _main.Settings.AutosaveDays == 2 && menus.Settings.Text.Contains("кожні 2"), menus.Settings.Text);
         await ClickButton("set:uiscale");
         await Frames(2);
         Check("interface scale changes", Math.Abs(GetTree().Root.ContentScaleFactor - 1.25f) < 1e-3, $"{GetTree().Root.ContentScaleFactor}");
@@ -1605,7 +1613,9 @@ public partial class AutoTest : Node
         var outside = _main.Hud.Buttons.Where(kv => kv.Value.IsVisibleInTree() && !new Rect2(Vector2.Zero, canvas).Grow(0.5f).Encloses(kv.Value.GetGlobalRect())).Select(kv => kv.Key).ToList();
         Check("at a larger interface scale no button runs off the screen", outside.Count == 0, string.Join(", ", outside));
         await Shot("31_settings");
+        await CheckSettingsFit();
         await ClickButton("set:uiscale");
+        await CheckSettingsFit();
         await ClickButton("set:uiscale");
         await ClickButton("set:camspeed");
         Check("camera speed changes", Math.Abs(_main.Camera.PanSpeed - 1400f) < 1e-3, $"{_main.Camera.PanSpeed}");
@@ -1618,24 +1628,26 @@ public partial class AutoTest : Node
         await ClickButton("set:night");
         var visualsLight = _main.Visuals.Light;
         Check("night darkness setting changes the night", Math.Abs(_main.Settings.NightDarkness - 1.2f) < 1e-3
-            && Math.Abs(_main.WorldView.NightDarkness - 1.2f) < 1e-3 && menus.SettingsBody.Text.Contains("Темрява ночі: 120%")
+            && Math.Abs(_main.WorldView.NightDarkness - 1.2f) < 1e-3 && menus.Settings.Text.Contains("Темрява ночі: 120%")
             && visualsLight.At(-1, Settlement.Presentation.Colour.Rgb.White, 1.2).Ambient.Luma < visualsLight.At(-1, Settlement.Presentation.Colour.Rgb.White).Ambient.Luma
-            && visualsLight.At(1, Settlement.Presentation.Colour.Rgb.White, 1.2).Ambient == Settlement.Presentation.Colour.Rgb.White, menus.SettingsBody.Text);
+            && visualsLight.At(1, Settlement.Presentation.Colour.Rgb.White, 1.2).Ambient == Settlement.Presentation.Colour.Rgb.White, menus.Settings.Text);
         for (var i = 0; i < 4; i++) await ClickButton("set:night");
         Check("night darkness back to 100%", Math.Abs(_main.Settings.NightDarkness - 1f) < 1e-3 && Math.Abs(_main.WorldView.NightDarkness - 1f) < 1e-3,
             $"{_main.Settings.NightDarkness}");
         await ClickButton("set:lightning");
-        Check("lightning flashes can be softened", _main.WorldView.Weather.FlashStrength is > 0 and < 1 && menus.SettingsBody.Text.Contains("Спалахи блискавки: м'які"), menus.SettingsBody.Text);
+        Check("lightning flashes can be softened", _main.WorldView.Weather.FlashStrength is > 0 and < 1 && menus.Settings.Text.Contains("Спалахи блискавки: м'які"), menus.Settings.Text);
         for (var i = 0; i < 2; i++) await ClickButton("set:lightning");
         Check("lightning flashes back to full", _main.WorldView.Weather.FlashStrength == 1f, $"{_main.WorldView.Weather.FlashStrength}");
         await ClickButton("set:interiors");
-        Check("interiors can be switched off", !_main.Settings.Interiors && !_main.WorldView.InteriorsEnabled && menus.SettingsBody.Text.Contains("Інтер'єри вибраної будівлі: ні"), menus.SettingsBody.Text);
+        Check("interiors can be switched off", !_main.Settings.Interiors && !_main.WorldView.InteriorsEnabled && menus.Settings.Text.Contains("Інтер'єри вибраної будівлі: ні"), menus.Settings.Text);
         await ClickButton("set:interiors");
         Check("and on again", _main.WorldView.InteriorsEnabled);
         await ClickButton("set:minimap");
-        Check("the small map can be hidden in the settings", !_main.Hud.MinimapShown && menus.SettingsBody.Text.Contains("Мінікарта: ні"), menus.SettingsBody.Text);
+        Check("the small map can be hidden in the settings", !_main.Hud.MinimapShown && menus.Settings.Text.Contains("Мінікарта: ні"), menus.Settings.Text);
         await ClickButton("set:minimap");
-        Check("the camera leaves the player alone unless told", !_main.Settings.FollowAlarms && menus.SettingsBody.Text.Contains("напади й пожежі: ні"), menus.SettingsBody.Text);
+        Check("the camera leaves the player alone unless told", !_main.Settings.FollowAlarms && menus.Settings.Text.Contains("напади й пожежі: ні"), menus.Settings.Text);
+        await CheckQuality();
+        await CheckKeys();
         await ClickButton("set:back");
         Check("settings return to the game menu", menus.Current == GameMenus.Screen.Game);
 
@@ -1789,6 +1801,8 @@ public partial class AutoTest : Node
             $"{world.Creative.Snow} / {world.Climate.Snow}");
         Check("snow lies on the land, roofs and roads", snow > 0.6 && BuildingView.Snow > 0.6 && view.Roads.Snow > 0.6,
             $"land {snow:0.00}, roofs {BuildingView.Snow:0.00}, roads {view.Roads.Snow:0.00}");
+        Check("snow lies on the small map", _main.Hud.Map.Minimap.Ground.Snow == view.Terrain.Snow && view.Terrain.Snow > 0.3, $"{_main.Hud.Map.Minimap.Ground.Snow:0.00}");
+        await Shot("33d_winter_map");
         var fields = world.Buildings.Where(b => world.Defs.Building(b.DefId).Field).Select(b => view.GetBuildingView(b.Id)).Where(v => v is not null).ToList();
         Check("snow lies on the fields", fields.Count == 0 || fields.All(v => v!.FieldSnow > 0.6), $"{fields.Count} fields");
         var winterDressed = world.Settlers.Count(x => view.GetSettlerView(x.Id)?.Winter == true);
@@ -2122,6 +2136,101 @@ public partial class AutoTest : Node
         await ClickButton("res:wood");
         await Frames(2);
         Check("a second click closes it", !hud.ResourcePanel.Visible);
+    }
+
+    /// <summary>Stage R12e: no button or line of any tab runs off the screen at the present interface scale.</summary>
+    private async Task CheckSettingsFit()
+    {
+        var screen = new Rect2(Vector2.Zero, GetViewport().GetVisibleRect().Size).Grow(0.5f);
+        foreach (var tab in new[] { "game", "graphics", "interface", "controls" })
+        {
+            await ClickButton("tab:" + tab);
+            await Frames(3);
+            var outside = _main.Menus.Settings.FindChildren("*", "Control", true, false).OfType<Control>()
+                .Where(c => c.IsVisibleInTree() && !screen.Encloses(c.GetGlobalRect())).Select(c => c.Name.ToString()).ToList();
+            Check($"settings tab '{tab}' fits at {_main.Settings.UiScale * 100:0}%", _main.Menus.Settings.Page == tab && outside.Count == 0, string.Join(", ", outside));
+            if (_main.Settings.UiScale > 1.4f) await Shot("31a_settings_" + tab);
+        }
+    }
+
+    /// <summary>Stage R12e: lower quality draws less and the best one brings everything back.</summary>
+    private async Task CheckQuality()
+    {
+        var view = _main.WorldView;
+        var full = view.Flora.GroundCount;
+        var standing = view.Flora.StandingCount;
+        await ClickButton("set:quality");
+        await Frames(2);
+        var medium = view.Flora.GroundCount;
+        Check("medium quality: less grass, the same trees", view.Quality.Id == "medium" && medium < full * 0.7 && medium > 0 && view.Flora.StandingCount == standing
+            && view.Flora.ShadowsEnabled, $"{full} -> {medium}");
+        await ClickButton("set:quality");
+        await Frames(2);
+        Check("low quality: little grass, no plant shadows or silhouettes", view.Quality.Id == "low" && view.Flora.GroundCount < medium && !view.Flora.ShadowsEnabled
+            && !view.XRay.Visible && view.Flora.StandingCount == standing && _main.Menus.Settings.Text.Contains("Якість графіки: низька"), $"{view.Flora.GroundCount}");
+        _main.Menus.Show(GameMenus.Screen.None);
+        await Frames(3);
+        await Shot("31b_low_quality");
+        _main.Menus.Show(GameMenus.Screen.Settings);
+        await ClickButton("set:quality");
+        await Frames(2);
+        Check("high quality: as before", view.Quality.Id == "high" && view.Flora.GroundCount == full && view.Flora.ShadowsEnabled, $"{view.Flora.GroundCount} of {full}");
+    }
+
+    /// <summary>Stage R12e: the player gives an action another key.</summary>
+    private async Task CheckKeys()
+    {
+        var settings = _main.Menus.Settings;
+        await ClickButton("key:tool_road");
+        Check("a click on a key waits for another", settings.WaitsForKey && settings.Note.Contains("натисніть"), settings.Note);
+        await TapKey(Key.Left);
+        Check("an arrow cannot be taken", settings.WaitsForKey && settings.Note.Contains("не можна"), settings.Note);
+        await TapKey(Key.X);
+        Check("two actions change their keys", !settings.WaitsForKey && _main.Menus.Buttons["key:tool_road"].Text == "X" && _main.Menus.Buttons["key:tool_demolish"].Text == "R"
+            && _main.Settings.Keys.Count == 2, settings.Note);
+        await ClickButton("key:toggle_pause");
+        await TapKey(Key.Escape);
+        Check("Esc leaves the key as it is", !settings.WaitsForKey && _main.Menus.Buttons["key:toggle_pause"].Text == "Пробіл" && _main.Menus.Current == GameMenus.Screen.Settings);
+        await ClickButton("set:back");
+        await ClickButton("game:resume");
+        await TapKey(Key.X);
+        Check("the new key works", _main.Tools.Mode == ToolMode.Road, $"{_main.Tools.Mode}");
+        await CancelTool();
+        await TapKey(Key.F10);
+        await ClickButton("game:settings");
+        await ClickButton("keys:reset");
+        Check("all keys as at first", _main.Settings.Keys.Count == 0 && _main.Menus.Buttons["key:tool_road"].Text == "R");
+    }
+
+    /// <summary>Stage R12e: the bare world, and views the player remembers.</summary>
+    private async Task CheckHidingAndBookmarks(GameWorld world)
+    {
+        var hud = _main.Hud;
+        var cam = _main.Camera;
+        await TapKey(Key.H);
+        await Frames(3);
+        Check("a key hides the interface and the marks", !hud.Visible && (GetViewport().CanvasCullMask & Marks.Layer) == 0);
+        await Shot("12g_hidden");
+        await TapKey(Key.Escape);
+        await Frames(2);
+        Check("Esc brings it back and opens no menu", hud.Visible && (GetViewport().CanvasCullMask & Marks.Layer) != 0 && !_main.Menus.IsOpen);
+
+        var (zoom, at, speed) = (cam.Zoom, cam.Position, _main.Sim.Clock.Speed);
+        await TapKey(Key.Key2, shift: true);
+        Check("a view that was not remembered says so", cam.Position == at && hud.StatusLabel.Text.Contains("ще немає"), hud.StatusLabel.Text);
+        cam.Zoom = new Vector2(1.5f, 1.5f);
+        cam.CenterOn(Bridge.Units.ToScreen(new Vec2(world.Map.WorldWidth * 0.4, world.Map.WorldHeight * 0.6)));
+        var there = cam.Position;
+        await TapKey(Key.Key2, ctrl: true);
+        cam.Zoom = zoom;
+        cam.CenterOn(at);
+        await Shot("12h_bookmark");
+        await TapKey(Key.Key2, shift: true);
+        Check("a remembered view comes back and the speed stays", cam.Position.DistanceTo(there) < 1 && Math.Abs(cam.Zoom.X - 1.5f) < 1e-3 && _main.Sim.Clock.Speed == speed
+            && _main.Settings.Bookmarks.Single().Seed == world.Seed, $"{cam.Position} for {there}");
+        cam.Zoom = zoom;
+        cam.CenterOn(at);
+        await Frames(2);
     }
 
     private async Task ToggleFollow()
@@ -3236,6 +3345,15 @@ public partial class AutoTest : Node
 
     private async Task TapKey(Key key) => await HoldKey(key, 1);
 
+    private async Task TapKey(Key key, bool ctrl = false, bool shift = false)
+    {
+        foreach (var pressed in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, CtrlPressed = ctrl, ShiftPressed = shift, Pressed = pressed });
+            await Frames(2);
+        }
+    }
+
     /// <summary>Esc to drop the current tool or selection. With nothing to cancel Esc opens the game menu, so it is not pressed then.</summary>
     private async Task CancelTool()
     {
@@ -3273,6 +3391,8 @@ public partial class AutoTest : Node
             var category = _main.Sim.World.Defs.Building(key["build:".Length..]).Category;
             await ClickButton("cat:" + category);
         }
+        // Settings live in tabs too.
+        if (_main.Menus.Settings.IsVisibleInTree() && _main.Menus.Settings.PageOf(key) is { } page && page != _main.Menus.Settings.Page) await ClickButton("tab:" + page);
         if ((!_main.Hud.Buttons.TryGetValue(key, out var button) && !_main.Menus.Buttons.TryGetValue(key, out button)) || !button.IsVisibleInTree())
         {
             Fail($"button '{key}'", "not found or hidden");

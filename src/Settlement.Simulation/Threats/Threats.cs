@@ -13,6 +13,13 @@ public sealed record EventPlace(Vec2 At, BuildingId? Building = null, SettlerId?
 /// <param name="EventId">What kind of thing it was; equal things of one day may share a line.</param>
 public sealed record LogEntry(long Day, string EventId, string Text)
 {
+    /// <summary>Relations with the factions.</summary>
+    public const string Diplomacy = "diplomacy";
+    /// <summary>Factions' parties fighting each other.</summary>
+    public const string Battle = "battle";
+    /// <summary>Beginning of the id of a raid by a faction at war; the faction follows.</summary>
+    public const string War = "war_";
+
     /// <summary>Null: it happened nowhere in particular (or the line comes from an older save).</summary>
     public EventPlace? Place { get; init; }
     /// <summary>Something to worry about.</summary>

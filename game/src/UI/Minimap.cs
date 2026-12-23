@@ -13,7 +13,7 @@ public sealed partial class Minimap : Control
 {
     private readonly HudShell _shell;
     private MinimapProjection? _map;
-    private Texture2D? _ground;
+    private readonly MinimapGround _ground = new();
     private (Vector2 At, float Zoom, Vector2 Screen) _camera;
 
     public Minimap() : this(null!) { }
@@ -27,9 +27,13 @@ public sealed partial class Minimap : Control
         ClipContents = true;
         TextureFilter = TextureFilterEnum.LinearWithMipmaps;
         MouseDefaultCursorShape = CursorShape.Cross;
+        AddChild(_ground);
     }
 
     public MinimapProjection Projection => _map!;
+    public MinimapGround Ground => _ground;
+    /// <summary>The player's remembered views of this map, by number.</summary>
+    public Func<IReadOnlyDictionary<int, CameraBookmark>> Bookmarks { get; set; } = () => new Dictionary<int, CameraBookmark>();
     /// <summary>The camera's frame as last drawn, in pixels of the small map.</summary>
     public Rect2 Frame { get; private set; }
 
@@ -37,13 +41,14 @@ public sealed partial class Minimap : Control
     {
         var ground = _shell.Sim.World.Map;
         _map = new MinimapProjection(ground.WorldWidth, ground.WorldHeight, _shell.Art.Look.MinimapWidth);
-        _ground = _shell.Tools.WorldView.Overview();
+        _ground.Bind(_shell.Tools.WorldView, Lie, new Vector2((float)ground.WorldWidth, (float)ground.WorldHeight));
         QueueRedraw();
     }
 
     public override void _Process(double delta)
     {
         if (_map is null || !IsVisibleInTree() || GetViewport().GetCamera2D() is not { } camera) return;
+        _ground.ShowSeason(_shell.Tools.WorldView.Terrain);
         var now = (camera.GetScreenCenterPosition(), camera.Zoom.X, GetViewportRect().Size);
         if (now == _camera) return;
         _camera = now;
@@ -63,6 +68,16 @@ public sealed partial class Minimap : Control
         AcceptEvent();
     }
 
+    /// <summary>Metres of the ground to pixels of the small map.</summary>
+    private Transform2D Lie
+    {
+        get
+        {
+            var s = (float)_map!.Scale;
+            return new Transform2D(new Vector2(s, s / 2), new Vector2(-s, s / 2), At(default));
+        }
+    }
+
     private Vector2 At(Vec2 world) => Units.ToGodot(_map!.ToMap(world));
 
     public override void _Draw()
@@ -73,8 +88,7 @@ public sealed partial class Minimap : Control
         var s = (float)_map.Scale;
 
         // Things lying on the ground are drawn in metres through the ground's own transform.
-        DrawSetTransformMatrix(new Transform2D(new Vector2(s, s / 2), new Vector2(-s, s / 2), At(default)));
-        if (_ground is not null) DrawTextureRect(_ground, new Rect2(0, 0, (float)_map.WorldWidth, (float)_map.WorldHeight), false);
+        DrawSetTransformMatrix(Lie);
         foreach (var road in w.Roads) DrawLine(Metres(road.Start), Metres(road.End), new Color(0.72f, 0.6f, 0.42f), 1.2f / s);
         foreach (var r in w.Ruins) Mark(r.Position, r.Footprint, new Color(0.2f, 0.18f, 0.16f));
         foreach (var b in w.Buildings)
@@ -89,6 +103,15 @@ public sealed partial class Minimap : Control
         foreach (var p in w.Diplomacy.Parties) Dot(p.Position, FactionColour(p.Faction), 2.5f);
         foreach (var soldier in w.Settlers.Where(x => x.IsSoldier)) Dot(soldier.Position, new Color(0.45f, 0.75f, 1f), 1.8f);
         foreach (var e in w.Enemies) Dot(e.Position, new Color(1f, 0.2f, 0.12f), 2.4f);
+
+        // Remembered views: their numbers.
+        var font = ThemeDB.FallbackFont;
+        foreach (var (number, mark) in Bookmarks())
+        {
+            var at = At(mark.At);
+            DrawCircle(at, 6, new Color(0.15f, 0.1f, 0.06f, 0.8f));
+            DrawString(font, at + new Vector2(-3, 4), number.ToString(), HorizontalAlignment.Left, -1, 11, Colors.White);
+        }
 
         // What the camera sees: the small map is seen from the same side, so it is a plain rectangle.
         var (centre, zoom, screen) = _camera;

@@ -18,9 +18,12 @@ public readonly record struct FloraInstance(
     float Scale,
     /// <summary>Brightness variation −1..1 (the view turns it into a small tint).</summary>
     float Tint,
-    /// <summary>Per-object random bits: wind phase now, season timing later.</summary>
+    /// <summary>Per-object random bits, 31 of them: wind phase, season timing, <see cref="KeptAt"/>.</summary>
     uint Bits)
 {
+    /// <summary>Whether this one stays when only a share (0..1) of the plants is drawn; one kept at a share is kept at any larger.</summary>
+    public bool KeptAt(double share) => share >= 1 || (Bits >> 15 & 0xFFFF) < share * 65536;
+
     public Vec2 Position => new(X, Y);
 }
 

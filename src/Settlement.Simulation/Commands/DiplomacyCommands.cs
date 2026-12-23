@@ -1,4 +1,5 @@
 using Settlement.Simulation.Diplomacy;
+using Settlement.Simulation.Threats;
 using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Commands;
@@ -39,7 +40,7 @@ public sealed record SendGiftCommand(string Faction, string Resource, int Amount
         var gain = DiplomacyRules.GiftAttitude(w, f, Resource, Amount);
         DiplomacyRules.ChangeAttitude(f, gain);
         f.Wealth += DiplomacyRules.Value(w, f, Resource, Amount);
-        w.Log("diplomacy", $"Подарунок для «{DiplomacyRules.Name(w, f.Id)}»: {w.Defs.Resource(Resource).Name} {Amount} (+{gain:0} до ставлення).");
+        w.Log(LogEntry.Diplomacy, $"Подарунок для «{DiplomacyRules.Name(w, f.Id)}»: {w.Defs.Resource(Resource).Name} {Amount} (+{gain:0} до ставлення).");
         DiplomacyGuard.Changed(c);
     }
 }
@@ -68,7 +69,7 @@ public sealed record ProposeTreatyCommand(string Faction, Treaty Treaty) : IGame
         if (treaty == Treaty.TradeAgreement) f.TradeAgreement = true;
         else f.Alliance = true;
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id && o.Kind == (treaty == Treaty.TradeAgreement ? OfferKind.TradeAgreement : OfferKind.Alliance));
-        w.Log("diplomacy", treaty == Treaty.TradeAgreement
+        w.Log(LogEntry.Diplomacy, treaty == Treaty.TradeAgreement
             ? $"Укладено торговий договір: {DiplomacyRules.Name(w, f.Id)}."
             : $"Укладено союз: {DiplomacyRules.Name(w, f.Id)}.");
     }
@@ -85,7 +86,7 @@ public sealed record BreakTreatyCommand(string Faction, Treaty Treaty) : IGameCo
         f.Alliance = false;
         if (Treaty == Treaty.TradeAgreement) f.TradeAgreement = false;
         DiplomacyRules.ChangeAttitude(f, c.World.Defs.Diplomacy.BreakTreatyAttitude);
-        c.World.Log("diplomacy", $"Ви розірвали {(Treaty == Treaty.TradeAgreement ? "торговий договір" : "союз")}: {DiplomacyRules.Name(c.World, f.Id)}.");
+        c.World.Log(LogEntry.Diplomacy, $"Ви розірвали {(Treaty == Treaty.TradeAgreement ? "торговий договір" : "союз")}: {DiplomacyRules.Name(c.World, f.Id)}.");
         DiplomacyGuard.Changed(c);
     }
 }
@@ -134,7 +135,7 @@ public sealed record AskAidCommand(string Faction) : IGameCommand
         f.LastAidDay = w.Day;
         DiplomacyRules.ChangeAttitude(f, -d.AidAttitudeCost);
         foreach (var (res, n) in d.AidGoods.OrderBy(kv => kv.Key, StringComparer.Ordinal)) w.AddToStorages(res, n, w.Map.StartPosition);
-        w.Log("diplomacy", $"{DiplomacyRules.Name(w, f.Id)} надсилає допомогу: " +
+        w.Log(LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)} надсилає допомогу: " +
                            string.Join(", ", d.AidGoods.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value}")) + ".");
         DiplomacyGuard.Changed(c);
     }
@@ -156,7 +157,7 @@ public sealed record AnswerRequestCommand(int Request, bool Accept) : IGameComma
         if (!Accept)
         {
             DiplomacyRules.ChangeAttitude(f, d.RequestRefusedAttitude);
-            w.Log("diplomacy", $"Ви відмовили: {name}.");
+            w.Log(LogEntry.Diplomacy, $"Ви відмовили: {name}.");
         }
         else if (r.Kind == RequestKind.Goods)
         {
@@ -164,13 +165,13 @@ public sealed record AnswerRequestCommand(int Request, bool Accept) : IGameComma
             var pay = (int)Math.Floor(w.Defs.Resource(r.Resource!).Price * r.Amount * d.RequestPayShare);
             if (pay > 0) w.AddToStorages(w.Defs.Trade.Currency, pay, w.Map.StartPosition);
             DiplomacyRules.ChangeAttitude(f, d.RequestDoneAttitude);
-            w.Log("diplomacy", $"Прохання виконано: {name} дякує й платить {pay} монет.");
+            w.Log(LogEntry.Diplomacy, $"Прохання виконано: {name} дякує й платить {pay} монет.");
         }
         else
         {
             DiplomacyRules.ChangeAttitude(f, d.SupportAttitude);
             if (r.Against is { } against && w.Diplomacy.Get(against) is { } enemy) DiplomacyRules.ChangeAttitude(enemy, d.OpposeAttitude);
-            w.Log("diplomacy", $"Ви підтримали: {name}" + (r.Against is { } a ? $" проти «{DiplomacyRules.Name(w, a)}»." : "."));
+            w.Log(LogEntry.Diplomacy, $"Ви підтримали: {name}" + (r.Against is { } a ? $" проти «{DiplomacyRules.Name(w, a)}»." : "."));
         }
         w.Diplomacy.Requests.Remove(r);
         DiplomacyGuard.Changed(c);
@@ -207,7 +208,7 @@ public sealed record AnswerOfferCommand(int Offer, bool Accept) : IGameCommand
                     break;
             }
         }
-        else w.Log("diplomacy", $"Пропозицію відхилено: {DiplomacyRules.Name(w, f.Id)}.");
+        else w.Log(LogEntry.Diplomacy, $"Пропозицію відхилено: {DiplomacyRules.Name(w, f.Id)}.");
         DiplomacyGuard.Changed(c);
     }
 }

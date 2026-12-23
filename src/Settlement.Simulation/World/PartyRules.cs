@@ -1,5 +1,6 @@
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
+using Settlement.Simulation.Threats;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Military;
 
@@ -62,7 +63,7 @@ public static class PartyRules
     public static Raid ToRaid(GameWorld w, Party p, double seconds)
     {
         w.Diplomacy.Parties.Remove(p);
-        var raid = w.StartRaid("war_" + p.Faction, w.Defs.Diplomacy.WarEnemy, p.Position, p.Members.Count, seconds, p.Faction);
+        var raid = w.StartRaid(LogEntry.War + p.Faction, w.Defs.Diplomacy.WarEnemy, p.Position, p.Members.Count, seconds, p.Faction);
         raid.Exit = p.Home;
         for (var i = 0; i < raid.Members.Count; i++)
             if (w.GetEnemy(raid.Members[i]) is { } e) e.Hp = p.Members[i].Hp;

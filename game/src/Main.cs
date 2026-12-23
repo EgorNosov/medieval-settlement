@@ -1,6 +1,8 @@
 using System;
 using Godot;
 using Settlement.Core.Defs;
+using Settlement.Core.Geometry;
+using Settlement.Presentation.Interface;
 using Settlement.Presentation.Buildings;
 using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
@@ -32,6 +34,9 @@ public partial class Main : Node2D
     public VisualCatalog Visuals { get; private set; } = null!;
     private long _lastAutosaveDay;
     private bool _wasPaused;
+    private KeyMap _keys = null!;
+    private ScreenHint _hint = null!;
+    private CameraBookmarks _bookmarks = null!;
 
     public GameSimulation Sim { get; private set; } = null!;
     /// <summary>A game is running or loaded (false while the main menu is shown at start).</summary>
@@ -48,7 +53,8 @@ public partial class Main : Node2D
 
     public override void _Ready()
     {
-        InputActions.Register();
+        _keys = InputActions.Keys();
+        InputActions.Apply(_keys);
 
         try
         {
@@ -84,12 +90,14 @@ public partial class Main : Node2D
         Camera = new CameraController { Name = "Camera" };
         var art = new UiArt(Visuals);
         Hud = new Hud { Name = "Hud", Visible = false, Art = art, Night = () => WorldView.Atmosphere.Light.Glow };
-        Menus = new GameMenus { Name = "Menus", Art = art };
+        Menus = new GameMenus { Name = "Menus", Art = art, Graphics = Visuals.Graphics, Keys = _keys };
         AddChild(WorldView);
         AddChild(Tools);
         AddChild(Camera);
         AddChild(Hud);
         AddChild(Menus);
+        _hint = new ScreenHint { Name = "Hint" };
+        AddChild(_hint);
         Camera.MakeCurrent();
 
         Hud.NewMapRequested += () => StartNewGame(NewRandomSeed(), Sim.World.Creative.Enabled, Sim.World.PlayerRace);
@@ -107,6 +115,8 @@ public partial class Main : Node2D
             Settings.Save();
             ApplySettings(Settings);
         };
+        _bookmarks = new CameraBookmarks(Settings.Bookmarks);
+        Hud.Map.Minimap.Bookmarks = () => _bookmarks.Of(Sim.World.Seed);
         Hud.AlarmRaised += at => Camera.GlideTo(Units.ToScreen(at));
         Menus.Bind(Saves.List, Settings, DayText, _defs.Races, _defs.Start.Race);
         ApplySettings(Settings);
@@ -137,7 +147,7 @@ public partial class Main : Node2D
         WorldView.Bind(Sim, Visuals);
         Tools.Bind(Sim, WorldView);
         Hud.Bind(Sim, Tools);
-        Hud.Visible = true;
+        ShowInterface(true);
         _lastAutosaveDay = Sim.World.Day;
 
         var map = Sim.World.Map;
@@ -170,7 +180,7 @@ public partial class Main : Node2D
             var sim = Saves.Load(_defs, slot);
             sim.Clock.Pause();
             Bind(sim);
-            Hud.ShowMessage($"Завантажено: {DayText(sim.World.Day)} (пауза — пробіл, щоб продовжити)");
+            Hud.ShowMessage($"Завантажено: {DayText(sim.World.Day)} (пауза — {InputActions.Text(InputActions.TogglePause)}, щоб продовжити)");
         }
         catch (SaveException ex)
         {
@@ -210,16 +220,19 @@ public partial class Main : Node2D
             DisplayServer.WindowSetMode(s.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
         GetTree().Root.ContentScaleFactor = s.UiScale;
         Camera.PanSpeed = s.CameraSpeed;
+        InputActions.Apply(_keys);
         Hud.MinimapShown = s.Minimap;
         Hud.FollowAlarms = s.FollowAlarms;
         if (WorldView is null) return;
         WorldView.NightDarkness = s.NightDarkness;
         WorldView.Weather.FlashStrength = s.LightningFlash;
         WorldView.InteriorsEnabled = s.Interiors;
+        WorldView.Quality = Visuals.Graphics.Level(s.Quality);
     }
 
     public override void _Process(double delta)
     {
+        Camera.KeysEnabled = !Menus.IsOpen;
         if (Sim is null || Menus.IsOpen) return;
         Sim.Update(delta);
         Autosave();
@@ -240,6 +253,48 @@ public partial class Main : Node2D
         {
             Hud.ShowMessage("Автозбереження не вдалося: " + ex.Message);
         }
+    }
+
+    /// <summary>Hides the panels and every mark over the world (stage R12e), to look at the settlement alone or to take a picture.</summary>
+    public void ShowInterface(bool shown)
+    {
+        Hud.Visible = shown;
+        View.Marks.Show(GetViewport(), shown);
+        if (!shown) _hint.Say($"Інтерфейс сховано. {InputActions.Text(InputActions.HideInterface)} або Esc — повернути.");
+        else _hint.Say("");
+    }
+
+    /// <summary>
+    /// Hiding the interface (Esc too brings it back). Ctrl and a digit remember the view, Shift and the digit bring it back. Before the other keys:
+    /// the digits alone set the speed.
+    /// </summary>
+    public override void _UnhandledKeyInput(InputEvent @event)
+    {
+        if (Sim is null || Menus.IsOpen || @event is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (@event.IsActionPressed(InputActions.HideInterface) || !Hud.Visible && @event.IsActionPressed(InputActions.Cancel))
+        {
+            ShowInterface(!Hud.Visible);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (key.CtrlPressed == key.ShiftPressed) return;
+        var number = (int)(key.PhysicalKeycode - Key.Key0);
+        if (number is < 1 or > CameraBookmarks.Count) return;
+        GetViewport().SetInputAsHandled();
+        var seed = Sim.World.Seed;
+        if (key.CtrlPressed)
+        {
+            var at = Units.Iso.Unproject(new Vec2(Camera.Position.X, Camera.Position.Y));
+            _bookmarks.Set(seed, number, new CameraBookmark(at.X, at.Y, Camera.Zoom.X));
+            Settings.Save();
+            Hud.ShowMessage($"Місце {number} запам'ятовано. Shift+{number} — повернутися сюди");
+        }
+        else if (_bookmarks.Of(seed).TryGetValue(number, out var mark))
+        {
+            Camera.Zoom = Vector2.One * Mathf.Clamp((float)mark.Zoom, Camera.MinZoom, Camera.MaxZoom);
+            Camera.CenterOn(Units.ToScreen(mark.At));
+        }
+        else Hud.ShowMessage($"Місця {number} ще немає. Ctrl+{number} запам'ятає те, що на екрані");
     }
 
     public override void _UnhandledInput(InputEvent @event)

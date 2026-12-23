@@ -381,6 +381,10 @@ Persistence: Snapshot, SaveFile, SaveStore
   (`EventPlace`); більше нічого не змінює. Гра читає нове через `HistoryReader`: стрічка, журнал і камера мають одне джерело.
 * **Карта й фільтри** (`Presentation/Interface`, Р12d): `MapFilters`, `MarkClusters`, `MinimapProjection`, `IdleWatch`, `AlarmCamera` —
   чисті функції з тестами; `Minimap`, `FarMarksView` і `BuildingView` лише малюють.
+* **Налаштування** (`Presentation/Interface`, Р12e): `KeyMap` (дія ↔ клавіша, без повторів), `GraphicsLook` (рівні з `graphics.json`),
+  `CameraBookmarks`, `HistoryFilter` — чисті, з тестами. `SettingsScreen` змінює `GameSettings`, `Main.ApplySettings` застосовує;
+  `InputActions.Apply` переписує `InputMap`. Позначки над світом (`Marks`) малюються в окремому шарі видимості: інтерфейс
+  ховається однією маскою вікна.
 * **Панелі вибраного** (Р12c): `BuildingText` і `PersonText` повертають `PanelInfo` (головне, смужки, розділи), `InfoView` показує
   його однаково у вибраному й закріпленому. Хто з панелей видимий, вирішує `Hud.Arrange` за чистою функцією `PanelLayout`.
   `EventMessages` перетворює події симуляції на рядки `MessageFeed` (час справжній, у збереження не входить);

@@ -34,7 +34,7 @@ public sealed class Chronicle
             _struck = null;
             if (!told && _w.GetBuilding(e.Id) is { } b) Bad(FireEvent, $"Пожежа: {Name(b.DefId)}", At(e.Id));
         });
-        events.Subscribe<BuildingDestroyed>(e => Bad("destroyed", $"Знищено: {Name(e.DefId)} ({CauseName(_w, e.Cause)})", At(e.Id)));
+        events.Subscribe<BuildingDestroyed>(e => Bad(Destroyed, $"Знищено: {Name(e.DefId)} ({CauseName(_w, e.Cause)})", At(e.Id)));
         events.Subscribe<SettlerDied>(e => Bad("died", $"Помер(ла) {e.Name}: {CauseName(_w, e.Cause)}", new EventPlace(e.Position)));
         events.Subscribe<SettlerFellSick>(e =>
         {
@@ -49,11 +49,11 @@ public sealed class Chronicle
         // In the creative game everything stands at once: no news.
         events.Subscribe<BuildingCompleted>(e =>
         {
-            if (!_w.Creative.Enabled && _w.GetBuilding(e.Id) is { } b) Good("built:" + b.DefId, $"Збудовано: {Name(b.DefId)}", At(e.Id));
+            if (!_w.Creative.Enabled && _w.GetBuilding(e.Id) is { } b) Good(Built + b.DefId, $"Збудовано: {Name(b.DefId)}", At(e.Id));
         });
         events.Subscribe<BuildingUpgraded>(e =>
         {
-            if (!_w.Creative.Enabled && _w.GetBuilding(e.Id) is { } b) Good("upgraded:" + b.DefId, $"Покращено до рівня {e.Level}: {Name(b.DefId)}", At(e.Id));
+            if (!_w.Creative.Enabled && _w.GetBuilding(e.Id) is { } b) Good(Upgraded + b.DefId, $"Покращено до рівня {e.Level}: {Name(b.DefId)}", At(e.Id));
         });
         events.Subscribe<CropRipe>(e => Good("ripe:" + e.Crop, $"Дозріло: {_w.Defs.Crop(e.Crop).Name}", At(e.Field)));
         events.Subscribe<CropLost>(e => Bad("lost:" + e.Crop, $"Урожай загинув: {_w.Defs.Crop(e.Crop).Name}", At(e.Field)));
@@ -63,6 +63,12 @@ public sealed class Chronicle
 
     /// <summary>EventId of a fire that lightning did not light.</summary>
     public const string FireEvent = "fire";
+
+    private const string Built = "built:", Upgraded = "upgraded:", Destroyed = "destroyed";
+
+    /// <summary>Whether a line tells of a building put up, improved or lost.</summary>
+    public static bool IsBuilding(string eventId) =>
+        eventId == Destroyed || eventId.StartsWith(Built, StringComparison.Ordinal) || eventId.StartsWith(Upgraded, StringComparison.Ordinal);
 
     private void Good(string id, string text, EventPlace? place) => _w.Log(id, text, place, join: true);
     private void Bad(string id, string text, EventPlace? place) => _w.Log(id, text, place, bad: true, join: true);

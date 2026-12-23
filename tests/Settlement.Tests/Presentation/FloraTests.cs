@@ -102,6 +102,17 @@ public class FloraTests
     // ----- Scatter -----
 
     [Fact]
+    public void AShareOfThePlantsIsThatShare()
+    {
+        var map = MapGenerator.Generate(TestData.Defs, 777);
+        var (scatter, _) = For(map);
+        var plants = scatter.ScatterAll();
+        foreach (var share in new[] { 0.15, 0.5, 0.8 })
+            Assert.InRange(plants.Count(p => p.KeptAt(share)) / (double)plants.Count, share - 0.02, share + 0.02);
+        Assert.All(plants, p => Assert.True(p.KeptAt(1) && !p.KeptAt(0) && (!p.KeptAt(0.15) || p.KeptAt(0.5))));
+    }
+
+    [Fact]
     public void TheSameSeedGivesTheSamePlantsAndAnotherSeedOthers()
     {
         var map = MapGenerator.Generate(TestData.Defs, 777);

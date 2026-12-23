@@ -63,7 +63,7 @@ public static class DiplomacyRules
             foreach (var other in w.Diplomacy.Factions.Where(o => o.Id != f.Id))
                 ChangeAttitude(other, -d.WarDeclaredReaction * other.Relations.GetValueOrDefault(f.Id) / 100);
         }
-        w.Log("diplomacy", byPlayer
+        w.Log(LogEntry.Diplomacy, byPlayer
             ? $"Ви оголосили війну: {Def(w, f).Name}."
             : $"{Def(w, f).Name} оголошує вам війну!", CampPlace(w, f.Id), bad: true);
     }
@@ -74,7 +74,7 @@ public static class DiplomacyRules
         f.StanceSince = w.Day;
         f.Attitude = Math.Max(f.Attitude, w.Defs.Diplomacy.PeaceAttitude);
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id && o.Kind == OfferKind.Peace);
-        w.Log("diplomacy", $"Укладено мир: {Def(w, f).Name}.", CampPlace(w, f.Id));
+        w.Log(LogEntry.Diplomacy, $"Укладено мир: {Def(w, f).Name}.", CampPlace(w, f.Id));
     }
 
     /// <summary>A faction's camp as the place of an event.</summary>

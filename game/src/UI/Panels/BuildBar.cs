@@ -107,8 +107,8 @@ public sealed partial class BuildBar : HudPanel
         _mode.Text = Tools.Mode switch
         {
             ToolMode.Select => "Режим: вибір. Клацніть на будівлю або мешканця, щоб побачити інформацію.",
-            ToolMode.PlaceBuilding => $"Будівництво: {defs.Building(Tools.BuildingDefId!).Name}. ЛКМ — поставити, Q/E — повернути, ПКМ — скасувати.",
-            ToolMode.MoveBuilding => "Переміщення: ЛКМ — нове місце, Q/E — повернути, ПКМ — скасувати.",
+            ToolMode.PlaceBuilding => $"Будівництво: {defs.Building(Tools.BuildingDefId!).Name}. ЛКМ — поставити, {InputActions.Text(InputActions.RotateLeft)}/{InputActions.Text(InputActions.RotateRight)} — повернути, ПКМ — скасувати.",
+            ToolMode.MoveBuilding => $"Переміщення: ЛКМ — нове місце, {InputActions.Text(InputActions.RotateLeft)}/{InputActions.Text(InputActions.RotateRight)} — повернути, ПКМ — скасувати.",
             ToolMode.Road => "Дорога: ЛКМ — початок, ЛКМ — кінець (можна продовжувати). ПКМ — обірвати.",
             ToolMode.Demolish => "Знесення: ЛКМ по будівлі або дорозі.",
             ToolMode.Wall => $"{defs.Building(Tools.BuildingDefId!).Name}: ЛКМ — початок, ЛКМ — кінець лінії. ПКМ — скасувати.",

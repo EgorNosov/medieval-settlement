@@ -32,6 +32,8 @@ uniform vec4 snow_colour : source_color = vec4(0.93, 0.95, 0.98, 1.0);
 uniform vec4 snow_shade : source_color = vec4(0.72, 0.78, 0.86, 1.0);
 // Off: no season at all (benchmark switch): the summer drawing, mask unread.
 uniform bool seasonal = true;
+// Off (low quality, stage R12e): no autumn colours, blossom or snow on the plants; leaves still fall.
+uniform bool season_colours = true;
 // > 0: draw the sprites as soft ground shadows of this opacity.
 uniform float shadow = 0.0;
 // Scene light (stage R8): how strong the sun's shadows are now (faint by night).
@@ -110,13 +112,13 @@ void fragment() {
 	vec4 m = vec4(0.0);
 	float leaf = v_state.x;
 	// Whether this plant shows any seasonal colour now (flat per plant: skipped as a whole).
-	bool tinted = seasonal && (v_state.y > 0.002 || v_state.z > 0.002 || v_state.w > 0.002 || snow > 0.0);
+	bool tinted = seasonal && season_colours && (v_state.y > 0.002 || v_state.z > 0.002 || v_state.w > 0.002 || snow > 0.0);
 	if (!seasonal || v_has_bare < 0.5 || leaf >= 0.999) {
 		c = texture(atlas, v_uv);
 		if (tinted) m = texture(mask, v_uv);
 	} else if (leaf <= 0.001) {
 		c = texture(atlas, v_uv_bare);
-		m = texture(mask, v_uv_bare);
+		if (tinted) m = texture(mask, v_uv_bare);
 	} else {
 		// Leaves fall clump by clump (rank): a leafy pixel stays while the leaf amount is above its
 		// rank, else the leafless drawing shows through.
