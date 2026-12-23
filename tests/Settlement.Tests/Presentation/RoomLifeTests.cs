@@ -228,6 +228,147 @@ public class RoomLifeTests
     }
 
     [Fact]
+    public void AlmostEveryPlaceCanBeReachedFromTheDoor()
+    {
+        var by = AllRooms.Value.GroupBy(r => r.Id).Select(g => (Id: g.Key, Share: g.SelectMany(r =>
+        {
+            var traffic = TrafficOf(r);
+            return r.Places.Where(p => p.Piece >= 0).Select(p => traffic.PathFrom(traffic.Door, p) is not null ? 1.0 : 0);
+        }).Average())).ToList();
+        Assert.All(by, x => Assert.True(x.Share > 0.75, $"{x.Id}: {x.Share:0.00}"));
+        Assert.True(by.Count(x => x.Share > 0.99) > by.Count / 2);
+    }
+
+    private static RoomTraffic TrafficOf(Room r) => new(r.Inside, r.Furniture, RoomPlanner.Stacks(r.Footprint, r.Variant, r.Inside), Look.Cutaway.Walk, 7, x => Look.Goods(x) is not null);
+
+    [Fact]
+    public void NewcomersWalkFromTheDoorToTheirPlace()
+    {
+        var (walked, came) = (0, 0);
+        foreach (var r in AllRooms.Value.Where((_, i) => i % 5 == 0))
+        {
+            var traffic = TrafficOf(r);
+            List<RoomGuest> guests = [Guest(1, RoomTask.Rest, 0, asleep: true), Guest(2, RoomTask.Work, 0), Guest(3, RoomTask.Stand, 1)];
+            traffic.Advance(100);
+            traffic.SetGuests(guests, walk: true);
+            // The way is looked over every few centimetres: a corner may be grazed.
+            List<RoomBlock> solid = [.. r.Furniture.Where(p => !p.Item.Flat).Select(RoomPlanner.BlockOf), .. RoomPlanner.Stacks(r.Footprint, r.Variant, r.Inside)];
+            var last = new Dictionary<long, Vec2>();
+            for (var t = 100.0; t < 130 && traffic.Walks.Any(w => w.OneWay); t += 0.05)
+            {
+                traffic.Advance(t);
+                foreach (var a in traffic.Actors().Where(a => a.Walking && a.Walked is not null))
+                {
+                    var (id, p) = (a.Figure.Guest.Id, a.Figure.Place);
+                    var at = new Vec2(p.X, p.Y);
+                    var place = traffic.Figures.Single(f => f.Guest.Id == id).Place;
+                    if (!last.TryGetValue(id, out var before)) Assert.True(at.DistanceTo(traffic.Door) < 0.1, $"{r}: starts {at.DistanceTo(traffic.Door):0.00} m from the door");
+                    else Assert.True(at.DistanceTo(before) <= Look.Cutaway.Walk.Speed * 0.05 + 1e-6, $"{r}: a jump");
+                    last[id] = at;
+                    if (at.DistanceTo(new Vec2(place.X, place.Y)) > 1.6 && at.DistanceTo(traffic.Door) > 1)
+                        Assert.True(solid.All(o => !o.Overlaps(p.Block, -0.17)), $"{r}: walks through the furniture"); // squeezing by
+                }
+            }
+            Assert.DoesNotContain(traffic.Walks, w => w.OneWay);
+            Assert.All(traffic.Actors().Where(a => !a.Walking), a => Assert.Contains(a.Figure, traffic.Figures)); // one may be on a stroll already
+            Assert.Equal(traffic.Figures.Count, traffic.Actors().Count);
+            came += traffic.Figures.Count;
+            walked += last.Count;
+        }
+        Assert.True(walked > came * 0.8, $"only {walked} of {came} walked in");
+    }
+
+    [Fact]
+    public void AnOpenedRoomFindsPeopleAtTheirPlacesAndANewTaskMovesThem()
+    {
+        var r = AllRooms.Value.First(r => r.Id == "house");
+        var traffic = TrafficOf(r);
+        traffic.Advance(10);
+        traffic.SetGuests([Guest(1, RoomTask.Rest, 0)], walk: false);
+        Assert.Empty(traffic.Walks);
+        var bench = traffic.Figures.Single().Place;
+        // To bed: from the bench, not from the door.
+        Assert.True(traffic.SetGuests([Guest(1, RoomTask.Rest, 0, asleep: true)], walk: true));
+        var walk = Assert.Single(traffic.Walks);
+        Assert.True(walk.OneWay);
+        Assert.Equal(bench, walk.From);
+        Assert.Equal(RoomUseKind.Sleep, walk.To.Use);
+        // Pause: the same time changes nothing.
+        traffic.Advance(11);
+        var there = traffic.Actors().Single();
+        Assert.False(traffic.Advance(11));
+        Assert.Equal(there, traffic.Actors().Single());
+        // Whoever leaves is gone.
+        traffic.SetGuests([], walk: true);
+        Assert.Empty(traffic.Walks);
+        Assert.Empty(traffic.Actors());
+    }
+
+    [Fact]
+    public void PeopleComeThroughTheDoorOneAfterAnother()
+    {
+        var r = AllRooms.Value.First(r => r.Id == "tavern");
+        var traffic = TrafficOf(r);
+        traffic.Advance(0);
+        traffic.SetGuests([.. Enumerable.Range(1, 4).Select(i => Guest(i, RoomTask.Sit, -1))], walk: true);
+        Assert.Equal(4, traffic.Walks.Count());
+        Assert.Single(traffic.Actors());
+        traffic.Advance(0.8);
+        Assert.Equal(2, traffic.Actors().Count);
+        for (var t = 1.0; t < 30; t += 0.5) traffic.Advance(t);
+        Assert.Equal(4, traffic.Actors().Count);
+    }
+
+    [Fact]
+    public void OnlyThingsThatAreThereAreCarried()
+    {
+        var (fetched, brought) = (0, 0);
+        foreach (var r in AllRooms.Value.Where(r => r.Workers > 0 && Look.Room(r.Id)!.Furnishing.Any(f => f.Item.Goods == GoodsSource.Input)).Where((_, i) => i % 7 == 0))
+        {
+            foreach (var full in new[] { true, false })
+            {
+                var traffic = TrafficOf(r);
+                var recipe = TestData.Defs.RecipeFor(r.Id);
+                if (recipe is null) continue;
+                var stocks = !full ? RoomStocks.Empty : RoomStocks.Empty with
+                {
+                    Input = Stock(10, [.. recipe.Inputs.Keys.Select(k => (k, 3))]), Output = Stock(10, [.. recipe.Outputs.Keys.Select(k => (k, 3))]),
+                };
+                traffic.SetGuests([.. Enumerable.Range(0, r.Workers).Select(i => Guest(i, RoomTask.Work, i))], walk: false);
+                traffic.SetGoods(RoomStock.Fill(r.Furniture, stocks, Look));
+                for (var t = 0.0; t < 120; t += 0.25)
+                {
+                    traffic.Advance(t);
+                    var hands = traffic.Actors().Where(a => a.Load is not null).ToList();
+                    // What is in somebody's hands is missing on its shelf.
+                    Assert.Equal(traffic.Stored.Count - hands.Count, traffic.Goods().Count);
+                    if (hands.Count == 0) continue;
+                    Assert.True(full, $"{r}: something out of nothing");
+                    var walk = Assert.Single(traffic.Walks, w => w.Id == hands[0].Figure.Guest.Id);
+                    Assert.Contains(traffic.Stored, g => g.Piece == walk.Load!.Piece && g.Resource == hands[0].Load);
+                    Assert.Equal(walk.Load!.Out ? GoodsSource.Output : GoodsSource.Input, r.Furniture[walk.Load.Piece].Item.Goods);
+                    if (walk.Load.Out) brought++; else fetched++;
+                }
+            }
+        }
+        Assert.True(fetched > 0 && brought > 0, $"fetched {fetched}, brought {brought}");
+    }
+
+    [Fact]
+    public void AThingTakenAwayMeanwhileIsNotBroughtBack()
+    {
+        var r = AllRooms.Value.First(r => r.Id == "bakery");
+        var traffic = TrafficOf(r);
+        traffic.SetGuests([Guest(1, RoomTask.Work, 0)], walk: false);
+        traffic.SetGoods(RoomStock.Fill(r.Furniture, RoomStocks.Empty with { Input = Stock(10, ("flour", 5)) }, Look));
+        var t = 0.0;
+        while (!traffic.Walks.Any(w => w.Load is { Out: false }) && t < 600) traffic.Advance(t += 0.25);
+        Assert.Contains(traffic.Walks, w => w.Load is { Resource: "flour" });
+        traffic.SetGoods([]);
+        Assert.All(traffic.Walks, w => Assert.Null(w.Load));
+    }
+
+    [Fact]
     public void TheOrderKeyChangesWhenTheWalkerPassesSomething()
     {
         var room = new OrientedRect(new Vec2(0, 0), 6, 6, 0);

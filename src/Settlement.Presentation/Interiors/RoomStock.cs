@@ -18,7 +18,8 @@ public sealed record RoomStocks(StockLook Storage, StockLook Input, StockLook Ou
 }
 
 /// <summary>Goods standing on a piece of furniture; <see cref="Look"/> is placed in the room's frame, its foot at <see cref="Z"/>.</summary>
-public sealed record StoredGoods(PlacedFurniture Look, double Z);
+/// <param name="Piece">Number of the furniture it stands on.</param>
+public sealed record StoredGoods(PlacedFurniture Look, double Z, string Resource, int Piece);
 
 /// <summary>
 /// Puts real goods on the shelves of an opened room (stage R11d). Shelves and pallets show how full
@@ -41,6 +42,8 @@ public static class RoomStock
     public static IReadOnlyList<StoredGoods> Fill(IReadOnlyList<PlacedFurniture> furniture, RoomStocks stocks, InteriorLook look)
     {
         var result = new List<StoredGoods>();
+        var numbers = new Dictionary<PlacedFurniture, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < furniture.Count; i++) numbers[furniture[i]] = i;
         foreach (var source in new[] { GoodsSource.Storage, GoodsSource.Input, GoodsSource.Output, GoodsSource.Village })
         {
             var stock = source switch
@@ -58,7 +61,7 @@ public static class RoomStock
             var counts = Shares([.. shown.Select(g => g.Amount)], stock.Capacity, slots.Count);
             var next = 0;
             for (var g = 0; g < shown.Count; g++)
-                for (var k = 0; k < counts[g]; k++, next++) Put(slots[next].Piece, slots[next].Slot, look.Goods(shown[g].Resource)!);
+                for (var k = 0; k < counts[g]; k++, next++) Put(slots[next].Piece, slots[next].Slot, look.Goods(shown[g].Resource)!, shown[g].Resource);
 
             // Made for one thing: a unit in every slot, those of earlier buildings of this kind left out.
             var used = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -72,17 +75,17 @@ public static class RoomStock
                         var n = used.GetValueOrDefault(resource);
                         if (n >= have) continue;
                         used[resource] = n + 1;
-                        Put(p, i, held);
+                        Put(p, i, held, resource);
                         break;
                     }
         }
         return result;
 
-        void Put(PlacedFurniture p, int slot, FurnitureLook goods)
+        void Put(PlacedFurniture p, int slot, FurnitureLook goods, string resource)
         {
             var s = p.Item.Slots[slot];
             var at = p.ToRoom(s.X, s.Y);
-            result.Add(new StoredGoods(new PlacedFurniture(goods, at.X, at.Y, p.Quarter, p.Lot + 7 * slot), s.Z));
+            result.Add(new StoredGoods(new PlacedFurniture(goods, at.X, at.Y, p.Quarter, p.Lot + 7 * slot), s.Z, resource, numbers[p]));
         }
     }
 

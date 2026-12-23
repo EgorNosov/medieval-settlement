@@ -385,6 +385,8 @@ Persistence: Snapshot, SaveFile, SaveStore
   `CameraBookmarks`, `HistoryFilter` — чисті, з тестами. `SettingsScreen` змінює `GameSettings`, `Main.ApplySettings` застосовує;
   `InputActions.Apply` переписує `InputMap`. Позначки над світом (`Marks`) малюються в окремому шарі видимості: інтерфейс
   ховається однією маскою вікна.
+* **Рух у кімнаті** (`Presentation/Interiors/RoomTraffic`, Р12f): хто де в кімнаті цієї миті, хто йде й що несе. Час отримує ззовні,
+  Godot не знає; `BuildingView` лише малює `Actors()` і `Goods()` та перекладає порядок малювання, коли хтось щось минає.
 * **Панелі вибраного** (Р12c): `BuildingText` і `PersonText` повертають `PanelInfo` (головне, смужки, розділи), `InfoView` показує
   його однаково у вибраному й закріпленому. Хто з панелей видимий, вирішує `Hud.Arrange` за чистою функцією `PanelLayout`.
   `EventMessages` перетворює події симуляції на рядки `MessageFeed` (час справжній, у збереження не входить);

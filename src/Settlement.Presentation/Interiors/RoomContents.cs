@@ -105,16 +105,21 @@ public static class RoomContents
     }
 
     /// <summary>
-    /// Which solids are drawn before and after somebody walking, as one number: while it stays the
+    /// Which solids (and which of each other) are drawn before and after those walking, as one number: while it stays the
     /// same, the drawing order found earlier still holds.
     /// </summary>
-    public static ulong OrderKey(OrientedRect room, IEnumerable<RoomPiece> pieces, RoomBlock walker)
+    public static ulong OrderKey(OrientedRect room, IReadOnlyList<RoomPiece> pieces, params IReadOnlyList<RoomBlock> walkers)
     {
         var sight = Sight.Of(room);
         var key = 14695981039346656037UL;
-        foreach (var p in pieces)
-            key = (key ^ (sight.Before(p.Block, walker) ? 1UL : sight.Before(walker, p.Block) ? 2UL : 3UL)) * 1099511628211UL;
+        for (var i = 0; i < walkers.Count; i++)
+        {
+            foreach (var p in pieces) Add(p.Block, walkers[i]);
+            for (var j = 0; j < i; j++) Add(walkers[j], walkers[i]);
+        }
         return key;
+
+        void Add(RoomBlock a, RoomBlock b) => key = (key ^ (sight.Before(a, b) ? 1UL : sight.Before(b, a) ? 2UL : 3UL)) * 1099511628211UL;
     }
 
     /// <summary>The way the viewer looks in the room's frame: how much nearer one goes along X and Y.</summary>

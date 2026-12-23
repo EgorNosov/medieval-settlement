@@ -1090,7 +1090,8 @@ public partial class WorldView : Node2D
             {
                 if (!_settlers.TryGetValue(new SettlerId((int)key), out var s) || (shown?.Actions.TryGetValue(key, out var forced) == true ? forced : s.RoomAction?.Action) is not { } action) continue;
                 var place = person.Place;
-                if (person.Walked is not null) action = action with { Anim = walk, Tool = null, Cargo = null };
+                if (person.Walked is not null)
+                    action = action with { Anim = person.Load is null ? walk : look.AnimationIndex("carry"), Tool = null, Cargo = person.Load is { } load ? look.Prop(look.CargoProp(load)) : null };
                 else if (place.Seat && action.Seated >= 0) action = action with { Anim = action.Seated };
                 else if (place.Pose is { } pose && look.AnimationIndex(pose) is >= 0 and var anim) action = action with { Anim = anim, Tool = null };
                 var frame = PersonAnimator.Frame(look.Animation(s.Person.Race, look.AnimationNames[action.Anim]), person.Walked is not null, person.Walked ?? 0, gameTime, s.Person.Phase);

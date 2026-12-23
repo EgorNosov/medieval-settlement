@@ -1911,7 +1911,8 @@ public partial class AutoTest : Node
             // Stage R11d: by night they sleep in their beds, and the fire is that of the simulation.
             var stood = _main.Sim.Clock.IsPaused;
             _main.Sim.Clock.Resume();
-            var asleep = await WaitFor(() => house.Figures.Any(f => f.Place.Use == RoomUseKind.Sleep), 60);
+            // Stage R12f: they walk to their beds from the door first.
+            var asleep = await WaitFor(() => house.Figures.Any(f => f.Place.Use == RoomUseKind.Sleep) && !house.Arrivals.Any(), 60);
             if (stood) _main.Sim.Clock.Pause();
             await Frames(2);
             var resting = house.Figures.Where(f => f.Guest is { Task: RoomTask.Rest, Asleep: true }).ToList();
@@ -1943,6 +1944,7 @@ public partial class AutoTest : Node
                 for (var x = (int)(box.Position.X + box.Size.X * 0.35f); x < box.Position.X + box.Size.X * 0.65f; x++, count++)
                     if (x >= 0 && y >= 0 && x < image.GetWidth() && y < image.GetHeight()) sum += image.GetPixel(x, y).Luminance;
             Check("an unlit room can be made out by night", !shelves.Lit && sum / Math.Max(1, count) is > 0.17 and < 0.5, $"lit {shelves.Lit}, brightness {sum / Math.Max(1, count):0.00}");
+            await CheckCarrying(world, store.Id, shelves);
             view.SetSelected(null);
         }
         // Stage R11e: the arrows in the panel go through the buildings of one kind.
@@ -2136,6 +2138,41 @@ public partial class AutoTest : Node
         await ClickButton("res:wood");
         await Frames(2);
         Check("a second click closes it", !hud.ResourcePanel.Visible);
+    }
+
+    /// <summary>Stage R12f: somebody comes in by the door, works in the storehouse and fetches a thing that is really on its shelves.</summary>
+    private async Task CheckCarrying(GameWorld world, BuildingId id, BuildingView room)
+    {
+        var view = _main.WorldView;
+        var clock = _main.Sim.Clock;
+        var paused = clock.IsPaused;
+        var who = world.Settlers.First();
+        var person = view.GetSettlerView(who.Id)!.Person;
+        var look = PeopleSprites.Look;
+        var guest = new RoomGuest(who.Id.Value, Settlement.Presentation.People.RoomTask.Work, 0, false, 1.74, person.Tint(TintKey.Skin), person.Tint(TintKey.Hair));
+        var actions = new Dictionary<long, PersonAction> { [who.Id.Value] = new(look.AnimationIndex("idle"), null, null, true) { Room = Settlement.Presentation.People.RoomTask.Work } };
+        await WaitFor(() => room.Figures.Count == 0, 10);
+        view.RoomOverride = b => b == id ? ([guest], actions, RoomStock.Read(world, id)) : null;
+        await Frames(2);
+        var arrival = room.Arrivals.FirstOrDefault();
+        var door = arrival?.From;
+        Check("a newcomer walks from the door", arrival is not null && door!.Y > 1 && Math.Abs(door.X) < 0.1, $"{room.Figures.Count} in the room, from {door?.X:0.0}, {door?.Y:0.0}");
+        clock.Resume();
+        RoomPersonView? Carrier() => room.People.GetValueOrDefault(who.Id.Value) is { Load: not null, Walked: > 0 } p ? p : null;
+        var carried = await WaitFor(() => Carrier() is not null, 60);
+        clock.Pause();
+        await Frames(2);
+        if (Carrier() is { } carrier)
+        {
+            var stored = world.GetState(id)!.Storage!.Amount(carrier.Load!);
+            Check("a thing from the shelf is carried, and only one that is there", carried && stored > 0 && carrier.Action.Cargo is not null
+                && carrier.Action.Anim == look.AnimationIndex("carry"), $"{carrier.Load}: {stored} stored");
+            await Shot("32g_carrying");
+        }
+        else Fail("a thing from the shelf is carried, and only one that is there", "nobody carried anything");
+        view.RoomOverride = null;
+        if (!paused) clock.Resume();
+        await Frames(2);
     }
 
     /// <summary>Stage R12e: no button or line of any tab runs off the screen at the present interface scale.</summary>

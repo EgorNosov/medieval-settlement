@@ -88,11 +88,10 @@ public partial class BuildingView : Node2D
     private readonly List<RoomLayer> _layers = [];
     private readonly Dictionary<long, RoomPersonView> _people = [];
     private List<(int From, int To, long? Person)> _runs = [];
-    private IReadOnlyList<RoomPlace> _places = [];
+    private RoomTraffic? _traffic;
+    private bool _settled;
     private IReadOnlyList<RoomGuest> _guests = [];
-    private IReadOnlyList<RoomFigure> _figures = [];
     private RoomStocks _stocks = RoomStocks.Empty;
-    private IReadOnlyList<StoredGoods> _goods = [];
     private bool _burning;
     private float _open;
     private int _residents, _workers;
@@ -165,6 +164,7 @@ public partial class BuildingView : Node2D
             if (!CanOpen) value = 0;
             if (_open == value) return;
             _open = value;
+            if (value <= 0) _settled = false;
             Rebuild();
         }
     }
@@ -476,9 +476,10 @@ public partial class BuildingView : Node2D
         {
             // Eased at both ends.
             var cut = BuildingCutaway.Build(_footprint, Variant, _visuals.Style, Units.Iso, _visuals.Interiors, _visuals.Interiors.Room(_def.Id)!,
-                Mathf.SmoothStep(0f, 1f, _open), _sailAngle, Furnish(), new RoomLife(_goods, Shown(), _burning));
-            _pieces = [.. cut.Room.Where(p => p.Person is null || p.Person != _walk?.Id)];
-            if (_walk is { } w) _orderKey = RoomContents.OrderKey(Inside, _pieces, w.At(_walkTime - _walkStart).Place.Block);
+                Mathf.SmoothStep(0f, 1f, _open), _sailAngle, Furnish(), new RoomLife(_traffic!.Goods(), [.. Actors().Select(a => a.Figure)], _burning));
+            _walkers = [.. Actors().Where(a => a.Walking)];
+            _pieces = [.. cut.Room.Where(p => p.Person is null || _walkers.All(w => w.Figure.Guest.Id != p.Person))];
+            _orderKey = OrderKey();
             _faces = cut.Back;
             _front = cut.Front;
             var runs = new List<(int From, int To, long? Person)> { (0, 0, null) };
@@ -523,20 +524,19 @@ public partial class BuildingView : Node2D
         _furnishedFor = key;
         Furniture = RoomPlanner.Plan(_footprint, Variant, _visuals.Interiors.Room(_def.Id)!, _visuals.Interiors.Cutaway, Units.Iso, key.Item3, _pick);
         var room = Inside;
-        _places = RoomPeople.Places(room, Furniture, RoomPlanner.Stacks(_footprint, Variant, room));
-        _floor = RoomFloor.Of(room, Furniture, RoomPlanner.Stacks(_footprint, Variant, room));
-        _walk = null;
-        _figures = RoomPeople.Seat(_places, _guests);
-        _goods = RoomStock.Fill(Furniture, _stocks, _visuals.Interiors);
+        // Everyone is at their place in the room furnished anew.
+        _traffic = new RoomTraffic(room, Furniture, RoomPlanner.Stacks(_footprint, Variant, room), _visuals.Interiors.Cutaway.Walk, _id, r => _visuals.Interiors.Goods(r) is not null);
+        _traffic.SetGuests(_guests, walk: false);
+        _traffic.SetGoods(RoomStock.Fill(Furniture, _stocks, _visuals.Interiors));
         return Furniture;
     }
 
     private OrientedRect Inside => BuildingCutaway.RoomOf(_footprint, BuildingCutaway.MainBody(Variant)!, _visuals.Interiors.Cutaway);
 
     /// <summary>Goods shown on the shelves of the opened room (stage R11d).</summary>
-    public IReadOnlyList<StoredGoods> Goods => _goods;
+    public IReadOnlyList<StoredGoods> Goods => _traffic?.Goods() ?? [];
     /// <summary>People in the opened room with their places.</summary>
-    public IReadOnlyList<RoomFigure> Figures => _figures;
+    public IReadOnlyList<RoomFigure> Figures => _traffic?.Figures ?? [];
     /// <summary>Figures of the people on their feet or seated, and the sleepers, by settler id.</summary>
     public IReadOnlyDictionary<long, RoomPersonView> People => _people;
     /// <summary>The fire burns in the opened room.</summary>
@@ -554,79 +554,63 @@ public partial class BuildingView : Node2D
         Furnish();
         var change = burning != _burning;
         _burning = burning;
-        if (!guests.SequenceEqual(_guests))
+        if (!guests.SequenceEqual(_guests) || !_settled)
         {
             _guests = guests;
-            var figures = RoomPeople.Seat(_places, guests);
-            change |= !figures.SequenceEqual(_figures);
-            _figures = figures;
-            // The walk goes on unless the walker left or has another place now.
-            if (_walk is { } w && !figures.Any(f => f.Guest.Id == w.Id && f.Place == w.From)) (_walk, change) = (null, true);
+            // Whoever was in before the room was opened is at their place; those who come later walk in.
+            change |= _traffic!.SetGuests(guests, walk: _settled && _open >= 1);
+            _settled = true;
         }
         if (!ReferenceEquals(stocks, _stocks))
         {
             _stocks = stocks;
-            var goods = RoomStock.Fill(Furniture, stocks, _visuals.Interiors);
-            change |= !goods.SequenceEqual(_goods);
-            _goods = goods;
+            change |= _traffic!.SetGoods(RoomStock.Fill(Furniture, stocks, _visuals.Interiors));
         }
         if (change) Rebuild();
     }
 
-    /// <summary>Somebody on the way between two places in the opened room (stage R11e), null when all are at their own.</summary>
-    public RoomWalk? Walk => _walk;
-    private RoomWalk? _walk;
-    private double _walkStart, _walkTime;
-    private long _turn = long.MinValue;
+    /// <summary>Somebody on a stroll to a shelf or a tool and back (stage R11e), null when nobody is.</summary>
+    public RoomWalk? Walk => _traffic?.Walks.FirstOrDefault(w => !w.OneWay);
+    /// <summary>People walking to their places from the door or from where they were (stage R12f).</summary>
+    public IEnumerable<RoomWalk> Arrivals => _traffic?.Walks.Where(w => w.OneWay) ?? [];
     private ulong _orderKey;
-    private RoomFloor? _floor;
     private List<RoomPiece> _pieces = [];
+    private List<RoomActor> _walkers = [];
 
-    /// <summary>The people as they are now: the one who walks is under way.</summary>
-    private IReadOnlyList<RoomFigure> Shown() =>
-        _walk is not { } w ? _figures : [.. _figures.Select(f => f.Guest.Id == w.Id ? f with { Place = w.At(_walkTime - _walkStart).Place } : f)];
+    /// <summary>The people as they are now: some are on their way.</summary>
+    private IReadOnlyList<RoomActor> Actors() => _traffic?.Actors() ?? [];
+
+    private ulong OrderKey() => RoomContents.OrderKey(Inside, _pieces, [.. _walkers.Select(w => w.Figure.Place.Block)]);
 
     /// <summary>
-    /// Lets the people in the opened room walk about (stage R11e). The room is put in drawing order
-    /// again only when the walker passes something.
+    /// Lets the people in the opened room walk about (stages R11e, R12f). The room is put in drawing
+    /// order again only when a walker passes something.
     /// </summary>
     /// <param name="time">Game seconds: nobody moves on pause.</param>
     public void MoveAbout(double time)
     {
-        var rule = _visuals.Interiors.Cutaway.Walk;
-        _walkTime = time;
-        if (_open < 1 || rule.Every <= 0 || _floor is null) return;
-        if (_walk is { } done && (time < _walkStart || time - _walkStart >= done.Seconds))
-        {
-            _walk = null;
-            Rebuild();
-        }
-        var turn = (long)Math.Floor(time / rule.Every);
-        if (turn != _turn)
-        {
-            _turn = turn;
-            if (_walk is null && _figures.Count > 0 && RoomWalk.Plan(_floor, _places, _figures, rule, _id, turn) is { } next)
-            {
-                (_walk, _walkStart) = (next, time);
-                Rebuild();
-            }
-        }
-        if (_walk is not { } walk || !_people.TryGetValue(walk.Id, out var person)) return;
-        var (place, moving, walked) = walk.At(time - _walkStart);
+        if (_open < 1 || _traffic is null) return;
+        if (_traffic.Advance(time)) Rebuild();
+        if (!_traffic.Walks.Any()) return;
+        _walkers = [.. Actors().Where(a => a.Walking)];
+        if (OrderKey() != _orderKey) Rebuild();
         var room = Inside;
-        var key = RoomContents.OrderKey(room, _pieces, place.Block);
-        if (key != _orderKey) Rebuild();
-        person.Position = Units.ToScreen(room.ToWorld(new Vec2(place.X, place.Y)), BuildingCutaway.MainBody(Variant)!.Base) - Position;
-        person.Place = place;
-        person.Facing = room.ToWorld(place.Facing) - room.Center;
-        person.Walked = moving ? walked : null;
+        foreach (var w in _walkers)
+        {
+            if (!_people.TryGetValue(w.Figure.Guest.Id, out var person)) continue;
+            var place = w.Figure.Place;
+            person.Position = Units.ToScreen(room.ToWorld(new Vec2(place.X, place.Y)), BuildingCutaway.MainBody(Variant)!.Base) - Position;
+            person.Place = place;
+            person.Facing = room.ToWorld(place.Facing) - room.Center;
+            (person.Walked, person.Load) = (w.Walked, w.Load);
+        }
     }
 
     /// <summary>Lays out the layers and the people between them; nodes are moved only when the order has changed.</summary>
     private void SetRuns(List<(int From, int To, long? Person)> runs)
     {
         _firstRun = runs[0].To;
-        var figures = _open > 0 ? Shown() : [];
+        IReadOnlyList<RoomFigure> figures = _open > 0 ? [.. Actors().Select(a => a.Figure)] : [];
         FirePoint = null;
         if (_open > 0)
         {
@@ -639,7 +623,7 @@ public partial class BuildingView : Node2D
                 p.Position = Units.ToScreen(room.ToWorld(new Vec2(place.X, place.Y)), floor) - Position;
                 p.Place = place;
                 p.Facing = room.ToWorld(place.Facing) - room.Center;
-                p.Walked = null;
+                (p.Walked, p.Load) = (null, null);
                 p.Size = _visuals.Interiors.Cutaway.People;
                 if (place.Use == RoomUseKind.Sleep)
                 {

@@ -10,7 +10,8 @@ namespace Settlement.Presentation.Interiors;
 /// <param name="Facing">Where the person looks (a sleeper: from the head to the feet).</param>
 /// <param name="Quarter">Quarter turns of the furniture the place belongs to.</param>
 /// <param name="Cover">Blanket material of a bed.</param>
-public sealed record RoomPlace(RoomUseKind Use, double X, double Y, double Z, Vec2 Facing, bool Seat, string? Pose, int Rank, int Quarter = 0, int Cover = 0)
+/// <param name="Piece">Number of the furniture the place belongs to, -1 for free floor.</param>
+public sealed record RoomPlace(RoomUseKind Use, double X, double Y, double Z, Vec2 Facing, bool Seat, string? Pose, int Rank, int Quarter = 0, int Cover = 0, int Piece = -1)
 {
     /// <summary>What the person takes up, for the drawing order.</summary>
     public RoomBlock Block => new(X - RoomPeople.Half, Y - RoomPeople.Half, X + RoomPeople.Half, Y + RoomPeople.Half, Seat ? Z + 0.01 : 0, Seat ? Z + 0.95 : 1.75);
@@ -43,13 +44,13 @@ public static class RoomPeople
         var (hw, hd) = (room.Width / 2, room.Depth / 2);
         var ground = RoomFloor.Of(room, furniture, stacks);
         var places = new List<RoomPlace>();
-        foreach (var p in furniture)
+        foreach (var (p, piece) in furniture.Select((p, i) => (p, i)))
             foreach (var s in p.Item.Spots)
             {
                 var at = p.ToRoom(s.X, s.Y);
                 if (!s.Seat && s.Use != RoomUseKind.Sleep && !ground.Free(at.X, at.Y)) continue;
                 places.Add(new RoomPlace(s.Use, at.X, at.Y, s.Z, p.Toward(s.Use == RoomUseKind.Sleep ? 2 : s.Quarter), s.Seat, s.Pose, s.Rank, p.Quarter,
-                    s.Cover.Count == 0 ? 0 : s.Cover[p.Lot % s.Cover.Count]));
+                    s.Cover.Count == 0 ? 0 : s.Cover[p.Lot % s.Cover.Count], piece));
             }
         var atFurniture = places.OrderBy(p => p.Rank).ToList(); // stable: the most important furniture first
         var floor = new List<RoomPlace>();

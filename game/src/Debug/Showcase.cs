@@ -336,13 +336,26 @@ public partial class Showcase : Node
     {
         var view = _main.WorldView.GetBuildingView(_main.Sim.World.Buildings.First(b => b.Position.DistanceTo(at) < 0.01).Id)!;
         _main.Sim.Clock.Resume();
-        for (var i = 0; i < 2000 && view.Walk is null; i++) await Frames(1);
+        for (var i = 0; i < 6000 && view.Walk?.Load is null; i++) await Frames(1);
         _main.Sim.Clock.Pause();
         if (view.Walk is not { } walk) { GD.Print($"SHOWCASE skip walk: nobody walks; {view.Figures.Count} people ({string.Join(", ", view.Figures.Select(f => $"{f.Guest.Task} {f.Guest.Asleep} {f.Place.Use}"))}), open {view.Open}, tick {_main.Sim.Clock.CurrentTick}"); return; }
         GD.Print($"SHOWCASE walk: {walk.From.Use} to {walk.To.Use}, {walk.Length:0.0} m, {walk.Seconds:0.0} s");
         for (var k = 0; k < Math.Min(8, walk.Seconds); k++)
         {
             await Shot($"walk_{k}", at - new Vec2(1, 1), 4f);
+            for (var i = 0; i < _main.Sim.Clock.TicksPerSecond; i++) _main.Sim.StepOnce();
+        }
+        // Stage R12f: one goes out and comes in again by the door.
+        var id = _main.Sim.World.Buildings.First(b => b.Position.DistanceTo(at) < 0.01).Id;
+        var (guests, actions, stocks) = _inhabited[id];
+        _inhabited[id] = ([.. guests.Skip(1)], actions, stocks);
+        await Frames(3);
+        _inhabited[id] = (guests, actions, stocks);
+        await Frames(3);
+        GD.Print($"SHOWCASE arrival: {string.Join(", ", view.Arrivals.Select(w => $"{w.Length:0.0} m to {w.To.Use}"))}");
+        for (var k = 0; k < 4; k++)
+        {
+            await Shot($"arrival_{k}", at - new Vec2(1, 1), 4f);
             for (var i = 0; i < _main.Sim.Clock.TicksPerSecond; i++) _main.Sim.StepOnce();
         }
     }

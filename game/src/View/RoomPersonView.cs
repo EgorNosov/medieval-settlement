@@ -28,6 +28,8 @@ public partial class RoomPersonView : Node2D
     public double Size = 1;
     /// <summary>Metres walked so far while on the way to another place in the room, null when at one (stage R11e).</summary>
     public double? Walked;
+    /// <summary>The resource in their hands on the way (stage R12f).</summary>
+    public string? Load;
     /// <summary>A sleeper's head and feet on the canvas, relative to this node.</summary>
     public (Vector2 Head, Vector2 Feet)? Lying;
 
