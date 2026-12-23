@@ -1219,7 +1219,7 @@ public sealed class GameWorld
     /// <paramref name="join"/> an equal event of the same day (a wall of thirty segments, a
     /// famine's dead) becomes one line with a count.
     /// </summary>
-    internal void Log(string eventId, string text, EventPlace? place = null, bool bad = false, bool join = false)
+    internal void Log(string eventId, string text, EventPlace? place = null, bool bad = false, bool join = false, bool major = false)
     {
         var count = 1;
         if (join)
@@ -1230,7 +1230,7 @@ public sealed class GameWorld
                 EventLog.RemoveAt(i);
                 break;
             }
-        EventLog.Add(new LogEntry(Day, eventId, text) { Place = place, Bad = bad, Count = count, Joins = join, Serial = ++LogSerial });
+        EventLog.Add(new LogEntry(Day, eventId, text) { Place = place, Bad = bad, Major = major, Count = count, Joins = join, Serial = ++LogSerial });
         while (EventLog.Count > Defs.Threats.LogSize) EventLog.RemoveAt(0);
     }
 

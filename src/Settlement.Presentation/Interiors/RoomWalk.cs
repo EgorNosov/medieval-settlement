@@ -10,6 +10,9 @@ namespace Settlement.Presentation.Interiors;
 /// <param name="Stay">How long they stay where they went.</param>
 public sealed record RoomWalkRule(double Every, double Speed, double Stay)
 {
+    /// <summary>Metres a second of those who go out: brisker, for outdoors they are on their way already.</summary>
+    public double Leave { get; init; } = Speed;
+
     public static readonly RoomWalkRule None = new(0, 1, 0);
 }
 
@@ -135,11 +138,13 @@ public sealed record RoomWalk(long Id, RoomPlace From, RoomPlace To, IReadOnlyLi
 
     public bool OneWay { get; init; }
     public RoomLoad? Load { get; init; }
+    /// <summary>Game seconds they stay at the end of a <see cref="OneWay"/> walk before they go on (warming at the fire).</summary>
+    public double Pause { get; init; }
 
     public double Length { get; } = Path.Zip(Path.Skip(1), (a, b) => a.DistanceTo(b)).Sum();
 
     /// <summary>The whole walk, game seconds: there, the stay and back.</summary>
-    public double Seconds => OneWay ? Length / Rule.Speed : 2 * Length / Rule.Speed + Rule.Stay;
+    public double Seconds => OneWay ? Length / Rule.Speed + Pause : 2 * Length / Rule.Speed + Rule.Stay;
 
     /// <summary>Who goes where this time; null when nobody can.</summary>
     /// <param name="turn">Each turn draws its own.</param>

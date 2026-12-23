@@ -96,9 +96,9 @@ public sealed class InteriorLook
         var cutaway = new CutawayLook(c.Sill ?? d.Sill, c.FarWall ?? d.FarWall, c.Chimney ?? d.Chimney, c.Wall ?? d.Wall, c.Seconds ?? d.Seconds,
             Material(c.Cut, "cutaway cut"))
         { People = c.People ?? d.People, FlameMaterial = c.Flame is null ? 0 : Material(c.Flame, "cutaway flame"), Night = c.Night,
-            Walk = file.Walk is { } w ? new RoomWalkRule(w.Every, w.Speed, w.Stay) : RoomWalkRule.None };
+            Walk = file.Walk is { } w ? new RoomWalkRule(w.Every, w.Speed, w.Stay) { Leave = w.Leave ?? w.Speed } : RoomWalkRule.None };
         if (cutaway.Night is < 0 or > 1) errors.Add($"{FileName}: cutaway night must be within 0..1");
-        if (cutaway.Walk is { Every: < 0 } or { Speed: <= 0 } or { Stay: < 0 }) errors.Add($"{FileName}: walk needs every ≥ 0, speed > 0 and stay ≥ 0");
+        if (cutaway.Walk is { Every: < 0 } or { Speed: <= 0 } or { Stay: < 0 } or { Leave: <= 0 }) errors.Add($"{FileName}: walk needs every ≥ 0, speed > 0, stay ≥ 0 and leave > 0");
         if (cutaway.People <= 0) errors.Add($"{FileName}: cutaway people must be above 0");
         if (cutaway.Sill <= 0 || cutaway.FarWall < cutaway.Sill || cutaway.Chimney <= 0) errors.Add($"{FileName}: cutaway needs 0 < sill <= farWall and chimney > 0");
         if (cutaway.Wall is <= 0 or > 0.4) errors.Add($"{FileName}: cutaway wall must be within 0..0.4 m");
@@ -279,6 +279,7 @@ public sealed class InteriorLook
         public double Every { get; set; }
         public double Speed { get; set; }
         public double Stay { get; set; }
+        public double? Leave { get; set; }
     }
 
     private sealed class RoomData

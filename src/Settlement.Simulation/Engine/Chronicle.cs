@@ -57,14 +57,16 @@ public sealed class Chronicle
         });
         events.Subscribe<CropRipe>(e => Good("ripe:" + e.Crop, $"Дозріло: {_w.Defs.Crop(e.Crop).Name}", At(e.Field)));
         events.Subscribe<CropLost>(e => Bad("lost:" + e.Crop, $"Урожай загинув: {_w.Defs.Crop(e.Crop).Name}", At(e.Field)));
-        events.Subscribe<TechResearched>(e => { if (!_w.Creative.Enabled) Good("tech:" + e.Tech, $"Досліджено: {_w.Defs.Tech(e.Tech).Name}", null); });
+        events.Subscribe<TechResearched>(e => { if (!_w.Creative.Enabled) Good(Tech + e.Tech, $"Досліджено: {_w.Defs.Tech(e.Tech).Name}", null); });
         events.Subscribe<CaravanSpawned>(e => Good("caravan", "Іде торговий караван", new EventPlace(e.Caravan.Position, e.Caravan.Post)));
     }
 
     /// <summary>EventId of a fire that lightning did not light.</summary>
     public const string FireEvent = "fire";
 
-    private const string Built = "built:", Upgraded = "upgraded:", Destroyed = "destroyed";
+    /// <summary>Beginnings of the ids of lines about buildings and technologies; the definition follows.</summary>
+    public const string Built = "built:", Upgraded = "upgraded:", Tech = "tech:";
+    public const string Destroyed = "destroyed";
 
     /// <summary>Whether a line tells of a building put up, improved or lost.</summary>
     public static bool IsBuilding(string eventId) =>

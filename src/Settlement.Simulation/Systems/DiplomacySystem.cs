@@ -146,7 +146,7 @@ public sealed class DiplomacySystem : ISimulationSystem
         pair.A.AtWarWith = pair.B.Id;
         pair.B.AtWarWith = pair.A.Id;
         pair.A.WarUntil = pair.B.WarUntil = w.Day + days;
-        w.Log(LogEntry.Diplomacy, $"Війна між фракціями: {DiplomacyRules.Name(w, pair.A.Id)} проти {DiplomacyRules.Name(w, pair.B.Id)}.");
+        w.Log(LogEntry.Diplomacy, $"Війна між фракціями: {DiplomacyRules.Name(w, pair.A.Id)} проти {DiplomacyRules.Name(w, pair.B.Id)}.", major: true);
 
         // The side that likes the player more asks for support (if it is not at war with the player).
         var asker = pair.A.Attitude >= pair.B.Attitude ? pair.A : pair.B;

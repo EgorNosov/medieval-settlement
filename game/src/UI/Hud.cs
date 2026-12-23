@@ -46,6 +46,9 @@ public partial class Hud : CanvasLayer
     private TradePanel _trade = null!;
     private MilitaryPanel _military = null!;
     private LogPanel _log = null!;
+    private YearPanel _years = null!;
+    /// <summary>The year it was when last looked.</summary>
+    private int _year;
     private CombosPanel _combos = null!;
     private WeatherPanel _weather = null!;
     private CreativePanel _creative = null!;
@@ -119,6 +122,7 @@ public partial class Hud : CanvasLayer
     public PanelContainer LogPanel => _log;
     public string LogText => _log.Text;
     public IReadOnlyList<LogEntry?> LogShown => _log.Shown;
+    public YearPanel YearPanel => _years;
     public PanelContainer CombosPanel => _combos;
     public string CombosText => _combos.Body.Text;
     public PanelContainer WeatherPanel => _weather;
@@ -172,6 +176,9 @@ public partial class Hud : CanvasLayer
         _trade = AddSide("trade", new TradePanel());
         _military = AddSide("military", new MilitaryPanel());
         _log = AddSide("log", new LogPanel());
+        _years = AddSide("years", new YearPanel());
+        _log.YearsRequested += () => ShowYear(YearBook.YearOf(_shell.Sim.World.Defs, _shell.Sim.World.Day));
+        _feed.YearRequested += () => ShowYear(_year - 1);
         _combos = AddSide("combos", new CombosPanel());
         _weather = AddSide("weather", new WeatherPanel());
         _creative = AddSide("creative", new CreativePanel());
@@ -235,6 +242,7 @@ public partial class Hud : CanvasLayer
         foreach (var sub in _subscriptions) sub.Dispose();
         _subscriptions.Clear();
         _history = new HistoryReader(sim.World);
+        _year = YearBook.YearOf(sim.World.Defs, sim.World.Day);
         _subscriptions.Add(sim.Events.Subscribe<LevyChanged>(e =>
             ShowMessage(e.Count > 0 ? $"До зброї! Озброєно мешканців: {e.Count}" : "Відбій: ополченці повернули списи на склад", 4)));
         _subscriptions.Add(sim.Events.Subscribe<ThreatImpossible>(e => ShowMessage($"Подія «{Names.Event(sim.World, e.EventId)}» зараз неможлива", 4)));
@@ -288,6 +296,13 @@ public partial class Hud : CanvasLayer
         var w = _shell.Sim.World;
         var news = _history!.News();
         foreach (var line in news) _feed.Feed.Add(line);
+        if (YearBook.YearOf(w.Defs, w.Day) is var year && year != _year)
+        {
+            _year = year;
+            _feed.Feed.Add(FeedPanel.YearKey, $"Минув рік {year - 1}: літопис року готовий");
+            // The page opens by itself, but never in place of what the player is looking at or doing.
+            if (_open is null && !_selection.HasTarget && _shell.Tools.Mode == ToolMode.Select) ShowYear(year - 1);
+        }
         // Not while the player is placing something: the ground would slip from under the mouse.
         if (_alarms.Next(w, FollowAlarms && _shell.Tools.Mode == ToolMode.Select ? news : [], delta) is { } place) AlarmRaised?.Invoke(place.Now(w));
     }
@@ -389,6 +404,13 @@ public partial class Hud : CanvasLayer
         _resource.Choose(id);
         if (same) Toggle(_resource);
         else Open(_resource);
+    }
+
+    /// <summary>Opens the chronicle at a year.</summary>
+    private void ShowYear(int year)
+    {
+        _years.Choose(year);
+        Open(_years);
     }
 
     /// <summary>Opens the army panel on a squad.</summary>

@@ -1760,6 +1760,7 @@ public partial class AutoTest : Node
         Check("load from the main menu returns to the ordinary game", !_main.Sim.World.Creative.Enabled && !hud.Buttons["creative"].IsVisibleInTree()
             && StateJson(_main.Sim) == savedJson);
         await Shot("33_final");
+        await CheckYearBook();
     }
 
     /// <summary>
@@ -1921,6 +1922,7 @@ public partial class AutoTest : Node
             Check("the fire burns in the hearth while the simulation burns firewood", house.Burning == world.HearthBurns(home.Id, _main.Sim.Clock.CurrentTick)
                 && house.FirePoint is not null == house.Burning, $"burning {house.Burning}");
             await Shot("32e_house_asleep");
+            await CheckWarming(world, home.Id, house);
             view.SetSelected(null);
         }
         // The storehouse shows every kind of goods it holds.
@@ -2170,9 +2172,79 @@ public partial class AutoTest : Node
             await Shot("32g_carrying");
         }
         else Fail("a thing from the shelf is carried, and only one that is there", "nobody carried anything");
+        // Out by the door: in the room until they are through it, not outdoors at the same time.
+        view.RoomOverride = b => b == id ? ([], actions, RoomStock.Read(world, id)) : null;
+        await Frames(2);
+        var start = room.People.GetValueOrDefault(who.Id.Value)?.Place;
+        Check("whoever leaves walks to the door", room.Leaving.Contains(who.Id.Value) && start is not null && room.Figures.Count == 0, $"{room.Leaving.Count} leaving");
+        await Frames(2);
+        Check("they are not outdoors yet", view.GetSettlerView(who.Id) is { Visible: false });
+        clock.Resume();
+        var through = await WaitFor(() => room.Leaving.Count == 0 && view.GetSettlerView(who.Id) is { Presence: > 0 } or { Door.Building: not null }, 20);
+        clock.Pause();
+        await Frames(2);
+        Check("they are gone from the room when through the door", through && !room.People.ContainsKey(who.Id.Value), $"{room.People.Count} in the room");
         view.RoomOverride = null;
         if (!paused) clock.Resume();
         await Frames(2);
+    }
+
+    /// <summary>In winter whoever comes in stops at the burning hearth before going to their place.</summary>
+    private async Task CheckWarming(GameWorld world, BuildingId id, BuildingView room)
+    {
+        var view = _main.WorldView;
+        var paused = _main.Sim.Clock.IsPaused;
+        var who = world.Settlers.First();
+        var guest = new RoomGuest(who.Id.Value, Settlement.Presentation.People.RoomTask.Sit, -1, false, 1.74, default, default);
+        var actions = new Dictionary<long, PersonAction> { [who.Id.Value] = new(PeopleSprites.Look.AnimationIndex("idle"), null, null, true) { Room = Settlement.Presentation.People.RoomTask.Sit } };
+        view.RoomOverride = b => b == id ? ([], actions, RoomStock.Read(world, id)) : null;
+        view.ForcedLit.Add(id);
+        _main.Sim.Clock.Resume();
+        await WaitFor(() => room.Leaving.Count == 0 && room.Figures.Count == 0, 20);
+        view.RoomOverride = b => b == id ? ([guest], actions, RoomStock.Read(world, id)) : null;
+        await Frames(2);
+        var way = room.Arrivals.FirstOrDefault();
+        var fire = way is { To.Piece: >= 0 } ? room.Furniture[way.To.Piece].Item : null;
+        var stands = await WaitFor(() => room.People.GetValueOrDefault(who.Id.Value) is { Walked: null } p && p.Place.Use == RoomUseKind.Visit, 20);
+        await Shot("32e2_warming");
+        Check("in winter a newcomer warms at the fire first", view.Season.Cold >= 0.5 && fire?.Flame is not null && stands, $"cold {view.Season.Cold:0.0}, to {fire?.Id}, stands {stands}");
+        var seated = await WaitFor(() => !room.Arrivals.Any(), 30);
+        Check("and then goes to their place", seated && room.Figures.Count == 1, $"{room.Arrivals.Count()} on the way");
+        view.RoomOverride = null;
+        view.ForcedLit.Remove(id);
+        if (paused) _main.Sim.Clock.Pause();
+        await Frames(2);
+    }
+
+    /// <summary>The chronicle: opened from the history, and by itself when a year ends.</summary>
+    private async Task CheckYearBook()
+    {
+        var (sim, hud) = (_main.Sim, _main.Hud);
+        var w = sim.World;
+        sim.Clock.Pause();
+        await CancelTool();
+        await CancelTool();
+        await ClickButton("log");
+        await Frames(3);
+        await ClickButton("log:years");
+        await Frames(15);
+        var book = hud.YearPanel;
+        Check("the chronicle opens from the history at the present year", book.Visible && !hud.LogPanel.Visible && book.Year == YearBook.YearOf(w.Defs, w.Day)
+            && book.Text.Contains("Збудовано") && book.Shown.Count > 0, book.Text);
+        await ClickButton("log");
+        await ClickButton("log");
+        await Frames(3);
+        Check("nothing stands open on the left", !book.Visible && !hud.LogPanel.Visible);
+        // To the last moment of the year; the day changes by itself.
+        var year = YearBook.YearOf(w.Defs, w.Day);
+        sim.Clock.RestoreTick((long)(year * (double)w.Defs.Calendar.DaysPerYear * w.Defs.Calendar.SecondsPerDay / sim.Clock.TickDuration) - 1);
+        await Step(3);
+        await Frames(20);
+        Check("the page of the year opens when it is over", book.Visible && book.Year == year && hud.FeedText.Contains($"Минув рік {year}"), $"year {book.Year}, day {w.Day}; {hud.FeedText}");
+        await Shot("34_chronicle");
+        await ClickButton("year:newer");
+        await Frames(3);
+        Check("the pages turn", book.Year == year + 1 && hud.Buttons["year:newer"].Disabled && !hud.Buttons["year:older"].Disabled, $"{book.Year}");
     }
 
     /// <summary>Stage R12e: no button or line of any tab runs off the screen at the present interface scale.</summary>

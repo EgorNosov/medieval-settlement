@@ -24,6 +24,8 @@ public sealed record LogEntry(long Day, string EventId, string Text)
     public EventPlace? Place { get; init; }
     /// <summary>Something to worry about.</summary>
     public bool Bad { get; init; }
+    /// <summary>A turn in the settlement's fate (war, peace, a treaty): belongs in the chronicle of the year.</summary>
+    public bool Major { get; init; }
     /// <summary>How many equal things of the day the line stands for; it words the last one.</summary>
     public int Count { get; init; } = 1;
     /// <summary>Order of writing since the game was started or loaded: tells what is new. Not saved.</summary>

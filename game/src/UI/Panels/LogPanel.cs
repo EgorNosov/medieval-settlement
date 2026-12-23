@@ -27,6 +27,9 @@ public sealed partial class LogPanel : SidePanel
     public int Page => _page;
     public IReadOnlyList<LogEntry?> Shown => _shown;
 
+    /// <summary>The player wants the chronicle by years.</summary>
+    public event Action? YearsRequested;
+
     protected override string Title => "Журнал подій";
 
     protected override void Fill(VBoxContainer column)
@@ -38,6 +41,7 @@ public sealed partial class LogPanel : SidePanel
         _pageLabel = AddLabel(pages, "", 90);
         _pageLabel.HorizontalAlignment = HorizontalAlignment.Center;
         AddButton(pages, "log:older", ">", () => Turn(1), "Давніші");
+        AddButton(pages, "log:years", "Літопис років", () => YearsRequested?.Invoke(), "Головні події кожного року на одній сторінці");
         _note = AddBody(column, wrap: true);
         for (var i = 0; i < PageLines; i++)
         {

@@ -1012,6 +1012,8 @@ public partial class WorldView : Node2D
             // names no building in its step; it leaves the windows dark unless the hearth burns.
             var asleep = action.Inside && step?.Building is null;
             view.Door = view.Door.Next(!action.Inside ? null : step?.Building ?? s.Home, moving, dt);
+            // Not yet through the door of an opened room.
+            if (_leaving.Contains(s.Id.Value)) view.Door = view.Door with { Presence = 0 };
             if (!asleep && view.Door.Building is { } inside) _occupied.Add(inside);
 
             if (moving) view.TargetOffset = default;
@@ -1058,6 +1060,10 @@ public partial class WorldView : Node2D
         PeopleSyncMs += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 
+    /// <summary>From this cold on (0..1, <see cref="SeasonView.Cold"/>) people who come in warm themselves first.</summary>
+    private const double ColdOutside = 0.5;
+    /// <summary>People still on their way out of an opened room.</summary>
+    private readonly HashSet<long> _leaving = [];
     private readonly Dictionary<BuildingId, List<RoomGuest>> _roomGuests = [];
     private readonly Dictionary<BuildingId, (long Tick, RoomStocks Stocks)> _roomStocks = [];
 
@@ -1070,6 +1076,8 @@ public partial class WorldView : Node2D
     {
         var look = PeopleSprites.Look;
         var tick = _sim.Clock.CurrentTick;
+        PersonAction? idle = new PersonAction(look.AnimationIndex("idle"), null, null, true);
+        _leaving.Clear();
         foreach (var (id, view) in _buildings)
         {
             if (view.Open <= 0 || world.GetState(id) is not { } state)
@@ -1082,13 +1090,15 @@ public partial class WorldView : Node2D
             var shown = RoomOverride?.Invoke(id);
             if (shown is { } o) (guests, stocks.Stocks) = (o.Guests, o.Stocks);
             var home = world.Defs.Building(view.Def.Id).Beds > 0;
-            view.SetRoom([.. guests], stocks.Stocks, state.Fire <= 0 && (home ? world.HearthBurns(id, tick) : guests.Count > 0) || ForcedLit.Contains(id));
+            view.SetRoom([.. guests], stocks.Stocks, state.Fire <= 0 && (home ? world.HearthBurns(id, tick) : guests.Count > 0) || ForcedLit.Contains(id),
+                Season.Cold >= ColdOutside, key => _settlers.ContainsKey(new SettlerId((int)key)));
             view.MoveAbout(gameTime);
+            _leaving.UnionWith(view.Leaving);
             var light = RoomLight(view.Lit);
             var walk = look.AnimationIndex("walk");
             foreach (var (key, person) in view.People)
             {
-                if (!_settlers.TryGetValue(new SettlerId((int)key), out var s) || (shown?.Actions.TryGetValue(key, out var forced) == true ? forced : s.RoomAction?.Action) is not { } action) continue;
+                if (!_settlers.TryGetValue(new SettlerId((int)key), out var s) || (shown?.Actions.TryGetValue(key, out var forced) == true ? forced : s.RoomAction?.Action ?? (_leaving.Contains(key) ? idle : null)) is not { } action) continue;
                 var place = person.Place;
                 if (person.Walked is not null)
                     action = action with { Anim = person.Load is null ? walk : look.AnimationIndex("carry"), Tool = null, Cargo = person.Load is { } load ? look.Prop(look.CargoProp(load)) : null };

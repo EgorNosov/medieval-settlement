@@ -13,6 +13,11 @@ public sealed partial class FeedPanel : HudPanel
 
     private readonly List<Button> _lines = [];
 
+    /// <summary>Key of the line that a year is over.</summary>
+    public const string YearKey = "year-over";
+    /// <summary>The player clicked that line.</summary>
+    public event Action? YearRequested;
+
     public MessageFeed Feed { get; private set; } = null!;
 
     protected override void Build()
@@ -61,7 +66,7 @@ public sealed partial class FeedPanel : HudPanel
             if (line.Text != text)
             {
                 line.Text = text;
-                line.TooltipText = m.Place is null ? "Прибрати" : "Показати на карті";
+                line.TooltipText = m.Key == YearKey ? "Відкрити літопис" : m.Place is null ? "Прибрати" : "Показати на карті";
                 var colour = m.Bad ? Shell.Art.Bad : Shell.Art.Ink;
                 foreach (var state in new[] { "font_color", "font_hover_color" }) line.AddThemeColorOverride(state, colour);
             }
@@ -74,6 +79,7 @@ public sealed partial class FeedPanel : HudPanel
     {
         if (slot >= Feed.Items.Count) return;
         var m = Feed.Items[slot];
+        if (m.Key == YearKey) YearRequested?.Invoke();
         if (m.Place is { } place) ShowPlace(place);
         Feed.Remove(m.Id);
         Refresh();

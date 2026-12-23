@@ -71,7 +71,7 @@ public sealed record ProposeTreatyCommand(string Faction, Treaty Treaty) : IGame
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id && o.Kind == (treaty == Treaty.TradeAgreement ? OfferKind.TradeAgreement : OfferKind.Alliance));
         w.Log(LogEntry.Diplomacy, treaty == Treaty.TradeAgreement
             ? $"Укладено торговий договір: {DiplomacyRules.Name(w, f.Id)}."
-            : $"Укладено союз: {DiplomacyRules.Name(w, f.Id)}.");
+            : $"Укладено союз: {DiplomacyRules.Name(w, f.Id)}.", major: true);
     }
 }
 
@@ -86,7 +86,7 @@ public sealed record BreakTreatyCommand(string Faction, Treaty Treaty) : IGameCo
         f.Alliance = false;
         if (Treaty == Treaty.TradeAgreement) f.TradeAgreement = false;
         DiplomacyRules.ChangeAttitude(f, c.World.Defs.Diplomacy.BreakTreatyAttitude);
-        c.World.Log(LogEntry.Diplomacy, $"Ви розірвали {(Treaty == Treaty.TradeAgreement ? "торговий договір" : "союз")}: {DiplomacyRules.Name(c.World, f.Id)}.");
+        c.World.Log(LogEntry.Diplomacy, $"Ви розірвали {(Treaty == Treaty.TradeAgreement ? "торговий договір" : "союз")}: {DiplomacyRules.Name(c.World, f.Id)}.", major: true);
         DiplomacyGuard.Changed(c);
     }
 }

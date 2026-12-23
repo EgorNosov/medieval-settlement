@@ -298,10 +298,63 @@ public class RoomLifeTests
         var there = traffic.Actors().Single();
         Assert.False(traffic.Advance(11));
         Assert.Equal(there, traffic.Actors().Single());
-        // Whoever leaves is gone.
-        traffic.SetGuests([], walk: true);
+        // The dead do not walk out.
+        traffic.SetGuests([], walk: true, leaves: _ => false);
         Assert.Empty(traffic.Walks);
         Assert.Empty(traffic.Actors());
+    }
+
+    [Fact]
+    public void WhoeverLeavesWalksOutByTheDoorAndMayTurnRound()
+    {
+        var r = AllRooms.Value.First(r => r.Id == "tavern");
+        var traffic = TrafficOf(r);
+        traffic.Advance(10);
+        traffic.SetGuests([Guest(1, RoomTask.Sit, 0)], walk: false);
+        var bench = traffic.Figures.Single().Place;
+        Assert.True(traffic.SetGuests([], walk: true));
+        Assert.Empty(traffic.Figures);
+        Assert.Equal([1L], traffic.Leaving);
+        traffic.Advance(10.5);
+        var half = traffic.Actors().Single();
+        Assert.True(half.Walking && half.Walked > 0);
+        // Back again: from where they are, not from the door.
+        traffic.SetGuests([Guest(1, RoomTask.Sit, 0)], walk: true);
+        Assert.Empty(traffic.Leaving);
+        Assert.Equal((half.Figure.Place.X, half.Figure.Place.Y), traffic.Walks.Single() is var w ? (w.From.X, w.From.Y) : default);
+        Assert.Equal(bench, traffic.Walks.Single().To);
+        traffic.SetGuests([], walk: true);
+        var last = default(RoomActor);
+        for (var t = 10.5; t < 30 && traffic.Leaving.Count > 0; t += 0.05)
+        {
+            last = traffic.Actors().Single();
+            traffic.Advance(t);
+        }
+        Assert.Empty(traffic.Actors());
+        Assert.True(new Vec2(last!.Figure.Place.X, last.Figure.Place.Y).DistanceTo(traffic.Door) < 0.2);
+    }
+
+    [Fact]
+    public void InTheColdNewcomersWarmThemselvesAtTheFireOneAtATime()
+    {
+        var warmed = 0;
+        foreach (var r in AllRooms.Value.Where(r => r.Id is "house" or "tavern"))
+        {
+            var traffic = TrafficOf(r);
+            traffic.Advance(0);
+            traffic.SetGuests([Guest(1, RoomTask.Sit, 0), Guest(2, RoomTask.Sit, 1), Guest(3, RoomTask.Lie, 2)], walk: true, warm: true);
+            var by = traffic.Walks.Where(w => w.To.Use == RoomUseKind.Visit).ToList();
+            if (by.Count == 0) continue; // no way to the hearth, or none
+            warmed++;
+            var id = Assert.Single(by).Id;
+            Assert.NotEqual(3, id);
+            Assert.NotNull(r.Furniture[by[0].To.Piece].Item.Flame);
+            traffic.Advance(by[0].Seconds - 0.1);
+            Assert.Equal(by[0].To, traffic.Actors().Single(a => a.Figure.Guest.Id == id).Figure.Place); // stands at the fire
+            for (var t = by[0].Seconds; t < 60 && traffic.Walks.Any(w => w.OneWay); t += 0.1) traffic.Advance(t);
+            Assert.DoesNotContain(traffic.Walks, w => w.OneWay);
+        }
+        Assert.True(warmed > 0);
     }
 
     [Fact]

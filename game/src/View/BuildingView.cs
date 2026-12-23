@@ -548,7 +548,9 @@ public partial class BuildingView : Node2D
     /// What is in the opened room now, from the simulation (stage R11d): who is in, the stocks and
     /// the fire. Rebuilt only when what is shown changes.
     /// </summary>
-    public void SetRoom(IReadOnlyList<RoomGuest> guests, RoomStocks stocks, bool burning)
+    /// <param name="cold">It is winter outside: newcomers go to the fire first, if one burns.</param>
+    /// <param name="alive">Whether somebody no longer in is still about, so walks out by the door.</param>
+    public void SetRoom(IReadOnlyList<RoomGuest> guests, RoomStocks stocks, bool burning, bool cold, Func<long, bool> alive)
     {
         if (_open <= 0) return;
         Furnish();
@@ -558,7 +560,7 @@ public partial class BuildingView : Node2D
         {
             _guests = guests;
             // Whoever was in before the room was opened is at their place; those who come later walk in.
-            change |= _traffic!.SetGuests(guests, walk: _settled && _open >= 1);
+            change |= _traffic!.SetGuests(guests, walk: _settled && _open >= 1, cold && burning, alive);
             _settled = true;
         }
         if (!ReferenceEquals(stocks, _stocks))
@@ -573,6 +575,8 @@ public partial class BuildingView : Node2D
     public RoomWalk? Walk => _traffic?.Walks.FirstOrDefault(w => !w.OneWay);
     /// <summary>People walking to their places from the door or from where they were (stage R12f).</summary>
     public IEnumerable<RoomWalk> Arrivals => _traffic?.Walks.Where(w => w.OneWay) ?? [];
+    /// <summary>People walking out by the door; outdoors they are seen when they are through it.</summary>
+    public IReadOnlyCollection<long> Leaving => _open >= 1 && _traffic is not null ? _traffic.Leaving : [];
     private ulong _orderKey;
     private List<RoomPiece> _pieces = [];
     private List<RoomActor> _walkers = [];
@@ -591,7 +595,7 @@ public partial class BuildingView : Node2D
     {
         if (_open < 1 || _traffic is null) return;
         if (_traffic.Advance(time)) Rebuild();
-        if (!_traffic.Walks.Any()) return;
+        if (!_traffic.Walks.Any() && _traffic.Leaving.Count == 0) return;
         _walkers = [.. Actors().Where(a => a.Walking)];
         if (OrderKey() != _orderKey) Rebuild();
         var room = Inside;
