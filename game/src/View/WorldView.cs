@@ -1028,14 +1028,17 @@ public partial class WorldView : Node2D
             if (shown is { } o) (guests, stocks.Stocks) = (o.Guests, o.Stocks);
             var home = world.Defs.Building(view.Def.Id).Beds > 0;
             view.SetRoom([.. guests], stocks.Stocks, state.Fire <= 0 && (home ? world.HearthBurns(id, tick) : guests.Count > 0) || ForcedLit.Contains(id));
+            view.MoveAbout(gameTime);
             var light = RoomLight(view.Lit);
+            var walk = look.AnimationIndex("walk");
             foreach (var (key, person) in view.People)
             {
                 if (!_settlers.TryGetValue(new SettlerId((int)key), out var s) || (shown?.Actions.TryGetValue(key, out var forced) == true ? forced : s.RoomAction?.Action) is not { } action) continue;
                 var place = person.Place;
-                if (place.Seat && action.Seated >= 0) action = action with { Anim = action.Seated };
+                if (person.Walked is not null) action = action with { Anim = walk, Tool = null, Cargo = null };
+                else if (place.Seat && action.Seated >= 0) action = action with { Anim = action.Seated };
                 else if (place.Pose is { } pose && look.AnimationIndex(pose) is >= 0 and var anim) action = action with { Anim = anim, Tool = null };
-                var frame = PersonAnimator.Frame(look.Animation(s.Person.Race, look.AnimationNames[action.Anim]), false, 0, gameTime, s.Person.Phase);
+                var frame = PersonAnimator.Frame(look.Animation(s.Person.Race, look.AnimationNames[action.Anim]), person.Walked is not null, person.Walked ?? 0, gameTime, s.Person.Phase);
                 person.Show(s, action, frame, PersonAnimator.FacingOf(person.Facing, (Facing)(int)(key % 2)), shown is null ? 1 - (float)s.Presence : 1, simplified, light, zoom);
             }
         }
@@ -1047,9 +1050,14 @@ public partial class WorldView : Node2D
     /// <summary>What a lit room adds to the light of the night, as building.gdshader does for its walls.</summary>
     private Color RoomLight(bool lit)
     {
-        if (!lit) return Colors.White;
-        var glow = (float)_atmosphere.Light.Glow * 0.75f;
         var a = PeopleSprites.Ambient;
+        if (!lit)
+        {
+            var dim = (float)(_atmosphere.Light.Glow * _visuals.Interiors.Cutaway.Night);
+            float Pale(float light, float ambient) => 1 + (light * 0.8f / Math.Max(ambient, 0.05f) - 1) * dim;
+            return new Color(Pale(0.78f, a.R), Pale(0.86f, a.G), Pale(1, a.B));
+        }
+        var glow = (float)_atmosphere.Light.Glow * 0.75f;
         var w = _visuals.Light.Source(LightKind.Window).Colour;
         float Mix(double window, float ambient) => 1 + (((float)window * 0.55f + 0.45f) * 0.95f / Math.Max(ambient, 0.05f) - 1) * glow;
         return new Color(Mix(w.R, a.R), Mix(w.G, a.G), Mix(w.B, a.B));

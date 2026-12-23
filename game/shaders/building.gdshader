@@ -20,6 +20,8 @@ uniform vec4 iron_colour : source_color = vec4(0.18, 0.18, 0.2, 1.0);
 uniform float wear = 0.0;
 uniform float damage = 0.0;
 uniform float soot = 0.0;
+// Light of an opened room that nobody lit, against a lit one (stage R11e).
+uniform float room_night = 0.0;
 // Seasons (stage R7): snow cover 0..1 from the climate; it settles on roofs (V runs up the slope),
 // patchy while thin, with a bare strip along the eaves and the warm ridge of a lived-in house.
 uniform float snow = 0.0;
@@ -199,6 +201,8 @@ void fragment() {
 	int code = int(floor(UV.x / 1000.0 + 0.0005));
 	float lightIndex = floor(UV.y / 1000.0 + 0.0005);
 	vec2 uv = vec2(UV.x - floor(UV.x / 1000.0 + 0.0005) * 1000.0, UV.y - lightIndex * 1000.0);
+	bool dim = lightIndex >= 200.0;
+	if (dim) lightIndex -= 200.0;
 	bool lit = lightIndex >= 100.0;
 	if (lit) lightIndex -= 100.0;
 	bool fading = code >= 80;
@@ -268,6 +272,9 @@ void fragment() {
 	if (lit && indoors && light_glow > 0.001) {
 		// The room by the light of its hearth and candles.
 		c = mix(c, c * mix(light_window.rgb, vec3(1.0), 0.45) * 0.95 / max(scene_ambient.rgb, vec3(0.05)), light_glow * 0.75);
+	} else if (dim && indoors && light_glow > 0.001) {
+		// Nobody lit this room: just enough pale light to make out what is in it.
+		c = mix(c, c * vec3(0.78, 0.86, 1.0) * 0.8 / max(scene_ambient.rgb, vec3(0.05)), light_glow * room_night);
 	} else if (lit && p == 13 && light_glow > 0.001) {
 		// A lit window shines by itself: the glass between the frame and the cross, warm, with a slow
 		// flicker of the fire inside (each window its own). Divided by the ambient, so the scene light

@@ -198,7 +198,7 @@ public partial class BuildingView : Node2D
             _stages = value;
             if (_stagesOverride is not null) return;
             if (reshape) Rebuild();
-            else Material = MaterialFor(value, _ghost == GhostState.None && _fire > 0);
+            else Material = MaterialFor(value, _ghost == GhostState.None && _fire > 0, _visuals.Interiors.Cutaway.Night);
         }
     }
 
@@ -339,7 +339,7 @@ public partial class BuildingView : Node2D
             if (Mathf.IsEqualApprox(_fire, value, 0.01f)) return;
             var flip = _fire > 0 != value > 0;
             _fire = value;
-            if (flip) Material = MaterialFor(_ghost == GhostState.None ? Stages : default, _ghost == GhostState.None && value > 0);
+            if (flip) Material = MaterialFor(_ghost == GhostState.None ? Stages : default, _ghost == GhostState.None && value > 0, _visuals.Interiors.Cutaway.Night);
             QueueRedraw();
         }
     }
@@ -396,7 +396,7 @@ public partial class BuildingView : Node2D
     /// <summary>Shader materials made so far (one per condition, stage pair and burning).</summary>
     public static int MaterialCount => Materials.Count;
 
-    private static ShaderMaterial MaterialFor(ConditionStages stages, bool burning)
+    private static ShaderMaterial MaterialFor(ConditionStages stages, bool burning, double night)
     {
         if (Materials.TryGetValue((stages, burning), out var m)) return m;
         _shader ??= GD.Load<Shader>("res://shaders/building.gdshader");
@@ -405,6 +405,7 @@ public partial class BuildingView : Node2D
         m.SetShaderParameter("wear", (float)look.Wear);
         m.SetShaderParameter("damage", (float)look.Damage);
         m.SetShaderParameter("soot", (float)look.Soot);
+        m.SetShaderParameter("room_night", (float)night);
         ApplySnow(m);
         Materials[(stages, burning)] = m;
         return m;
@@ -412,6 +413,8 @@ public partial class BuildingView : Node2D
 
     /// <summary>Light index added to the windows of a lit building (building.gdshader decodes it).</summary>
     private const float LitWindow = 100;
+    /// <summary>The same for the inside of an opened room nobody lit.</summary>
+    private const float DimRoom = 200;
 
     /// <summary>
     /// Windows lit (stage R8): someone is inside or the hearth burns, from the simulation. Only the
@@ -457,9 +460,13 @@ public partial class BuildingView : Node2D
     /// <summary>The building's footprint (world space).</summary>
     public OrientedRect Footprint => _footprint;
 
+    /// <summary>How often this building was built anew (for the bench).</summary>
+    public int Rebuilds { get; private set; }
+
     private void Rebuild()
     {
         if (_look is null) return;
+        Rebuilds++;
         var ghost = _ghost != GhostState.None;
         var built = !ghost && _siteProgress is { } p ? p : 1.0;
         var stages = ghost ? default : Stages;
@@ -468,7 +475,9 @@ public partial class BuildingView : Node2D
         {
             // Eased at both ends.
             var cut = BuildingCutaway.Build(_footprint, Variant, _visuals.Style, Units.Iso, _visuals.Interiors, _visuals.Interiors.Room(_def.Id)!,
-                Mathf.SmoothStep(0f, 1f, _open), _sailAngle, Furnish(), new RoomLife(_goods, _figures, _burning));
+                Mathf.SmoothStep(0f, 1f, _open), _sailAngle, Furnish(), new RoomLife(_goods, Shown(), _burning));
+            _pieces = [.. cut.Room.Where(p => p.Person is null || p.Person != _walk?.Id)];
+            if (_walk is { } w) _orderKey = RoomContents.OrderKey(Inside, _pieces, w.At(_walkTime - _walkStart).Place.Block);
             _faces = cut.Back;
             _front = cut.Front;
             var runs = new List<(int From, int To, long? Person)> { (0, 0, null) };
@@ -487,7 +496,7 @@ public partial class BuildingView : Node2D
             _front = [];
             SetRuns([(0, _faces.Count, null)]);
         }
-        Material = MaterialFor(stages, !ghost && _fire > 0);
+        Material = MaterialFor(stages, !ghost && _fire > 0, _visuals.Interiors.Cutaway.Night);
 
         (_points, _colours, _uvs) = Pack(_faces);
         _frontDrawn = Pack(_front);
@@ -514,6 +523,8 @@ public partial class BuildingView : Node2D
         Furniture = RoomPlanner.Plan(_footprint, Variant, _visuals.Interiors.Room(_def.Id)!, _visuals.Interiors.Cutaway, Units.Iso, key.Item3, _pick);
         var room = Inside;
         _places = RoomPeople.Places(room, Furniture, RoomPlanner.Stacks(_footprint, Variant, room));
+        _floor = RoomFloor.Of(room, Furniture, RoomPlanner.Stacks(_footprint, Variant, room));
+        _walk = null;
         _figures = RoomPeople.Seat(_places, _guests);
         _goods = RoomStock.Fill(Furniture, _stocks, _visuals.Interiors);
         return Furniture;
@@ -548,6 +559,8 @@ public partial class BuildingView : Node2D
             var figures = RoomPeople.Seat(_places, guests);
             change |= !figures.SequenceEqual(_figures);
             _figures = figures;
+            // The walk goes on unless the walker left or has another place now.
+            if (_walk is { } w && !figures.Any(f => f.Guest.Id == w.Id && f.Place == w.From)) (_walk, change) = (null, true);
         }
         if (!ReferenceEquals(stocks, _stocks))
         {
@@ -559,11 +572,60 @@ public partial class BuildingView : Node2D
         if (change) Rebuild();
     }
 
+    /// <summary>Somebody on the way between two places in the opened room (stage R11e), null when all are at their own.</summary>
+    public RoomWalk? Walk => _walk;
+    private RoomWalk? _walk;
+    private double _walkStart, _walkTime;
+    private long _turn = long.MinValue;
+    private ulong _orderKey;
+    private RoomFloor? _floor;
+    private List<RoomPiece> _pieces = [];
+
+    /// <summary>The people as they are now: the one who walks is under way.</summary>
+    private IReadOnlyList<RoomFigure> Shown() =>
+        _walk is not { } w ? _figures : [.. _figures.Select(f => f.Guest.Id == w.Id ? f with { Place = w.At(_walkTime - _walkStart).Place } : f)];
+
+    /// <summary>
+    /// Lets the people in the opened room walk about (stage R11e). The room is put in drawing order
+    /// again only when the walker passes something.
+    /// </summary>
+    /// <param name="time">Game seconds: nobody moves on pause.</param>
+    public void MoveAbout(double time)
+    {
+        var rule = _visuals.Interiors.Cutaway.Walk;
+        _walkTime = time;
+        if (_open < 1 || rule.Every <= 0 || _floor is null) return;
+        if (_walk is { } done && (time < _walkStart || time - _walkStart >= done.Seconds))
+        {
+            _walk = null;
+            Rebuild();
+        }
+        var turn = (long)Math.Floor(time / rule.Every);
+        if (turn != _turn)
+        {
+            _turn = turn;
+            if (_walk is null && _figures.Count > 0 && RoomWalk.Plan(_floor, _places, _figures, rule, _id, turn) is { } next)
+            {
+                (_walk, _walkStart) = (next, time);
+                Rebuild();
+            }
+        }
+        if (_walk is not { } walk || !_people.TryGetValue(walk.Id, out var person)) return;
+        var (place, moving, walked) = walk.At(time - _walkStart);
+        var room = Inside;
+        var key = RoomContents.OrderKey(room, _pieces, place.Block);
+        if (key != _orderKey) Rebuild();
+        person.Position = Units.ToScreen(room.ToWorld(new Vec2(place.X, place.Y)), BuildingCutaway.MainBody(Variant)!.Base) - Position;
+        person.Place = place;
+        person.Facing = room.ToWorld(place.Facing) - room.Center;
+        person.Walked = moving ? walked : null;
+    }
+
     /// <summary>Lays out the layers and the people between them; nodes are moved only when the order has changed.</summary>
     private void SetRuns(List<(int From, int To, long? Person)> runs)
     {
         _firstRun = runs[0].To;
-        var figures = _open > 0 ? _figures : [];
+        var figures = _open > 0 ? Shown() : [];
         FirePoint = null;
         if (_open > 0)
         {
@@ -576,6 +638,7 @@ public partial class BuildingView : Node2D
                 p.Position = Units.ToScreen(room.ToWorld(new Vec2(place.X, place.Y)), floor) - Position;
                 p.Place = place;
                 p.Facing = room.ToWorld(place.Facing) - room.Center;
+                p.Walked = null;
                 p.Size = _visuals.Interiors.Cutaway.People;
                 if (place.Use == RoomUseKind.Sleep)
                 {
@@ -660,7 +723,7 @@ public partial class BuildingView : Node2D
             var pattern = f.Tint is null ? mat.Pattern : MaterialPattern.Plain;
             if (ghost) colour = colour.Lerp(tint, 0.5f) with { A = 0.6f };
             if (f.Fading) colour.A = RoofAlpha;
-            var light = Mathf.Round((float)f.Light * LightSteps) + (_lit && (f.Kind == FaceKind.Window || f.Indoors) ? LitWindow : 0);
+            var light = Mathf.Round((float)f.Light * LightSteps) + (_lit && (f.Kind == FaceKind.Window || f.Indoors) ? LitWindow : f.Indoors ? DimRoom : 0);
             points[i] = f.Points.Select(Local).ToArray();
             colours[i] = Enumerable.Repeat(colour, f.Points.Length).ToArray();
             var code = (float)pattern + (pattern == MaterialPattern.Embers && _burning ? BurningCode : 0) + (f.Kind == FaceKind.Roof ? RoofCode : 0) + (f.Indoors ? IndoorCode : 0) + (f.Fading ? FadingCode : 0);

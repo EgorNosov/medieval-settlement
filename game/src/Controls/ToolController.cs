@@ -63,6 +63,8 @@ public partial class ToolController : Node2D
     /// <summary>Raised when the selection, mode or a status message changes.</summary>
     public event Action? StateChanged;
     public event Action<string>? Message;
+    /// <summary>The camera should turn to a place (world metres).</summary>
+    public event Action<Vec2>? LookAtRequested;
     /// <summary>A faction's camp was clicked in select mode (faction id).</summary>
     public event Action<string>? OutpostClicked;
     /// <summary>A squad was ordered against a party of a faction at peace: the player must confirm the war (squad, party).</summary>
@@ -301,6 +303,23 @@ public partial class ToolController : Node2D
         Selected = id;
         _worldView?.SetSelected(id);
         StateChanged?.Invoke();
+    }
+
+    /// <summary>Finished buildings of the selected one's kind that have a room to look into, by id (stage R11e); empty when it has none.</summary>
+    public IReadOnlyList<BuildingId> RoomsLikeSelected()
+    {
+        if (Selected is not { } id || _sim.World.GetBuilding(id) is not { } b || !_sim.World.IsComplete(id) || _worldView.Visuals.Interiors.Room(b.DefId) is null) return [];
+        return [.. _sim.World.Buildings.Where(x => x.DefId == b.DefId && _sim.World.IsComplete(x.Id)).Select(x => x.Id).OrderBy(x => x.Value)];
+    }
+
+    /// <summary>Selects the next (or the previous) building of the same kind and brings it into view.</summary>
+    public void SelectNextRoom(int step)
+    {
+        var rooms = RoomsLikeSelected().ToList();
+        if (rooms.Count < 2) return;
+        var next = rooms[((rooms.IndexOf(Selected!.Value) + step) % rooms.Count + rooms.Count) % rooms.Count];
+        Select(next);
+        LookAtRequested?.Invoke(_sim.World.GetBuilding(next)!.Position);
     }
 
     /// <summary>People inside a building now, by id (stage R11a).</summary>

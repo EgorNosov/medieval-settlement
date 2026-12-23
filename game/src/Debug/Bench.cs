@@ -169,6 +169,42 @@ public partial class Bench : Node
             GetTree().Quit(0);
             return;
         }
+        // --rooms-only (stage R11e): a frame with an opened room against the same view closed, in turn.
+        if (OS.GetCmdlineUserArgs().Contains("--rooms-only"))
+        {
+            foreach (var (def, zoom) in new[] { ("house", 4f), ("tavern", 4f), ("storehouse", 4f), ("smithy", 4f), ("tavern", 1f), ("tavern", _main.Camera.MinZoom) })
+            {
+                var b = world.Buildings.Where(x => x.DefId == def && world.IsComplete(x.Id)).OrderBy(x => x.Position.DistanceTo(start)).ThenBy(x => x.Id.Value).First();
+                var view = wv.GetBuildingView(b.Id)!;
+                _main.Camera.Zoom = new Vector2(zoom, zoom);
+                _main.Camera.CenterOn(Units.ToScreen(b.Position));
+                var (closed, open, rebuilt, walks) = (0.0, 0.0, 0, 0);
+                for (var k = 0; k < 2; k++)
+                {
+                    wv.SetSelected(null);
+                    for (var i = 0; i < 400 && view.Open > 0; i++) await Frames(1);
+                    closed += await Measure($"rooms {def} x{zoom:0.0} closed");
+                    wv.SetSelected(b.Id);
+                    for (var i = 0; i < 400 && view.Open < 1; i++) await Frames(1);
+                    var before = view.Rebuilds;
+                    open += await Measure($"rooms {def} x{zoom:0.0} open");
+                    rebuilt += view.Rebuilds - before;
+                    if (view.Walk is not null) walks++;
+                }
+                GD.Print($"BENCH rooms {def} x{zoom:0.0}: closed {closed / 2:0.00} ms, open {open / 2:0.00} ms ({(open / closed - 1) * 100:+0.0;-0.0} %), "
+                    + $"{view.FaceCount(Settlement.Presentation.Buildings.FaceKind.Furniture)} faces, {view.People.Count} people, {rebuilt} rebuilds in 660 frames, somebody walking {walks}/2");
+                wv.SetSelected(null);
+            }
+            // What building an opened room anew costs: its first and every later time.
+            var tavern = wv.GetBuildingView(world.Buildings.First(x => x.DefId == "tavern").Id)!;
+            wv.SetSelected(world.Buildings.First(x => x.DefId == "tavern").Id);
+            for (var i = 0; i < 400 && tavern.Open < 1; i++) await Frames(1);
+            var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            for (var i = 0; i < 40; i++) tavern.Lit = !tavern.Lit;
+            GD.Print($"BENCH rooms: building an open tavern anew {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds / 40:0.00} ms");
+            GetTree().Quit(0);
+            return;
+        }
         // --condition-mix (stage R9f): every finished building in another condition, wear and soot
         // stage, a third under scaffolding, against the same village as new; in turn, three times.
         if (OS.GetCmdlineUserArgs().Contains("--condition-mix"))

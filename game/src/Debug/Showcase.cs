@@ -294,6 +294,10 @@ public partial class Showcase : Node
         sim.Enqueue(new SetWeatherCommand(world.Defs.Weather.ToList().FindIndex(w => w.Id == "clear")));
         sim.Enqueue(new SetTimeOfDayCommand(Settlement.Core.Defs.DayPhase.Night));
         sim.StepOnce();
+        // Nobody in and no fire (stage R11e): a pale light shows what is inside; then lit.
+        view.ForcedLit.Remove(house.Id);
+        for (var i = 0; i < 60; i++) await Frames(1);
+        await Shot("open_house_unlit", focus, 4f);
         view.ForcedLit.Add(house.Id);
         for (var i = 0; i < 60; i++) await Frames(1);
         await Shot("open_house_night", focus, 4f);
@@ -325,6 +329,22 @@ public partial class Showcase : Node
             await Shot("open_wood", at, 4f);
         }
         else GD.Print("SHOWCASE skip open_wood: no spot");
+    }
+
+    /// <summary>Stage R11e: somebody on the way between two places in an opened room, a frame every game second.</summary>
+    private async Task Walk(Vec2 at)
+    {
+        var view = _main.WorldView.GetBuildingView(_main.Sim.World.Buildings.First(b => b.Position.DistanceTo(at) < 0.01).Id)!;
+        _main.Sim.Clock.Resume();
+        for (var i = 0; i < 2000 && view.Walk is null; i++) await Frames(1);
+        _main.Sim.Clock.Pause();
+        if (view.Walk is not { } walk) { GD.Print($"SHOWCASE skip walk: nobody walks; {view.Figures.Count} people ({string.Join(", ", view.Figures.Select(f => $"{f.Guest.Task} {f.Guest.Asleep} {f.Place.Use}"))}), open {view.Open}, tick {_main.Sim.Clock.CurrentTick}"); return; }
+        GD.Print($"SHOWCASE walk: {walk.From.Use} to {walk.To.Use}, {walk.Length:0.0} m, {walk.Seconds:0.0} s");
+        for (var k = 0; k < Math.Min(8, walk.Seconds); k++)
+        {
+            await Shot($"walk_{k}", at - new Vec2(1, 1), 4f);
+            for (var i = 0; i < _main.Sim.Clock.TicksPerSecond; i++) _main.Sim.StepOnce();
+        }
     }
 
     private async Task Buildings(GameWorld world, string[]? interiors = null)
@@ -460,6 +480,7 @@ public partial class Showcase : Node
             {
                 // Rooms close up, as near as the player can come.
                 foreach (var (i, p) in placed) await Shot($"{name}_{i + 1}", p - new Vec2(1, 1), 4f);
+                if (name == "building_smithy") await Walk(placed[0].Position);
                 continue;
             }
             if (!name.StartsWith("combo_")) { await Shot(name, focus, zoom); continue; }

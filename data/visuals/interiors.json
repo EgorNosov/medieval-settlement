@@ -5,13 +5,16 @@
 //   far walls are cut to this height at most; chimney: height left of its stack (metres); wall:
 //   thickness of the cut walls; seconds: how long opening and closing takes; cut: material of the
 //   cut edges (materials live in buildings.json); flame: material of burning fires; people: size of
-//   the people inside against life size (outdoors they are drawn bigger, see people.json).
+//   the people inside against life size (outdoors they are drawn bigger, see people.json); night: how
+//   much of a lit room's light an opened room has when nobody is in and no fire burns, 0..1.
+// walk (stage R11e): one person at a time goes to another tool, a shelf or the fire and back — every:
+//   game seconds between such walks (0 = never), speed: metres a second, stay: seconds spent there.
 // walls: outer wall material → what the same wall looks like from inside (left out = the same).
 // furniture: size = [width along the wall, depth] and its solids: at [x, y towards the front, z], size
 //   [width, depth, height], top = share of the foot the top keeps, round = a drum, material (several
 //   split by "|": one by lot). It must stay within the size. A piece starting above 0.5 m hangs on the
 //   wall; one higher than about a metre stands only at the far walls, so it never hides the room.
-//   spots (stage R11d): where people are at it — use: work | sit | sleep, at [x, y, z of the seat or
+//   spots (stage R11d): where people are at it — use: work | sit | sleep | visit (looked in at now and then), at [x, y, z of the seat or
 //   the bedding] (a bed: of the head, the body lies towards the front), facing: back | right | front |
 //   left of the piece, seat: a working place that is a seat, pose: an animation in place of the task's own,
 //   rank: lower ones are taken first, cover: a bed's blanket (the same list as its solid).
@@ -26,7 +29,8 @@
 //   goods = storage (what this storehouse holds) | input | output (the workshop's materials and
 //   products) | village (the whole settlement's stock): its slots show the real stock, bare when empty.
 {
-  "cutaway": { "sill": 0.45, "farWall": 2.4, "chimney": 1.3, "wall": 0.18, "seconds": 0.4, "cut": "cut_wall", "flame": "flame", "people": 1.0 },
+  "cutaway": { "sill": 0.45, "farWall": 2.4, "chimney": 1.3, "wall": 0.18, "seconds": 0.4, "cut": "cut_wall", "flame": "flame", "people": 1.0, "night": 0.55 },
+  "walk": { "every": 7, "speed": 1.1, "stay": 4 },
   "walls": { "stone": "whitewash", "stone_dark": "whitewash", "brick": "whitewash", "plaster": "whitewash" },
   "furniture": {
     "bed": { "size": [0.8, 1.8], "solids": [
@@ -112,14 +116,20 @@
       { "size": [0.36, 0.36, 0.42], "top": 1.1, "round": true, "material": "wood" } ],
       "spots": [
         { "use": "sit", "at": [0, 0, 0.42], "facing": "front" } ] },
-    "chest": { "size": [0.9, 0.5], "solids": [
+    "chest": { "size": [0.9, 0.5],
+      "spots": [ { "use": "visit", "at": [0, 0.5, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "size": [0.9, 0.5, 0.36], "material": "wood_dark" },
       { "at": [0, 0, 0.36], "size": [0.9, 0.5, 0.14], "top": 0.9, "material": "wood" } ] },
-    "cupboard": { "size": [1, 0.45], "solids": [
+    "cupboard": { "size": [1, 0.45],
+      "spots": [ { "use": "visit", "at": [0, 0.5, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "at": [0, -0.015, 0], "size": [1, 0.42, 1.7], "material": "wood_dark" },
       { "at": [-0.23, 0.21, 0.15], "size": [0.42, 0.03, 1.4], "material": "wood" },
       { "at": [0.23, 0.21, 0.15], "size": [0.42, 0.03, 1.4], "material": "wood" } ] },
-    "shelf": { "size": [1.1, 0.3], "solids": [
+    "shelf": { "size": [1.1, 0.3],
+      "spots": [ { "use": "visit", "at": [0, 0.45, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "at": [0, 0, 1.35], "size": [1.1, 0.3, 0.06], "material": "wood" },
       { "at": [-0.35, 0, 1.41], "size": [0.2, 0.2, 0.24], "top": 0.7, "round": true, "material": "clay" },
       { "at": [0, 0, 1.41], "size": [0.24, 0.24, 0.16], "round": true, "material": "clay" },
@@ -127,7 +137,9 @@
     "rug": { "size": [1.7, 1.1], "solids": [
       { "size": [1.7, 1.1, 0.015], "material": "cloth_red|cloth_blue|cloth_green" },
       { "at": [0, 0, 0.015], "size": [1.35, 0.75, 0.01], "material": "cloth_ochre|linen" } ] },
-    "hearth": { "size": [1.1, 0.7], "solids": [
+    "hearth": { "size": [1.1, 0.7],
+      "spots": [ { "use": "visit", "at": [0, 0.6, 0], "facing": "back", "pose": "tend" } ],
+      "solids": [
       { "size": [1.1, 0.7, 0.32], "material": "stone_dark" },
       { "at": [0, 0.05, 0.32], "size": [0.75, 0.45, 0.06], "material": "coals" },
       { "at": [0, 0.05, 0.38], "size": [0.36, 0.36, 0.3], "top": 1.15, "round": true, "material": "iron" } ],
@@ -167,13 +179,17 @@
         { "use": "work", "at": [0, -0.47, 0], "facing": "front" },
         { "use": "work", "at": [-0.6, 0, 0], "facing": "right" },
         { "use": "work", "at": [0.6, 0, 0], "facing": "left" } ] },
-    "quench_tub": { "size": [0.65, 0.65], "solids": [
+    "quench_tub": { "size": [0.65, 0.65],
+      "spots": [ { "use": "visit", "at": [0, 0.58, 0], "facing": "back", "pose": "tend" } ],
+      "solids": [
       { "size": [0.6, 0.6, 0.5], "top": 1.08, "round": true, "material": "wood" },
       { "at": [0, 0, 0.5], "size": [0.5, 0.5, 0.02], "round": true, "material": "water" } ] },
     "barrel": { "size": [0.6, 0.6], "solids": [
       { "size": [0.5, 0.5, 0.4], "top": 1.18, "round": true, "material": "wood_dark" },
       { "at": [0, 0, 0.4], "size": [0.59, 0.59, 0.4], "top": 0.85, "round": true, "material": "wood_dark" } ] },
-    "keg_rack": { "size": [1.5, 0.7], "solids": [
+    "keg_rack": { "size": [1.5, 0.7],
+      "spots": [ { "use": "visit", "at": [0, 0.6, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "size": [1.5, 0.7, 0.3], "material": "wood_dark" },
       { "at": [-0.36, 0, 0.3], "size": [0.62, 0.68, 0.55], "material": "wood" },
       { "at": [0.36, 0, 0.3], "size": [0.62, 0.68, 0.55], "material": "wood" } ] },
@@ -187,13 +203,17 @@
         { "use": "work", "at": [0, 0.6, 0], "facing": "back", "rank": 1 },
         { "use": "work", "at": [-0.4, 0.6, 0], "facing": "back", "rank": 1 },
         { "use": "work", "at": [0.4, 0.6, 0], "facing": "back", "rank": 1 } ] },
-    "tool_rack": { "size": [1.2, 0.14], "solids": [
+    "tool_rack": { "size": [1.2, 0.14],
+      "spots": [ { "use": "visit", "at": [0, 0.35, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "at": [0, -0.04, 1.75], "size": [1.2, 0.06, 0.12], "material": "wood_dark" },
       { "at": [-0.45, 0.03, 1.35], "size": [0.09, 0.08, 0.45], "material": "steel" },
       { "at": [-0.15, 0.03, 1.2], "size": [0.09, 0.08, 0.6], "material": "iron" },
       { "at": [0.15, 0.03, 1.3], "size": [0.09, 0.08, 0.5], "material": "steel" },
       { "at": [0.45, 0.03, 1.4], "size": [0.09, 0.08, 0.4], "material": "iron" } ] },
-    "weapon_rack": { "size": [1.4, 0.4], "solids": [
+    "weapon_rack": { "size": [1.4, 0.4],
+      "spots": [ { "use": "visit", "at": [0, 0.45, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "size": [1.4, 0.35, 0.14], "material": "wood_dark" },
       { "at": [0, -0.12, 0.95], "size": [1.4, 0.1, 0.1], "material": "wood_dark" } ],
       "slots": [ [-0.55, 0.02, 0.14], [-0.28, 0.02, 0.14], [0, 0.02, 0.14], [0.28, 0.02, 0.14], [0.55, 0.02, 0.14] ],
@@ -201,14 +221,18 @@
         { "at": [0, 0, 0], "size": [0.05, 0.07, 0.26], "material": "leather" },
         { "at": [0, 0, 0.26], "size": [0.22, 0.07, 0.05], "material": "iron" },
         { "at": [0, 0, 0.31], "size": [0.09, 0.06, 1.04], "top": 0.5, "material": "steel" } ] } } },
-    "spear_rack": { "size": [1.3, 0.4], "solids": [
+    "spear_rack": { "size": [1.3, 0.4],
+      "spots": [ { "use": "visit", "at": [0, 0.45, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "size": [1.3, 0.35, 0.14], "material": "wood_dark" },
       { "at": [0, -0.12, 1], "size": [1.3, 0.1, 0.1], "material": "wood_dark" } ],
       "slots": [ [-0.5, 0.02, 0.14], [-0.17, 0.02, 0.14], [0.17, 0.02, 0.14], [0.5, 0.02, 0.14] ],
       "holds": { "spears": { "size": [0.14, 0.1], "solids": [
         { "at": [0, 0, 0], "size": [0.07, 0.07, 1.6], "material": "wood" },
         { "at": [0, 0, 1.6], "size": [0.12, 0.07, 0.25], "top": 0.1, "material": "steel" } ] } } },
-    "bow_rack": { "size": [1.3, 0.4], "solids": [
+    "bow_rack": { "size": [1.3, 0.4],
+      "spots": [ { "use": "visit", "at": [0, 0.45, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "size": [1.3, 0.35, 0.14], "material": "wood_dark" },
       { "at": [0, -0.12, 0.95], "size": [1.3, 0.1, 0.1], "material": "wood_dark" } ],
       "slots": [ [-0.5, 0.04, 0.14], [-0.2, 0.04, 0.14], [0.1, 0.04, 0.14], [0.4, 0.04, 0.14] ],
@@ -226,7 +250,9 @@
       { "at": [-0.45, 0, 1.3], "size": [0.42, 0.1, 0.5], "top": 0.75, "material": "cloth_red|cloth_blue" },
       { "at": [0, 0, 1.3], "size": [0.42, 0.1, 0.5], "top": 0.75, "material": "cloth_ochre|cloth_green" },
       { "at": [0.45, 0, 1.3], "size": [0.42, 0.1, 0.5], "top": 0.75, "material": "cloth_red|cloth_blue" } ] },
-    "grindstone": { "size": [0.8, 0.5], "solids": [
+    "grindstone": { "size": [0.8, 0.5],
+      "spots": [ { "use": "visit", "at": [0, 0.5, 0], "facing": "back", "pose": "craft" } ],
+      "solids": [
       { "at": [-0.25, 0, 0], "size": [0.1, 0.45, 0.55], "material": "wood_dark" },
       { "at": [0.25, 0, 0], "size": [0.1, 0.45, 0.55], "material": "wood_dark" },
       { "at": [0, 0, 0.3], "size": [0.16, 0.48, 0.55], "material": "millstone" } ] },
@@ -239,14 +265,18 @@
       "spots": [
         { "use": "work", "at": [0, 0.65, 0], "facing": "back" },
         { "use": "work", "at": [-0.4, 0.65, 0], "facing": "back" } ] },
-    "goods_shelf": { "size": [1.2, 0.45], "solids": [
+    "goods_shelf": { "size": [1.2, 0.45],
+      "spots": [ { "use": "visit", "at": [0, 0.48, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "size": [1.2, 0.45, 0.12], "material": "wood_dark" },
       { "at": [-0.56, 0, 0.12], "size": [0.08, 0.45, 1.38], "material": "wood_dark" },
       { "at": [0.56, 0, 0.12], "size": [0.08, 0.45, 1.38], "material": "wood_dark" },
       { "at": [0, 0, 0.75], "size": [1.04, 0.45, 0.06], "material": "wood" },
       { "at": [0, 0, 1.38], "size": [1.04, 0.45, 0.06], "material": "wood" } ],
       "slots": [ [-0.26, 0, 0.12], [0.26, 0, 0.12], [-0.26, 0, 0.81], [0.26, 0, 0.81], [-0.26, 0, 1.44], [0.26, 0, 1.44] ] },
-    "low_pallet": { "size": [1.05, 0.5], "solids": [
+    "low_pallet": { "size": [1.05, 0.5],
+      "spots": [ { "use": "visit", "at": [0, 0.5, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "at": [-0.4, 0, 0], "size": [0.12, 0.45, 0.08], "material": "wood_dark" },
       { "at": [0.4, 0, 0], "size": [0.12, 0.45, 0.08], "material": "wood_dark" },
       { "at": [0, 0, 0.08], "size": [1.05, 0.5, 0.05], "material": "wood" } ],
@@ -260,7 +290,9 @@
         { "use": "work", "at": [0, 0.55, 0], "facing": "back" },
         { "use": "work", "at": [-0.35, 0.55, 0], "facing": "back" },
         { "use": "work", "at": [0.35, 0.55, 0], "facing": "back" } ] },
-    "peel_rack": { "size": [1, 0.14], "solids": [
+    "peel_rack": { "size": [1, 0.14],
+      "spots": [ { "use": "visit", "at": [0, 0.35, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "at": [0, -0.04, 1.75], "size": [1, 0.06, 0.1], "material": "wood_dark" },
       { "at": [-0.3, 0.03, 1.15], "size": [0.08, 0.06, 0.6], "material": "wood" },
       { "at": [0.3, 0.03, 1.15], "size": [0.08, 0.06, 0.6], "material": "wood" },
@@ -276,17 +308,23 @@
         { "use": "work", "at": [0, -1.05, 0], "facing": "front" },
         { "use": "work", "at": [-1.05, 0, 0], "facing": "right" },
         { "use": "work", "at": [1.05, 0, 0], "facing": "left" } ] },
-    "grain_bin": { "size": [1.1, 0.7], "solids": [
+    "grain_bin": { "size": [1.1, 0.7],
+      "spots": [ { "use": "visit", "at": [0, 0.6, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "size": [1.1, 0.7, 0.75], "material": "wood" },
       { "at": [0, 0, 0.75], "size": [1.1, 0.7, 0.06], "material": "wood_dark" } ] },
-    "rack": { "size": [1.8, 0.6], "solids": [
+    "rack": { "size": [1.8, 0.6],
+      "spots": [ { "use": "visit", "at": [0, 0.55, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "at": [-0.85, 0, 0], "size": [0.1, 0.6, 1.7], "material": "wood_dark" },
       { "at": [0.85, 0, 0], "size": [0.1, 0.6, 1.7], "material": "wood_dark" },
       { "at": [0, 0, 0.2], "size": [1.6, 0.6, 0.07], "material": "wood" },
       { "at": [0, 0, 0.8], "size": [1.6, 0.6, 0.07], "material": "wood" },
       { "at": [0, 0, 1.4], "size": [1.6, 0.6, 0.07], "material": "wood" } ],
       "slots": [ [-0.52, 0, 0.27], [0, 0, 0.27], [0.52, 0, 0.27], [-0.52, 0, 0.87], [0, 0, 0.87], [0.52, 0, 0.87], [-0.52, 0, 1.47], [0, 0, 1.47], [0.52, 0, 1.47] ] },
-    "pallet": { "size": [1.3, 1.1], "solids": [
+    "pallet": { "size": [1.3, 1.1],
+      "spots": [ { "use": "visit", "at": [0, 0.8, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "at": [0, -0.45, 0], "size": [1.2, 0.12, 0.1], "material": "wood_dark" },
       { "size": [1.2, 0.12, 0.1], "material": "wood_dark" },
       { "at": [0, 0.45, 0], "size": [1.2, 0.12, 0.1], "material": "wood_dark" },
@@ -327,7 +365,9 @@
       "spots": [
         { "use": "work", "at": [0, 0.55, 0], "facing": "back", "rank": 1 },
         { "use": "work", "at": [0, -0.55, 0], "facing": "front", "rank": 1 } ] },
-    "book_shelf": { "size": [1.2, 0.4], "solids": [
+    "book_shelf": { "size": [1.2, 0.4],
+      "spots": [ { "use": "visit", "at": [0, 0.45, 0], "facing": "back", "pose": "handle" } ],
+      "solids": [
       { "at": [0, -0.175, 0], "size": [1.2, 0.05, 1.6], "material": "wood_dark" },
       { "at": [-0.56, 0.025, 0], "size": [0.08, 0.35, 1.6], "material": "wood_dark" },
       { "at": [0.56, 0.025, 0], "size": [0.08, 0.35, 1.6], "material": "wood_dark" },
@@ -392,7 +432,9 @@
         { "use": "work", "at": [0, -0.57, 0], "facing": "front", "pose": "craft" },
         { "use": "work", "at": [-0.8, 0, 0], "facing": "right", "pose": "craft" },
         { "use": "work", "at": [0.8, 0, 0], "facing": "left", "pose": "craft" } ] },
-    "drying_rack": { "size": [1.5, 0.6], "solids": [
+    "drying_rack": { "size": [1.5, 0.6],
+      "spots": [ { "use": "visit", "at": [0, 0.55, 0], "facing": "back", "pose": "gather" } ],
+      "solids": [
       { "at": [-0.7, 0, 0], "size": [0.08, 0.5, 1], "material": "wood_dark" },
       { "at": [0.7, 0, 0], "size": [0.08, 0.5, 1], "material": "wood_dark" },
       { "at": [0, 0, 0.45], "size": [1.32, 0.5, 0.04], "material": "wood" },
@@ -418,7 +460,9 @@
         { "at": [0, -1.0, 1.36], "size": [0.2, 0.4, 0.22], "top": 0.85, "material": "horse_bay|horse_dark|horse_grey" },
         { "at": [0, -0.56, 1.75], "size": [0.12, 0.16, 0.1], "material": "wood_dark" },
         { "at": [0, 0.7, 0.6], "size": [0.12, 0.1, 0.6], "material": "wood_dark" } ] } } },
-    "hay_heap": { "size": [1.3, 1.1], "solids": [
+    "hay_heap": { "size": [1.3, 1.1],
+      "spots": [ { "use": "visit", "at": [0, 0.8, 0], "facing": "back", "pose": "gather" } ],
+      "solids": [
       { "size": [1.3, 1.1, 0.45], "top": 0.8, "round": true, "material": "hay" },
       { "at": [0, 0, 0.45], "size": [1, 0.85, 0.35], "top": 0.45, "round": true, "material": "hay" } ] },
     "trough": { "size": [1.4, 0.5], "solids": [

@@ -49,6 +49,8 @@ public enum RoomUseKind
     Work,
     /// <summary>In a bed.</summary>
     Sleep,
+    /// <summary>Where people look in for a moment, at a shelf or the fire (stage R11e); nobody's own place.</summary>
+    Visit,
 }
 
 /// <summary>A person's place at a piece of furniture, in its own frame.</summary>

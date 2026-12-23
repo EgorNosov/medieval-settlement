@@ -93,6 +93,7 @@ public partial class Main : Node2D
 
         Hud.NewMapRequested += () => StartNewGame(NewRandomSeed(), Sim.World.Creative.Enabled, Sim.World.PlayerRace);
         Hud.MenuRequested += OpenGameMenu;
+        Tools.LookAtRequested += at => Camera.CenterOn(Units.ToScreen(at));
         Menus.NewGameRequested += (s, creative, race) => StartNewGame(s ?? NewRandomSeed(), creative, race);
         Menus.LoadRequested += LoadSlot;
         Menus.SaveRequested += SaveSlot;

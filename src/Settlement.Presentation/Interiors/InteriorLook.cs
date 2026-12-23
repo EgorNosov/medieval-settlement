@@ -13,6 +13,9 @@ public sealed record CutawayLook(double Sill, double FarWall, double Chimney, do
     public double People { get; init; } = 1;
     /// <summary>Material of the flames of a burning hearth.</summary>
     public int FlameMaterial { get; init; }
+    /// <summary>How much of a lit room's light an opened room has by night when nobody lit it, 0..1 (stage R11e).</summary>
+    public double Night { get; init; }
+    public RoomWalkRule Walk { get; init; } = RoomWalkRule.None;
 }
 
 /// <summary>The room of a building type: its floor, its inner walls' material when set, and its furnishing in order of importance.</summary>
@@ -84,7 +87,10 @@ public sealed class InteriorLook
         var c = file.Cutaway ?? new CutawayData();
         var cutaway = new CutawayLook(c.Sill ?? d.Sill, c.FarWall ?? d.FarWall, c.Chimney ?? d.Chimney, c.Wall ?? d.Wall, c.Seconds ?? d.Seconds,
             Material(c.Cut, "cutaway cut"))
-        { People = c.People ?? d.People, FlameMaterial = c.Flame is null ? 0 : Material(c.Flame, "cutaway flame") };
+        { People = c.People ?? d.People, FlameMaterial = c.Flame is null ? 0 : Material(c.Flame, "cutaway flame"), Night = c.Night,
+            Walk = file.Walk is { } w ? new RoomWalkRule(w.Every, w.Speed, w.Stay) : RoomWalkRule.None };
+        if (cutaway.Night is < 0 or > 1) errors.Add($"{FileName}: cutaway night must be within 0..1");
+        if (cutaway.Walk is { Every: < 0 } or { Speed: <= 0 } or { Stay: < 0 }) errors.Add($"{FileName}: walk needs every ≥ 0, speed > 0 and stay ≥ 0");
         if (cutaway.People <= 0) errors.Add($"{FileName}: cutaway people must be above 0");
         if (cutaway.Sill <= 0 || cutaway.FarWall < cutaway.Sill || cutaway.Chimney <= 0) errors.Add($"{FileName}: cutaway needs 0 < sill <= farWall and chimney > 0");
         if (cutaway.Wall is <= 0 or > 0.4) errors.Add($"{FileName}: cutaway wall must be within 0..0.4 m");
@@ -178,6 +184,7 @@ public sealed class InteriorLook
     private sealed class FileData
     {
         public CutawayData? Cutaway { get; set; }
+        public WalkData? Walk { get; set; }
         public Dictionary<string, string>? Walls { get; set; }
         public Dictionary<string, FurnitureData>? Furniture { get; set; }
         public Dictionary<string, ShapeData>? Goods { get; set; }
@@ -247,6 +254,14 @@ public sealed class InteriorLook
         public string? Cut { get; set; }
         public double? People { get; set; }
         public string? Flame { get; set; }
+        public double Night { get; set; }
+    }
+
+    private sealed class WalkData
+    {
+        public double Every { get; set; }
+        public double Speed { get; set; }
+        public double Stay { get; set; }
     }
 
     private sealed class RoomData

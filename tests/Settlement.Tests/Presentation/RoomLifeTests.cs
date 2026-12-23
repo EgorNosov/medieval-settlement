@@ -169,6 +169,76 @@ public class RoomLifeTests
         Assert.Equal(RoomStocks.Empty, RoomStock.Read(w, new Settlement.Simulation.Buildings.BuildingId(9999)));
     }
 
+    private static RoomFloor FloorOf(Room r) => RoomFloor.Of(r.Inside, r.Furniture, RoomPlanner.Stacks(r.Footprint, r.Variant, r.Inside));
+
+    [Fact]
+    public void PeopleWalkRoundTheFurnitureAndComeBack()
+    {
+        var rule = Look.Cutaway.Walk;
+        Assert.True(rule.Every > 0);
+        var (walks, asked) = (0, 0);
+        foreach (var r in AllRooms.Value.Where(r => r.Workers > 0 || r.Residents > 0))
+        {
+            var places = r.Places;
+            var figures = RoomPeople.Seat(places, [.. Enumerable.Range(0, r.Workers).Select(i => Guest(i, RoomTask.Work, i)),
+                .. Enumerable.Range(0, r.Residents).Select(i => Guest(100 + i, RoomTask.Rest, i))]);
+            var floor = FloorOf(r);
+            // The way is looked over every few centimetres: a corner may be grazed by a few millimetres.
+            List<RoomBlock> solid = [.. r.Furniture.Where(p => !p.Item.Flat).Select(RoomPlanner.BlockOf), .. RoomPlanner.Stacks(r.Footprint, r.Variant, r.Inside)];
+            for (var turn = 0; turn < 3; turn++)
+            {
+                asked++;
+                if (RoomWalk.Plan(floor, places, figures, rule, 7, turn) is not { } w) continue;
+                walks++;
+                var own = figures.Single(f => f.Guest.Id == w.Id).Place;
+                Assert.Equal(own, w.From);
+                Assert.Equal(own, w.At(w.Seconds).Place);
+                Assert.Equal(w.To, w.At(w.Length / rule.Speed + rule.Stay / 2).Place);
+                var others = figures.Where(f => f.Guest.Id != w.Id).Select(f => f.Place.Block).ToList();
+                var last = new Vec2(own.X, own.Y);
+                for (var t = 0.0; t < w.Seconds; t += 0.05)
+                {
+                    var (p, moving, _) = w.At(t);
+                    var at = new Vec2(p.X, p.Y);
+                    Assert.True(at.DistanceTo(last) <= rule.Speed * 0.05 + 1e-6, $"{r}: a jump at {t:0.00} s");
+                    last = at;
+                    // Rising from a bench they are still over it; from there on nothing is in the way.
+                    if (!moving || (own.Seat && at.DistanceTo(new Vec2(own.X, own.Y)) < 1)) continue;
+                    Assert.True(solid.All(o => !o.Overlaps(p.Block, -0.03)), $"{r}: walks through the furniture");
+                    Assert.True(others.All(o => !o.Overlaps(p.Block, -0.03)), $"{r}: walks through somebody at {t:0.00}/{w.Seconds:0.00} s: {p}, from {own}, others {string.Join("; ", others)}");
+                }
+            }
+        }
+        Assert.True(walks > asked / 2, $"only {walks} walks of {asked}");
+    }
+
+    [Fact]
+    public void SleepersAndTheSickStayInBedAndTheSameTurnGivesTheSameWalk()
+    {
+        var r = AllRooms.Value.First(r => r.Id == "house");
+        var asleep = RoomPeople.Seat(r.Places, Enumerable.Range(0, r.Residents).Select(i => Guest(i, i == 0 ? RoomTask.Lie : RoomTask.Rest, i, asleep: true)));
+        for (var turn = 0; turn < 20; turn++) Assert.Null(RoomWalk.Plan(FloorOf(r), r.Places, asleep, Look.Cutaway.Walk, 1, turn));
+
+        var smithy = AllRooms.Value.First(r => r.Id == "smithy");
+        var guests = Enumerable.Range(0, smithy.Workers).Select(i => Guest(i, RoomTask.Work, i)).ToList();
+        var a = RoomWalk.Plan(FloorOf(smithy), smithy.Places, RoomPeople.Seat(smithy.Places, guests), Look.Cutaway.Walk, 1, 5);
+        var b = RoomWalk.Plan(FloorOf(smithy), smithy.Places, RoomPeople.Seat(smithy.Places, Enumerable.Reverse(guests)), Look.Cutaway.Walk, 1, 5);
+        Assert.NotNull(a);
+        Assert.Equal((a.Id, a.To, a.Length), (b!.Id, b.To, b.Length));
+    }
+
+    [Fact]
+    public void TheOrderKeyChangesWhenTheWalkerPassesSomething()
+    {
+        var room = new OrientedRect(new Vec2(0, 0), 6, 6, 0);
+        RoomPiece Box(double x, double y) => new(null, new RoomBlock(x - 0.3, y - 0.3, x + 0.3, y + 0.3, 0, 1), []);
+        RoomBlock Walker(double x, double y) => new RoomPlace(RoomUseKind.Stand, x, y, 0, default, false, null, 0).Block;
+        RoomPiece[] pieces = [Box(0, 0)];
+        var behind = RoomContents.OrderKey(room, pieces, Walker(-1, -1));
+        Assert.Equal(behind, RoomContents.OrderKey(room, pieces, Walker(-1.2, -0.9)));
+        Assert.NotEqual(behind, RoomContents.OrderKey(room, pieces, Walker(1, 1)));
+    }
+
     [Fact]
     public void EveryPieceForGoodsFindsRoomAndGoodsStayOnIt()
     {
@@ -225,13 +295,13 @@ public class RoomLifeTests
     {
         var ex = Assert.Throws<InvalidDataException>(() => InteriorLook.Parse(
             """
-            { "cutaway": { "cut": "cut_wall" },
+            { "cutaway": { "cut": "cut_wall", "night": 2 }, "walk": { "every": 5, "speed": 0 },
               "furniture": {
                 "bed": { "size": [1, 2], "solids": [ { "size": [1, 1, 1], "material": "wood" } ], "spots": [ { "use": "sleep", "at": [0, 0, 0] }, { "use": "sit", "at": [0] } ], "slots": [ [1] ] },
                 "rack": { "size": [1, 1], "solids": [ { "size": [1, 1, 1], "material": "wood" } ], "holds": { "gold": { "size": [1, 1], "solids": [ { "size": [1, 1, 1], "material": "wood" } ] } } } },
               "goods": { "mana": { "size": [1, 1] } },
               "buildings": { "house": { "floor": "floor_boards", "furniture": [ { "item": "bed", "goods": "input" } ] } } }
             """, TestData.Defs, Catalog.Style.Materials));
-        foreach (var part in new[] { "needs a cover", "a spot of 'bed'", "a slot of 'bed'", "'gold'", "no slots", "'mana'", "bed shows goods" }) Assert.Contains(part, ex.Message);
+        foreach (var part in new[] { "needs a cover", "a spot of 'bed'", "a slot of 'bed'", "'gold'", "no slots", "'mana'", "bed shows goods", "cutaway night", "walk needs" }) Assert.Contains(part, ex.Message);
     }
 }

@@ -47,6 +47,8 @@ public partial class Hud : CanvasLayer
     private Label _confirmText = null!;
     private (int Squad, int Party)? _pendingAttack;
     private Label _infoTitle = null!;
+    private HBoxContainer _roomNav = null!;
+    private Label _roomNavLabel = null!;
     private Label _infoBody = null!;
     private HBoxContainer _labourButtons = null!;
     private HBoxContainer _categoryTabs = null!;
@@ -352,6 +354,14 @@ public partial class Hud : CanvasLayer
             if (_tools.SelectedSettler is { } sid) { _sim.Enqueue(new DisbandSoldierCommand(sid)); _infoRefresh = 0; }
         });
         AddButton(_soldierButtons, "show_squad", "Загін", ShowSelectedSquad);
+        // Rooms of one kind in turn (stage R11e).
+        _roomNav = new HBoxContainer { Name = "RoomNav", Visible = false };
+        info.AddChild(_roomNav);
+        AddButton(_roomNav, "room:prev", "<", () => { _tools.SelectNextRoom(-1); _infoRefresh = 0; });
+        _roomNavLabel = AddLabel(_roomNav, "", 0);
+        AddButton(_roomNav, "room:next", ">", () => { _tools.SelectNextRoom(1); _infoRefresh = 0; });
+        Buttons["room:prev"].TooltipText = "Попередня будівля цього типу";
+        Buttons["room:next"].TooltipText = "Наступна будівля цього типу";
         // Last in the panel: the list changes often and must not move the other buttons.
         _insideBox = new VBoxContainer { Name = "Inside", Visible = false };
         info.AddChild(_insideBox);
@@ -1391,6 +1401,10 @@ public partial class Hud : CanvasLayer
         _repairButtons.Visible = _showRepairRow;
         _conditionButtons.Visible = _showConditionRow;
         RefreshInside();
+        var rooms = _tools.RoomsLikeSelected();
+        _roomNav.Visible = rooms.Count > 1;
+        if (_tools.Selected is { } room && _roomNav.Visible)
+            _roomNavLabel.Text = $"{rooms.ToList().IndexOf(room) + 1} з {rooms.Count}";
     }
 
     private void RefreshInside()

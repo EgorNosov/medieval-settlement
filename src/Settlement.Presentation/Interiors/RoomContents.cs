@@ -75,17 +75,10 @@ public static class RoomContents
     /// </summary>
     public static List<RoomPiece> InOrder(OrientedRect room, IReadOnlyList<RoomPiece> pieces)
     {
-        var origin = IsoProjection.Depth(room.Center);
-        var vx = IsoProjection.Depth(room.ToWorld(new Vec2(1, 0))) - origin;
-        var vy = IsoProjection.Depth(room.ToWorld(new Vec2(0, 1))) - origin;
+        var sight = Sight.Of(room);
+        var (vx, vy) = (sight.X, sight.Y);
         bool Flat(RoomPiece p) => p.Item is { Item.Flat: true };
         double Depth(RoomPiece p) => (p.Block.MinX + p.Block.MaxX) * vx + (p.Block.MinY + p.Block.MaxY) * vy;
-        // Whether a solid between these bounds is wholly on the far side of (or beside) the other along one axis.
-        static bool Beyond(double min, double max, double otherMin, double otherMax, double toward) =>
-            Math.Abs(toward) < 1e-9 ? max <= otherMin + 1e-6 || min >= otherMax - 1e-6 : toward > 0 ? max <= otherMin + 1e-6 : min >= otherMax - 1e-6;
-        bool CanHide(RoomPiece a, RoomPiece b) =>
-            !Beyond(a.Block.MinX, a.Block.MaxX, b.Block.MinX, b.Block.MaxX, vx) && !Beyond(a.Block.MinY, a.Block.MaxY, b.Block.MinY, b.Block.MaxY, vy)
-            && !Beyond(a.Block.MinZ, a.Block.MaxZ, b.Block.MinZ, b.Block.MaxZ, 1);
 
         var rest = pieces.Select((p, i) => (Piece: p, Index: i)).Where(x => !Flat(x.Piece)).OrderBy(x => Depth(x.Piece)).ThenBy(x => x.Index).Select(x => x.Piece).ToList();
         var result = pieces.Where(Flat).ToList();
@@ -108,6 +101,39 @@ public static class RoomContents
         }
         return result;
 
-        bool Before(RoomPiece a, RoomPiece b) => CanHide(b, a) && !CanHide(a, b);
+        bool Before(RoomPiece a, RoomPiece b) => sight.Before(a.Block, b.Block);
+    }
+
+    /// <summary>
+    /// Which solids are drawn before and after somebody walking, as one number: while it stays the
+    /// same, the drawing order found earlier still holds.
+    /// </summary>
+    public static ulong OrderKey(OrientedRect room, IEnumerable<RoomPiece> pieces, RoomBlock walker)
+    {
+        var sight = Sight.Of(room);
+        var key = 14695981039346656037UL;
+        foreach (var p in pieces)
+            key = (key ^ (sight.Before(p.Block, walker) ? 1UL : sight.Before(walker, p.Block) ? 2UL : 3UL)) * 1099511628211UL;
+        return key;
+    }
+
+    /// <summary>The way the viewer looks in the room's frame: how much nearer one goes along X and Y.</summary>
+    private readonly record struct Sight(double X, double Y)
+    {
+        public static Sight Of(OrientedRect room)
+        {
+            var origin = IsoProjection.Depth(room.Center);
+            return new Sight(IsoProjection.Depth(room.ToWorld(new Vec2(1, 0))) - origin, IsoProjection.Depth(room.ToWorld(new Vec2(0, 1))) - origin);
+        }
+
+        /// <summary>One must be drawn before another when it could be hidden by it but not hide it.</summary>
+        public bool Before(RoomBlock a, RoomBlock b) => CanHide(b, a) && !CanHide(a, b);
+
+        private bool CanHide(RoomBlock a, RoomBlock b) =>
+            !Beyond(a.MinX, a.MaxX, b.MinX, b.MaxX, X) && !Beyond(a.MinY, a.MaxY, b.MinY, b.MaxY, Y) && !Beyond(a.MinZ, a.MaxZ, b.MinZ, b.MaxZ, 1);
+
+        // Whether a solid between these bounds is wholly on the far side of (or beside) the other along one axis.
+        private static bool Beyond(double min, double max, double otherMin, double otherMax, double toward) =>
+            Math.Abs(toward) < 1e-9 ? max <= otherMin + 1e-6 || min >= otherMax - 1e-6 : toward > 0 ? max <= otherMin + 1e-6 : min >= otherMax - 1e-6;
     }
 }

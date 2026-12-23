@@ -1859,8 +1859,37 @@ public partial class AutoTest : Node
             var kinds = world.GetState(store.Id)!.Storage!.Contents.Select(c => c.Key).Where(r => view.Visuals.Interiors.Goods(r) is not null).Order(StringComparer.Ordinal).ToList();
             var shown = shelves.Goods.Select(g => g.Look.Item.Id).Distinct().Order(StringComparer.Ordinal).ToList();
             Check("shelves show the real stock", kinds.SequenceEqual(shown), $"stored {string.Join(", ", kinds)}; shown {string.Join(", ", shown)}");
+            // Stage R11e: nobody lit the storehouse, yet what is in it can be made out.
             await Shot("32f_storehouse_inside");
+            var box = GetViewport().GetCanvasTransform() * shelves.RoomRect;
+            var image = GetViewport().GetTexture().GetImage();
+            var (sum, count) = (0.0, 0);
+            for (var y = (int)(box.Position.Y + box.Size.Y * 0.4f); y < box.Position.Y + box.Size.Y * 0.6f; y++)
+                for (var x = (int)(box.Position.X + box.Size.X * 0.35f); x < box.Position.X + box.Size.X * 0.65f; x++, count++)
+                    if (x >= 0 && y >= 0 && x < image.GetWidth() && y < image.GetHeight()) sum += image.GetPixel(x, y).Luminance;
+            Check("an unlit room can be made out by night", !shelves.Lit && sum / Math.Max(1, count) is > 0.17 and < 0.5, $"lit {shelves.Lit}, brightness {sum / Math.Max(1, count):0.00}");
             view.SetSelected(null);
+        }
+        // Stage R11e: the arrows in the panel go through the buildings of one kind.
+        var houses = world.Buildings.Where(b => b.DefId == "house" && world.IsComplete(b.Id)).OrderBy(b => b.Id.Value).ToList();
+        if (houses.Count < 2) Fail("arrows show the rooms of one kind in turn", $"{houses.Count} houses");
+        else
+        {
+            _main.Camera.CenterOn(Units.ToScreen(houses[0].Position));
+            await Frames(2);
+            await ClickWorld(houses[0].Position);
+            await Frames(15);
+            await ClickButton("room:next");
+            await Frames(15);
+            var second = _main.Tools.Selected;
+            var seen = GetViewport().GetVisibleRect().HasPoint(_main.Tools.WorldToScreen(houses[1].Position));
+            Check("arrows show the rooms of one kind in turn", second == houses[1].Id && seen && await WaitFor(() => view.GetBuildingView(houses[1].Id)!.Open >= 1, 5),
+                $"selected {second?.Value}, in view {seen}");
+            await Shot("32g_next_house");
+            await ClickButton("room:prev");
+            await ClickButton("room:prev");
+            Check("the arrows go round", _main.Tools.Selected == houses[^1].Id && _main.Tools.RoomsLikeSelected().Count == houses.Count, $"selected {_main.Tools.Selected?.Value}");
+            await CancelTool();
         }
 
         // Far away (simplified people) the small pools at doors and the torches are a few pixels: not drawn.
@@ -2468,6 +2497,24 @@ public partial class AutoTest : Node
         Check("the scholar is seen at a desk or the lectern", figure?.Place.Use == RoomUseKind.Work && person is { LayerCount: > 0, Visible: true },
             $"{figure?.Place.Use.ToString() ?? "no place"}, {room.Figures.Count} people, {person?.LayerCount} layers");
         Check("everyone inside is in the room", room.Figures.Select(f => (int)f.Guest.Id).Order().SequenceEqual(view.PeopleInside(school).Select(x => x.Value).Order()));
+        // Stage R11e: now and then somebody walks to a shelf or another tool and back; on pause nobody moves.
+        var clock = _main.Sim.Clock;
+        var wasPaused = clock.IsPaused;
+        clock.Resume();
+        var strolls = await WaitFor(() => room.Walk is { } w && room.People.GetValueOrDefault(w.Id) is { Walked: > 0.3 }, 40);
+        clock.Pause();
+        await Frames(2);
+        if (room.Walk is { } stroll && room.People.GetValueOrDefault(stroll.Id) is { } walker)
+        {
+            var (from, legs) = (walker.Position, walker.Action.Anim);
+            await Frames(10);
+            Check("people walk about in the room and stand still on pause", strolls && walker.Position == from && legs == PeopleSprites.Look.AnimationIndex("walk"),
+                $"{stroll.From.Use} to {stroll.To.Use}, {stroll.Length:0.0} m");
+            await Shot("18b_walking_in_the_school");
+        }
+        else Fail("people walk about in the room and stand still on pause", "nobody walks");
+        if (!wasPaused) clock.Resume();
+        person = room.People.GetValueOrDefault(scholar.Id.Value);
         if (person is not null)
         {
             await ClickScreen(GetViewport().GetCanvasTransform() * (room.Position + person.Position + person.Middle));

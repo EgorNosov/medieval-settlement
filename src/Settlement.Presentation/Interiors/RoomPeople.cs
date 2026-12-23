@@ -41,22 +41,13 @@ public static class RoomPeople
     public static IReadOnlyList<RoomPlace> Places(OrientedRect room, IReadOnlyList<PlacedFurniture> furniture, IReadOnlyList<RoomBlock> stacks)
     {
         var (hw, hd) = (room.Width / 2, room.Depth / 2);
-        var solid = furniture.Where(p => !p.Item.Flat).Select(RoomPlanner.BlockOf).Concat(stacks).ToList();
-        bool Free(double x, double y)
-        {
-            if (Math.Abs(x) > hw - Half || Math.Abs(y) > hd - Half) return false;
-            var b = new RoomBlock(x - Half, y - Half, x + Half, y + Half, 0, 1.75);
-            foreach (var s in solid)
-                if (b.Overlaps(s)) return false;
-            return true;
-        }
-
+        var ground = RoomFloor.Of(room, furniture, stacks);
         var places = new List<RoomPlace>();
         foreach (var p in furniture)
             foreach (var s in p.Item.Spots)
             {
                 var at = p.ToRoom(s.X, s.Y);
-                if (!s.Seat && s.Use != RoomUseKind.Sleep && !Free(at.X, at.Y)) continue;
+                if (!s.Seat && s.Use != RoomUseKind.Sleep && !ground.Free(at.X, at.Y)) continue;
                 places.Add(new RoomPlace(s.Use, at.X, at.Y, s.Z, p.Toward(s.Use == RoomUseKind.Sleep ? 2 : s.Quarter), s.Seat, s.Pose, s.Rank, p.Quarter,
                     s.Cover.Count == 0 ? 0 : s.Cover[p.Lot % s.Cover.Count]));
             }
@@ -65,7 +56,7 @@ public static class RoomPeople
         for (var y = 0.0; y <= hd; y += Step)
             for (var x = 0.0; x <= hw; x += Step)
                 foreach (var (px, py) in new[] { (x, y), (-x, y), (x, -y), (-x, -y) }.Distinct())
-                    if (Free(px, py)) floor.Add(new RoomPlace(RoomUseKind.Stand, px, py, 0, default, false, null, 0));
+                    if (ground.Free(px, py)) floor.Add(new RoomPlace(RoomUseKind.Stand, px, py, 0, default, false, null, 0));
         return [.. atFurniture, .. floor.OrderBy(p => p.X * p.X + p.Y * p.Y).ThenBy(p => p.Y).ThenBy(p => p.X)];
     }
 
