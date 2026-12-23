@@ -847,6 +847,22 @@ public partial class AutoTest : Node
         var ready = await StepUntil(() => world.IsComplete(farm.Id) && world.IsComplete(field.Id), 6000);
         Check("farm and field built", ready, $"wood {world.StockTotal("wood")}");
         var sown = await StepUntil(() => world.GetState(field.Id)?.Field?.Stage == Settlement.Simulation.Farming.FieldStage.Growing, 3000);
+        // Food balance: the farm reckons by itself until the player sets a number, and may be told to again.
+        await SelectBuilding(world, farm);
+        var farmState = world.GetState(farm.Id)!;
+        Check("a new farm sows by need", farmState.AutoLimit && hud.Buttons["limit_auto"].IsVisibleInTree() && hud.Buttons["limit_auto"].ButtonPressed);
+        await ClickButton("limit_down");
+        await Step();
+        await Frames(15);
+        Check("a limit set by hand switches that off", !farmState.AutoLimit && farmState.StockLimit == 290 && !hud.Buttons["limit_auto"].ButtonPressed, $"{farmState.AutoLimit} {farmState.StockLimit}");
+        await Shot("16b_farm_limit");
+        await ClickButton("limit_auto");
+        await Step();
+        Check("the farm sows by need again", farmState.AutoLimit);
+        await Frames(15);
+        Check("top bar tells whether the food lasts until the harvest", hud.SummaryLabel.Text.Contains("до врожаю") && hud.SummaryLabel.TooltipText.Contains("Новий урожай після зими"),
+            hud.SummaryLabel.TooltipText);
+        await CancelTool();
         Check("farmers sow the field", sown, $"farm {world.GetState(farm.Id)!.Status}, season {world.Season.Id}");
 
         cam.CenterOn(Bridge.Units.ToScreen(field.Position));

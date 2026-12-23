@@ -3,6 +3,7 @@ using Settlement.Presentation.Interface;
 using Settlement.Presentation.Weather;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Population;
+using Settlement.Simulation.World;
 
 namespace Settlement.Game.UI.Panels;
 
@@ -221,12 +222,14 @@ public sealed partial class TopBar : HudPanel
         var working = w.Settlers.Count(s => s.Workplace is not null);
         var food = w.Defs.NeedSettings.FoodNeed;
         var days = w.SettlerCount > 0 ? StockWatch.DaysLeft(w, food) : 0;
+        var outlook = FoodOutlookRules.Of(w);
+        var lasts = w.Creative.Enabled ? "" : FoodWatch.Short(w, outlook);
         var mood = w.SettlerCount > 0 ? w.Settlers.Average(s => s.Mood) : 0;
-        _summary.Text = $"Мешканці: {w.SettlerCount}   Їжа: {w.StockValueFor(food):0} (≈{days:0.#} дн.)   Настрій: {mood * 100:0}%"
+        _summary.Text = $"Мешканці: {w.SettlerCount}   Їжа: {w.StockValueFor(food):0} (≈{days:0.#} дн.{(lasts.Length > 0 ? ", " + lasts : "")})   Настрій: {mood * 100:0}%"
                         + (w.Famine ? "   ГОЛОД!" : "");
-        _summary.TooltipText = $"{_summary.Text}\nПрацюють: {working}\nБез житла: {homeless}";
+        _summary.TooltipText = $"{_summary.Text}\nПрацюють: {working}\nБез житла: {homeless}\n\n{FoodWatch.Explain(w, outlook)}".TrimEnd();
         _summary.MouseFilter = MouseFilterEnum.Pass;
-        _summary.AddThemeColorOverride("font_color", w.Famine ? Shell.Art.Bad : Shell.Art.Ink);
+        _summary.AddThemeColorOverride("font_color", w.Famine || lasts.Length > 0 && FoodWatch.IsPressing(outlook) ? Shell.Art.Bad : Shell.Art.Ink);
     }
 
     /// <summary>Top-bar warning: enemies, fires and the sick.</summary>

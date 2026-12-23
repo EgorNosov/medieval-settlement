@@ -94,6 +94,10 @@ public sealed partial class SelectionPanel : HudPanel
         {
             if (Tools.Selected is { } id) { Sim.Enqueue(new UpgradeBuildingCommand(id)); RequestRefresh(); }
         });
+        // A farm may reckon by itself how much food to sow.
+        var auto = AddButton(actionRow, "limit_auto", "Сіяти за потребою", () => Labour((id, s) => new SetStockLimitCommand(id, s.StockLimit, Auto: !s.AutoLimit)),
+            "Ферма сама рахує, скільки їжі посіяти до нового врожаю");
+        auto.ToggleMode = true;
         AddButton(actionRow, "crop_next", "Інша культура", NextCrop);
         // Ruins (stage R9d): clear (builders, part of the cost back) or restore the same building.
         _ruinButtons = AddRow(info, "RuinButtons");
@@ -303,6 +307,7 @@ public sealed partial class SelectionPanel : HudPanel
         ShowButtons(move: false, demolish: false, labour: false);
         Buttons["upgrade"].Visible = false;
         Buttons["crop_next"].Visible = false;
+        Buttons["limit_auto"].Visible = false;
         _trainButtons.Visible = false;
         _soldierButtons.Visible = soldier;
     }
@@ -316,9 +321,11 @@ public sealed partial class SelectionPanel : HudPanel
         Show(InfoOf(w, id)!);
         _priority.Text = $"{state.Priority}/{BuildingState.MaxPriority}";
         _workers.Text = $"{state.Workers.Count}/{state.WorkerLimit} (місць {w.WorkersOf(id)})";
-        _limit.Text = state.StockLimit is { } most ? most.ToString() : "немає";
+        _limit.Text = state.AutoLimit ? "авто" : state.StockLimit is { } most ? most.ToString() : "немає";
         _soldierButtons.Visible = false;
         ShowButtons(move: state.Site is not null, demolish: true, labour: state.Site is null && w.WorkersOf(id) > 0);
+        Buttons["limit_auto"].Visible = def.AutoLimit && state.Site is null;
+        Buttons["limit_auto"].ButtonPressed = state.AutoLimit;
         var upgrade = w.CheckUpgrade(id);
         Buttons["upgrade"].Visible = upgrade is UpgradeError.None or UpgradeError.Locked;
         Buttons["upgrade"].Disabled = upgrade != UpgradeError.None;

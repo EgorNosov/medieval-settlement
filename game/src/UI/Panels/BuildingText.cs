@@ -156,6 +156,8 @@ public static class BuildingText
         {
             var fields = w.Buildings.Count(o => w.GetState(o.Id)?.Field is not null && o.Position.DistanceTo(b.Position) <= farming.Radius);
             text.AppendLine($"Полів у радіусі {farming.Radius:0} м: {fields}" + (fields == 0 ? " — поставте поля поруч!" : ""));
+            if (w.GetState(b.Id) is { AutoLimit: true, IsComplete: true } && FoodOutlookRules.HasEnoughSown(w))
+                text.AppendLine("Їжі до нового врожаю досить: нових полів під неї не сіють");
         }
         if (def.Research is { } research)
             text.AppendLine($"Дослідження: {(w.Research.Current is { } tech ? defs.Tech(tech).Name : "не вибрано")} · {research.PointsPerCycle:0.#} оч. за {research.WorkTime:0} с роботи");
