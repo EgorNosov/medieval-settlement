@@ -11,6 +11,25 @@ namespace Settlement.Game.UI.Panels;
 /// <summary>What the selection panel says about a building or a ruin, all as the simulation has it.</summary>
 public static class BuildingText
 {
+    /// <summary>A building that is not built yet: what it costs and what it is for.</summary>
+    public static string OfPlan(GameWorld w, BuildingDef def)
+    {
+        var defs = w.Defs;
+        var text = new StringBuilder();
+        text.AppendLine(def.Name);
+        if (!w.Research.IsDone(def.RequiresTech)) text.AppendLine($"Потрібна технологія: {defs.Tech(def.RequiresTech!).Name}");
+        text.AppendLine(def.Cost.Count == 0 || w.Creative.Enabled ? "Безкоштовно"
+            : "Ціна: " + string.Join(", ", def.Cost.Select(kv => $"{defs.Resource(kv.Key).Name} {kv.Value} (є {w.StockTotal(kv.Key)})")));
+        var products = w.ProductsOf(def).Select(r => defs.Resource(r).Name).ToList();
+        if (products.Count > 0) text.AppendLine("Дає: " + string.Join(", ", products));
+        if (def.Beds > 0) text.AppendLine($"Житло для {def.Beds}");
+        if (def.StorageCapacity > 0) text.AppendLine($"Місця на складі: {def.StorageCapacity}");
+        if (def.Workers > 0) text.AppendLine($"Працівників: до {def.Workers}");
+        foreach (var (need, value) in def.Services) text.AppendLine($"Задовольняє: {Names.Need(w, need)} +{value * 100:0}%");
+        if (def.CoverageNeed is { } cover) text.AppendLine($"Дає {Names.Need(w, cover)} житлам у радіусі {def.CoverageRadius:0} м");
+        return text.Tidy();
+    }
+
     public static string OfBuilding(GameWorld w, Building b, BuildingState state)
     {
         var defs = w.Defs;

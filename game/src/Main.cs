@@ -82,8 +82,9 @@ public partial class Main : Node2D
         WorldView = new WorldView { Name = "WorldView" };
         Tools = new ToolController { Name = "Tools" };
         Camera = new CameraController { Name = "Camera" };
-        Hud = new Hud { Name = "Hud", Visible = false };
-        Menus = new GameMenus { Name = "Menus" };
+        var art = new UiArt(Visuals);
+        Hud = new Hud { Name = "Hud", Visible = false, Art = art, Night = () => WorldView.Atmosphere.Light.Glow };
+        Menus = new GameMenus { Name = "Menus", Art = art };
         AddChild(WorldView);
         AddChild(Tools);
         AddChild(Camera);

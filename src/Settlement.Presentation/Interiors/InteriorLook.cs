@@ -43,6 +43,8 @@ public sealed class InteriorLook
     private readonly IReadOnlyDictionary<string, RoomLook> _rooms;
     private readonly IReadOnlyDictionary<int, int> _innerWalls;
     private readonly IReadOnlyDictionary<string, FurnitureLook> _goods;
+    private IReadOnlyDictionary<string, FurnitureLook> _held = new Dictionary<string, FurnitureLook>();
+    private IReadOnlyDictionary<string, FurnitureLook> _icons = new Dictionary<string, FurnitureLook>();
 
     private InteriorLook(CutawayLook cutaway, IReadOnlyDictionary<string, RoomLook> rooms, IReadOnlyDictionary<int, int> innerWalls, IReadOnlyDictionary<string, FurnitureLook> goods)
     {
@@ -59,6 +61,12 @@ public sealed class InteriorLook
 
     /// <summary>How a resource looks on a shelf or a pallet (stage R11d), null when it is never shown.</summary>
     public FurnitureLook? Goods(string resource) => _goods.GetValueOrDefault(resource);
+
+    /// <summary>How a resource looks on what is made to hold it (a sword on a rack, a horse in its stall), null when nothing is.</summary>
+    public FurnitureLook? Held(string resource) => _held.GetValueOrDefault(resource);
+
+    /// <summary>The shape of a resource's icon where its look on a shelf does not read when small (stage R12b); null = its own look.</summary>
+    public FurnitureLook? Icon(string resource) => _icons.GetValueOrDefault(resource);
 
     /// <summary>What a wall of the given outer material looks like from inside.</summary>
     public int InnerWall(RoomLook room, int outer) => room.Wall ?? _innerWalls.GetValueOrDefault(outer, outer);
@@ -100,6 +108,7 @@ public sealed class InteriorLook
         foreach (var (outer, inside) in file.Walls ?? []) inner[Material(outer, "walls")] = Material(inside, $"walls '{outer}'");
 
         var furniture = new Dictionary<string, FurnitureLook>(StringComparer.Ordinal);
+        var firstHeld = new Dictionary<string, FurnitureLook>(StringComparer.Ordinal);
         foreach (var (id, f) in file.Furniture ?? [])
         {
             if (Look(id, f, $"furniture '{id}'") is not { } look) continue;
@@ -125,6 +134,7 @@ public sealed class InteriorLook
             }
             if (holds.Count > 0 && slots.Count == 0) errors.Add($"{FileName}: '{id}' holds goods but has no slots");
             if (f.Flame is { } fl && (fl.At is not { Length: 3 } || fl.Size is not [> 0, > 0])) errors.Add($"{FileName}: the flame of '{id}' needs at [x, y, z] and size [width, height]");
+            foreach (var (resource, held) in holds) firstHeld.TryAdd(resource, held);
             furniture[id] = look with
             {
                 Spots = spots, Slots = slots, Holds = holds,
@@ -136,6 +146,12 @@ public sealed class InteriorLook
         {
             if (defs.Resources.All(x => x.Id != id)) errors.Add($"{FileName}: goods of unknown resource '{id}'");
             if (Look(id, g, $"goods '{id}'") is { } look) goods[id] = look;
+        }
+        var icons = new Dictionary<string, FurnitureLook>(StringComparer.Ordinal);
+        foreach (var (id, g) in file.Icons ?? [])
+        {
+            if (defs.Resources.All(x => x.Id != id)) errors.Add($"{FileName}: icon of unknown resource '{id}'");
+            if (Look(id, g, $"icon '{id}'") is { } look) icons[id] = look;
         }
 
         FurnitureLook? Look(string id, ShapeData f, string where)
@@ -178,7 +194,7 @@ public sealed class InteriorLook
             rooms[id] = new RoomLook(Material(r.Floor, $"'{id}' floor"), r.Wall is null ? null : Material(r.Wall, $"'{id}' wall"), rules);
         }
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
-        return new InteriorLook(cutaway, rooms, inner, goods);
+        return new InteriorLook(cutaway, rooms, inner, goods) { _held = firstHeld, _icons = icons };
     }
 
     private sealed class FileData
@@ -188,6 +204,7 @@ public sealed class InteriorLook
         public Dictionary<string, string>? Walls { get; set; }
         public Dictionary<string, FurnitureData>? Furniture { get; set; }
         public Dictionary<string, ShapeData>? Goods { get; set; }
+        public Dictionary<string, ShapeData>? Icons { get; set; }
         public Dictionary<string, RoomData>? Buildings { get; set; }
     }
 

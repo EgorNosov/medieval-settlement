@@ -8,8 +8,10 @@ namespace Settlement.Game.UI;
 /// What the panels of the HUD share: the running game, the tools, the named buttons and requests to
 /// the HUD itself. A panel reads the state and sends commands; it does not know the other panels.
 /// </summary>
-public sealed class HudShell
+public sealed class HudShell(UiArt art)
 {
+    /// <summary>Theme, colours and icons.</summary>
+    public UiArt Art => art;
     public GameSimulation Sim { get; private set; } = null!;
     public ToolController Tools { get; private set; } = null!;
 

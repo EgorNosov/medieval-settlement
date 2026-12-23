@@ -4,6 +4,7 @@ using Settlement.Core.Defs;
 using Settlement.Simulation.Buildings;
 using Settlement.Presentation.Colour;
 using Settlement.Presentation.Flora;
+using Settlement.Presentation.Interface;
 using Settlement.Presentation.Interiors;
 using Settlement.Presentation.Roads;
 using Settlement.Presentation.Light;
@@ -64,6 +65,9 @@ public sealed class VisualCatalog
     /// <summary>Interiors of buildings (interiors.json; no building opens without it).</summary>
     public InteriorLook Interiors { get; private init; } = InteriorLook.Empty;
 
+    /// <summary>Colours, icon sizes and warnings of the interface (interface.json; built-in defaults without it).</summary>
+    public InterfaceLook Interface { get; private init; } = InterfaceLook.Default;
+
     /// <summary>How the weather looks (weather.json; every weather looks clear without it).</summary>
     public required WeatherLook Weather { get; init; }
 
@@ -92,12 +96,12 @@ public sealed class VisualCatalog
         string? Optional(string name) => File.Exists(Path.Combine(directory, name)) ? File.ReadAllText(Path.Combine(directory, name)) : null;
         return Parse(File.ReadAllText(Path.Combine(directory, BuildingsFile)), defs, Optional(TerrainLook.FileName), Optional(RoadLook.FileName),
             Optional(FloraLook.FileName), Optional(SeasonLook.FileName), Optional(SceneLight.FileName), Optional(WeatherLook.FileName),
-            Optional(InteriorLook.FileName));
+            Optional(InteriorLook.FileName), Optional(InterfaceLook.FileName));
     }
 
     /// <summary>Parses the visual files; a missing terrain or roads file means built-in defaults, no flora file means no flora (and no props).</summary>
     public static VisualCatalog Parse(string buildingsJson, DefDatabase defs, string? terrainJson = null, string? roadsJson = null,
-        string? floraJson = null, string? seasonsJson = null, string? lightJson = null, string? weatherJson = null, string? interiorsJson = null)
+        string? floraJson = null, string? seasonsJson = null, string? lightJson = null, string? weatherJson = null, string? interiorsJson = null, string? interfaceJson = null)
     {
         var weather = weatherJson is null ? WeatherLook.Empty(defs) : WeatherLook.Parse(weatherJson, defs);
         var light = lightJson is null ? SceneLight.Constant : SceneLight.Parse(lightJson);
@@ -260,6 +264,7 @@ public sealed class VisualCatalog
         {
             Light = light, Weather = weather,
             Interiors = interiorsJson is null ? InteriorLook.Empty : InteriorLook.Parse(interiorsJson, defs, materials),
+            Interface = interfaceJson is null ? InterfaceLook.Default : InterfaceLook.Parse(interfaceJson, defs),
         };
     }
 

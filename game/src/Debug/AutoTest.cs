@@ -445,7 +445,9 @@ public partial class AutoTest : Node
         Check("harvested wood arrives in storage", harvested, $"{afterBuild} -> {world.StockTotal("wood")}");
         await CheckPeoplePoses(world, cutter.Id);
         await Frames(15);
-        Check("HUD shows stock and population", _main.Hud.ResourcesLabel.Text.Contains("Дерево:") && _main.Hud.ResourcesLabel.Text.Contains($"Мешканці: {world.SettlerCount}"), _main.Hud.ResourcesLabel.Text);
+        Check("HUD shows stock and population", world.Defs.Resources.All(r => _main.Hud.Stock(r.Id).Text == world.StockTotal(r.Id).ToString())
+            && _main.Hud.Stock("wood").Hint.StartsWith("Дерево: ") && _main.Hud.StoreLabel.Text.StartsWith("Склад: ") && _main.Hud.SummaryLabel.Text.Contains($"Мешканці: {world.SettlerCount}"),
+            $"{_main.Hud.Stock("wood")} {_main.Hud.StoreLabel.Text} {_main.Hud.SummaryLabel.Text}");
         var depleted = await WaitFor(() => _main.WorldView.CellUpdates > 0, 60);
         Check("exhausted forest cell redrawn", depleted);
         for (var i = 0; i < 90 && _main.WorldView.Terrain.Rebakes == 0; i++) await Frames(1);
@@ -493,6 +495,7 @@ public partial class AutoTest : Node
         await Frames(15);
         Check("top bar shows the date", hud.TimeLabel.Text.StartsWith("Рік 1, ") && hud.TimeLabel.Text.Contains("день"), hud.TimeLabel.Text);
         Check("top bar shows food and mood", hud.SummaryLabel.Text.Contains("Їжа:") && hud.SummaryLabel.Text.Contains("Настрій:"), hud.SummaryLabel.Text);
+        await CheckInterface(world);
 
         // ---- Category tabs ----
         await ClickButton("cat:production");
@@ -1559,6 +1562,10 @@ public partial class AutoTest : Node
         await ClickButton("set:uiscale");
         await Frames(2);
         Check("interface scale changes", Math.Abs(GetTree().Root.ContentScaleFactor - 1.25f) < 1e-3, $"{GetTree().Root.ContentScaleFactor}");
+        await Frames(3);
+        var canvas = GetViewport().GetVisibleRect().Size;
+        var outside = _main.Hud.Buttons.Where(kv => kv.Value.IsVisibleInTree() && !new Rect2(Vector2.Zero, canvas).Grow(0.5f).Encloses(kv.Value.GetGlobalRect())).Select(kv => kv.Key).ToList();
+        Check("at a larger interface scale no button runs off the screen", outside.Count == 0, string.Join(", ", outside));
         await Shot("31_settings");
         await ClickButton("set:uiscale");
         await ClickButton("set:uiscale");
@@ -1672,6 +1679,7 @@ public partial class AutoTest : Node
         await ClickButton("cr:res_add");
         await Step();
         Check("creative: +50 of a resource", world.StockTotal(res) == amount + 50, $"{res}: {amount} -> {world.StockTotal(res)}");
+        await CheckScarceFood(world);
         await ClickButton("cr:threats");
         await Step();
         Check("creative: threats can be turned on", world.ThreatsEnabled);
@@ -1769,9 +1777,12 @@ public partial class AutoTest : Node
         }
         await Phase(Settlement.Core.Defs.DayPhase.Day);
         var day = atmosphere.Light;
+        var dayPanels = hud.PanelLight;
         Check("creative: day chosen", world.Creative.TimeOfDay == Settlement.Core.Defs.DayPhase.Day && view.SunHeight > 0.9
             && day.Glow < 0.01 && !view.LightPools.Active && !atmosphere.StarsVisible, $"sun {view.SunHeight:0.00}, glow {day.Glow:0.00}");
         await Frames(15);
+        int Hour() => int.Parse(hud.TimeLabel.Text[^5..^3]);
+        Check("the clock tells the day by day", Hour() is >= 10 and <= 14, hud.TimeLabel.Text);
         Check("creative panel shows the time of day", _main.Hud.CreativeBody.Text.Contains("Час доби: день"), _main.Hud.CreativeBody.Text);
 
         // Homes for the founders (built at once in the creative game); the village then lives until
@@ -1795,6 +1806,9 @@ public partial class AutoTest : Node
         Check("the night is darker but readable", night.Ambient.Luma < day.Ambient.Luma - 0.3 && night.Ambient.Luma > 0.35
             && night.Ambient.B > night.Ambient.R && atmosphere.Color.IsEqualApprox(Units.ToColor(night.Ambient)),
             $"day {day.Ambient.ToHex()}, night {night.Ambient.ToHex()}");
+        await Frames(2);
+        Check("the clock tells the night by night", Hour() is >= 21 or <= 3, hud.TimeLabel.Text);
+        Check("the panels darken a little by night", hud.PanelLight < 0.99f * dayPanels && hud.PanelLight > 0.6f, $"{dayPanels:0.00} -> {hud.PanelLight:0.00}");
         Check("stars and lights are out by night", night.Glow > 0.9 && atmosphere.StarsVisible && view.LightPools.Active, $"glow {night.Glow:0.00}");
         // Marks are never darkened: everything drawn over the world is unshaded, the HUD is on its own layer.
         var marked = view.Objects.FindChildren("Marks", "", true, false).OfType<Marks>().ToList();
@@ -2017,6 +2031,71 @@ public partial class AutoTest : Node
         await Time(timeBefore);
         if (_main.Sim.Clock.IsPaused != pausedBefore) await TapKey(Key.Space);
         await Frames(2);
+    }
+
+    /// <summary>
+    /// Stage R12b: every building has a picture, a hint with its price and, under the mouse, a line
+    /// about it; the "?" opens the keys; the panels do not lie on each other.
+    /// </summary>
+    private async Task CheckInterface(GameWorld world)
+    {
+        var hud = _main.Hud;
+        var screen = GetViewport().GetVisibleRect().Size;
+        foreach (var category in world.Defs.Categories.Where(c => world.Defs.Buildings.Any(b => b.Category == c.Id)))
+        {
+            await ClickButton("cat:" + category.Id);
+            await Frames(2);
+            var buttons = world.Defs.Buildings.Where(b => b.Category == category.Id).Select(b => (Def: b, Button: hud.Buttons["build:" + b.Id])).ToList();
+            var bad = buttons.Where(x => x.Button.Icon is null || !x.Button.TooltipText.StartsWith(x.Def.Name) || x.Button.GetGlobalRect().End.X > screen.X).Select(x => x.Def.Id).ToList();
+            Check($"pictures and hints of the buildings: {category.Id}", bad.Count == 0, string.Join(", ", bad));
+        }
+        await ClickButton("cat:residential");
+        await MoveScreen(GetViewport().GetFinalTransform() * hud.Buttons["build:house"].GetGlobalRect().GetCenter());
+        await Frames(2);
+        Check("a building under the mouse is described", hud.ModeText.StartsWith(world.Defs.Building("house").Name) && hud.ModeText.Contains("Ціна: "), hud.ModeText);
+        await MoveScreen(screen / 2);
+        await Frames(2);
+        Check("away from it the line tells the mode again", hud.ModeText.StartsWith("Режим: "), hud.ModeText);
+        await ClickButton("help");
+        await Frames(2);
+        Check("the ? button shows the keys", hud.HelpPanel.Visible && hud.HelpPanel.GetGlobalRect().Position.Y >= hud.TopBar.GetGlobalRect().End.Y
+            && hud.HelpPanel.GetGlobalRect().End.Y <= hud.BuildBar.GetGlobalRect().Position.Y, $"{hud.HelpPanel.GetGlobalRect()}, {hud.TopBar.GetGlobalRect()}");
+        await Shot("10b_help");
+        await ClickButton("help");
+        Check("the keys close", !hud.HelpPanel.Visible);
+    }
+
+    /// <summary>Stage R12b, by the creative buttons: food for less than two days is marked, plenty is not.</summary>
+    private async Task CheckScarceFood(GameWorld world)
+    {
+        var hud = _main.Hud;
+        var foods = world.Defs.Resources.Where(r => r.Needs.ContainsKey(world.Defs.NeedSettings.FoodNeed)).ToList();
+        var taken = new Dictionary<string, int>();
+        async Task Choose(string resource)
+        {
+            for (var i = 0; i < world.Defs.Resources.Count && hud.CreativeResource != resource; i++) await ClickButton("cr:res_next");
+        }
+        foreach (var r in foods)
+        {
+            await Choose(r.Id);
+            for (; world.StockTotal(r.Id) > 0 && taken.GetValueOrDefault(r.Id) < 40; taken[r.Id] = taken.GetValueOrDefault(r.Id) + 1)
+            {
+                await ClickButton("cr:res_remove");
+                await Step();
+            }
+        }
+        await Frames(15);
+        Check("food running out is marked in the top bar", foods.All(r => hud.Stock(r.Id).Scarce && hud.Stock(r.Id).Hint.Contains("Мало!")) && !hud.Stock("stone").Scarce,
+            string.Join("; ", foods.Select(r => $"{r.Id} {hud.Stock(r.Id)}")));
+        await Shot("31b_scarce_food");
+        foreach (var (id, times) in taken.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            await Choose(id);
+            for (var i = 0; i < times; i++) { await ClickButton("cr:res_add"); await Step(); }
+        }
+        await Frames(15);
+        var days = Settlement.Presentation.Interface.StockWatch.DaysLeft(world, world.Defs.NeedSettings.FoodNeed);
+        Check("the mark goes with the food back", days >= 2 && foods.All(r => !hud.Stock(r.Id).Scarce), $"{days:0.0} days");
     }
 
     /// <summary>
@@ -2463,17 +2542,22 @@ public partial class AutoTest : Node
         Settler? scholar = null;
         var at = await StepUntil(() => (scholar = world.Settlers.FirstOrDefault(Studies)) is not null, 6000);
         if (!at || scholar?.Workplace is not { } school) { Fail("the scholar works inside the school", "nobody came to study"); return; }
-        // Through a few cycles: once in, never seen at the door while the work goes on.
+        // Through a few cycles: once in, never seen at the door while the work goes on. Someone who
+        // walked off (a meal, a load) and came back fades in at the door again: that is no flicker.
         var hidden = false;
+        var inside = false;
         var seen = 0;
         for (var i = 0; i < 60; i++)
         {
-            for (var t = 0; t < 5; t++) _main.Sim.StepOnce();
+            for (var t = 0; t < 5; t++)
+            {
+                _main.Sim.StepOnce();
+                if (scholar.Position.DistanceTo(scholar.PreviousPosition) > 1e-6) inside = false;
+            }
             await Frames(1);
             if (!Studies(scholar)) continue;
-            var visible = view.GetSettlerView(scholar.Id)!.Visible;
-            if (!visible) hidden = true;
-            else if (hidden) seen++;
+            if (!view.GetSettlerView(scholar.Id)!.Visible) hidden = inside = true;
+            else if (inside) seen++;
         }
         await StepUntil(() => Studies(scholar), 6000);
         Check("the scholar works inside the school, without flicker", hidden && seen == 0 && view.PeopleInside(school).Contains(scholar.Id), $"hidden {hidden}, seen {seen}");

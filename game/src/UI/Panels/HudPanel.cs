@@ -23,6 +23,7 @@ public abstract partial class HudPanel : PanelContainer
     {
         Shell = shell;
         Name = GetType().Name;
+        Theme = shell.Art.Theme;
         Build();
     }
 
@@ -57,6 +58,16 @@ public abstract partial class HudPanel : PanelContainer
         if (name is not null) row.Name = name;
         parent.AddChild(row);
         return row;
+    }
+
+    /// <summary>A row that goes on in the next line when the window is too narrow for it.</summary>
+    protected static HFlowContainer AddFlow(Container parent, int gap = 6, int lineGap = 2)
+    {
+        var flow = new HFlowContainer();
+        flow.AddThemeConstantOverride("h_separation", gap);
+        flow.AddThemeConstantOverride("v_separation", lineGap);
+        parent.AddChild(flow);
+        return flow;
     }
 
     protected Button AddButton(Container parent, string key, string text, Action onPressed, string tooltip = "")

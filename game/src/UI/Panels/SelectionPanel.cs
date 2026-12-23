@@ -47,7 +47,6 @@ public sealed partial class SelectionPanel : HudPanel
         Name = "InfoPanel";
         Visible = false;
         SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
-        OffsetTop = 105;
         OffsetLeft = -340;
         OffsetRight = -10;
         GrowHorizontal = GrowDirection.Begin;

@@ -19,7 +19,7 @@ public partial class Hud : CanvasLayer
 {
     private const double RefreshEvery = 0.2;
 
-    private readonly HudShell _shell = new();
+    private HudShell _shell = null!;
     private readonly List<HudPanel> _panels = [];
     /// <summary>The panels on the left by the key of their button; one is open at a time.</summary>
     private readonly Dictionary<string, SidePanel> _side = new();
@@ -38,10 +38,19 @@ public partial class Hud : CanvasLayer
     private WeatherPanel _weather = null!;
     private CreativePanel _creative = null!;
     private DiplomacyPanel _diplomacy = null!;
+    private HelpPanel _help = null!;
     private DebugPanel _debug = null!;
     private Label _status = null!;
     private double _statusTimeLeft;
     private double _refreshIn;
+    private float _night = -1;
+
+    /// <summary>Theme and icons; set before the HUD enters the tree.</summary>
+    public required UiArt Art { get; init; }
+    /// <summary>How deep the night is, 0..1: the light panels darken a little with it.</summary>
+    public Func<double> Night { get; set; } = () => 0;
+    /// <summary>Brightness of the panels now (1 = by day).</summary>
+    public float PanelLight => _top.Modulate.G;
 
     public event Action? NewMapRequested;
     public event Action? MenuRequested;
@@ -51,12 +60,19 @@ public partial class Hud : CanvasLayer
 
     // What the automated test reads.
     public Label StatusLabel => _status;
-    public Label ResourcesLabel => _top.Resources;
+    public PanelContainer TopBar => _top;
+    public PanelContainer BuildBar => _build;
+    public PanelContainer HelpPanel => _help;
+    public Label StoreLabel => _top.Store;
+    /// <summary>The number shown at a resource's icon, its hint, and whether it is marked as running out.</summary>
+    public (string Text, string Hint, bool Scarce) Stock(string resource) => _top.Stock(resource);
     public Label SummaryLabel => _top.Summary;
     public Label TimeLabel => _top.Time;
     public Label AlertLabel => _top.Alert;
     public WindArrow WindArrow => _top.WindArrow;
     public string? OpenCategory => _build.OpenCategory;
+    /// <summary>The line under the building buttons.</summary>
+    public string ModeText => _build.ModeText;
     public PanelContainer InfoPanel => _selection;
     public Label InfoTitle => _selection.TitleLabel;
     public Label InfoBody => _selection.Body;
@@ -93,6 +109,7 @@ public partial class Hud : CanvasLayer
     public override void _Ready()
     {
         Layer = 2; // over the rain and snow (WeatherView, layer 1)
+        _shell = new HudShell(Art);
         _shell.Message += ShowMessage;
         _shell.RefreshRequested += () => _refreshIn = 0;
 
@@ -102,6 +119,8 @@ public partial class Hud : CanvasLayer
         _top.MenuRequested += () => MenuRequested?.Invoke();
         _build = Add(new BuildBar());
         AddStatusLine();
+        _build.Resized += PlaceStatusLine;
+        PlaceStatusLine();
         _confirm = Add(new ConfirmPanel());
         _selection = Add(new SelectionPanel());
         _selection.SquadRequested += ShowSquad;
@@ -114,8 +133,10 @@ public partial class Hud : CanvasLayer
         _weather = AddSide("weather", new WeatherPanel());
         _creative = AddSide("creative", new CreativePanel());
         _diplomacy = AddSide("diplomacy", new DiplomacyPanel());
+        _help = AddSide("help", new HelpPanel());
         _debug = Add(new DebugPanel());
-        AddHelp();
+        _top.Resized += PlaceUnderTopBar;
+        PlaceUnderTopBar();
     }
 
     private T Add<T>(T panel) where T : HudPanel
@@ -136,31 +157,12 @@ public partial class Hud : CanvasLayer
     {
         _status = new Label { Name = "Status", HorizontalAlignment = HorizontalAlignment.Center };
         _status.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom);
-        _status.OffsetTop = -140;
-        _status.OffsetBottom = -110;
         _status.GrowHorizontal = Control.GrowDirection.Both;
-        _status.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.4f));
+        _status.AddThemeColorOverride("font_color", Art.Accent.Lightened(0.3f));
         _status.AddThemeColorOverride("font_outline_color", Colors.Black);
         _status.AddThemeConstantOverride("outline_size", 4);
         _status.AddThemeFontSizeOverride("font_size", 18);
         AddChild(_status);
-    }
-
-    private void AddHelp()
-    {
-        var help = new Label
-        {
-            Name = "Help",
-            Text = "WASD/стрілки, середня кнопка — камера · коліщатко — масштаб · Q/E — поворот\n" +
-                   "ЛКМ — дія · ПКМ/Esc — скасувати · R — дорога · X — знесення · Пробіл — пауза · 1/2/3 — швидкість · Esc/F10 — меню · F9 — події (налагодження)",
-        };
-        help.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
-        help.OffsetTop = 100;
-        help.OffsetLeft = 10;
-        help.AddThemeFontSizeOverride("font_size", 12);
-        help.AddThemeColorOverride("font_outline_color", Colors.Black);
-        help.AddThemeConstantOverride("outline_size", 3);
-        AddChild(help);
     }
 
     public void Bind(GameSimulation sim, ToolController tools)
@@ -224,6 +226,7 @@ public partial class Hud : CanvasLayer
     public override void _Process(double delta)
     {
         if (_shell.Sim is null) return;
+        DarkenByNight();
         _refreshIn -= delta;
         if (_refreshIn <= 0)
         {
@@ -239,6 +242,31 @@ public partial class Hud : CanvasLayer
             _statusTimeLeft -= delta;
             if (_statusTimeLeft <= 0) _status.Text = "";
         }
+    }
+
+    /// <summary>The top bar grows when the window is narrow: the panels start below it.</summary>
+    private void PlaceUnderTopBar()
+    {
+        var y = _top.Size.Y + 8;
+        foreach (var panel in _side.Values) panel.OffsetTop = y;
+        _selection.OffsetTop = y;
+    }
+
+    /// <summary>Messages stand just above the building bar, whatever its height.</summary>
+    private void PlaceStatusLine()
+    {
+        var y = -_build.Size.Y - 8;
+        _status.OffsetTop = y - 30;
+        _status.OffsetBottom = y;
+    }
+
+    private void DarkenByNight()
+    {
+        var night = (float)Math.Clamp(Night(), 0, 1);
+        if (Mathf.Abs(night - _night) < 0.01f) return;
+        _night = night;
+        var k = Mathf.Lerp(1, (float)Art.Look.Night, night);
+        foreach (var panel in _panels) panel.Modulate = new Color(k, k, k);
     }
 
     private void RefreshTools()

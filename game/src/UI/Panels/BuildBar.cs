@@ -1,4 +1,5 @@
 using Godot;
+using Settlement.Core.Defs;
 using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
 using Settlement.Simulation.Military;
@@ -8,12 +9,14 @@ namespace Settlement.Game.UI.Panels;
 /// <summary>The bar at the bottom: categories and tools, buildings of the open category, what the mouse does now.</summary>
 public sealed partial class BuildBar : HudPanel
 {
-    private HBoxContainer _tabs = null!;
-    private HBoxContainer _buildings = null!;
+    private HFlowContainer _tabs = null!;
+    private HFlowContainer _buildings = null!;
     private Label _mode = null!;
 
     /// <summary>Category whose building buttons are shown.</summary>
     public string? OpenCategory { get; private set; }
+
+    public string ModeText => _mode.Text;
 
     protected override void Build()
     {
@@ -21,12 +24,11 @@ public sealed partial class BuildBar : HudPanel
         GrowVertical = GrowDirection.Begin;
         var column = new VBoxContainer();
         AddChild(column);
-        _tabs = AddRow(column);
-        _tabs.AddThemeConstantOverride("separation", 6);
-        _buildings = AddRow(column);
-        _buildings.AddThemeConstantOverride("separation", 6);
+        // Rows that wrap: at a larger interface scale nothing runs off the screen.
+        _tabs = AddFlow(column);
+        _buildings = AddFlow(column);
         _mode = AddLabel(column, "");
-        _mode.AddThemeColorOverride("font_color", new Color(0.85f, 0.85f, 0.85f));
+        _mode.AddThemeColorOverride("font_color", Shell.Art.Faint);
     }
 
     public override void Bind()
@@ -53,27 +55,48 @@ public sealed partial class BuildBar : HudPanel
         foreach (var def in Defs.Buildings.Where(b => b.Category == categoryId))
         {
             var id = def.Id;
-            AddButton(_buildings, "build:" + id, def.Name, () =>
+            var button = AddButton(_buildings, "build:" + id, "", () =>
             {
                 if (def.Wall) Tools.BeginWall(id);
                 else Tools.BeginPlacing(id);
             });
+            Dress(button, def);
         }
         foreach (var (key, button) in Buttons)
             if (key.StartsWith("cat:")) button.ButtonPressed = key == "cat:" + categoryId;
         Refresh();
     }
 
-    /// <summary>Build buttons of buildings whose technology is missing are disabled.</summary>
+    /// <summary>A picture of the building, what it makes in the corner; the words are in the hint and, under the mouse, in the line below.</summary>
+    private void Dress(Button button, BuildingDef def)
+    {
+        var size = Shell.Art.Look.BuildingIcon;
+        button.Icon = Shell.Art.Building(def);
+        button.ExpandIcon = true;
+        button.IconAlignment = HorizontalAlignment.Center;
+        button.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
+        button.CustomMinimumSize = new Vector2(size + 16, size + 8);
+        if (World.ProductsOf(def).ToList() is [var product])
+        {
+            var badge = UiArt.Picture(Shell.Art.Resource(Defs.Resource(product)), Shell.Art.Look.ResourceIcon * 0.85f);
+            badge.Name = "Makes";
+            button.AddChild(badge);
+            badge.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight, margin: 1);
+        }
+        button.MouseEntered += () => _mode.Text = BuildingText.OfPlan(World, def).Replace("\n", " · ");
+        button.MouseExited += ShowMode;
+    }
+
+    /// <summary>Hints of the open category; buildings whose technology is missing are disabled.</summary>
     public override void Refresh()
     {
         foreach (var (key, button) in Buttons)
         {
             if (!key.StartsWith("build:")) continue;
             var def = Defs.Building(key[6..]);
-            var locked = !World.Research.IsDone(def.RequiresTech);
-            button.Disabled = locked;
-            button.TooltipText = locked ? $"Потрібна технологія: {Defs.Tech(def.RequiresTech!).Name}" : "";
+            button.Disabled = !World.Research.IsDone(def.RequiresTech);
+            button.TooltipText = BuildingText.OfPlan(World, def);
+            if (button.GetNodeOrNull<TextureRect>("Makes") is { } badge) badge.Modulate = new Color(1, 1, 1, button.Disabled ? 0.35f : 1);
         }
     }
 

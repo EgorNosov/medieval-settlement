@@ -1,5 +1,7 @@
 using System.Text;
 using Godot;
+using Settlement.Core.Defs;
+using Settlement.Presentation.Interface;
 using Settlement.Presentation.Weather;
 
 namespace Settlement.Game.UI.Panels;
@@ -8,9 +10,13 @@ namespace Settlement.Game.UI.Panels;
 public sealed partial class TopBar : HudPanel
 {
     private Label _time = null!;
-    private Label _speed = null!;
+    private static readonly int[] Speeds = [1, 2, 3];
+
     private Label _summary = null!;
-    private Label _resources = null!;
+    private HFlowContainer _stock = null!;
+    private Label _store = null!;
+    /// <summary>A resource: the box behind it, its number, whether it is marked.</summary>
+    private readonly Dictionary<string, Chip> _chips = new();
     private Label _alert = null!;
     private Label _seed = null!;
     private WindArrow _windArrow = null!;
@@ -22,7 +28,10 @@ public sealed partial class TopBar : HudPanel
 
     public Label Time => _time;
     public Label Summary => _summary;
-    public Label Resources => _resources;
+    /// <summary>Room taken in the stores.</summary>
+    public Label Store => _store;
+    public (string Text, string Hint, bool Scarce) Stock(string resource) =>
+        _chips.TryGetValue(resource, out var c) ? (c.Number.Text, c.Box.TooltipText, c.Scarce) : ("", "", false);
     public Label Alert => _alert;
     public WindArrow WindArrow => _windArrow;
 
@@ -35,51 +44,45 @@ public sealed partial class TopBar : HudPanel
         var topRow = AddRow(topCol);
         topRow.AddThemeConstantOverride("separation", 6);
 
-        _time = AddLabel(topRow, "", 295);
-        _speed = AddLabel(topRow, "", 100);
-        AddButton(topRow, "pause", "Пауза", () => Sim.Clock.TogglePause());
-        AddButton(topRow, "speed1", "×1", () => SetSpeed(1));
-        AddButton(topRow, "speed2", "×2", () => SetSpeed(2));
-        AddButton(topRow, "speed3", "×3", () => SetSpeed(3));
+        // First line: date, speed, the settlement in short; the weather and the menu on the right.
+        _time = AddLabel(topRow, "", 236);
+        AddButton(topRow, "pause", "Пауза", () => Sim.Clock.TogglePause()).ToggleMode = true;
+        foreach (var speed in Speeds)
+        {
+            var s = speed;
+            AddButton(topRow, "speed" + s, "×" + s, () => SetSpeed(s)).ToggleMode = true;
+        }
         topRow.AddChild(new VSeparator());
-        _summary = AddLabel(topRow, "", 0);
+        _summary = AddLabel(topRow, "");
         _summary.Name = "Summary";
-        topRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        AddButton(topRow, "research", "Дослідження", () => PanelRequested?.Invoke("research"));
-        AddButton(topRow, "trade", "Торгівля", () => PanelRequested?.Invoke("trade"));
-        AddButton(topRow, "military", "Військо", () => PanelRequested?.Invoke("military"));
-        AddButton(topRow, "diplomacy", "Дипломатія", () => PanelRequested?.Invoke("diplomacy"));
-        AddButton(topRow, "log", "Журнал", () => PanelRequested?.Invoke("log"));
-        AddButton(topRow, "stats", "Статистика", () => PanelRequested?.Invoke("stats"));
-
-        _resources = AddLabel(topCol, "", 0);
-        _resources.Name = "Resources";
-        _resources.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _resources.AddThemeFontSizeOverride("font_size", 13);
-
-        // Third line: threat warnings on the left, map seed and "new map" on the right.
-        var alertRow = new HBoxContainer();
-        alertRow.AddThemeConstantOverride("separation", 12);
-        topCol.AddChild(alertRow);
-        _alert = AddLabel(alertRow, "", 0);
-        _alert.Name = "Alert";
-        _alert.AddThemeColorOverride("font_color", new Color(1f, 0.4f, 0.3f));
-        _alert.AddThemeFontSizeOverride("font_size", 14);
-        alertRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        _seed = AddLabel(alertRow, "", 0);
-        _seed.AddThemeFontSizeOverride("font_size", 13);
+        topRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _windArrow = new WindArrow(22) { Name = "WindArrow", TooltipText = "Куди дме вітер" };
-        alertRow.AddChild(_windArrow);
-        AddButton(alertRow, "weather", "Погода", () => PanelRequested?.Invoke("weather"));
-        Buttons["weather"].TooltipText = "Погода, вітер і їхній вплив";
-        AddButton(alertRow, "combos", "Комбінації", () => PanelRequested?.Invoke("combos"));
-        AddButton(alertRow, "creative", "Творчість", () => PanelRequested?.Invoke("creative"));
+        topRow.AddChild(_windArrow);
+        AddButton(topRow, "weather", "Погода", () => PanelRequested?.Invoke("weather"), "Погода, вітер і їхній вплив");
+        AddButton(topRow, "help", "?", () => PanelRequested?.Invoke("help"), "Клавіші й мишка");
+        AddButton(topRow, "menu", "Меню", () => MenuRequested?.Invoke());
+
+        // Second line: the stock as icons with numbers; wraps in a narrow window.
+        _stock = AddFlow(topCol, lineGap: 1);
+
+        // Third line: the side panels, then threat warnings; the map's seed at the end.
+        var alertRow = AddFlow(topCol);
+        foreach (var (key, text) in new[] { ("research", "Дослідження"), ("trade", "Торгівля"), ("military", "Військо"), ("diplomacy", "Дипломатія"),
+                     ("log", "Журнал"), ("stats", "Статистика"), ("combos", "Комбінації"), ("creative", "Творчість") })
+            AddButton(alertRow, key, text, () => PanelRequested?.Invoke(key));
         AddButton(alertRow, "newmap", "Нова карта", () => NewMapRequested?.Invoke());
-        AddButton(alertRow, "menu", "Меню", () => MenuRequested?.Invoke());
+        _alert = AddLabel(alertRow, "");
+        _alert.Name = "Alert";
+        _alert.AddThemeColorOverride("font_color", Shell.Art.Bad);
+        _alert.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _seed = AddBody(alertRow);
+        _seed.AddThemeColorOverride("font_color", Shell.Art.Faint);
+        _seed.SizeFlagsVertical = SizeFlags.ShrinkCenter;
     }
 
     public override void Bind()
     {
+        BuildStock();
         _seed.Text = World.Creative.Enabled ? $"Творчість · Seed: {World.Seed}" : $"Seed: {World.Seed}";
         Buttons["creative"].Visible = World.Creative.Enabled;
         Buttons["diplomacy"].Visible = World.Diplomacy.Factions.Count > 0;
@@ -89,7 +92,8 @@ public sealed partial class TopBar : HudPanel
     {
         if (Sim is null) return;
         _time.Text = DateText();
-        _speed.Text = Sim.Clock.IsPaused ? "ПАУЗА" : $"Швидкість ×{Sim.Clock.Speed:0}";
+        Buttons["pause"].SetPressedNoSignal(Sim.Clock.IsPaused);
+        foreach (var s in Speeds) Buttons["speed" + s].SetPressedNoSignal(!Sim.Clock.IsPaused && Math.Abs(Sim.Clock.Speed - s) < 1e-6);
     }
 
     public override void Refresh()
@@ -100,13 +104,12 @@ public sealed partial class TopBar : HudPanel
         _windArrow.Show(World.Climate.WindVector);
     }
 
-    /// <summary>"Рік 1, Весна, день 3/12, 14:20": the clock is the share of the day mapped onto 24 hours.</summary>
+    /// <summary>"Рік 1, Весна, день 3/12, 14:20": the clock tells the time of day the light shows (a new day begins at dawn).</summary>
     private string DateText()
     {
         var cal = Defs.Calendar;
         var day = World.Day;
-        var dayShare = Sim.GameSeconds % cal.SecondsPerDay / cal.SecondsPerDay;
-        var minutes = (int)(dayShare * 24 * 60);
+        var minutes = (int)(World.DayPosition(Sim.GameSeconds) * 24 * 60);
         // Day within the season, e.g. "Весна, день 3/12".
         var dayOfYear = (int)(day % cal.DaysPerYear);
         var seasonIndex = Defs.SeasonIndexOfDay(day);
@@ -124,30 +127,84 @@ public sealed partial class TopBar : HudPanel
         Sim.Clock.Resume();
     }
 
+    private sealed class Chip(PanelContainer box, Label number)
+    {
+        public PanelContainer Box { get; } = box;
+        public Label Number { get; } = number;
+        public bool Scarce { get; set; }
+    }
+
+    /// <summary>An icon and a number per resource, and the room in the stores.</summary>
+    private void BuildStock()
+    {
+        foreach (var child in _stock.GetChildren())
+        {
+            _stock.RemoveChild(child);
+            child.QueueFree();
+        }
+        _chips.Clear();
+        foreach (var r in Defs.Resources)
+        {
+            var box = new PanelContainer { Name = r.Id };
+            box.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+            _stock.AddChild(box);
+            var row = AddRow(box);
+            row.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddThemeConstantOverride("separation", 2);
+            row.AddChild(UiArt.Picture(Shell.Art.Resource(r), Shell.Art.Look.ResourceIcon));
+            var number = AddLabel(row, "", 24);
+            _chips[r.Id] = new Chip(box, number);
+        }
+        _store = AddLabel(_stock, "");
+    }
+
+    /// <summary>Behind a stock that is running out.</summary>
+    private StyleBoxFlat ScarceBox()
+    {
+        var style = new StyleBoxFlat { BgColor = Shell.Art.Scarce };
+        style.SetCornerRadiusAll(4);
+        return style;
+    }
+
     private void RefreshEconomy()
     {
         var w = World;
-        var sb = new StringBuilder();
-        foreach (var r in w.Defs.Resources) sb.Append($"{r.Name}: {w.StockTotal(r.Id)}   ");
-        var homeless = 0;
-        var working = 0;
-        foreach (var s in w.Settlers)
+        var scarce = StockWatch.Scarce(w, Shell.Art.Look);
+        foreach (var r in w.Defs.Resources)
         {
-            if (s.Home is null) homeless++;
-            if (s.Workplace is not null) working++;
+            var chip = _chips[r.Id];
+            var need = scarce.FirstOrDefault(x => x.Resources.Contains(r.Id));
+            chip.Number.Text = w.StockTotal(r.Id).ToString();
+            chip.Box.TooltipText = StockHint(r, need);
+            if (chip.Scarce == need is not null) continue;
+            chip.Scarce = need is not null;
+            chip.Box.AddThemeStyleboxOverride("panel", chip.Scarce ? ScarceBox() : new StyleBoxEmpty());
         }
-        sb.Append($"Склад: {w.StorageUsedTotal}/{w.StorageCapacityTotal}   ");
-        sb.Append($"Мешканці: {w.SettlerCount} (працюють {working}, без житла {homeless})");
-        _resources.Text = sb.ToString();
+        _store.Text = $"Склад: {w.StorageUsedTotal}/{w.StorageCapacityTotal}";
 
-        var settings = w.Defs.NeedSettings;
-        var food = w.StockValueFor(settings.FoodNeed);
-        var foodNeed = w.Defs.Needs[w.Defs.NeedIndex(settings.FoodNeed)];
-        var daysOfFood = w.SettlerCount > 0 ? food / (w.SettlerCount * foodNeed.DecayPerDay) : 0;
+        var homeless = w.Settlers.Count(s => s.Home is null);
+        var working = w.Settlers.Count(s => s.Workplace is not null);
+        var food = w.Defs.NeedSettings.FoodNeed;
+        var days = w.SettlerCount > 0 ? StockWatch.DaysLeft(w, food) : 0;
         var mood = w.SettlerCount > 0 ? w.Settlers.Average(s => s.Mood) : 0;
-        _summary.Text = $"Мешканці: {w.SettlerCount}   Їжа: {food:0} (≈{daysOfFood:0.#} дн.)   Настрій: {mood * 100:0}%"
+        _summary.Text = $"Мешканці: {w.SettlerCount}   Їжа: {w.StockValueFor(food):0} (≈{days:0.#} дн.)   Настрій: {mood * 100:0}%"
                         + (w.Famine ? "   ГОЛОД!" : "");
-        _summary.AddThemeColorOverride("font_color", w.Famine ? new Color(1f, 0.4f, 0.35f) : Colors.White);
+        _summary.TooltipText = $"Працюють: {working}\nБез житла: {homeless}";
+        _summary.MouseFilter = MouseFilterEnum.Pass;
+        _summary.AddThemeColorOverride("font_color", w.Famine ? Shell.Art.Bad : Shell.Art.Ink);
+    }
+
+    private string StockHint(ResourceDef r, ScarceNeed? scarce)
+    {
+        var stats = World.Stats;
+        var text = new StringBuilder();
+        text.AppendLine($"{r.Name}: {World.StockTotal(r.Id)}");
+        text.AppendLine($"Сьогодні: +{stats.ProducedToday.GetValueOrDefault(r.Id)} / −{stats.ConsumedToday.GetValueOrDefault(r.Id)}");
+        if (stats.History.Count > 0)
+            text.AppendLine($"За день у середньому: +{stats.AveragePerDay(r.Id, produced: true):0.#} / −{stats.AveragePerDay(r.Id, produced: false):0.#}");
+        if (scarce is not null)
+            text.AppendLine($"Мало! {World.Defs.Needs[World.Defs.NeedIndex(scarce.Need)].Name}: запасу на ≈{scarce.DaysLeft:0.#} дн.");
+        return text.Tidy();
     }
 
     /// <summary>Top-bar warning: enemies, fires and the sick.</summary>

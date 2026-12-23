@@ -12,7 +12,6 @@ public abstract partial class SidePanel : HudPanel
     {
         Visible = false;
         SetAnchorsAndOffsetsPreset(LayoutPreset.TopLeft);
-        OffsetTop = 145;
         OffsetLeft = 10;
         OffsetRight = 10 + Width;
         var column = new VBoxContainer();

@@ -52,10 +52,13 @@ public partial class GameMenus : CanvasLayer
     public string? ChosenRace => _races.Count > 0 ? _races[_race].Id : null;
     public Label RaceInfo => _raceInfo;
 
+    /// <summary>Theme; set before the menus enter the tree.</summary>
+    public required UiArt Art { get; init; }
+
     public override void _Ready()
     {
         Layer = 10;
-        _root = new Control { Name = "Menus", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false };
+        _root = new Control { Name = "Menus", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false, Theme = Art.Theme };
         _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
         var shade = new ColorRect { Color = new Color(0.06f, 0.06f, 0.08f, 0.82f), MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -103,7 +106,7 @@ public partial class GameMenus : CanvasLayer
         _slotList = new VBoxContainer();
         slots.AddChild(_slotList);
         _note = new Label { Name = "Note", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(560, 0) };
-        _note.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.4f));
+        _note.AddThemeColorOverride("font_color", Art.Bad);
         slots.AddChild(_note);
         AddButton(slots, "slots:back", "Назад", () => Show(_back));
 

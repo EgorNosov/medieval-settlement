@@ -34,7 +34,7 @@ public partial class WindArrow : Control
     {
         var centre = Size / 2;
         var strength = Shown.Length();
-        var colour = new Color(0.8f, 0.92f, 1f);
+        var colour = GetThemeColor("font_color", "Label");
         if (strength < 0.05f)
         {
             DrawCircle(centre, 2.5f, colour);

@@ -1,0 +1,24 @@
+{
+  // Look of the interface (stage R12b): parchment panels in wooden frames.
+  "colours": {
+    "ink": "#35251a",        // text on parchment
+    "faint": "#6a5536",      // secondary text, separators
+    "paper": "#e3d2a8",
+    "paperStain": "#c9b07c", // blotches and the darker edge of the sheet
+    "wood": "#6f4d30",       // frames and buttons
+    "woodText": "#f4e8cb",   // text on buttons
+    "accent": "#e0a93a",     // pressed buttons, the map's messages
+    "good": "#4c6b2a",
+    "bad": "#a52f1e",
+    "scarce": "#e0896c"      // behind a stock that is running out
+  },
+  "night": 0.74,             // brightness of the panels at full night (1 = as by day)
+  "resourceIcon": 24,        // pixels at 100 % interface scale
+  "buildingIcon": 48,
+  // Stocks marked as running out: what is left of a need's goods lasts fewer days than this. With
+  // "seasons" the rule holds only then, and reckons with the hungriest of those seasons (firewood in autumn as if it were winter).
+  "scarce": [
+    { "need": "food", "days": 2 },
+    { "need": "warmth", "days": 4, "seasons": [ "autumn", "winter" ] }
+  ]
+}

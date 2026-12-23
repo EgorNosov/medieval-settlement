@@ -1,0 +1,96 @@
+using System.Text.Json;
+using Settlement.Core.Defs;
+using Settlement.Presentation.Colour;
+
+namespace Settlement.Presentation.Interface;
+
+/// <summary>Colours of the interface (interface.json "colours").</summary>
+public sealed record InterfaceColours(Rgb Ink, Rgb Faint, Rgb Paper, Rgb PaperStain, Rgb Wood, Rgb WoodText, Rgb Accent, Rgb Good, Rgb Bad, Rgb Scarce);
+
+/// <summary>A need whose goods are marked in the top bar when they last fewer days than this.</summary>
+/// <param name="Seasons">Season indices in which the rule holds; empty = always.</param>
+public sealed record ScarceRule(string Need, double Days, IReadOnlyList<int> Seasons);
+
+/// <summary>Look of the interface from data/visuals/interface.json (stage R12b); built-in defaults without the file.</summary>
+public sealed record InterfaceLook(InterfaceColours Colours, double Night, int ResourceIcon, int BuildingIcon, IReadOnlyList<ScarceRule> Scarce)
+{
+    public const string FileName = "interface.json";
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+    };
+
+    public static readonly InterfaceLook Default = new(new InterfaceColours(
+        Rgb.Parse("#35251a"), Rgb.Parse("#6a5536"), Rgb.Parse("#e3d2a8"), Rgb.Parse("#c9b07c"), Rgb.Parse("#6f4d30"), Rgb.Parse("#f4e8cb"),
+        Rgb.Parse("#e0a93a"), Rgb.Parse("#4c6b2a"), Rgb.Parse("#a52f1e"), Rgb.Parse("#e0896c")), 0.74, 24, 48, []);
+
+    public static InterfaceLook Parse(string json, DefDatabase defs)
+    {
+        FileData file;
+        try
+        {
+            file = JsonSerializer.Deserialize<FileData>(json, JsonOptions) ?? throw new InvalidDataException($"{FileName} is empty");
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidDataException($"{FileName}: {e.Message}", e);
+        }
+        var errors = new List<string>();
+        var d = Default.Colours;
+        var c = file.Colours ?? new Dictionary<string, string>();
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        Rgb Colour(string key, Rgb fallback)
+        {
+            known.Add(key);
+            if (!c.TryGetValue(key, out var hex)) return fallback;
+            if (Rgb.IsHex(hex)) return Rgb.Parse(hex);
+            errors.Add($"{FileName}: colour '{key}' needs #rrggbb");
+            return fallback;
+        }
+        var colours = new InterfaceColours(Colour("ink", d.Ink), Colour("faint", d.Faint), Colour("paper", d.Paper), Colour("paperStain", d.PaperStain),
+            Colour("wood", d.Wood), Colour("woodText", d.WoodText), Colour("accent", d.Accent), Colour("good", d.Good), Colour("bad", d.Bad), Colour("scarce", d.Scarce));
+        foreach (var key in c.Keys.Where(k => !known.Contains(k)).Order(StringComparer.Ordinal)) errors.Add($"{FileName}: unknown colour '{key}'");
+
+        var night = file.Night ?? Default.Night;
+        if (night is < 0.3 or > 1) errors.Add($"{FileName}: night must be within 0.3..1");
+        var (resource, building) = (file.ResourceIcon ?? Default.ResourceIcon, file.BuildingIcon ?? Default.BuildingIcon);
+        if (resource is < 8 or > 128 || building is < 8 or > 256) errors.Add($"{FileName}: icons must be 8..128 (resources) and 8..256 (buildings) pixels");
+
+        var rules = new List<ScarceRule>();
+        foreach (var r in file.Scarce ?? [])
+        {
+            if (defs.Needs.All(n => n.Id != r.Need)) { errors.Add($"{FileName}: scarce rule for unknown need '{r.Need}'"); continue; }
+            if (r.Days <= 0) errors.Add($"{FileName}: scarce '{r.Need}' needs days > 0");
+            var seasons = new List<int>();
+            foreach (var id in r.Seasons ?? [])
+            {
+                var at = defs.Seasons.ToList().FindIndex(s => s.Id == id);
+                if (at < 0) errors.Add($"{FileName}: scarce '{r.Need}' names unknown season '{id}'");
+                else seasons.Add(at);
+            }
+            rules.Add(new ScarceRule(r.Need!, r.Days, seasons));
+        }
+        if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
+        return new InterfaceLook(colours, night, resource, building, rules);
+    }
+
+    private sealed class FileData
+    {
+        public Dictionary<string, string>? Colours { get; set; }
+        public double? Night { get; set; }
+        public int? ResourceIcon { get; set; }
+        public int? BuildingIcon { get; set; }
+        public ScarceData[]? Scarce { get; set; }
+    }
+
+    private sealed class ScarceData
+    {
+        public string? Need { get; set; }
+        public double Days { get; set; }
+        public string[]? Seasons { get; set; }
+    }
+}
