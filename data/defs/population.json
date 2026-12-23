@@ -9,5 +9,9 @@
   "toolResource": "tools",
   "toolLifetime": 2400,      // work seconds one tool lasts (20 days of steady work)
   "toolBonus": 0.5,          // +50 % work speed with tools where they are not required
-  "consumeTime": 2           // seconds to eat or use one unit
+  "consumeTime": 2,          // seconds to eat or use one unit
+  // Share of each storage that settlers leave free of raw goods: grain leaves room for bread,
+  // firewood and tools; wood, stone and ore leave more, for the harvest too.
+  "finishedGoodsShare": 0.05,
+  "foodAndGoodsShare": 0.15
 }

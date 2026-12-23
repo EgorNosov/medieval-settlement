@@ -194,13 +194,17 @@ public sealed record SetBuildingPausedCommand(BuildingId Id, bool Paused) : IGam
     }
 }
 
-/// <summary>Workers stop when the settlement holds this much of the product (null = no limit).</summary>
-public sealed record SetStockLimitCommand(BuildingId Id, int? Limit) : IGameCommand
+/// <summary>
+/// Workers stop when the settlement holds this much of the product (null = no limit).
+/// <paramref name="Auto"/> gives a farm back its own reckoning (see <see cref="BuildingState.AutoLimit"/>).
+/// </summary>
+public sealed record SetStockLimitCommand(BuildingId Id, int? Limit, bool Auto = false) : IGameCommand
 {
     public void Execute(CommandContext c)
     {
         if (c.World.GetState(Id) is not { } state) { c.Reject(this, PlacementError.NotFound); return; }
         state.StockLimit = Limit is { } l ? Math.Max(0, l) : null;
+        state.AutoLimit = Auto && c.World.GetBuilding(Id) is { } b && c.World.Defs.Building(b.DefId).AutoLimit;
         c.Events.Publish(new BuildingSettingsChanged(Id));
     }
 }

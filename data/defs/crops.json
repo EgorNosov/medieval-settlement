@@ -2,7 +2,7 @@
   // Crops sown on fields. Yield scales with field area, soil fertility and crop health.
   // growDays: days to ripen at growth 1 (season and weather change the speed).
   "crops": [
-    { "id": "grain", "name": "Пшениця", "resource": "grain", "growDays": 10, "yieldPer100M2": 40,
+    { "id": "grain", "name": "Пшениця", "resource": "grain", "growDays": 10, "yieldPer100M2": 48,
       "sowWork": 20, "harvestWork": 6, "sowSeasons": [ "spring", "summer" ] },
     { "id": "flax",  "name": "Льон",    "resource": "flax",  "growDays": 8,  "yieldPer100M2": 30,
       "sowWork": 15, "harvestWork": 6, "sowSeasons": [ "spring", "summer" ] }

@@ -211,7 +211,7 @@ public class WeatherFrontTests
         var c = sim.World.Climate;
         Assert.InRange(c.Blend, 0.2, 0.8);
         var file = SaveFile.Write(sim);
-        Assert.Equal(8, SaveFile.ReadHeader(file).Version);
+        Assert.Equal(SaveFile.FormatVersion, SaveFile.ReadHeader(file).Version);
         var loaded = SaveFile.Load(D, file);
         Assert.Equal(c.From, loaded.World.Climate.From);
         Assert.Equal(c.To, loaded.World.Climate.To);

@@ -110,6 +110,7 @@ public class NeedsTests
     public void StarvingSettlerLosesHealthAndDies()
     {
         var f = Camp(settlers: 2);
+        f.World.AddBuilding("well", new Vec2(52, 60), 0, complete: true); // thirst would be faster
         var died = new List<SettlerDied>();
         f.Sim.Events.Subscribe<SettlerDied>(died.Add);
         var famine = false;
@@ -121,11 +122,36 @@ public class NeedsTests
         Assert.True(victim.Health < 1);
         Assert.True(famine, "no food in storage and someone starving = famine");
 
-        var damage = TestData.Defs.NeedSettings.Health.DamagePerDay;
+        var health = TestData.Defs.NeedSettings.Health;
+        var damage = TestData.Defs.Needs[Need("food")].DamagePerDay!.Value * (1 - health.DamageSpread);
         f.Run(SecondsPerDay / damage + 10);
         Assert.Contains(died, d => d.Id == victim.Id && d.Cause == "food");
         Assert.Null(f.World.GetSettler(victim.Id));
         Assert.True(f.World.Stats.TotalDeaths >= 1);
+    }
+
+    /// <summary>Food balance: hunger is a trouble that grows, not a cliff everybody falls off on the same day.</summary>
+    [Fact]
+    public void HungerTakesPeopleOneByOneAndSlowsTheirWork()
+    {
+        var f = Camp(settlers: 12);
+        f.World.AddBuilding("well", new Vec2(52, 60), 0, complete: true);
+        var died = new List<long>();
+        f.Sim.Events.Subscribe<SettlerDied>(_ => died.Add(f.World.Day));
+        foreach (var s in f.World.Settlers) s.Needs[Need("food")] = 0;
+        var full = f.World.Settlers.First();
+        full.Needs[Need("food")] = 1;
+        f.Run(1);
+        var hungry = f.World.Settlers.Last();
+        Assert.True(hungry.Efficiency < full.Efficiency * TestData.Defs.Needs[Need("food")].LackWorkSpeed + 0.01, $"{hungry.Efficiency} {full.Efficiency}");
+
+        f.Run(SecondsPerDay * 3);
+        Assert.Empty(died);
+        f.Run(SecondsPerDay * 6);
+        Assert.True(died.Count >= 10, $"{died.Count} died");
+        Assert.True(died.Max() - died.Min() >= 2, string.Join(" ", died));
+        // The well is there: thirst, which kills faster, took nobody.
+        Assert.Equal(0.5, TestData.Defs.NeedSettings.Health.DamagePerDay);
     }
 
     [Fact]
@@ -145,6 +171,7 @@ public class NeedsTests
         f.World.AddBuilding("house", new Vec2(40, 80), 0, complete: true);
         f.World.AddBuilding("house", new Vec2(52, 80), 0, complete: true);
         f.World.AddToStorages("bread", 60, EconomyFixture.StorePos);
+        f.World.AddToStorages("grain", 200, EconomyFixture.StorePos); // enough for all until next year's harvest
         var arrived = 0;
         f.Sim.Events.Subscribe<SettlerArrived>(_ => arrived++);
         f.Run(SecondsPerDay * 2.2);

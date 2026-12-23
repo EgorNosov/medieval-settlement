@@ -197,6 +197,7 @@ public static class Snapshot
         WorkerLimit = s.WorkerLimit,
         Paused = s.Paused,
         StockLimit = s.StockLimit,
+        AutoLimit = s.AutoLimit,
         RepairPriority = s.RepairPriority,
     };
 
@@ -328,8 +329,12 @@ public static class Snapshot
                 WorkerLimit = b.WorkerLimit,
                 Paused = b.Paused,
                 StockLimit = b.StockLimit,
+                AutoLimit = b.AutoLimit,
                 RepairPriority = Enum.IsDefined(b.RepairPriority) ? b.RepairPriority : throw new InvalidDataException("Repair priority out of range."),
             };
+            // Saved when storehouses were smaller: as big as the rules say now. Never smaller than saved (creative mode).
+            if (state.Storage is { } storage)
+                storage.Resize(Math.Max(storage.Capacity, GameWorld.StorageCapacityOf(w.Defs.Building(b.Def), b.Level)));
             if ((state.Site is null ? 0 : 1) + (state.Upgrade is null ? 0 : 1) + (state.Repair is null ? 0 : 1) > 1)
                 throw new InvalidDataException("A building has more than one site.");
             state.Workers.AddRange(b.Workers.Select(x => new SettlerId(x)));

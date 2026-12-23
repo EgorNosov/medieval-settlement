@@ -82,6 +82,11 @@ public sealed record BuildingDef
     public bool ToolsRequired { get; init; }
     /// <summary>Default cap on the settlement stock of what this building makes; workers stop at it. Null = none.</summary>
     public int? StockLimit { get; init; }
+    /// <summary>
+    /// Farms: food crops are limited by what the settlement needs until next year's harvest instead
+    /// of <see cref="StockLimit"/>, until the player sets a limit.
+    /// </summary>
+    public bool AutoLimit { get; init; }
     /// <summary>Needs restored by visiting the building (need id → amount per visit).</summary>
     public Dictionary<string, double> Services { get; init; } = new();
     /// <summary>Game seconds one visit takes.</summary>
@@ -257,6 +262,13 @@ public sealed record PopulationSettings
     public double ToolBonus { get; init; }
     /// <summary>Game seconds to eat or use one unit of a consumable.</summary>
     public double ConsumeTime { get; init; }
+    /// <summary>
+    /// Share of every storage kept free of raw goods (what is neither made in a workshop nor used by
+    /// people), so a big harvest cannot stop the mills and bakeries.
+    /// </summary>
+    public double FinishedGoodsShare { get; init; }
+    /// <summary>The same for raw goods that are no food either (wood, stone, ore): kept for harvests and finished goods.</summary>
+    public double FoodAndGoodsShare { get; init; }
 }
 
 public sealed record StartBuilding
@@ -496,6 +508,10 @@ public sealed record NeedDef
     public double Weight { get; init; } = 1;
     /// <summary>At zero the settler loses health (food, water).</summary>
     public bool Vital { get; init; }
+    /// <summary>Vital needs only: health lost per day at zero; null = <see cref="HealthSettings.DamagePerDay"/>.</summary>
+    public double? DamagePerDay { get; init; }
+    /// <summary>Work speed of a settler whose need is at zero (1 = no worse than the mood makes it).</summary>
+    public double LackWorkSpeed { get; init; } = 1;
     /// <summary>Consume needs only: the resource is carried home and used there (firewood).</summary>
     public bool AtHome { get; init; }
 }
@@ -507,6 +523,8 @@ public sealed record HealthSettings
     /// <summary>Health regained per game day while vital needs are above <see cref="RecoverAbove"/>.</summary>
     public double RecoveryPerDay { get; init; }
     public double RecoverAbove { get; init; }
+    /// <summary>People bear want differently: their loss of health varies by up to this share either way.</summary>
+    public double DamageSpread { get; init; }
 }
 
 public sealed record MoodSettings
@@ -522,6 +540,26 @@ public sealed record ImmigrationSettings
     public int MaxPerArrival { get; init; }
     /// <summary>Food units (sum of food values) in storage required per current settler.</summary>
     public double MinFoodPerSettler { get; init; }
+    /// <summary>
+    /// Newcomers look at the food outlook: of the food needed until next year's harvest so much may be
+    /// missing × the share of the year during which more can still be sown (none once it is too late).
+    /// </summary>
+    public double MaxMissingFood { get; init; } = 1;
+}
+
+/// <summary>How the food outlook (will the food last until next year's harvest?) is reckoned.</summary>
+public sealed record OutlookSettings
+{
+    /// <summary>Days from a ripe field to bread in the stores.</summary>
+    public int HarvestDelayDays { get; init; } = 1;
+    /// <summary>Share of a full harvest to count on: frost, storms and late sowing take the rest.</summary>
+    public double HarvestShare { get; init; } = 1;
+    /// <summary>Days over which the gatherers' pace is averaged.</summary>
+    public int PaceDays { get; init; } = 4;
+    /// <summary>Farms with an automatic limit stop sowing once this many days of food are to spare.</summary>
+    public double ReserveDays { get; init; } = 10;
+    /// <summary>The player is warned this many days before it is too late to sow.</summary>
+    public int SowWarningDays { get; init; } = 4;
 }
 
 public sealed record NeedsSettings
@@ -530,6 +568,7 @@ public sealed record NeedsSettings
     public HealthSettings Health { get; init; } = new();
     public MoodSettings Mood { get; init; } = new();
     public ImmigrationSettings Immigration { get; init; } = new();
+    public OutlookSettings Outlook { get; init; } = new();
     /// <summary>Need whose lack means famine (shown to the player).</summary>
     public string FoodNeed { get; init; } = "";
 }

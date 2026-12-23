@@ -41,6 +41,8 @@ public sealed class Chronicle
             if (_w.GetSettler(e.Id) is { } s) Bad("sick", $"Хворіє {s.Name}: {_w.Defs.Disease(e.Disease).Name.ToLowerInvariant()}", At(s));
         });
         events.Subscribe<FamineChanged>(e => { if (e.Famine) Bad("famine", "Голод! Їжі не вистачає", null); });
+        events.Subscribe<DayEnded>(_ => WarnOfHunger());
+        events.Subscribe<BuildingPlaced>(e => WarnOfLastWood(e.Building));
         events.Subscribe<SettlerArrived>(e => Good("arrived", $"Новий мешканець: {e.Settler.Name}", At(e.Settler)));
         events.Subscribe<SoldierTrained>(e =>
         {
@@ -59,6 +61,46 @@ public sealed class Chronicle
         events.Subscribe<CropLost>(e => Bad("lost:" + e.Crop, $"Урожай загинув: {_w.Defs.Crop(e.Crop).Name}", At(e.Field)));
         events.Subscribe<TechResearched>(e => { if (!_w.Creative.Enabled) Good(Tech + e.Tech, $"Досліджено: {_w.Defs.Tech(e.Tech).Name}", null); });
         events.Subscribe<CaravanSpawned>(e => Good("caravan", "Іде торговий караван", new EventPlace(e.Caravan.Position, e.Caravan.Post)));
+    }
+
+    /// <summary>EventIds of the warnings: too little food until next year's harvest, too little left for a workshop.</summary>
+    public const string FoodShort = "food_short", LastOf = "last_of";
+
+    /// <summary>
+    /// On the morning when it is nearly too late to sow and on the first of every season in which
+    /// nothing can be sown any more: tells how much food is missing until next year's harvest.
+    /// </summary>
+    private void WarnOfHunger()
+    {
+        if (_w.Creative.Enabled || _w.SettlerCount == 0) return;
+        var defs = _w.Defs;
+        var lastCall = FoodOutlookRules.MainCrop(defs) is { } crop && FoodOutlookRules.SowDaysLeft(_w, crop) is var left && left == defs.NeedSettings.Outlook.SowWarningDays;
+        var newSeason = defs.SeasonIndexOfDay(_w.Day) != defs.SeasonIndexOfDay(_w.Day - 1);
+        if (!lastCall && !newSeason) return;
+        var o = FoodOutlookRules.Of(_w);
+        if (o.Missing <= 0) return;
+        if (lastCall)
+            Bad(FoodShort, $"Сіяти ще {o.SowDaysLeft} дн., а до нового врожаю бракує {o.MissingGrain} зерна", null);
+        else if (o.SowDaysLeft == 0)
+            Bad(FoodShort, $"До нового врожаю бракує {o.MissingGrain} зерна: їжі на {o.RunsOutIn} дн.", null);
+    }
+
+    /// <summary>
+    /// A building that leaves too little for the first workshop bringing the very goods it is built of
+    /// (wood for the woodcutter's hut) may be a dead end: say so while it can still be called off.
+    /// </summary>
+    private void WarnOfLastWood(Building placed)
+    {
+        if (_w.Creative.Enabled) return;
+        foreach (var def in _w.Defs.Buildings)
+        {
+            if (def.Harvest is not { } harvest || !def.Cost.TryGetValue(harvest.Resource, out var cost) || placed.DefId == def.Id) continue;
+            if (!_w.Defs.Building(placed.DefId).Cost.ContainsKey(harvest.Resource) || _w.Buildings.Any(b => b.DefId == def.Id)) continue;
+            var promised = _w.ConstructionSites().Sum(x => x.Site.Required.GetValueOrDefault(harvest.Resource) - x.Site.DeliveredAmount(harvest.Resource));
+            var left = _w.StockTotal(harvest.Resource) - promised;
+            if (left < cost)
+                Bad(LastOf + ":" + def.Id, $"{_w.Defs.Resource(harvest.Resource).Name}: лишається {Math.Max(0, left)}, а «{def.Name}» потребує {cost}", new EventPlace(placed.Position, placed.Id));
+        }
     }
 
     /// <summary>EventId of a fire that lightning did not light.</summary>

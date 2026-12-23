@@ -75,6 +75,31 @@ public sealed partial class DefDatabase
         _units = set.Military.Units.ToDictionary(u => u.Id);
         _enemies = set.Threats.Enemies.ToDictionary(e => e.Id);
         _diseases = set.Threats.Diseases.ToDictionary(d => d.Id);
+        foreach (var r in set.Resources)
+        {
+            _foodWorth[r.Id] = WorthOf(r.Id, 0);
+            if (r.Needs.Count == 0 && !set.Recipes.Any(x => x.Outputs.ContainsKey(r.Id))) _raw.Add(r.Id);
+        }
+    }
+
+    private readonly Dictionary<string, double> _foodWorth = new();
+    private readonly HashSet<string> _raw = [];
+
+    /// <summary>Food the settlers get out of one unit, straight or after milling and baking it (0 = not food).</summary>
+    public double FoodWorth(string resource) => _foodWorth.GetValueOrDefault(resource);
+
+    /// <summary>Neither made in a workshop nor used by people as it is: grain, wood, ore…</summary>
+    public bool IsRaw(string resource) => _raw.Contains(resource);
+
+    private double WorthOf(string resource, int depth)
+    {
+        var own = _resources[resource].Needs.GetValueOrDefault(NeedSettings.FoodNeed);
+        if (depth > Recipes.Count) return own; // a circle of recipes
+        // Only what is made of this alone: the food in bread belongs to its flour, not to its salt.
+        foreach (var r in Recipes)
+            if (r.Inputs.Count == 1 && r.Inputs.TryGetValue(resource, out var used))
+                own = Math.Max(own, r.Outputs.Sum(o => o.Value * WorthOf(o.Key, depth + 1)) / used);
+        return own;
     }
 
     /// <summary>The raw definitions (useful to derive modified copies in tests and tools).</summary>
@@ -483,6 +508,17 @@ public sealed partial class DefDatabase
         if (!needIds.Contains(n0.FoodNeed)) errors.Add($"needs: foodNeed '{n0.FoodNeed}' is unknown");
         if (n0.Health.DamagePerDay <= 0) errors.Add("needs: health.damagePerDay must be positive");
         if (n0.Health.RecoveryPerDay < 0) errors.Add("needs: health.recoveryPerDay must not be negative");
+        if (n0.Health.DamageSpread is < 0 or >= 1) errors.Add("needs: health.damageSpread must be within [0, 1)");
+        foreach (var need in n0.Needs)
+        {
+            if (need.DamagePerDay is <= 0) errors.Add($"need '{need.Id}': damagePerDay must be positive");
+            if (need.LackWorkSpeed is <= 0 or > 1) errors.Add($"need '{need.Id}': lackWorkSpeed must be within (0, 1]");
+        }
+        if (n0.Immigration.MaxMissingFood < 0) errors.Add("needs: immigration.maxMissingFood must not be negative");
+        if (n0.Outlook.HarvestDelayDays < 0 || n0.Outlook.PaceDays < 1 || n0.Outlook.ReserveDays < 0 || n0.Outlook.SowWarningDays < 1 || n0.Outlook.HarvestShare is <= 0 or > 1)
+            errors.Add("needs: outlook needs harvestDelayDays and reserveDays of 0 or more, paceDays and sowWarningDays of 1 or more, harvestShare within (0, 1]");
+        if (s.Population.FinishedGoodsShare is < 0 or > 0.5 || s.Population.FoodAndGoodsShare is < 0 or > 0.5)
+            errors.Add("population: finishedGoodsShare and foodAndGoodsShare must be within 0..0.5");
         if (n0.Mood.MinEfficiency is <= 0 or > 1) errors.Add("needs: mood.minEfficiency must be within (0, 1]");
         if (n0.Immigration.IntervalDays <= 0) errors.Add("needs: immigration.intervalDays must be positive");
         if (n0.Immigration.MaxPerArrival < 0) errors.Add("needs: immigration.maxPerArrival must not be negative");

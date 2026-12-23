@@ -1,5 +1,6 @@
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
+using Settlement.Core.Randomness;
 using Settlement.Simulation.Economy;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.World;
@@ -51,14 +52,21 @@ public sealed class NeedsSystem : ISimulationSystem
             if (s.Disease is { } disease) s.Efficiency *= defs.Disease(disease).WorkSpeed;
 
             string? lacking = null;
+            var harm = 0.0;
             var allVitalOk = true;
             for (var i = 0; i < defs.Needs.Count; i++)
             {
+                if (s.Needs[i] <= 0) s.Efficiency *= defs.Needs[i].LackWorkSpeed;
                 if (!defs.Needs[i].Vital) continue;
-                if (s.Needs[i] <= 0) lacking ??= defs.Needs[i].Id;
+                if (s.Needs[i] <= 0)
+                {
+                    // Of several lacks the one that hurts most counts.
+                    var hurts = defs.Needs[i].DamagePerDay ?? settings.Health.DamagePerDay;
+                    if (hurts > harm) (lacking, harm) = (defs.Needs[i].Id, hurts);
+                }
                 if (s.Needs[i] <= settings.Health.RecoverAbove) allVitalOk = false;
             }
-            if (lacking is not null) s.Health -= settings.Health.DamagePerDay * days;
+            if (lacking is not null) s.Health -= harm * EnduranceOf(w, s, settings.Health.DamageSpread) * days;
             // Health at zero (wounds, disease) is fatal: recovery must not lift it back before the check.
             else if (allVitalOk && s.Disease is null && s.Health > 0) s.Health += settings.Health.RecoveryPerDay * days;
             s.Health = Math.Clamp(s.Health, 0, 1);
@@ -81,6 +89,10 @@ public sealed class NeedsSystem : ISimulationSystem
             c.Events.Publish(new FamineChanged(famine));
         }
     }
+
+    /// <summary>How fast want wears this settler down: 1 ± spread, always the same for the same person.</summary>
+    private static double EnduranceOf(GameWorld w, Settler s, double spread) =>
+        spread <= 0 ? 1 : 1 + spread * (2 * new DeterministicRng(w.Seed ^ ((ulong)s.Id.Value * 0x9E3779B97F4A7C15UL)).NextDouble() - 1);
 
     private static bool HasHome(GameWorld w, Settler s) => s.Home is { } h && w.IsComplete(h);
 

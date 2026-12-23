@@ -63,7 +63,7 @@ public sealed class EventSystem : ISimulationSystem
             ThreatKind.Disease => w.Settlers.Any(s => s.Disease is null),
             ThreatKind.Fire => FireTargets(w).Any(),
             ThreatKind.Hail => GrowingFields(w).Any(),
-            ThreatKind.Migrants => FreeBeds(w) > 0 && w.EdgeEntry(Heart(w)) is not null,
+            ThreatKind.Migrants => FreeBeds(w) > 0 && w.EdgeEntry(Heart(w)) is not null && FoodOutlookRules.AllowsNewcomers(w, e.Count),
             _ => false,
         };
     }

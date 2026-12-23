@@ -160,6 +160,8 @@ public sealed class BuildingData
     public int WorkerLimit { get; set; }
     public bool Paused { get; set; }
     public int? StockLimit { get; set; }
+    /// <summary>Since v9: the farm reckons its own limit.</summary>
+    public bool AutoLimit { get; set; }
     /// <summary>Missing in saves before stage R9c: normal.</summary>
     public Buildings.RepairPriority RepairPriority { get; set; } = Buildings.RepairPriority.Normal;
 }

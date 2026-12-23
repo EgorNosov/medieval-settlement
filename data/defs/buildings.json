@@ -22,8 +22,8 @@
       "cost": { "wood": 20 }, "buildWork": 15, "beds": 4,
       "levels": [ { "cost": { "wood": 10, "stone": 20 }, "buildWork": 15, "requiresTech": "masonry", "beds": 8 } ] },
     { "id": "storehouse", "name": "Склад", "category": "storage", "width": 10, "depth": 7, "color": "#8c6d46", "label": "С",
-      "cost": { "wood": 30, "stone": 10 }, "buildWork": 25, "storageCapacity": 300,
-      "levels": [ { "cost": { "wood": 20, "stone": 40 }, "buildWork": 25, "requiresTech": "masonry", "storageCapacity": 600 } ] },
+      "cost": { "wood": 30, "stone": 10 }, "buildWork": 25, "storageCapacity": 400,
+      "levels": [ { "cost": { "wood": 20, "stone": 40 }, "buildWork": 25, "requiresTech": "masonry", "storageCapacity": 750 } ] },
 
     { "id": "woodcutter", "name": "Хатина лісоруба", "category": "production", "width": 6, "depth": 6, "color": "#a0522d", "label": "Л",
       "cost": { "wood": 15 }, "buildWork": 12, "workers": 2, "stockLimit": 150,
@@ -51,8 +51,9 @@
 
     // Farmers sow and harvest the fields within the farm radius; fields themselves have no workers.
     // A farm's stockLimit stops new sowing of a crop the settlement holds enough of (ripe crops are still reaped).
+    // autoLimit: food crops are sown by the need until next year's harvest instead (needs.json "outlook").
     { "id": "farm", "name": "Ферма", "category": "agricultural", "width": 10, "depth": 8, "color": "#c9a94f", "label": "Ф",
-      "cost": { "wood": 25 }, "buildWork": 15, "workers": 3, "stockLimit": 300, "farming": { "radius": 40 },
+      "cost": { "wood": 25 }, "buildWork": 15, "workers": 3, "stockLimit": 300, "autoLimit": true, "farming": { "radius": 40 },
       "levels": [ { "cost": { "wood": 20, "tools": 4 }, "buildWork": 15, "requiresTech": "crop_rotation", "workers": 5, "workSpeed": 1.25 } ] },
     { "id": "field", "wearDays": 0, "stormFactor": 0, "name": "Поле", "category": "agricultural", "width": 12, "depth": 12, "color": "#b7a35e", "label": "",
       "cost": { "wood": 4 }, "buildWork": 6, "walkable": true, "field": true },

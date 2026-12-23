@@ -119,7 +119,7 @@ public sealed class GameSimulation
             Events.Publish(new BuildingCompleted(b.Id));
         }
         foreach (var (res, amount) in start.Resources.OrderBy(kv => kv.Key, StringComparer.Ordinal))
-            World.AddToStorages(res, amount, origin);
+            if (World.AddToStorages(res, amount, origin) is > 0 and var lost) World.LogLost(res, lost, origin);
 
         var anchor = World.Buildings.FirstOrDefault() is { } first ? World.AccessPoint(first.Id) ?? origin : origin;
         for (var i = 0; i < start.Settlers; i++)

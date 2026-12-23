@@ -6,7 +6,7 @@ namespace Settlement.Simulation.Systems;
 
 /// <summary>
 /// Population growth (stage 3): newcomers arrive at the main storehouse while there are free beds,
-/// the average mood is good enough and enough food is stored for everyone, at most once per
+/// the average mood is good enough and there is enough food for everyone, now and until next year's harvest, at most once per
 /// <c>immigration.intervalDays</c>. Births and ageing are not modelled yet.
 /// </summary>
 public sealed class ImmigrationSystem : ISimulationSystem
@@ -34,6 +34,8 @@ public sealed class ImmigrationSystem : ISimulationSystem
         var count = Math.Min(rules.MaxPerArrival, freeBeds);
         var food = w.StockValueFor(w.Defs.NeedSettings.FoodNeed);
         while (count > 0 && food < rules.MinFoodPerSettler * (population + count)) count--;
+        // They also ask whether the food lasts until next year's harvest with them at the table.
+        while (count > 0 && !FoodOutlookRules.AllowsNewcomers(w, count)) count--;
         if (count <= 0) return;
 
         // Arrive at the entrance of the storehouse nearest to the start (the heart of the settlement).

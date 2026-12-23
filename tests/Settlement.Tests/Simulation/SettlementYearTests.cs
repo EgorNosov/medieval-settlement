@@ -1,5 +1,6 @@
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
+using Settlement.Simulation.World;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.Population;
@@ -110,7 +111,7 @@ public class SettlementYearTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void RemovingFieldsInSummerCausesFamineInWinter()
+    public void RemovingFieldsInSummerCausesFamineBeforeTheNextHarvest()
     {
         var f = new SettlementFixture(settlers: 24, houses: 8, StartStock);
         var days = f.World.Defs.Seasons.Select(s => s.Days).ToList();
@@ -120,14 +121,21 @@ public class SettlementYearTests(ITestOutputHelper output)
         Assert.False(f.World.Famine);
 
         foreach (var field in f.Fields) f.Sim.Enqueue(new DemolishBuildingCommand(field));
-        // No more grain: the stock carries the village a while, but not through winter.
+        // No more grain: the stock carries the village a while, but not until next year's harvest,
+        // and the food outlook says so at once.
+        f.RunDays(1);
+        var outlook = FoodOutlookRules.Of(f.World);
+        Assert.True(outlook.Missing > 0, "the outlook must warn");
+        var foretold = f.World.Day + outlook.RunsOutIn!.Value;
         var famineDay = -1L;
-        f.RunDays(f.World.Defs.Calendar.DaysPerYear - summerMiddle, () =>
+        f.RunDays(f.World.Defs.Calendar.DaysPerYear + 12 - summerMiddle - 1, () =>
         {
             Report(f);
             if (f.World.Famine && famineDay < 0) famineDay = f.World.Day;
         });
         Assert.True(famineDay >= 0, "famine must start once the fields are gone");
+        output.WriteLine($"famine on day {famineDay}, foretold for day {foretold}");
+        Assert.InRange(famineDay, foretold - 6, foretold + 6);
         // Give hunger a few days to tell (when famine starts depends on the weather of the year).
         var hurtBy = famineDay + 4;
         if (f.World.Day < hurtBy) f.RunDays((int)(hurtBy - f.World.Day), () => Report(f));

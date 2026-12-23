@@ -364,6 +364,16 @@ public sealed class GameWorld
     }
 
     public int StockTotal(string resource) => Storages().Sum(x => x.Storage.Amount(resource));
+    /// <summary>
+    /// Room settlers may fill with a resource: raw goods leave a share of every storage (population.json)
+    /// to bread, firewood, tools and the like; wood and stone leave more, so the harvest finds room too.
+    /// </summary>
+    public int RoomFor(Stockpile storage, string resource)
+    {
+        if (!Defs.IsRaw(resource)) return storage.FreeSpace;
+        var share = Defs.FoodWorth(resource) > 0 ? Defs.Population.FinishedGoodsShare : Defs.Population.FoodAndGoodsShare;
+        return storage.FreeSpace - (int)Math.Ceiling(storage.Capacity * share);
+    }
     public int StorageCapacityTotal => Storages().Sum(x => x.Storage.Capacity);
     public int StorageUsedTotal => Storages().Sum(x => x.Storage.Total);
 
@@ -387,7 +397,7 @@ public sealed class GameWorld
         var def = Defs.Building(defId);
         var b = new Building(new BuildingId(_nextBuildingId++), defId, position, rotation, BuildingFootprint(def, position, rotation));
         _buildings.Add(b.Id.Value, b);
-        var state = new BuildingState { WorkerLimit = def.Workers, StockLimit = def.StockLimit, Hp = def.Hp };
+        var state = new BuildingState { WorkerLimit = def.Workers, StockLimit = def.StockLimit, AutoLimit = def.AutoLimit, Hp = def.Hp };
         _states.Add(b.Id.Value, state);
         if (complete) Finish(def, state, b);
         else state.Site = new ConstructionSite(def.Cost, def.BuildWork);
@@ -665,12 +675,16 @@ public sealed class GameWorld
                     foreach (var (res, amount) in buffer.Contents)
                         goods[res] = goods.GetValueOrDefault(res) + amount;
             foreach (var (res, amount) in goods.OrderBy(kv => kv.Key, StringComparer.Ordinal))
-                AddToStorages(res, amount, b.Position);
+                if (AddToStorages(res, amount, b.Position) is > 0 and var lost) LogLost(res, lost, b.Position);
         }
 
         RecomputeNav(b.Footprint.Bounds());
         return true;
     }
+
+    /// <summary>Tells the player that goods found no room in the stores and are gone.</summary>
+    internal void LogLost(string resource, int amount, Vec2 where) =>
+        Log("lost_goods:" + resource, $"Немає місця на складах, пропало: {Defs.Resource(resource).Name.ToLowerInvariant()} {amount}", new EventPlace(where), bad: true, join: true);
 
     /// <summary>Puts goods into storages nearest to <paramref name="near"/>; returns what did not fit.</summary>
     internal int AddToStorages(string resource, int amount, Vec2 near)
@@ -1076,6 +1090,7 @@ public sealed class GameWorld
             Level = ruin.Level,
             WorkerLimit = WorkersOf(def, ruin.Level),
             StockLimit = def.StockLimit,
+            AutoLimit = def.AutoLimit,
             Hp = def.Hp,
             Site = new ConstructionSite(cost, work),
         };

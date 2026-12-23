@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 8;
+    public const int FormatVersion = 9;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -134,6 +134,14 @@ public static class SaveFile
                 // v8 (redesign R10) keeps weather fronts: the spells, the change under way and the
                 // one planned. A v7 body has the day's weather only; the loader holds it at its
                 // middle strength (ClimateSystem.OldSpell), so nothing changes here.
+                break;
+            case 8:
+                // v9 (food balance) lets farms reckon their own limit. A v8 farm keeps the number it
+                // had; the one every farm got when built (300) was nobody's choice and gives way.
+                if (root["World"]?["Buildings"] is JsonArray buildings)
+                    foreach (var b in buildings.OfType<JsonObject>())
+                        if (b["Def"]?.GetValue<string>() == "farm" && b["StockLimit"]?.GetValue<int>() == 300)
+                            b["AutoLimit"] = true;
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

@@ -116,14 +116,14 @@ public class ResearchTests
     {
         var f = new EconomyFixture(settlers: 0);
         var store = f.World.GetState(f.Store)!;
-        Assert.Equal(300, store.Storage!.Capacity);
+        Assert.Equal(400, store.Storage!.Capacity);
         f.World.CompleteResearch("masonry");
         f.World.StartUpgrade(f.Store);
         store.Upgrade!.Deliver("wood", 20);
         store.Upgrade.Deliver("stone", 40);
         store.Upgrade.AddWork(1000);
         Assert.True(f.World.CompleteUpgrade(f.Store));
-        Assert.Equal(600, store.Storage.Capacity);
+        Assert.Equal(750, store.Storage.Capacity);
 
         var farm = Build(f, "farm", new Vec2(70, 90));
         f.World.CompleteResearch("crop_rotation");

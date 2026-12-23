@@ -78,9 +78,9 @@ public class BuildingAgeingTests(ITestOutputHelper output)
         });
         var w = f.World;
         var defs = w.Defs;
-        // Farmers sow whatever the stock: with the default stock limit this test village can miss its
-        // spring sowing in year 3 and starve, with or without repairs (pre-existing, docs/STATUS.md).
-        foreach (var farm in f.Farms) w.GetState(farm)!.StockLimit = null;
+        // Food balance: three years with the farms left to themselves, nobody starves.
+        var starved = 0;
+        using var ____ = f.Sim.Events.Subscribe<SettlerDied>(e => starved += e.Cause == defs.NeedSettings.FoodNeed ? 1 : 0);
         var destroyed = new List<(long Day, string Def, string Cause)>();
         int repairs = 0, started = 0;
         var materials = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -126,6 +126,7 @@ public class BuildingAgeingTests(ITestOutputHelper output)
             $"labour on repairs {share:P1} of settler time (other building {(double)onBuilding / samples:P1}); most damaged at once {worst.Damaged} (day {worst.Day}); " +
             $"fallen: {string.Join(", ", destroyed.Select(d => $"{d.Def} day {d.Day} ({d.Cause})"))}");
 
+        Assert.Equal(0, starved);
         // Repaired in time: nothing decays, nothing even becomes damaged from wear.
         Assert.DoesNotContain(destroyed, d => d.Cause == BuildingDestroyed.Decay);
         Assert.Equal(0, worst.Damaged);

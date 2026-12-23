@@ -89,7 +89,7 @@ public sealed class SettlerSystem : ISimulationSystem
         var w = c.World;
         foreach (var (b, storage) in w.StoragesByDistance(s.Position))
         {
-            if (storage.FreeSpace < s.CargoAmount) continue;
+            if (w.RoomFor(storage, s.CargoResource!) < s.CargoAmount) continue;
             if (ReachableAccess(w, s, b.Id) is not { } access) continue;
             storage.ReserveIn(s.CargoAmount);
             s.Reservations.Add(new Reservation(ReservationKind.StorageIn) { Building = b.Id, Resource = s.CargoResource, Amount = s.CargoAmount });
@@ -247,7 +247,7 @@ public sealed class SettlerSystem : ISimulationSystem
             Wait(c, s, SettlerActivity.Waiting);
             return;
         }
-        if (!w.Storages().Any(x => x.Storage.FreeSpace >= harvest.AmountPerTrip))
+        if (!w.Storages().Any(x => w.RoomFor(x.Storage, harvest.Resource) >= harvest.AmountPerTrip))
         {
             state.Status = WorkStatus.StorageFull;
             Wait(c, s, SettlerActivity.Waiting);
@@ -286,15 +286,17 @@ public sealed class SettlerSystem : ISimulationSystem
             .Where(b => w.GetState(b.Id)?.Field is { Claimed: false } && b.Position.DistanceTo(farm.Position) <= farming.Radius)
             .OrderBy(b => b.Position.DistanceTo(farm.Position)).ThenBy(b => b.Id.Value)
             .ToList();
-        var storageFull = !w.Storages().Any(x => x.Storage.FreeSpace >= carry);
+        bool Room(string resource) => w.Storages().Any(x => w.RoomFor(x.Storage, resource) >= carry);
+        var storageFull = false;
 
         Building? target = null;
         TaskStep? work = null;
         foreach (var b in fields)
         {
             var field = w.GetState(b.Id)!.Field!;
-            if (field.Stage != FieldStage.Ripe || storageFull || ReachableAccess(w, s, b.Id) is null) continue;
+            if (field.Stage != FieldStage.Ripe || ReachableAccess(w, s, b.Id) is null) continue;
             var crop = w.Defs.Crop(field.Growing!);
+            if (!Room(crop.Resource)) { storageFull = true; continue; }
             target = b;
             work = new TaskStep(StepKind.Reap)
             {
@@ -306,6 +308,7 @@ public sealed class SettlerSystem : ISimulationSystem
         if (target is null)
         {
             var season = w.Season.Id;
+            bool? enoughFood = null;
             foreach (var b in fields)
             {
                 var field = w.GetState(b.Id)!.Field!;
@@ -313,7 +316,14 @@ public sealed class SettlerSystem : ISimulationSystem
                 var crop = w.Defs.Crop(field.Crop);
                 if (!crop.SowSeasons.Contains(season)) continue;
                 // Stock limit: no new sowing of a crop the settlement already holds enough of.
-                if (state.StockLimit is { } limit && w.StockTotal(crop.Resource) >= limit) continue;
+                // A farm left to itself sows food by what the people need until next year's harvest.
+                if (state.AutoLimit && w.Defs.FoodWorth(crop.Resource) > 0)
+                {
+                    if (enoughFood ??= FoodOutlookRules.HasEnoughSown(w)) continue;
+                }
+                else if (state.StockLimit is { } limit && w.StockTotal(crop.Resource) >= limit) continue;
+                // What the winter would kill unripe is not worth the seed.
+                if (!FoodOutlookRules.WouldRipen(w, crop)) continue;
                 target = b;
                 work = new TaskStep(StepKind.Sow)
                 {
@@ -325,8 +335,7 @@ public sealed class SettlerSystem : ISimulationSystem
         }
         if (target is null || work is null)
         {
-            state.Status = storageFull && fields.Any(b => w.GetState(b.Id)!.Field!.Stage == FieldStage.Ripe)
-                ? WorkStatus.StorageFull : WorkStatus.NoFieldWork;
+            state.Status = storageFull ? WorkStatus.StorageFull : WorkStatus.NoFieldWork;
             Wait(c, s, SettlerActivity.Waiting);
             return;
         }
@@ -409,7 +418,7 @@ public sealed class SettlerSystem : ISimulationSystem
 
         foreach (var (store, storage) in w.StoragesByDistance(building.Position))
         {
-            if (storage.FreeSpace < amount || ReachableAccess(w, s, store.Id) is not { } storeAccess) continue;
+            if (w.RoomFor(storage, resource) < amount || ReachableAccess(w, s, store.Id) is not { } storeAccess) continue;
             output.ReserveOut(resource, amount);
             storage.ReserveIn(amount);
             s.Reservations.Add(new Reservation(ReservationKind.StorageOut) { Building = building.Id, Resource = resource, Amount = amount, Buffer = BufferKind.Output });

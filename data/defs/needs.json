@@ -1,9 +1,11 @@
 {
   // Needs range 0..1 and fall by decayPerDay. Active needs (consume, visit) are acted on below
   // seekBelow; passive ones (home, coverage) rise back at the same rate while satisfied.
+  // At zero a vital need costs damagePerDay of health (its own or health's) and slows work to lackWorkSpeed.
   // Mood = weighted average of needs; work speed = minEfficiency + (1 - minEfficiency) * mood.
   "needs": [
-    { "id": "food",     "name": "Їжа",      "kind": "consume",  "decayPerDay": 0.5, "seekBelow": 0.5, "weight": 3, "vital": true },
+    { "id": "food",     "name": "Їжа",      "kind": "consume",  "decayPerDay": 0.5, "seekBelow": 0.5, "weight": 3, "vital": true,
+      "damagePerDay": 0.2, "lackWorkSpeed": 0.7 },
     { "id": "water",    "name": "Вода",     "kind": "visit",    "decayPerDay": 0.8, "seekBelow": 0.5, "weight": 3, "vital": true },
     { "id": "housing",  "name": "Житло",    "kind": "home",     "decayPerDay": 0.5, "weight": 2 },
     { "id": "warmth",   "name": "Тепло",    "kind": "consume",  "decayPerDay": 0.3, "seekBelow": 0.5, "weight": 2, "atHome": true },
@@ -12,8 +14,16 @@
     { "id": "leisure",  "name": "Дозвілля", "kind": "visit",    "decayPerDay": 0.4, "seekBelow": 0.4, "weight": 1 }
   ],
   "foodNeed": "food",
-  "health": { "damagePerDay": 0.5, "recoveryPerDay": 0.25, "recoverAbove": 0.2 },
+  "health": { "damagePerDay": 0.5, "recoveryPerDay": 0.25, "recoverAbove": 0.2, "damageSpread": 0.35 },
   "mood": { "minEfficiency": 0.5 },
+  // Will the food last until next year's harvest? harvestDelayDays: from a ripe field to bread;
+  // harvestShare: how much of a full harvest to count on (weather and late sowing take the rest);
+  // paceDays: the gatherers' pace is their last days' average; reserveDays: farms stop sowing with so
+  // much to spare; sowWarningDays: the player is told so long before it is too late to sow.
+  "outlook": { "harvestDelayDays": 2, "harvestShare": 0.75, "paceDays": 4, "reserveDays": 10, "sowWarningDays": 5 },
+  // maxMissingFood: how much of the food until next year's harvest may be missing for newcomers to
+  // come all the same, × the share of the year left for sowing (so none once it is too late to sow).
   // New settlers arrive while there are free beds, the mood is good and food is stocked.
-  "immigration": { "intervalDays": 1, "minMood": 0.6, "maxPerArrival": 2, "minFoodPerSettler": 1.5 }
+  "immigration": { "intervalDays": 1, "minMood": 0.6, "maxPerArrival": 2, "minFoodPerSettler": 1.5,
+    "maxMissingFood": 0.8 }
 }
