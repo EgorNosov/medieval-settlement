@@ -1,0 +1,51 @@
+using Settlement.Balance;
+using Xunit.Abstractions;
+
+namespace Settlement.Tests.Simulation;
+
+/// <summary>
+/// Food balance on several generated maps with threats, from the starting camp to the second year's
+/// first harvest (day 62). A few maps keep the suite quick; tools/Settlement.Balance plays dozens
+/// (docs/STATUS.md has the figures). One class per way of playing, so they run side by side.
+/// </summary>
+public abstract class FoodBalance(ITestOutputHelper output)
+{
+    private protected List<BalanceResult> Play(PlayStyle style, params ulong[] seeds)
+    {
+        var results = seeds.Select(s => BalanceRun.Play(TestData.Defs, s, style, days: 62)).ToList();
+        foreach (var r in results)
+            output.WriteLine($"{r.Style} seed {r.Seed}: {r.People} people (most {r.MostPeople}), hungry days {r.StarvedDays}, deaths {string.Join(" ", r.Deaths)}");
+        return results;
+    }
+}
+
+public class CarefulPlayerTests(ITestOutputHelper output) : FoodBalance(output)
+{
+    [Fact]
+    public void AVillageGrowsAndComesThroughTheWinterAndTheSpring()
+    {
+        var games = Play(PlayStyle.Careful, 102, 107, 9);
+        Assert.All(games, g => Assert.True(g.People >= 20, $"seed {g.Seed}: {g.People}"));
+        Assert.All(games, g => Assert.True(g.FoodWorkShare < 0.4, $"seed {g.Seed}: {g.FoodWorkShare:0%} make food"));
+    }
+}
+
+public class SlowPlayerTests(ITestOutputHelper output) : FoodBalance(output)
+{
+    [Fact]
+    public void APlayerWhoActsRarelyHasASmallerVillageThatLives() =>
+        Assert.All(Play(PlayStyle.Slow, 102, 107, 9), g => Assert.True(g.People >= 8, $"seed {g.Seed}: {g.People}"));
+}
+
+public class CarelessPlayerTests(ITestOutputHelper output) : FoodBalance(output)
+{
+    /// <summary>Not watching the food costs lives, yet hunger leaves time to do something about it.</summary>
+    [Fact]
+    public void HungerPunishesButDoesNotWipeOutAVillageInThreeDays()
+    {
+        var games = Play(PlayStyle.Careless, 102, 107, 9);
+        Assert.Contains(games, g => g.Starved > 0);
+        foreach (var g in games)
+            if (g.AliveAfterHunger(3) is { } alive) Assert.True(alive >= 0.5, $"seed {g.Seed}: {alive:0%} alive after three days");
+    }
+}

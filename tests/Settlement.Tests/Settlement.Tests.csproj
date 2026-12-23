@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\Settlement.Core\Settlement.Core.csproj" />
     <ProjectReference Include="..\..\src\Settlement.Simulation\Settlement.Simulation.csproj" />
     <ProjectReference Include="..\..\src\Settlement.Presentation\Settlement.Presentation.csproj" />
+    <ProjectReference Include="..\..\tools\Settlement.Balance\Settlement.Balance.csproj" />
   </ItemGroup>
 
 </Project>
