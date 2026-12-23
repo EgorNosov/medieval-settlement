@@ -9,6 +9,16 @@ public readonly record struct PanelsShown(bool Side, bool Pinned, bool Selection
 /// </summary>
 public static class PanelLayout
 {
+    /// <summary>The least screen, in interface pixels, that all panels fit into.</summary>
+    public const double LeastWidth = 1024, LeastHeight = 576;
+
+    /// <summary>
+    /// Scale of the interface in a window: the one the player chose, or less when the panels would
+    /// not fit at it (stage R12g).
+    /// </summary>
+    public static double Scale(double chosen, double width, double height) =>
+        width <= 0 || height <= 0 ? chosen : Math.Min(chosen, Math.Max(0.5, Math.Min(width / LeastWidth, height / LeastHeight)));
+
     /// <param name="width">Width of the screen in interface pixels.</param>
     /// <param name="side">Width of the open side panel, null = none open; likewise the others.</param>
     /// <param name="sideNewer">The side panel was opened after the present selection was made.</param>

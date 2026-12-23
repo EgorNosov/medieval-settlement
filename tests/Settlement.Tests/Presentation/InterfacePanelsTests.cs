@@ -136,6 +136,16 @@ public class InterfacePanelsTests
                         }
     }
 
+    [Theory]
+    [InlineData(1.0, 1280, 720, 1.0)]
+    [InlineData(1.25, 1280, 720, 1.25)]
+    [InlineData(1.5, 1280, 720, 1.25)] // 853 pixels would be too few for the panels
+    [InlineData(1.5, 1600, 900, 1.5)]
+    [InlineData(1.0, 800, 600, 0.78125)]
+    [InlineData(1.5, 0, 0, 1.5)] // minimized
+    public void TheInterfaceIsNeverScaledBeyondWhatFitsTheWindow(double chosen, double width, double height, double expected) =>
+        Assert.Equal(expected, PanelLayout.Scale(chosen, width, height), 6);
+
     [Fact]
     public void ThePinnedPanelGivesWayFirst()
     {

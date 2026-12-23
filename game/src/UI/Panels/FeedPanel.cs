@@ -44,12 +44,16 @@ public sealed partial class FeedPanel : HudPanel
         }
     }
 
+    /// <summary>The mouse is over a line.</summary>
+    public bool Held => _lines.Any(b => b.IsVisibleInTree() && b.IsHovered());
+
     public override void Bind() => Feed.Clear();
 
     public override void _Process(double delta)
     {
         if (Sim is null) return;
-        Feed.Advance(delta);
+        // Under the mouse the lines stay: none goes away or moves up just as it is clicked.
+        if (!Held) Feed.Advance(delta);
         Refresh();
     }
 

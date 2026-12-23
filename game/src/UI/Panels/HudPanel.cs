@@ -41,7 +41,7 @@ public abstract partial class HudPanel : PanelContainer
     protected FitScroll? Scroll { get; set; }
 
     /// <summary>Keeps the whole panel within a height: what does not fit scrolls.</summary>
-    public void LimitHeight(float height)
+    public virtual void LimitHeight(float height)
     {
         if (Scroll is null) return;
         var rest = GetCombinedMinimumSize().Y - Scroll.CustomMinimumSize.Y;

@@ -104,6 +104,8 @@ public partial class Hud : CanvasLayer
     public Label InfoTitle => _selection.TitleLabel;
     /// <summary>All words of the selection panel, folded sections too.</summary>
     public string InfoText => _selection.Info?.AllText ?? "";
+    /// <summary>Height of all words of the selection panel, scrolled out of sight or not.</summary>
+    public float InfoWordsHeight => _selection.WordsHeight;
     public PinnedPanel Pinned => _pinned;
     public FeedPanel Feed => _feed;
     public ResourcePanel ResourcePanel => _resource;
@@ -384,6 +386,18 @@ public partial class Hud : CanvasLayer
         RefreshSide();
         Arrange();
     }
+
+    /// <summary>Opens a side panel by its key, null closes the open one (for the automated test).</summary>
+    public void OpenSide(string? key)
+    {
+        if (key == "resource") _resource.Choose(_shell.Sim.World.Defs.Resources[0].Id);
+        _open = key is null ? null : _side[key];
+        _sideNewer = true;
+        RefreshSide();
+        Arrange();
+    }
+
+    public string SideName(string key) => _side[key].Name;
 
     private void Open(SidePanel panel)
     {

@@ -55,14 +55,18 @@ public partial class AutoTest : Node
     {
         try
         {
-            await CheckScrolling();
-            await Steps();
+            if (OS.GetCmdlineUserArgs().Contains("--panels")) await PanelTour();
+            else
+            {
+                await CheckScrolling();
+                await Steps();
+                Check("the panels were looked over in the pictures", _panelLooks > 30, $"{_panelLooks}");
+            }
         }
         catch (Exception ex)
         {
             Fail("exception", ex.ToString());
         }
-        Check("the panels were looked over in the pictures", _panelLooks > 30, $"{_panelLooks}");
         GD.Print($"AUTOTEST RESULT: {_passed} passed, {_failed} failed");
         GetTree().Quit(_failed == 0 ? 0 : 1);
     }
@@ -449,7 +453,8 @@ public partial class AutoTest : Node
         Check("harvested wood arrives in storage", harvested, $"{afterBuild} -> {world.StockTotal("wood")}");
         await CheckPeoplePoses(world, cutter.Id);
         await Frames(15);
-        Check("HUD shows stock and population", world.Defs.Resources.All(r => _main.Hud.Stock(r.Id).Text == world.StockTotal(r.Id).ToString())
+        // The game runs and the panel follows a fifth of a second behind: a delivery may fall in between.
+        Check("HUD shows stock and population", await WaitFor(() => world.Defs.Resources.All(r => _main.Hud.Stock(r.Id).Text == world.StockTotal(r.Id).ToString()), 5)
             && _main.Hud.Stock("wood").Hint.StartsWith("Дерево: ") && _main.Hud.StoreLabel.Text.StartsWith("Склад: ") && _main.Hud.SummaryLabel.Text.Contains($"Мешканці: {world.SettlerCount}"),
             $"{_main.Hud.Stock("wood")} {_main.Hud.StoreLabel.Text} {_main.Hud.SummaryLabel.Text}");
         var depleted = await WaitFor(() => _main.WorldView.CellUpdates > 0, 60);
@@ -1047,6 +1052,13 @@ public partial class AutoTest : Node
         await TapKey(Key.F9);
         if (world.Enemies.FirstOrDefault() is not { } wolf) return;
         var raidLine = hud.Feed.Feed.Items.ToList().FindIndex(m => m.Text.Contains("вовча зграя"));
+        // Lines go by real time and the test is slow: point at the line first, then all of them stay.
+        await MoveScreen(GetViewport().GetFinalTransform() * hud.Buttons[$"feed:{Math.Max(0, raidLine)}"].GetGlobalRect().GetCenter());
+        await Frames(2);
+        var left = hud.Feed.Feed.Items.Select(m => m.SecondsLeft).ToList();
+        await Frames(5);
+        Check("lines under the mouse do not run out", hud.Feed.Held && hud.Feed.Feed.Items.Select(m => m.SecondsLeft).SequenceEqual(left), $"{hud.Feed.Held}, {left.Count} lines");
+        raidLine = hud.Feed.Feed.Items.ToList().FindIndex(m => m.Text.Contains("вовча зграя"));
         await ClickButton($"feed:{Math.Max(0, raidLine)}");
         await Frames(3);
         Check("a click on the message shows the place and takes the line away", !hud.FeedText.Contains("вовча зграя")
@@ -2101,14 +2113,14 @@ public partial class AutoTest : Node
     private async Task CheckPanels(GameWorld world, BuildingId shed)
     {
         var hud = _main.Hud;
-        var low = hud.InfoPanel.Size.Y;
+        var low = hud.InfoWordsHeight; // the panel itself may have all its height already
         await ClickButton("fold:about");
         await Frames(3);
-        var high = hud.InfoPanel.Size.Y;
+        var high = hud.InfoWordsHeight;
         Check("a section unfolds", high > low + 20, $"{low:0} -> {high:0}");
         await ClickButton("fold:about");
         await Frames(3);
-        Check("and folds again", Math.Abs(hud.InfoPanel.Size.Y - low) < 1, $"{hud.InfoPanel.Size.Y:0}");
+        Check("and folds again", Math.Abs(hud.InfoWordsHeight - low) < 1, $"{hud.InfoWordsHeight:0}");
 
         await ClickButton("pin");
         var store = world.Storages().First().Building;
@@ -2892,6 +2904,24 @@ public partial class AutoTest : Node
         return null;
     }
 
+    /// <summary>In a small window a panel may cover the place: a player would move the map.</summary>
+    private async Task BringFromUnderPanels(Vec2 place)
+    {
+        bool Covered(Vector2 at) => _main.Hud.OpenPanels.Any(p => p.GetGlobalRect().Grow(20).HasPoint(at));
+        // The point of the canvas where the interface lies, not of the map.
+        var screen = GetViewport().GetVisibleRect().Size;
+        var now = GetViewport().GetFinalTransform().AffineInverse() * _main.Tools.WorldToScreen(place);
+        if (!Covered(now)) return;
+        foreach (var share in new[] { 0.5f, 0.35f, 0.65f, 0.2f, 0.12f, 0.8f, 0.9f })
+        {
+            var free = new Vector2(screen.X * share, screen.Y * 0.45f);
+            if (Covered(free)) continue;
+            _main.Camera.CenterOn(Bridge.Units.ToScreen(place) + (screen / 2 - free) / _main.Camera.Zoom);
+            await Frames(3);
+            return;
+        }
+    }
+
     /// <summary>A walkable point near a spot, roughly the given distance away, off buildings and roads.</summary>
     private static Vec2 SpotNear(GameWorld world, Vec2 centre, double distance)
     {
@@ -2918,6 +2948,7 @@ public partial class AutoTest : Node
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
+            await BringFromUnderPanels(building.Position);
             await ClickWorld(SpotAwayFromSettlers(world, building.Position));
             await Frames(15);
             if (_main.Tools.Selected == building.Id) return;
@@ -3426,10 +3457,10 @@ public partial class AutoTest : Node
         for (var i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    private async Task Shot(string name)
+    private async Task Shot(string name, bool look = true)
     {
         await Frames(2);
-        CheckPanelRoom(name);
+        if (look) CheckPanelRoom(name);
         if (DisplayServer.GetName() == "headless") return;
         var image = GetViewport().GetTexture().GetImage();
         image.SavePng(Path.Combine(_shotsDir, name + ".png"));

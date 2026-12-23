@@ -37,6 +37,14 @@ public sealed partial class SettingsScreen : VBoxContainer
     /// <summary>All lines of all tabs, "name: value".</summary>
     public string Text => string.Join("\n", _rows.Select(r => $"{r.Name}: {r.Value(_prefs)}"));
     public string Note => _note.Text;
+    /// <summary>Said when the window is too small for the chosen scale (<see cref="PanelLayout.Scale"/>).</summary>
+    private string ScaleNote(GameSettings s)
+    {
+        var size = GetWindow().Size;
+        var real = PanelLayout.Scale(s.UiScale, size.X, size.Y);
+        return real < s.UiScale - 0.005 ? $" (у цьому вікні {real * 100:0}%)" : "";
+    }
+
     /// <summary>A key is being chosen: the next one pressed is taken.</summary>
     public bool WaitsForKey => _waiting is not null;
     /// <summary>The tab a button is on.</summary>
@@ -69,7 +77,7 @@ public sealed partial class SettingsScreen : VBoxContainer
             p => p.LightningFlash = GameSettings.Next(GameSettings.LightningChoices, p.LightningFlash));
 
         var look = AddPage("interface", "Інтерфейс");
-        AddRow(look, "uiscale", "Масштаб інтерфейсу", p => $"{p.UiScale * 100:0}%", p => p.UiScale = GameSettings.Next(GameSettings.UiScaleChoices, p.UiScale));
+        AddRow(look, "uiscale", "Масштаб інтерфейсу", p => $"{p.UiScale * 100:0}%{ScaleNote(p)}", p => p.UiScale = GameSettings.Next(GameSettings.UiScaleChoices, p.UiScale));
         AddRow(look, "minimap", "Мінікарта", p => p.Minimap ? "показувати" : "ні", p => p.Minimap = !p.Minimap);
 
         var controls = AddPage("controls", "Керування");

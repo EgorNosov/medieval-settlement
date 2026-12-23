@@ -57,7 +57,10 @@ public sealed partial class TopBar : HudPanel
         topRow.AddChild(new VSeparator());
         _summary = AddLabel(topRow, "");
         _summary.Name = "Summary";
-        topRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        // In a narrow window its end gives way to dots; the hint has all of it.
+        _summary.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _summary.ClipText = true;
+        _summary.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _windArrow = new WindArrow(22) { Name = "WindArrow", TooltipText = "Куди дме вітер" };
         topRow.AddChild(_windArrow);
         AddButton(topRow, "weather", "Погода", () => PanelRequested?.Invoke("weather"), "Погода, вітер і їхній вплив");
@@ -221,7 +224,7 @@ public sealed partial class TopBar : HudPanel
         var mood = w.SettlerCount > 0 ? w.Settlers.Average(s => s.Mood) : 0;
         _summary.Text = $"Мешканці: {w.SettlerCount}   Їжа: {w.StockValueFor(food):0} (≈{days:0.#} дн.)   Настрій: {mood * 100:0}%"
                         + (w.Famine ? "   ГОЛОД!" : "");
-        _summary.TooltipText = $"Працюють: {working}\nБез житла: {homeless}";
+        _summary.TooltipText = $"{_summary.Text}\nПрацюють: {working}\nБез житла: {homeless}";
         _summary.MouseFilter = MouseFilterEnum.Pass;
         _summary.AddThemeColorOverride("font_color", w.Famine ? Shell.Art.Bad : Shell.Art.Ink);
     }

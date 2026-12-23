@@ -28,6 +28,7 @@ public partial class Bench : Node
 
     private async Task Run()
     {
+        GD.Print($"BENCH on {RenderingServer.GetVideoAdapterName()} ({RenderingServer.GetVideoAdapterVendor()}), window {GetWindow().Size}");
         await Frames(5);
         _main.StartNewGame(777, creative: true);
         var sim = _main.Sim;
@@ -102,6 +103,18 @@ public partial class Bench : Node
         await Measure("close (zoom 1)");
 
         var wv = _main.WorldView;
+        // --compare-only (stage R12g): the plain frame at four zooms; the same block in an older version
+        // tells whether a stage made the frame longer.
+        if (OS.GetCmdlineUserArgs().Contains("--compare-only"))
+        {
+            foreach (var (view, zoom) in new[] { ("near", 2f), ("close", 1f), ("far", 0.5f), ("whole map", _main.Camera.MinZoom) })
+            {
+                _main.Camera.Zoom = new Vector2(zoom, zoom);
+                await Measure($"compare {view}", 60);
+            }
+            GetTree().Quit(0);
+            return;
+        }
         // --quality-only (stage R12e): the levels in turn, close, near and over the whole map; two rounds,
         // and the interface shown against hidden.
         if (OS.GetCmdlineUserArgs().Contains("--quality-only"))
@@ -209,16 +222,16 @@ public partial class Bench : Node
                 {
                     wv.SetSelected(null);
                     for (var i = 0; i < 400 && view.Open > 0; i++) await Frames(1);
-                    closed += await Measure($"rooms {def} x{zoom:0.0} closed");
+                    closed += await Measure($"rooms {def} x{zoom:0.0} closed", 60);
                     wv.SetSelected(b.Id);
                     for (var i = 0; i < 400 && view.Open < 1; i++) await Frames(1);
                     var before = view.Rebuilds;
-                    open += await Measure($"rooms {def} x{zoom:0.0} open");
+                    open += await Measure($"rooms {def} x{zoom:0.0} open", 60);
                     rebuilt += view.Rebuilds - before;
                     if (view.Walk is not null) walks++;
                 }
                 GD.Print($"BENCH rooms {def} x{zoom:0.0}: closed {closed / 2:0.00} ms, open {open / 2:0.00} ms ({(open / closed - 1) * 100:+0.0;-0.0} %), "
-                    + $"{view.FaceCount(Settlement.Presentation.Buildings.FaceKind.Furniture)} faces, {view.People.Count} people, {rebuilt} rebuilds in 660 frames, somebody walking {walks}/2");
+                    + $"{view.FaceCount(Settlement.Presentation.Buildings.FaceKind.Furniture)} faces, {view.People.Count} people, {rebuilt} rebuilds in 180 frames, somebody walking {walks}/2");
                 wv.SetSelected(null);
             }
             // What building an opened room anew costs: its first and every later time.

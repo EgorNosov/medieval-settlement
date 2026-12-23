@@ -21,6 +21,8 @@ public sealed partial class SelectionPanel : HudPanel
 
     private Label _title = null!;
     private InfoView _view = null!;
+    private VBoxContainer _body = null!;
+    private FitScroll _words = null!;
     private Control _labour = null!;
     private Label _priority = null!, _workers = null!, _limit = null!;
     private HBoxContainer _ruinButtons = null!;
@@ -43,6 +45,7 @@ public sealed partial class SelectionPanel : HudPanel
 
     public Label TitleLabel => _title;
     public PanelInfo? Info => _view.Info;
+    public float WordsHeight => _view.GetCombinedMinimumSize().Y;
 
     /// <summary>Something that exists is selected. The HUD decides whether there is room to show it.</summary>
     public bool HasTarget { get; private set; }
@@ -67,9 +70,14 @@ public sealed partial class SelectionPanel : HudPanel
         // A fixed width with wrapped lines: the panel does not jump sideways (and move its
         // buttons) when a longer line appears.
         _view = new InfoView(Shell, TextWidth, named: true);
+        // The words scroll alone, so the buttons under them stay in sight; when even the buttons do
+        // not fit (a small window, a large interface) all of it scrolls.
         Scroll = new FitScroll();
         info.AddChild(Scroll);
-        Scroll.Hold(_view);
+        info = _body = new VBoxContainer();
+        _words = new FitScroll();
+        info.AddChild(_words);
+        _words.Hold(_view);
         var labour = new GridContainer { Columns = 4, Name = "Labour" };
         labour.AddThemeConstantOverride("h_separation", 6);
         info.AddChild(labour);
@@ -151,6 +159,18 @@ public sealed partial class SelectionPanel : HudPanel
                 RequestRefresh();
             });
         }
+        Scroll.Hold(_body);
+    }
+
+    /// <summary>Least height the words are left with before the buttons scroll too.</summary>
+    private const float LeastWords = 100;
+
+    public override void LimitHeight(float height)
+    {
+        var frame = GetCombinedMinimumSize().Y - Scroll!.CustomMinimumSize.Y;
+        var buttons = _body.GetCombinedMinimumSize().Y - _words.CustomMinimumSize.Y;
+        _words.Limit = Math.Max(LeastWords, height - frame - buttons);
+        Scroll.Limit = Math.Max(60, height - frame);
     }
 
     /// <summary>"Words − value +"; returns the label of the value.</summary>

@@ -99,6 +99,7 @@ public partial class Main : Node2D
         _hint = new ScreenHint { Name = "Hint" };
         AddChild(_hint);
         Camera.MakeCurrent();
+        GetWindow().SizeChanged += ApplyUiScale;
 
         Hud.NewMapRequested += () => StartNewGame(NewRandomSeed(), Sim.World.Creative.Enabled, Sim.World.PlayerRace);
         Hud.MenuRequested += OpenGameMenu;
@@ -213,12 +214,19 @@ public partial class Main : Node2D
         if (!_wasPaused) Sim.Clock.Resume();
     }
 
+    /// <summary>The chosen interface scale, or the largest at which the panels fit the window.</summary>
+    public void ApplyUiScale()
+    {
+        var size = GetWindow().Size;
+        GetTree().Root.ContentScaleFactor = (float)PanelLayout.Scale(Settings.UiScale, size.X, size.Y);
+    }
+
     private void ApplySettings(GameSettings s)
     {
         var fullscreen = DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
         if (s.Fullscreen != fullscreen)
             DisplayServer.WindowSetMode(s.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
-        GetTree().Root.ContentScaleFactor = s.UiScale;
+        ApplyUiScale();
         Camera.PanSpeed = s.CameraSpeed;
         InputActions.Apply(_keys);
         Hud.MinimapShown = s.Minimap;
