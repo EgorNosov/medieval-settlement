@@ -397,22 +397,36 @@ public partial class AutoTest
         Check("the army and the ally are on the road", world.AwayCount == march.People.Count && march.People.Count > 0 && march.Allies.Count == 1 && march.Aim == CampaignAim.Tribute && hud.Diplomacy.CampaignText.Contains("Ваш похід"), hud.Diplomacy.CampaignText);
         await Shot("36u_on_the_march");
         var town = foe.Towns.First(t => t.Name == march.Town);
-        await StepUntil(() => !world.Diplomacy.Embassies.Contains(march), day * 12);
+        await StepUntil(() => { Fill("bread", 30); return !world.Diplomacy.Embassies.Contains(march); }, day * 12); // no feast in a famine
         await Frames(18);
         Check("the town is taken and pays tribute", world.Diplomacy.Battles is [{ Won: true, Tribute: true }] && town.TributeUntil > 0 && hud.Diplomacy.CampaignText.Contains("Останні битви"), hud.Diplomacy.CampaignText);
         await Shot("36v_report");
+        Check("the settlement feasts the victory", world.EventLog.Any(e => e.Text.Contains("Поселення святкує")) && hud.SummaryLabel.Text.Contains("(свято)"), hud.SummaryLabel.Text);
 
         // The capital, held by very few: the faction is no more.
-        foe.Strength = 3;
+        (foe.Strength, foe.Capital.Population, town.WatchUntil) = (3, 10, world.Day + 10);
         Fill("bread", 90);
         foreach (var s in world.Settlers) s.Health = 1;
         await ClickButton("dip:about");
         await ClickButton("dip:campaign");
+        await ClickButton($"dip:town{foe.Towns.IndexOf(town)}");
+        await Frames(18);
+        Check("a plundered town is known to keep watch", hud.Diplomacy.CampaignText.Contains("насторожі"), hud.Diplomacy.CampaignText);
         await ClickButton($"dip:town{foe.Towns.IndexOf(foe.Capital)}");
         await Frames(18);
         await Shot("36w_capital");
-        await ClickButton("dip:march");
+        // The window refreshes while the button is held down: the click must not be lost.
+        var march2 = hud.Buttons["dip:march"];
+        var at = GetViewport().GetFinalTransform() * march2.GetGlobalRect().GetCenter();
+        await MoveScreen(at);
+        Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = true, ButtonMask = MouseButtonMask.Left });
+        await Frames(1);
+        hud.Diplomacy.Refresh();
+        await Frames(1);
+        Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = false });
+        await Frames(3);
         await Step();
+        Check("a click is not lost when the window refreshes under it", world.Diplomacy.Embassies.Any(e => e.Campaign), hud.Diplomacy.CampaignText);
         await StepUntil(() => world.Diplomacy.Fallen.Count > 0, day * 8);
         await Frames(18);
         Check("with its capital the faction falls", world.Diplomacy.Get(foe.Id) is null && !hud.Buttons.ContainsKey($"dip:f:{foe.Id}") && hud.Diplomacy.Selected is not null, $"{world.Diplomacy.Fallen.Count}; {hud.Diplomacy.CampaignText}");
@@ -421,6 +435,16 @@ public partial class AutoTest
         await Shot("36x_fallen");
         await StepUntil(() => world.Diplomacy.Embassies.Count == 0, day * 8);
         Check("the soldiers come home", world.AwayCount == 0);
+
+        // The kinsmen of the fallen are seen on the road; they are not let onto the map here.
+        (world.ThreatsEnabled, world.Diplomacy.Find(foe.Id)!.RevengeDay) = (true, world.Day);
+        await StepUntil(() => world.Diplomacy.Journeys.Any(j => j.Faction == foe.Id), day * 2);
+        await Frames(18);
+        var avengers = world.Diplomacy.Journeys.FirstOrDefault(j => j.Faction == foe.Id);
+        Check("avengers set out from the ruins", avengers is not null && Settlement.Presentation.Interface.FactionWords.March(world, avengers, world.Day).Contains("Месники"));
+        await Shot("36y_avengers");
+        world.Diplomacy.Journeys.RemoveAll(j => j.Faction == foe.Id);
+        world.ThreatsEnabled = false;
         await ClickButton("diplomacy");
     }
 }

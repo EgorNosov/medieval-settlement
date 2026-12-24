@@ -10,7 +10,7 @@ public sealed record BalanceDay(long Day, string Season, int People, int Starvin
     int Berries, int Firewood, int Wood, int Stone, int Fields, int FoodWorkers, int FreeSpace, FoodOutlook Outlook);
 
 /// <summary>One game played by a scripted player.</summary>
-public sealed record BalanceResult(string Style, ulong Seed, IReadOnlyList<BalanceDay> Days, IReadOnlyDictionary<string, int> Deaths)
+public sealed record BalanceResult(string Style, ulong Seed, IReadOnlyList<BalanceDay> Days, IReadOnlyDictionary<string, int> Deaths, WarTally War, IReadOnlyList<string> Battles)
 {
     public int People => Days[^1].People;
     public int MostPeople => Days.Max(d => d.People);
@@ -51,6 +51,8 @@ public static class BalanceRun
         var need = defs.NeedSettings.FoodNeed;
         var food = defs.NeedIndex(need);
         var log = new List<BalanceDay>();
+        var war = new WarTally();
+        var battles = new List<string>();
         for (var day = 0; day < days && (day == 0 || w.SettlerCount > 0); day++)
         {
             player.Plan();
@@ -61,9 +63,10 @@ public static class BalanceRun
                 w.Buildings.Count(b => b.DefId == "field"),
                 w.Buildings.Where(b => b.DefId is "farm" or "mill" or "bakery" or "gatherer").Sum(b => w.GetState(b.Id)!.Workers.Count),
                 w.StorageCapacityTotal - w.StorageUsedTotal, FoodOutlookRules.Of(w)));
+            WarPlayer.Count(w, war, battles);
             eachDay?.Invoke(sim);
         }
-        return new BalanceResult(style.Name, seed, log, deaths);
+        return new BalanceResult(style.Name, seed, log, deaths, war, battles);
     }
 
     /// <summary>The given definitions with the starting food and wood times a factor (a poor or a rich start).</summary>

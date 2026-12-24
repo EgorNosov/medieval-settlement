@@ -50,3 +50,17 @@ public class CarelessPlayerTests(ITestOutputHelper output) : FoodBalance(output)
             if (g.AliveAfterHunger(3) is { } alive) Assert.True(alive >= 0.5, $"seed {g.Seed}: {alive:0%} alive after three days");
     }
 }
+
+public class RaiderPlayerTests(ITestOutputHelper output) : FoodBalance(output)
+{
+    /// <summary>War is a way to live, not the best one: a soldier on the march brings less than a worker at home makes, and no faction falls to a young village.</summary>
+    [Fact]
+    public void PlunderDoesNotPayBetterThanWork()
+    {
+        var games = Play(PlayStyle.Raider, 1, 5);
+        Assert.All(games, g => Assert.True(g.War.Won > 0, $"seed {g.Seed}: no town taken"));
+        Assert.All(games, g => Assert.True(g.War.LootPerDayAway < g.War.MadePerPersonDay, $"seed {g.Seed}: loot {g.War.LootPerDayAway:0.0}, work {g.War.MadePerPersonDay:0.0}"));
+        Assert.All(games, g => Assert.Equal(0, g.War.Fallen));
+        Assert.All(games, g => Assert.True(g.People >= 8, $"seed {g.Seed}: {g.People}"));
+    }
+}

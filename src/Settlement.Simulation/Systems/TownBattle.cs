@@ -39,9 +39,10 @@ internal static class TownBattle
         {
             var draw = rng.NextDouble();
             if (draw >= hit) continue;
-            if (draw >= hit / 2 && x.Health > s.Wound)
+            var last = report.Won && e.People.Count == 1; // somebody is left to take the town
+            if (last || draw >= hit / 2 && x.Health > s.Wound)
             {
-                x.Health -= s.Wound;
+                x.Health = Math.Max(last ? 0.1 : 0, x.Health - s.Wound);
                 x.HarmCause = d.WarEnemy;
                 report.Wounded.Add(x.Name);
                 continue;
@@ -63,6 +64,7 @@ internal static class TownBattle
 
         w.Diplomacy.Battles.Add(report);
         while (w.Diplomacy.Battles.Count > s.ReportsKept) w.Diplomacy.Battles.RemoveAt(0);
+        e.Victory = report.Won;
         var losses = $" Полягло: {report.Dead.Count}, поранено: {report.Wounded.Count}.";
         if (report.Won) Take(c, e, f, town, report, own / Math.Max(1e-9, own + allied), rng, losses);
         else w.Log(LogEntry.Battle, $"Штурм відбито: {town.Name} встояв ({DiplomacyRules.Name(w, f.Id)})." + losses, bad: true, major: true);
@@ -100,6 +102,7 @@ internal static class TownBattle
                 room -= Math.Max(0, taken);
             }
             town.Population *= 1 - s.TownLoss;
+            town.WatchUntil = w.Day + s.WatchDays;
         }
         report.Loot = new SortedDictionary<string, int>(e.Loot, StringComparer.Ordinal);
         w.Log(LogEntry.Battle, $"Перемога! {town.Name} взято ({DiplomacyRules.Name(w, f.Id)})." + losses

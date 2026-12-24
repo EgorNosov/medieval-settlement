@@ -312,6 +312,7 @@ public sealed partial class SelectionPanel : HudPanel
         Buttons["upgrade"].Visible = false;
         Buttons["crop_next"].Visible = false;
         Buttons["limit_auto"].Visible = false;
+        Buttons["replant"].Visible = false;
         _trainButtons.Visible = false;
         _soldierButtons.Visible = soldier;
     }

@@ -31,7 +31,7 @@ public sealed class DiplomacySystem : ISimulationSystem
     {
         var w = c.World;
         var state = w.Diplomacy;
-        if (!w.Defs.Diplomacy.Enabled || state.Factions.Count == 0 || state.LastDay == w.Day) return;
+        if (!w.Defs.Diplomacy.Enabled || state.Factions.Count == 0 && state.Journeys.Count == 0 && state.Fallen.All(f => f.RevengeDay == 0) || state.LastDay == w.Day) return;
         state.LastDay = w.Day;
         if (w.Day == 0) return;
 
@@ -43,6 +43,7 @@ public sealed class DiplomacySystem : ISimulationSystem
         changed |= Requests(c, rng);
         changed |= Offers(c, rng);
         changed |= Wars(c, rng);
+        changed |= Revenge(w);
         if (changed) c.Events.Publish(new DiplomacyChanged());
     }
 
@@ -202,7 +203,7 @@ public sealed class DiplomacySystem : ISimulationSystem
         foreach (var j in w.Diplomacy.Journeys.Where(j => j.ArrivesDay <= w.Day && j.Kind != PartyKind.Caravan).ToList())
         {
             w.Diplomacy.Journeys.Remove(j);
-            if (w.Diplomacy.Get(j.Faction) is not { } f) continue;
+            if (w.Diplomacy.Find(j.Faction) is not { } f) continue;
             if (j.AgainstPlayer) changed |= StartWarBand(c, f, j);
             else if (j.ToPlayer)
             {
@@ -353,11 +354,33 @@ public sealed class DiplomacySystem : ISimulationSystem
         return changed;
     }
 
+    /// <summary>Kinsmen of a faction whose capital the player took set out from its ruins, once.</summary>
+    private static bool Revenge(GameWorld w)
+    {
+        var changed = false;
+        foreach (var f in w.Diplomacy.Fallen.Where(f => f.RevengeDay > 0 && f.RevengeDay <= w.Day))
+        {
+            f.RevengeDay = 0;
+            var count = CampaignRules.Avengers(w, f);
+            if (!w.ThreatsEnabled || count == 0) continue;
+            var days = WorldMapRules.DaysToPlayer(w, f.Capital);
+            w.Diplomacy.Journeys.Add(new Journey
+            {
+                Faction = f.Id, Kind = PartyKind.Band, Count = count, From = f.Capital.Position, To = WorldMapRules.PlayerPlace(w.Defs), ToPlayer = true,
+                StartDay = w.Day, ArrivesDay = w.Day + days,
+            });
+            w.Log(LogEntry.Diplomacy, $"Чутки: родичі полеглих ({DiplomacyRules.Name(w, f.Id)}) ідуть мститися. Днів дороги: {days}, їх {count}.", DiplomacyRules.RoadPlace(w, f.Id), bad: true, major: true);
+            changed = true;
+        }
+        return changed;
+    }
+
     /// <summary>A war band reaches the settlement by its faction's road.</summary>
     private static bool StartWarBand(SimContext c, Faction f, Journey j)
     {
         var w = c.World;
         var horde = j.Kind == PartyKind.Band;
+        var avengers = w.Diplomacy.Get(f.Id) is null;
         if ((f.Stance != Stance.War && !horde) || !w.ThreatsEnabled || !w.Buildings.Any()) return false; // nobody to fight: it goes home
         var heart = w.SettlementHeart();
         var region = w.Nav.RegionOf(heart);
@@ -369,11 +392,11 @@ public sealed class DiplomacySystem : ISimulationSystem
             w.Diplomacy.Journeys.Add(j);
             return false;
         }
-        var warrior = horde ? w.Defs.Diplomacy.Deals.HordeEnemy : w.Defs.Diplomacy.WarEnemy;
+        var warrior = horde && !avengers ? w.Defs.Diplomacy.Deals.HordeEnemy : w.Defs.Diplomacy.WarEnemy;
         var raid = w.StartRaid(LogEntry.War + f.Id, warrior, at, j.Count, c.Tick * c.Dt, f.Id);
         foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));
         c.Events.Publish(new RaidArrived(raid.Id, raid.EventId, warrior, j.Count));
-        w.Log(raid.EventId, $"Загін «{DiplomacyRules.Name(w, f.Id)}» іде на поселення!", new EventPlace(at, Raid: raid.Id), bad: true);
+        w.Log(raid.EventId, avengers ? $"Месники йдуть на поселення ({DiplomacyRules.Name(w, f.Id)})!" : $"Загін «{DiplomacyRules.Name(w, f.Id)}» іде на поселення!", new EventPlace(at, Raid: raid.Id), bad: true);
         return true;
     }
 }

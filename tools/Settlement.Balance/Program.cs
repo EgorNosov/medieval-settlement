@@ -5,7 +5,7 @@ using Settlement.Core.Defs;
 
 // Balance check: plays many games by script and prints how the settlements fare.
 //   dotnet run -c Release --project tools/Settlement.Balance -- [--styles=careful,slow] [--seeds=1-40]
-//     [--days=62] [--start=1] [--soil=1] [--peaceful] [--difficulty=hard] [--csv=<file>] [--defs=<folder>]
+//     [--days=62] [--start=1] [--soil=1] [--peaceful] [--difficulty=hard] [--csv=<file>] [--battles] [--defs=<folder>]
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var options = args.Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(a => a[0], a => a.Length > 1 ? a[1] : "true");
 string Option(string name, string otherwise) => options.GetValueOrDefault(name, otherwise);
@@ -32,6 +32,16 @@ foreach (var style in styles)
     Console.WriteLine($"{style.Name,-9} {r.Count,3}  {r.Count(x => x.People == 0),4} {r.Count(x => x.People is > 0 and < 8),3} {r.Count(x => x.People >= 8),4} {r.Count(x => x.People >= 20),4}  "
         + $"{Median(r.Select(x => (double)x.MostPeople)),4:0} {Median(r.Select(x => (double)x.TotalDeaths)),6:0.#} {Median(r.Select(x => (double)x.Starved)),7:0.#} {Median(r.Select(x => (double)x.StarvedDays)),9:0.#} "
         + $"{(after.Count == 0 ? "-" : $"{Median(after):0%} ({after.Count})"),10} {r.Average(x => x.FoodWorkShare),9:0%}  {string.Join("/", marks.Select(d => Median(r.Select(x => (double)x.PeopleOn(d)))))}");
+}
+
+foreach (var style in styles.Where(s => s.UnderArms > 0))
+{
+    var r = results.Where(x => x.Style == style.Name).OrderBy(x => x.Seed).ToList();
+    var war = r.Select(x => x.War).ToList();
+    Console.WriteLine($"{style.Name}: storms {war.Average(x => x.Campaigns):0.0} a game, won {war.Sum(x => x.Won) / Math.Max(1.0, war.Sum(x => x.Campaigns)):0%}, fell in them {war.Average(x => x.Dead):0.0}, "
+        + $"factions ended {war.Average(x => x.Fallen):0.0} (first on day {Median(war.Where(x => x.FirstFall >= 0).Select(x => (double)x.FirstFall)):0}); "
+        + $"loot {war.Average(x => x.Loot):0} coins: {war.Average(x => x.LootPerDayAway):0.0} per soldier-day away, {war.Average(x => x.LootPerSoldierDay):0.0} per soldier-day of service; made at home {war.Average(x => x.MadePerPersonDay):0.0} per person-day");
+    if (options.ContainsKey("battles")) foreach (var x in r) Console.WriteLine($"  seed {x.Seed}: " + string.Join("\n    ", x.Battles));
 }
 
 if (options.TryGetValue("csv", out var file))

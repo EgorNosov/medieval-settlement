@@ -73,6 +73,8 @@ public sealed class Faction
     public long TruceUntil { get; set; } = -1;
     /// <summary>Day its capital was taken (only of the <see cref="DiplomacyState.Fallen"/>, Ф6).</summary>
     public long FallenDay { get; set; }
+    /// <summary>The day its kinsmen set out to avenge it (0 = nobody will, or they have already).</summary>
+    public long RevengeDay { get; set; }
 }
 
 /// <summary>Coins borrowed from a faction; past its day the debt grows.</summary>
@@ -94,6 +96,8 @@ public sealed class Town
     public double Population { get; set; }
     /// <summary>Taken by the player, it pays tribute until this day (Ф6); −1 = it does not.</summary>
     public long TributeUntil { get; set; } = -1;
+    /// <summary>Plundered, it keeps watch until this day (Ф7); −1 = it does not.</summary>
+    public long WatchUntil { get; set; } = -1;
 }
 
 /// <summary>
@@ -186,6 +190,8 @@ public sealed class DiplomacyState
     public List<Faction> Fallen { get; set; } = [];
     /// <summary>Reports of the player's battles for towns, the oldest first.</summary>
     public List<BattleReport> Battles { get; set; } = [];
+    /// <summary>The settlement feasts a victory until this moment, in game days (Ф7).</summary>
+    public double FeastUntil { get; set; }
 
     /// <summary>A faction, living or fallen.</summary>
     public Faction? Find(string id) => Get(id) ?? Fallen.FirstOrDefault(f => f.Id == id);

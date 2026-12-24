@@ -81,12 +81,16 @@
   "campaign": {
     "maxSiegeDays": 4, "siegeWeakens": 0.12, "stormDays": 0.25, // each day before the walls breaks this share of the defence
     "townWalls": 1.2, "capitalWalls": 1.5, "luck": 0.15,
+    "townMilitia": 0.3,                              // strength of the armed townsfolk per inhabitant, beside the garrison
+    "townWatch": 1.0, "watchDays": 48,               // a plundered town defends itself so much better (+100%) for a year
     "wonLoss": 0.5, "lostLoss": 0.8, "wound": 0.4,   // attackers hit: half fall, half are wounded; fewer the better the odds
     "defendersLost": 0.7, "defendersHurt": 0.3,
     "plunderShare": 0.6, "plunderGoods": 0.5, "carry": 25, "townLoss": 0.3,
     "tributePerPerson": 0.6, "tributeDays": 48,      // coins at the beginning of every season, while the player has soldiers
     "allyBelow": -20, "allyShare": 0.75, "allyDares": 0.6, "allyAnger": -15, "allyPleased": 8, "allySorry": -6,
-    "fallReaction": 30, "reportsKept": 10
+    "fallReaction": 30, "reportsKept": 10,
+    "revengeDays": 10, "revengeShare": 0.04, "revengeMax": 5, // kinsmen of a fallen faction come once
+    "feastMood": 0.1, "feastDays": 1                 // soldiers home from a victory
   },
 
   // Weighing strength: nobody starts a war against a side that is too strong together with its friends.

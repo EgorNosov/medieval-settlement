@@ -229,7 +229,7 @@ public sealed partial class TopBar : HudPanel
         var outlook = FoodOutlookRules.Of(w);
         var lasts = w.Creative.Enabled ? "" : FoodWatch.Short(w, outlook);
         var mood = w.SettlerCount > 0 ? w.Settlers.Average(s => s.Mood) : 0;
-        _summary.Text = $"Мешканці: {w.SettlerCount}{(w.AwayCount > 0 ? $" (+{w.AwayCount} у дорозі)" : "")}   Їжа: {w.StockValueFor(food):0} (≈{days:0.#} дн.{(lasts.Length > 0 ? ", " + lasts : "")})   Настрій: {mood * 100:0}%"
+        _summary.Text = $"Мешканці: {w.SettlerCount}{(w.AwayCount > 0 ? $" (+{w.AwayCount} у дорозі)" : "")}   Їжа: {w.StockValueFor(food):0} (≈{days:0.#} дн.{(lasts.Length > 0 ? ", " + lasts : "")})   Настрій: {mood * 100:0}%{(CampaignRules.Feasts(w, Sim.GameSeconds / w.Defs.Calendar.SecondsPerDay) ? " (свято)" : "")}"
                         + (w.Famine ? "   ГОЛОД!" : "");
         _summary.TooltipText = $"{_summary.Text}\nПрацюють: {working}\nБез житла: {homeless}\n\n{FoodWatch.Explain(w, outlook)}".TrimEnd();
         _summary.MouseFilter = MouseFilterEnum.Pass;

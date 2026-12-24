@@ -34,7 +34,7 @@ docs/                       ТЗ, архітектура, план, статус
 ```
 dotnet build MedievalSettlement.sln          # збирає й game/
 dotnet test  MedievalSettlement.sln          # unit-тести Core і Simulation
-dotnet run -c Release --project tools/Settlement.Balance -- --seeds=1-40 --styles=careful,slow   # баланс їжі (ще --days --start --soil --peaceful --csv --defs)
+dotnet run -c Release --project tools/Settlement.Balance -- --seeds=1-40 --styles=careful,slow   # баланс їжі (стиль raider воює, --battles показує штурми; ще --days --start --soil --peaceful --csv --defs)
 godot --path game                            # запустити гру
 godot --path game -- --seed=777              # гра з фіксованою картою
 godot --path game -- --autotest --seed=777 --shots=<папка>   # наскрізний UI-тест, код виходу 0 = успіх

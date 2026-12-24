@@ -59,6 +59,9 @@ public sealed class EmbassySystem : ISimulationSystem
                 if (Adventures(c, e, f, now)) return true;
                 if (now < e.End) return false;
                 ComeHome(c, e, f);
+                if (!e.Victory || e.People.Count == 0) return true;
+                w.Diplomacy.FeastUntil = now + w.Defs.Diplomacy.Campaign.FeastDays;
+                w.Log(LogEntry.Diplomacy, w.Famine ? "Переможці вдома, та в голод не до свята." : "Переможці вдома! Поселення святкує.", new EventPlace(w.SettlementHeart()), major: true);
                 return true;
             default:
                 return false;

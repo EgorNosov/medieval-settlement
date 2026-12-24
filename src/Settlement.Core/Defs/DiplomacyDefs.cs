@@ -371,6 +371,11 @@ public sealed record CampaignSettings
     /// <summary>The garrison (a town's share of the army by its people; the whole army in the capital) counts for more behind walls.</summary>
     public double TownWalls { get; init; } = 1.2;
     public double CapitalWalls { get; init; } = 1.5;
+    /// <summary>Strength of the townsfolk who take up arms beside the garrison, per inhabitant.</summary>
+    public double TownMilitia { get; init; } = 0.3;
+    /// <summary>A plundered town keeps watch: its defence is so much greater (a share) for so many days.</summary>
+    public double TownWatch { get; init; } = 1;
+    public int WatchDays { get; init; } = 48;
     /// <summary>Luck: the attackers' strength is multiplied by 1 ± this.</summary>
     public double Luck { get; init; } = 0.15;
     /// <summary>Share of the attackers hit: at an even victory (less the greater the odds, by their square) and at a defeat; half of them fall, half are wounded.</summary>
@@ -399,6 +404,13 @@ public sealed record CampaignSettings
     /// <summary>When a capital falls: attitude of the others, times their relation to the fallen (−1..1), turned round.</summary>
     public double FallReaction { get; init; } = 30;
     public int ReportsKept { get; init; } = 10;
+    /// <summary>Kinsmen of a fallen faction set out once, after so many days, to avenge it: this share of its people, at most so many.</summary>
+    public int RevengeDays { get; init; } = 10;
+    public double RevengeShare { get; init; } = 0.04;
+    public int RevengeMax { get; init; } = 5;
+    /// <summary>When soldiers come home from a victory the settlement feasts: everybody's mood, for so long.</summary>
+    public double FeastMood { get; init; } = 0.1;
+    public double FeastDays { get; init; } = 1;
 }
 
 /// <summary>What a guest of the faction is good at: while it stays, the whole settlement gains.</summary>

@@ -136,7 +136,6 @@ public sealed partial class DiplomacyPanel
         _reports.Text = "Останні битви:\n" + string.Join("\n", w.Diplomacy.Battles.AsEnumerable().Reverse().Take(3).Select(r => FactionWords.Report(w, r)));
         _warForm.Visible = war && marching is null;
         Buttons["dip:march"].Visible = marching is null;
-        Buttons["dip:march"].Disabled = true;
         Buttons["dip:withdraw"].Visible = active;
         var town = marching is null ? Goal(f) : f.Towns.FirstOrDefault(t => t.Name == marching.Town);
         _aims.Visible = war && town is { Capital: false } && (marching is null || active);
@@ -144,7 +143,11 @@ public sealed partial class DiplomacyPanel
         Buttons["dip:plunder"].SetPressedNoSignal(aim == CampaignAim.Plunder);
         Buttons["dip:taxes"].SetPressedNoSignal(aim == CampaignAim.Tribute);
         Buttons["dip:taxes"].Disabled = marching is null && town?.TributeUntil >= 0;
-        if (!_warForm.Visible || town is null) return;
+        if (!_warForm.Visible || town is null)
+        {
+            Buttons["dip:march"].Disabled = true;
+            return;
+        }
 
         for (var i = 0; i < TownSlots; i++)
         {
@@ -179,11 +182,13 @@ public sealed partial class DiplomacyPanel
         var theirs = CampaignRules.KnownDefence(w, f, town, _siegeDays);
         var food = EmbassyRules.Provisions(w, people, CampaignRules.DaysAway(w, town, _siegeDays));
         _warPlan.Text = $"Ваші сили {ours:0} проти захисту {FactionWords.Number(theirs)}: {FactionWords.Odds(ours, theirs, s.Luck)}.\n"
+            + (CampaignRules.KeepsWatch(w, town) ? $"Місто насторожі після грабунку: захист +{s.TownWatch * 100:0}% до дня {town.WatchUntil + 1}.\n" : "")
             + (town.Capital ? "Тут боронитиметься все військо. Якщо столиця впаде, фракція зникне.\n"
                 : _aim == CampaignAim.Tribute ? $"Данина: {CampaignRules.TownTribute(w, town)} монет щосезону, {s.TributeDays} дн.\n" : "")
             + $"Дорога: {WorldMapRules.DaysToPlayer(w, town)} дн. в один бік. Їжа: "
             + (people.Count == 0 ? "—" : food is null ? "бракує" : string.Join(", ", food.Select(x => $"{w.Defs.Resource(x.Resource).Name} {x.Amount}"))) + ".";
         var ready = CampaignRules.Check(w, f, town, people, _siegeDays, Aim(town));
+        // Set once only: a button disabled for a moment forgets that it is being pressed, and the click is lost.
         Buttons["dip:march"].Disabled = ready != PlacementError.None;
         Buttons["dip:march"].TooltipText = ready switch
         {

@@ -26,6 +26,7 @@ public sealed class NeedsSystem : ISimulationSystem
         var totalWeight = defs.Needs.Sum(n => n.Weight);
         var minEfficiency = settings.Mood.MinEfficiency;
         var coverage = CoverageSources(w);
+        var feast = CampaignRules.Feasts(w, c.Tick * c.Dt / defs.Calendar.SecondsPerDay) ? defs.Diplomacy.Campaign.FeastMood : 0;
         var dead = new List<(Settler Settler, string Cause)>();
 
         foreach (var s in w.Settlers)
@@ -49,6 +50,7 @@ public sealed class NeedsSystem : ISimulationSystem
             // Combinations make some homes nicer to live in (stage R5).
             if (s.Home is { } home) s.Mood = Math.Min(1, s.Mood + w.Combos.BonusOf(home).Mood);
             if (s.Spouse is not null && DealRules.HomeTogether(w, s)) s.Mood = Math.Min(1, s.Mood + defs.Diplomacy.Deals.CoupleMood);
+            s.Mood = Math.Min(1, s.Mood + feast);
             s.Efficiency = minEfficiency + (1 - minEfficiency) * s.Mood;
             if (s.Disease is { } disease) s.Efficiency *= defs.Disease(disease).WorkSpeed;
 

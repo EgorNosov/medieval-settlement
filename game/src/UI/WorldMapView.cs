@@ -92,7 +92,8 @@ public sealed partial class WorldMapView : Control
         var (f, i) = hit;
         return $"{f.Towns[i].Name}{(f.Towns[i].Capital ? " (столиця)" : "")} · {DiplomacyRules.Name(World, f.Id)}\n" +
                $"Людей: {FactionWords.Number(FactionLore.Report(World, f).Towns[i])} · днів дороги: {WorldMapRules.DaysToPlayer(World, f.Towns[i])}"
-               + (f.Towns[i].TributeUntil >= 0 ? $"\nПлатить вам данину до дня {f.Towns[i].TributeUntil + 1}" : "");
+               + (f.Towns[i].TributeUntil >= 0 ? $"\nПлатить вам данину до дня {f.Towns[i].TributeUntil + 1}" : "")
+               + (CampaignRules.KeepsWatch(World, f.Towns[i]) ? $"\nНасторожі після грабунку до дня {f.Towns[i].WatchUntil + 1}" : "");
     }
 
     private (Faction Faction, int Town)? TownAt(Vector2 p)

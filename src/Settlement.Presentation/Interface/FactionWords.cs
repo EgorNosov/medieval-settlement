@@ -213,7 +213,8 @@ public static class FactionWords
         if (j.Kind == PartyKind.Caravan) return $"Торговий караван до вас · {who} · {left}";
         var known = w.Diplomacy.Get(j.Faction) is { } f && FactionLore.Report(w, f).Knowledge != Knowledge.Rumour;
         var men = Number(known ? new Estimate(j.Count, j.Count) : FactionLore.Rough(j.Count));
-        return j.Kind == PartyKind.Band ? $"Загін по відкуп, якого ви не дали · {who} · воїнів {men} · {left}"
+        return w.Diplomacy.Get(j.Faction) is null ? $"Месники · {who} · людей {j.Count} · {left}"
+            : j.Kind == PartyKind.Band ? $"Загін по відкуп, якого ви не дали · {who} · воїнів {men} · {left}"
             : j.AgainstPlayer ? $"Військо проти вас · {who} · воїнів {men} · {left}"
             : $"Військо · {who} іде на «{DiplomacyRules.Name(w, j.Target!)}» · воїнів {men} · {left}";
     }

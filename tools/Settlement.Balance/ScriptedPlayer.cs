@@ -11,15 +11,18 @@ namespace Settlement.Balance;
 /// <param name="WatchFood">Looks at the food line of the top bar and answers it with fields and fewer homes.</param>
 /// <param name="Fields">Share of the usual number of fields it lays out.</param>
 /// <param name="Prepares">Lays in firewood and storage room before winter.</param>
+/// <param name="UnderArms">Share of the people it makes soldiers and marches on towns with (see <see cref="WarPlayer"/>); 0 = lives in peace.</param>
 public sealed record PlayStyle(string Name, int Every = 1, bool WatchFood = true, int MaxHouses = 8, int SpareBeds = 3,
-    double Fields = 1, bool Prepares = true)
+    double Fields = 1, bool Prepares = true, double UnderArms = 0)
 {
     public static readonly PlayStyle Careful = new("careful");
     public static readonly PlayStyle Slow = new("slow", Every: 3);
     public static readonly PlayStyle Careless = new("careless", WatchFood: false, Fields: 0.67, Prepares: false);
     public static readonly PlayStyle Fast = new("fast", MaxHouses: 16, SpareBeds: 7);
+    /// <summary>Careful at home, but lives by war.</summary>
+    public static readonly PlayStyle Raider = new("raider", UnderArms: 0.3);
 
-    public static IReadOnlyList<PlayStyle> All { get; } = [Careful, Slow, Careless, Fast];
+    public static IReadOnlyList<PlayStyle> All { get; } = [Careful, Slow, Careless, Fast, Raider];
 }
 
 /// <summary>
@@ -38,6 +41,8 @@ public sealed class ScriptedPlayer(GameSimulation sim, PlayStyle style)
     private readonly GameWorld _w = sim.World;
     private readonly Vec2 _start = sim.World.Map.StartPosition;
     private readonly Dictionary<string, (long Day, Vec2? At)> _sites = new();
+
+    private readonly WarPlayer? _war = style.UnderArms > 0 ? new WarPlayer(sim, style) : null;
 
     /// <summary>What it placed and when.</summary>
     public List<string> Log { get; } = [];
@@ -153,6 +158,8 @@ public sealed class ScriptedPlayer(GameSimulation sim, PlayStyle style)
         else if (hungry && hasFarm && Count("field") < MostFields) PlaceField();
         if (hungry && Count("gatherer") < 2) PlaceAtDeposit("gatherer", "berries");
 
+        _war?.Plan(hungry);
+
         // "Склад: 540/600" in the top bar: room for the harvest before anything else, and the goods for it are saved up.
         if (style.WatchFood && day >= 6 && _w.StorageCapacityTotal - _w.StorageUsedTotal < LowSpace && Count("storehouse") < 5
             && _w.ConstructionSites().All(x => x.Building.DefId != "storehouse"))
@@ -161,6 +168,7 @@ public sealed class ScriptedPlayer(GameSimulation sim, PlayStyle style)
             return;
         }
 
+        if (_war is { WantsBarracks: true } && !hungry) Place("barracks", _start + new Vec2(30, -14), 4);
         if (Count("gatherer") == 0) PlaceAtDeposit("gatherer", "berries");
         if (Count("woodcutter") == 0) PlaceAtDeposit("woodcutter", "wood");
         if (Count("farm") == 0) Place("farm", _start + new Vec2(0, 22), 8);

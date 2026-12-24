@@ -77,6 +77,8 @@ public sealed class Embassy
     public CampaignAim Aim { get; set; }
     public List<AllyForce> Allies { get; set; } = [];
     public SortedDictionary<string, int> Loot { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>They took the town: a feast awaits them at home.</summary>
+    public bool Victory { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Campaign => Purpose == EmbassyPurpose.Assault;
     /// <summary>What they saw in the capital: the player learns it when they are home.</summary>

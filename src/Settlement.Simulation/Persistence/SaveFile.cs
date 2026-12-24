@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 16;
+    public const int FormatVersion = 17;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -172,6 +172,9 @@ public static class SaveFile
                 break;
             case 15:
                 // v16 (factions Ф6) adds campaigns, towns that pay tribute, fallen factions and reports of battles: none in older games.
+                break;
+            case 16:
+                // v17 (factions Ф7) adds towns that keep watch, the revenge of the fallen and the feast after a victory. The fallen of older games stay quiet.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

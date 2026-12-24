@@ -792,8 +792,8 @@ public sealed partial class DefDatabase
             if (r != s.Trade.Currency && s.Resources.FirstOrDefault(x => x.Id == r) is not { Price: > 0 }) errors.Add($"diplomacy: deals.hordeAccepts '{r}' must be a resource with a price");
         if (deals.HordeSubstitute <= 0) errors.Add("diplomacy: deals.hordeSubstitute must be positive");
         var war = d.Campaign;
-        if (war.MaxSiegeDays < 0 || war.StormDays <= 0 || war.TownWalls <= 0 || war.CapitalWalls <= 0 || war.Carry < 0 || war.TributeDays < 1 || war.TributePerPerson < 0 || war.ReportsKept < 1
-            || new[] { war.SiegeWeakens, war.Luck, war.WonLoss, war.LostLoss, war.Wound, war.DefendersLost, war.DefendersHurt, war.PlunderShare, war.PlunderGoods, war.TownLoss, war.AllyShare }.Any(x => x is < 0 or > 1)
+        if (war.MaxSiegeDays < 0 || war.StormDays <= 0 || war.TownWalls <= 0 || war.CapitalWalls <= 0 || war.Carry < 0 || war.TownMilitia < 0 || war.TownWatch < 0 || war.WatchDays < 0 || war.RevengeDays < 1 || war.RevengeMax < 0 || war.FeastDays < 0 || war.TributeDays < 1 || war.TributePerPerson < 0 || war.ReportsKept < 1
+            || new[] { war.SiegeWeakens, war.Luck, war.WonLoss, war.LostLoss, war.Wound, war.DefendersLost, war.DefendersHurt, war.PlunderShare, war.PlunderGoods, war.TownLoss, war.AllyShare, war.RevengeShare, war.FeastMood }.Any(x => x is < 0 or > 1)
             || war.SiegeWeakens >= 1 || war.Luck >= 1 || !Attitude(war.AllyBelow)) errors.Add("diplomacy: campaign settings out of range");
         CheckUniqueIds(d.Factions.Select(f => f.Id), "faction", errors);
         var factionIds = d.Factions.Select(f => f.Id).ToHashSet();

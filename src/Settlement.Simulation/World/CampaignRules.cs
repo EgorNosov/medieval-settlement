@@ -46,14 +46,22 @@ public static class CampaignRules
     public static double Walls(GameWorld w, Town t, int siegeDays) =>
         (t.Capital ? Settings(w).CapitalWalls : Settings(w).TownWalls) * Math.Pow(1 - Settings(w).SiegeWeakens, siegeDays);
 
-    public static double Defence(GameWorld w, Faction f, Town t, int siegeDays) => f.Strength * Garrison(f, t) * Walls(w, t, siegeDays);
+    /// <summary>A town plundered not long ago keeps watch.</summary>
+    public static bool KeepsWatch(GameWorld w, Town t) => t.WatchUntil >= w.Day;
+
+    /// <summary>The garrison and the townsfolk under arms, behind the walls.</summary>
+    private static double Defence(GameWorld w, Town t, double garrison, double people, int siegeDays) =>
+        (garrison + people * Settings(w).TownMilitia) * Walls(w, t, siegeDays) * (KeepsWatch(w, t) ? 1 + Settings(w).TownWatch : 1);
+
+    public static double Defence(GameWorld w, Faction f, Town t, int siegeDays) => Defence(w, t, f.Strength * Garrison(f, t), t.Population, siegeDays);
 
     /// <summary>The defence as far as the player knows it.</summary>
     public static Estimate KnownDefence(GameWorld w, Faction f, Town t, int siegeDays)
     {
-        var known = FactionLore.Report(w, f).Strength;
-        var k = Garrison(f, t) * Walls(w, t, siegeDays);
-        return new(Math.Round(known.Low * k), Math.Round(known.High * k));
+        var known = FactionLore.Report(w, f);
+        var people = known.Towns[f.Towns.IndexOf(t)];
+        var garrison = Garrison(f, t);
+        return new(Math.Round(Defence(w, t, known.Strength.Low * garrison, people.Low, siegeDays)), Math.Round(Defence(w, t, known.Strength.High * garrison, people.High, siegeDays)));
     }
 
     // ----- Allies -----
@@ -99,6 +107,8 @@ public static class CampaignRules
         d.Factions.Remove(f);
         d.Fallen.Add(f);
         (f.FallenDay, f.Stance, f.StanceSince) = (w.Day, Stance.Peace, w.Day);
+        // Those who live for mercy take no revenge.
+        if (Avengers(w, f) > 0) f.RevengeDay = w.Day + Settings(w).RevengeDays;
         (f.Alliance, f.TradeAgreement, f.Protects, f.Loan, f.AtWarWith, f.TheftDay) = (false, false, false, null, null, 0);
         d.Requests.RemoveAll(r => r.Faction == f.Id || r.Against == f.Id);
         d.Offers.RemoveAll(o => o.Faction == f.Id);
@@ -126,6 +136,13 @@ public static class CampaignRules
         w.Log(LogEntry.Diplomacy, $"{f.Capital.Name} у ваших руках! Фракції «{DiplomacyRules.Name(w, f.Id)}» більше немає."
             + (homeless > 0 ? $" Її люди шукають нового дому: {homeless}." : ""), DiplomacyRules.RoadPlace(w, f.Id), major: true);
     }
+
+    /// <summary>How many kinsmen of a fallen faction would come to avenge it.</summary>
+    public static int Avengers(GameWorld w, Faction f) =>
+        DiplomacyRules.Def(w, f).Merciful ? 0 : Math.Min(Settings(w).RevengeMax, (int)Math.Ceiling(f.Population * Settings(w).RevengeShare));
+
+    /// <summary>The settlement feasts a victory; nobody does in a famine.</summary>
+    public static bool Feasts(GameWorld w, double days) => !w.Famine && days < w.Diplomacy.FeastUntil;
 
     /// <summary>Whoever is on the way to a place, or in it, goes home.</summary>
     internal static void TurnBack(Embassy e)

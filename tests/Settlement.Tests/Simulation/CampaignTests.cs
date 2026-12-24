@@ -140,7 +140,8 @@ public class CampaignTests
         var w = f.World;
         var foe = F(f, Foe);
         Assert.True(CampaignRules.Defence(w, foe, Small(foe), 3) < CampaignRules.Defence(w, foe, Small(foe), 0) * 0.7);
-        Assert.Equal(foe.Strength * w.Defs.Diplomacy.Campaign.CapitalWalls, CampaignRules.Defence(w, foe, foe.Capital, 0), 9);
+        var c = w.Defs.Diplomacy.Campaign;
+        Assert.Equal((foe.Strength + foe.Capital.Population * c.TownMilitia) * c.CapitalWalls, CampaignRules.Defence(w, foe, foe.Capital, 0), 9);
         var e = March(f, Small(foe), siege: 2);
         f.RunUntil(() => e.Phase == EmbassyPhase.Staying, Day(w) * 8);
         Assert.Equal(2 + w.Defs.Diplomacy.Campaign.StormDays, e.End - e.Start, 9);
@@ -250,6 +251,104 @@ public class CampaignTests
         f.Sim.Enqueue(new TriggerEventCommand("bandits"));
         f.Run(2);
         Assert.Empty(w.Raids);
+    }
+
+    [Fact]
+    public void TownsfolkDefendATownWithoutAGarrison()
+    {
+        var f = Village();
+        var w = f.World;
+        var monks = F(f, "monastyr");
+        monks.Strength = 0;
+        var militia = monks.Capital.Population * w.Defs.Diplomacy.Campaign.TownMilitia;
+        Assert.True(militia > 0);
+        Assert.Equal(militia * w.Defs.Diplomacy.Campaign.CapitalWalls, CampaignRules.Defence(w, monks, monks.Capital, 0), 9);
+        // What the player hears of the town covers what waits there.
+        var known = CampaignRules.KnownDefence(w, monks, monks.Capital, 0);
+        Assert.InRange(CampaignRules.Defence(w, monks, monks.Capital, 0), known.Low - 0.5, known.High + 0.5);
+    }
+
+    [Fact]
+    public void APlunderedTownKeepsWatchForAYear()
+    {
+        var f = Village();
+        var w = f.World;
+        var (foe, town) = (F(f, Foe), Small(F(f, Foe)));
+        Assert.False(CampaignRules.KeepsWatch(w, town));
+        March(f, town);
+        UntilHome(f);
+        Assert.True(CampaignRules.KeepsWatch(w, town));
+        Assert.False(CampaignRules.KeepsWatch(w, foe.Capital));
+        var watching = CampaignRules.Defence(w, foe, town, 0);
+        town.WatchUntil = w.Day - 1;
+        Assert.Equal(1 + w.Defs.Diplomacy.Campaign.TownWatch, watching / CampaignRules.Defence(w, foe, town, 0), 9);
+    }
+
+    [Fact]
+    public void VictorsAreMetWithAFeastTheBeatenAreNot()
+    {
+        double Until(string unit, bool capital)
+        {
+            var f = Village(unit: unit);
+            var w = f.World;
+            March(f, capital ? F(f, Foe).Capital : Small(F(f, Foe)));
+            UntilHome(f);
+            var now = f.Sim.GameSeconds / Day(w);
+            Assert.Equal(!capital, CampaignRules.Feasts(w, now));
+            if (capital) return 0;
+            f.Run(5);
+            var merry = w.Settlers.Average(s => s.Mood);
+            w.Famine = true;
+            Assert.False(CampaignRules.Feasts(w, now));
+            w.Famine = false;
+            w.Diplomacy.FeastUntil = 0;
+            f.Run(5);
+            Assert.InRange(merry - w.Settlers.Average(s => s.Mood), w.Defs.Diplomacy.Campaign.FeastMood * 0.4, w.Defs.Diplomacy.Campaign.FeastMood * 1.1); // mood has a ceiling
+            return now;
+        }
+        Assert.True(Until("infantry", capital: false) > 0);
+        Until("militia", capital: true);
+    }
+
+    [Fact]
+    public void KinsmenOfAFallenFactionComeOnceToAvengeIt()
+    {
+        var f = Village(soldiers: 0);
+        var w = f.World;
+        var foe = F(f, Foe);
+        CampaignRules.Fall(w, foe, 0);
+        CampaignRules.Fall(w, F(f, "monastyr"), 0); // monks take no revenge
+        var due = foe.RevengeDay;
+        Assert.Equal(w.Day + w.Defs.Diplomacy.Campaign.RevengeDays, due);
+        f.RunUntil(() => w.Diplomacy.Journeys.Count > 0, Day(w) * 12);
+        var band = Assert.Single(w.Diplomacy.Journeys);
+        Assert.Equal((Foe, CampaignRules.Avengers(w, foe), true), (band.Faction, band.Count, band.AgainstPlayer));
+        Assert.InRange(band.Count, 1, w.Defs.Diplomacy.Campaign.RevengeMax);
+        Assert.Contains(w.EventLog, e => e.Text.Contains("мститися"));
+        f.RunUntil(() => w.Raids.Count > 0, Day(w) * 12);
+        Assert.Equal((Foe, band.Count), (w.Raids[0].Faction, w.Raids[0].Members.Count));
+        Assert.Contains(w.EventLog, e => e.Text.Contains("Месники"));
+        // Never again.
+        f.Run(Day(w) * 20);
+        Assert.Equal(0, foe.RevengeDay);
+        Assert.Empty(w.Diplomacy.Journeys);
+        Assert.Empty(w.Raids);
+    }
+
+    [Fact]
+    public void AVictoryLeavesSomebodyToTakeTheTown()
+    {
+        var f = Village(soldiers: 1, defs: Calm(c => c with { WonLoss = 1, Wound = 1 }));
+        var w = f.World;
+        F(f, Foe).Strength = 0;
+        // A bare victory: everybody is hit, and one more blow is deadly.
+        var c = w.Defs.Diplomacy.Campaign;
+        foreach (var t in F(f, Foe).Towns) t.Population = CampaignRules.Worth(w, w.Settlers.Where(s => s.IsSoldier)) / c.TownMilitia / c.TownWalls * 0.98;
+        March(f, Small(F(f, Foe)));
+        UntilHome(f);
+        Assert.True(w.Diplomacy.Battles[0].Won);
+        Assert.Single(w.Diplomacy.Battles[0].Wounded);
+        Assert.Equal(12, w.SettlerCount);
     }
 
     [Fact]
