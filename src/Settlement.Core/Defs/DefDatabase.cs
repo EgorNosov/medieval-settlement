@@ -753,7 +753,7 @@ public sealed partial class DefDatabase
             || d.PeaceTributePerStrength < 0 || d.GrowthPerDay < 0 || d.WealthPerPersonPerDay < 0 || d.RelationNoisePerDay < 0)
             errors.Add("diplomacy: giftValuePerPoint, maxGiftAttitude, strengthPerWarrior and maxWarBand must be positive, the rest not negative");
         if (d.RequestDays <= 0 || d.OfferDays <= 0 || d.TradeAgreementIntervalDays <= 0 || d.WarRaidEveryDays <= 0 || d.WarFirstRaidDays < 0 || d.AidCooldownDays < 0
-            || d.PeaceOfferAfterDays <= 0 || d.FactionWarMinDays <= 0 || d.FactionWarMaxDays < d.FactionWarMinDays || d.RequestAmountPer10 <= 0)
+            || d.DeedsKept < 1 || d.NewsDays < 0 || d.PeaceOfferAfterDays <= 0 || d.FactionWarMinDays <= 0 || d.FactionWarMaxDays < d.FactionWarMinDays || d.RequestAmountPer10 <= 0)
             errors.Add("diplomacy: day counts out of range");
         foreach (var x in new[] { d.MigrantAttitudeFrom, d.TradeAgreementFrom, d.AllianceFrom, d.WarBelow, d.WarAttitude, d.PeaceAttitude, d.AidMinAttitude })
             if (!Attitude(x)) errors.Add($"diplomacy: attitude threshold {x} is outside -100..100");

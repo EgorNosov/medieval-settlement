@@ -1305,11 +1305,24 @@ public partial class AutoTest : Node
         await ClickButton("diplomacy");
         await Frames(15);
         Check("diplomacy panel shows the first faction", hud.DiplomacyPanel.Visible && hud.SelectedFaction == factions[0]
-            && hud.DiplomacyBody.Text.Contains(Name(factions[0])) && factions[0].Towns.All(t => hud.DiplomacyBody.Text.Contains(t.Name)), hud.DiplomacyBody.Text);
-        await ClickButton("dip:next");
+            && hud.Diplomacy.Text.Contains(Name(factions[0])) && factions[0].Towns.All(t => hud.Diplomacy.Text.Contains(t.Name)), hud.Diplomacy.Text);
+        // Factions stage Ф2: a window of its own with the map of the world.
+        var map = hud.Diplomacy.Map;
+        Check("the diplomacy window takes the place of the other panels", !hud.BuildBar.Visible && !hud.Map.Visible && !hud.InfoPanel.Visible && hud.TopBar.Visible
+            && map.Size.X > 380 && map.Size.Y > 190, $"map {map.Size}");
+        Check("every town is on the world map", factions.All(f => f.Towns.All(t => new Rect2(Vector2.Zero, map.Size).HasPoint(map.At(t.Position)))) && map.NamesFit, $"names fit: {map.NamesFit}");
+        await ClickScreen(GetViewport().GetFinalTransform() * (map.GlobalPosition + map.At(factions[^1].Towns[1].Position)));
         await Frames(5);
-        Check("next faction", hud.SelectedFaction == factions[1] && hud.DiplomacyBody.Text.Contains(Name(factions[1])));
-        await ClickButton("dip:prev");
+        Check("a click on a town chooses its faction", hud.SelectedFaction == factions[^1], $"{hud.SelectedFaction?.Id}");
+        await TapKey(Key.Escape);
+        await Frames(5);
+        Check("Esc closes the diplomacy window and nothing else", !hud.DiplomacyPanel.Visible && hud.BuildBar.Visible && hud.Map.Visible && !_main.Menus.IsOpen);
+        await ClickButton("diplomacy");
+        await Frames(5);
+        await ClickButton($"dip:f:{factions[1].Id}");
+        await Frames(5);
+        Check("next faction", hud.SelectedFaction == factions[1] && hud.Diplomacy.Text.Contains(Name(factions[1])));
+        await ClickButton($"dip:f:{factions[0].Id}");
         await Frames(5);
 
         // Gifts of whatever the village has most of, until the faction trusts it enough for a trade agreement.
@@ -1342,16 +1355,34 @@ public partial class AutoTest : Node
         await Frames(15);
         Check("trade agreement signed", friend.TradeAgreement && hud.Buttons["dip:trade"].Text.Contains("Розірвати"), $"attitude {friend.Attitude:0.0}");
         await Shot("34_diplomacy");
+        await ClickButton("dip:memory");
+        await Frames(5);
+        Check("the faction remembers the gifts", hud.Diplomacy.ReasonsText.Contains("ваш подарунок") && hud.Diplomacy.ReasonsText.Contains("укладено торговий договір")
+            && Math.Abs(FactionWords.Reasons(world, friend).Sum(r => r.Now) - friend.Attitude) < 0.1, hud.Diplomacy.ReasonsText);
+        await Shot("34b_memory");
+        await ClickButton("dip:about");
+        friend.News = null;
+        friend.Alliance = false;
+        await Frames(15);
+        Check("without news there are only rumours", hud.Diplomacy.Text.Contains("Лише чутки") && hud.Diplomacy.Text.Contains("–"), hud.Diplomacy.Text);
 
         // War on the second faction: its banner turns red, its war band comes.
         var foe = factions[1];
         foe.Strength = Math.Max(foe.Strength, 200); // sure enough of itself to attack whatever we have
-        await ClickButton("dip:next");
+        await ClickButton($"dip:f:{foe.Id}");
         await ClickButton("dip:war");
         await Step();
         await Frames(15);
-        Check("war declared", foe.Stance == Stance.War && hud.DiplomacyBody.Text.Contains("ВІЙНА"));
+        Check("war declared", foe.Stance == Stance.War && hud.Diplomacy.Text.Contains("ВІЙНА"));
         world.ThreatsEnabled = true;
+        var marching = await StepUntil(() => world.Diplomacy.Journeys.Any(j => j.AgainstPlayer), (int)(world.Defs.Calendar.SecondsPerDay * 10 * 4));
+        await Step((int)(world.Defs.Calendar.SecondsPerDay * 4));
+        await Frames(15);
+        var journey = world.Diplomacy.Journeys.FirstOrDefault(j => j.AgainstPlayer);
+        var hint = journey is null ? "" : map._GetTooltip(map.At(WorldMapSketch.Place(journey, _main.Sim.GameSeconds / world.Defs.Calendar.SecondsPerDay)));
+        Check("the war band is seen on the road to the settlement", marching && hint.Contains("проти вас") && hud.Diplomacy.Text.Contains("У дорозі"), hint);
+        await Shot("34c_war_band_marches");
+        await TapKey(Key.Escape);
         var band = await StepUntil(() => world.Raids.Any(r => r.Faction == foe.Id), (int)(world.Defs.Calendar.SecondsPerDay * 10 * (d.WarFirstRaidDays + 5)));
         await Frames(15);
         var warrior = world.Defs.Enemy(d.WarEnemy).Name;
@@ -1364,6 +1395,8 @@ public partial class AutoTest : Node
         foe.Strength = DiplomacyRules.PeacetimeStrength(world, foe);
         var tribute = DiplomacyRules.PeaceTribute(world, foe);
         var coins = world.StockTotal(world.Defs.Trade.Currency);
+        await ClickButton("diplomacy");
+        await Frames(5);
         await ClickButton("dip:peace");
         await Step();
         if (coins >= tribute)
@@ -1375,7 +1408,7 @@ public partial class AutoTest : Node
         var appeal = await StepUntil(() => world.Diplomacy.Requests.Count + world.Diplomacy.Offers.Count > 0, (int)(world.Defs.Calendar.SecondsPerDay * 10 * 20));
         await Frames(15);
         Check("a faction's request or offer is listed", appeal && hud.Appeals.Count > 0 && hud.Buttons["dip:no0"].IsVisibleInTree()
-            && hud.AppealsBody.Text.StartsWith("1."), hud.AppealsBody.Text);
+            && hud.Diplomacy.AppealsText.Contains("до дня"), hud.Diplomacy.AppealsText);
         if (hud.Appeals.Count > 0)
         {
             var (id, isOffer) = hud.Appeals[0];

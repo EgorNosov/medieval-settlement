@@ -48,6 +48,8 @@
       { "event": "built:", "name": "Рік сокири" }
     ]
   },
+  // What the country around a faction's towns is like on the world map: tree, hill, mountain or field.
+  "lands": { "lypova": "field", "chornogor": "mountain", "lisovyky": "tree", "brama": "mountain" },
   // The show: the camera goes through the settlement by itself. Real seconds at a place, before news may interrupt it,
   // and how softly the camera moves; the zooms.
   "show": { "seconds": 9, "newsSeconds": 4, "smooth": 1.6, "overviewZoom": 1, "buildingZoom": 3.7, "personZoom": 3.2, "newsZoom": 2.4 },

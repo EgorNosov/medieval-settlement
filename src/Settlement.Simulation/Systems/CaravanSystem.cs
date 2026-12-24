@@ -1,5 +1,6 @@
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Navigation;
 using Settlement.Simulation.Trade;
 using Settlement.Simulation.World;
@@ -143,8 +144,9 @@ public sealed class CaravanSystem : ISimulationSystem
                 w.LastTrade = record;
                 if (caravan.Faction is { } id && w.Diplomacy.Get(id) is { } partner && (record.Sold.Count > 0 || record.Bought.Count > 0))
                 {
-                    DiplomacyRules.ChangeAttitude(partner, w.Defs.Diplomacy.TradeVisitAttitude);
+                    FactionLore.Remember(w, partner, DeedKind.Trade, w.Defs.Diplomacy.TradeVisitAttitude);
                     partner.Wealth = Math.Max(0, partner.Wealth + record.CoinsSpent - record.CoinsEarned); // the coins stay with the faction
+                    FactionLore.Learn(w, partner); // merchants talk
                 }
                 c.Events.Publish(new CaravanTraded(caravan.Id, record));
                 caravan.Phase = CaravanPhase.Trading;

@@ -37,6 +37,19 @@ public partial class AutoTest
             }
         sim.Enqueue(new FinishAllConstructionCommand());
         for (var i = 0; i < 1500; i++) sim.StepOnce();
+        // The diplomacy window at its fullest: four appeals, a long memory, people on the roads.
+        var (dip, half) = (world.Diplomacy, world.Defs.Diplomacy.World);
+        foreach (var f in dip.Factions)
+        {
+            var other = dip.Factions.First(x => x != f);
+            dip.Requests.Add(new() { Id = dip.NextId++, Faction = f.Id, Kind = Settlement.Simulation.Diplomacy.RequestKind.Support, Against = other.Id, Until = world.Day + 50 });
+            Settlement.Simulation.World.FactionLore.Remember(world, f, Settlement.Simulation.Diplomacy.DeedKind.SupportedEnemy, -5, other.Id);
+            dip.Journeys.Add(new()
+            {
+                Faction = f.Id, Kind = Settlement.Simulation.Diplomacy.PartyKind.Army, Count = 6, From = f.Capital.Position, To = new(half.Width / 2, half.Height / 2),
+                ToPlayer = true, StartDay = world.Day - 1, ArrivesDay = world.Day + 2,
+            });
+        }
         await Frames(5);
         var smithy = world.Buildings.First(b => b.DefId == "smithy").Id;
         var store = world.Storages().First().Building.Id;

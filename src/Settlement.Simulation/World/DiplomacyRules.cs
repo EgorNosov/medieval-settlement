@@ -115,7 +115,7 @@ public static class DiplomacyRules
         f.StanceSince = w.Day;
         f.TradeAgreement = false;
         f.Alliance = false;
-        f.Attitude = d.WarAttitude;
+        FactionLore.Remember(w, f, byPlayer ? DeedKind.WarByPlayer : DeedKind.WarByFaction, d.WarAttitude - f.Attitude);
         f.LastWarRaidDay = -1;
         w.Diplomacy.Requests.RemoveAll(r => r.Faction == f.Id);
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id);
@@ -124,7 +124,10 @@ public static class DiplomacyRules
         {
             // Friends of the victim take offence, its enemies are pleased.
             foreach (var other in w.Diplomacy.Factions.Where(o => o.Id != f.Id))
-                ChangeAttitude(other, -d.WarDeclaredReaction * other.Relations.GetValueOrDefault(f.Id) / 100);
+            {
+                var change = -d.WarDeclaredReaction * other.Relations.GetValueOrDefault(f.Id) / 100;
+                if (change != 0) FactionLore.Remember(w, other, change < 0 ? DeedKind.WarOnFriend : DeedKind.WarOnFoe, change, f.Id);
+            }
         }
         w.Log(LogEntry.Diplomacy, byPlayer
             ? $"Ви оголосили війну: {Def(w, f).Name}."
@@ -135,7 +138,8 @@ public static class DiplomacyRules
     {
         f.Stance = Stance.Peace;
         f.StanceSince = w.Day;
-        f.Attitude = Math.Max(f.Attitude, w.Defs.Diplomacy.PeaceAttitude);
+        FactionLore.Remember(w, f, DeedKind.Peace, Math.Max(0, w.Defs.Diplomacy.PeaceAttitude - f.Attitude));
+        w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.AgainstPlayer);
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id && o.Kind == OfferKind.Peace);
         w.Log(LogEntry.Diplomacy, $"Укладено мир: {Def(w, f).Name}.", RoadPlace(w, f.Id), major: true);
     }

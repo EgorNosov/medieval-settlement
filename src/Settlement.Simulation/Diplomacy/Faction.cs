@@ -36,6 +36,7 @@ public sealed class Faction
     /// <summary>The faction it is at war with (not the player), and until which day.</summary>
     public string? AtWarWith { get; set; }
     public long WarUntil { get; set; }
+    /// <summary>Day its last war band against the player arrives.</summary>
     public long LastWarRaidDay { get; set; } = -1;
     public long LastAidDay { get; set; } = -1000;
     /// <summary>Days its last army (against another faction) and its last reinforcement set out.</summary>
@@ -43,6 +44,9 @@ public sealed class Faction
     public long LastReinforcementDay { get; set; } = -1000;
     /// <summary>Day its last caravan came.</summary>
     public long LastCaravanDay { get; set; }
+    /// <summary>What it remembers the player for, the oldest first, and what the player last learnt of it.</summary>
+    public List<Deed> Deeds { get; set; } = [];
+    public FactionNews? News { get; set; }
 }
 
 /// <summary>A town on the world map.</summary>
@@ -57,7 +61,7 @@ public sealed class Town
 
 /// <summary>
 /// People of a faction on the road beyond the local map: an envoy to the player, or an army marching on
-/// another faction's town. Armies whose road runs by the settlement enter the local map as a <see cref="Party"/>.
+/// another faction's town or on the player (no <see cref="Target"/>). Armies whose road runs by the settlement enter the local map as a <see cref="Party"/>.
 /// </summary>
 public sealed class Journey
 {
@@ -74,6 +78,9 @@ public sealed class Journey
     public bool ToPlayer { get; set; }
     public DiplomaticRequest? Request { get; set; }
     public DiplomaticOffer? Offer { get; set; }
+    /// <summary>A war band marching on the player's settlement.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AgainstPlayer => Kind == PartyKind.Army && Target is null;
 }
 
 public enum RequestKind

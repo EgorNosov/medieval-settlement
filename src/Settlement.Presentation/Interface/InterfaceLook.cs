@@ -34,6 +34,8 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
     /// <summary>Names of the years, the weightiest first, and the name of a year with nothing to tell.</summary>
     public IReadOnlyList<YearNameRule> YearNames { get; init; } = [];
     public string QuietYear { get; init; } = "Тихий рік";
+    /// <summary>What grows around a faction's towns on the world map (faction id → landmark); others stand in open country.</summary>
+    public IReadOnlyDictionary<string, Landmark> Lands { get; init; } = new Dictionary<string, Landmark>();
     /// <summary>How the camera walks by itself in the show.</summary>
     public ShowRules Show { get; init; } = ShowRules.Default;
 
@@ -115,8 +117,15 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
             s.OverviewZoom ?? ds.OverviewZoom, s.BuildingZoom ?? ds.BuildingZoom, s.PersonZoom ?? ds.PersonZoom, s.NewsZoom ?? ds.NewsZoom);
         if (new[] { show.Seconds, show.NewsSeconds, show.Smooth, show.OverviewZoom, show.BuildingZoom, show.PersonZoom, show.NewsZoom }.Any(v => v <= 0))
             errors.Add($"{FileName}: show needs positive numbers");
+        var lands = new Dictionary<string, Landmark>(StringComparer.Ordinal);
+        foreach (var (id, land) in file.Lands ?? [])
+        {
+            if (defs.Factions.All(f => f.Id != id)) errors.Add($"{FileName}: lands name unknown faction '{id}'");
+            else if (!Enum.TryParse<Landmark>(land, ignoreCase: true, out var kind) || !Enum.IsDefined(kind)) errors.Add($"{FileName}: unknown landmark '{land}' of '{id}'");
+            else lands[id] = kind;
+        }
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
-        return new InterfaceLook(colours, night, resource, building, rules) { TrendDays = trend, FeedLines = lines, FeedSeconds = seconds, MinimapWidth = mini, FarZoom = far, ClusterPixels = cluster, AlarmSeconds = alarm, YearNames = names, QuietYear = quiet, Show = show };
+        return new InterfaceLook(colours, night, resource, building, rules) { TrendDays = trend, FeedLines = lines, FeedSeconds = seconds, MinimapWidth = mini, FarZoom = far, ClusterPixels = cluster, AlarmSeconds = alarm, YearNames = names, QuietYear = quiet, Show = show, Lands = lands };
     }
 
     private sealed class FileData
@@ -131,6 +140,7 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
         public MapData? Map { get; set; }
         public YearsData? Years { get; set; }
         public ShowData? Show { get; set; }
+        public Dictionary<string, string>? Lands { get; set; }
     }
 
     private sealed class YearsData

@@ -1,0 +1,86 @@
+using System.Globalization;
+using Settlement.Simulation.Diplomacy;
+using Settlement.Simulation.World;
+
+namespace Settlement.Presentation.Interface;
+
+/// <summary>One line of why a faction thinks of the player as it does.</summary>
+/// <param name="Now">What it still adds to the attitude.</param>
+public sealed record AttitudeReason(string Text, double Now);
+
+/// <summary>The words of the diplomacy window (factions stage Ф2): attitude and its reasons, news and rumours, people on the road.</summary>
+public static class FactionWords
+{
+    public static string Attitude(double a) => a switch
+    {
+        <= -50 => "ворожнеча",
+        < -15 => "неприязнь",
+        < 15 => "байдужість",
+        < 50 => "приязнь",
+        _ => "дружба",
+    };
+
+    /// <summary>A change with its sign, whole numbers unless it is small.</summary>
+    public static string Signed(double v)
+    {
+        var r = Math.Round(v, Math.Abs(v) < 10 ? 1 : 0);
+        return r == 0 ? "0" : (r > 0 ? "+" : "−") + Math.Abs(r).ToString("0.#", CultureInfo.InvariantCulture);
+    }
+
+    public static string Number(Estimate e) => e.Exact ? $"{e.Low:0}" : e.Low <= 0 ? $"до {e.High:0}" : $"{e.Low:0}–{e.High:0}";
+
+    public static string Source(FactionReport r) => r.Knowledge switch
+    {
+        Knowledge.Ally => "Союзники нічого не приховують.",
+        Knowledge.News => r.Age == 0 ? "Свіжі новини від їхніх купців." : $"Новини від їхніх купців, днів тому: {r.Age}.",
+        _ => r.Age < 0 ? "Лише чутки: ви ще не торгували з ними." : $"Лише чутки: востаннє торгували {r.Age} дн. тому.",
+    };
+
+    /// <summary>Temper, then the remembered deeds from the newest, then what is long past; the numbers add up to the attitude.</summary>
+    public static List<AttitudeReason> Reasons(GameWorld w, Faction f)
+    {
+        var list = new List<AttitudeReason> { new("Їхня вдача", DiplomacyRules.Def(w, f).BaseAttitude) };
+        list.AddRange(f.Deeds.AsEnumerable().Reverse().Select(d => new AttitudeReason($"День {d.Day + 1}: {Deed(w, d)}", d.Weight)));
+        var past = FactionLore.Forgotten(w, f);
+        if (Math.Abs(past) >= 0.05) list.Add(new("Давні справи", past));
+        return list;
+    }
+
+    public static string Deed(GameWorld w, Deed d)
+    {
+        string Faction() => d.Subject is null ? "" : DiplomacyRules.Name(w, d.Subject);
+        string Goods() => d.Subject is { } r && w.Defs.HasResource(r) ? $"{w.Defs.Resource(r).Name} {d.Amount}" : "";
+        var text = d.Kind switch
+        {
+            DeedKind.Gift => $"ваш подарунок, {Goods()}",
+            DeedKind.Trade => "торгівля з їхнім караваном",
+            DeedKind.TradeAgreement => "укладено торговий договір",
+            DeedKind.Alliance => "укладено союз",
+            DeedKind.TreatyBroken => "ви розірвали договір",
+            DeedKind.RequestDone => $"ви виконали прохання, {Goods()}",
+            DeedKind.RequestRefused => "ви відмовили в проханні",
+            DeedKind.RequestIgnored => "ви не відповіли на прохання",
+            DeedKind.SupportedUs => $"ви підтримали їх проти «{Faction()}»",
+            DeedKind.SupportedEnemy => $"ви підтримали їхнього ворога, «{Faction()}»",
+            DeedKind.AskedAid => "ви просили допомоги",
+            DeedKind.WarByPlayer => "ви оголосили їм війну",
+            DeedKind.WarByFaction => "вони оголосили вам війну",
+            DeedKind.WarOnFriend => $"ви напали на їхніх друзів, «{Faction()}»",
+            DeedKind.WarOnFoe => $"ви напали на їхніх недругів, «{Faction()}»",
+            _ => "укладено мир",
+        };
+        return d.Count > 1 && d.Kind is not (DeedKind.Gift or DeedKind.RequestDone) ? $"{text} ×{d.Count}" : text;
+    }
+
+    /// <summary>Who is on the road, where to and for how long; how many warriors only as far as the player may know.</summary>
+    public static string March(GameWorld w, Journey j, double days)
+    {
+        var left = $"{WorldMapSketch.DaysLeft(j, days)} дн.";
+        var who = DiplomacyRules.Name(w, j.Faction);
+        if (j.Kind == PartyKind.Envoy) return $"Посланець до вас · {who} · {left}";
+        var known = w.Diplomacy.Get(j.Faction) is { } f && FactionLore.Report(w, f).Knowledge != Knowledge.Rumour;
+        var men = Number(known ? new Estimate(j.Count, j.Count) : FactionLore.Rough(j.Count));
+        return j.AgainstPlayer ? $"Військо проти вас · {who} · воїнів {men} · {left}"
+            : $"Військо · {who} іде на «{DiplomacyRules.Name(w, j.Target!)}» · воїнів {men} · {left}";
+    }
+}

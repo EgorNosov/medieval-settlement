@@ -135,8 +135,7 @@ public partial class Hud : CanvasLayer
     public Label CreativeBody => _creative.Body;
     public string CreativeResource => _creative.Resource;
     public PanelContainer DiplomacyPanel => _diplomacy;
-    public Label DiplomacyBody => _diplomacy.Body;
-    public Label AppealsBody => _diplomacy.AppealsBody;
+    public DiplomacyPanel Diplomacy => _diplomacy;
     public Faction? SelectedFaction => _diplomacy.Selected;
     public string? GiftResource => _diplomacy.GiftResource;
     public IReadOnlyList<(int Id, bool IsOffer)> Appeals => _diplomacy.Appeals;
@@ -191,6 +190,7 @@ public partial class Hud : CanvasLayer
         _weather = AddSide("weather", new WeatherPanel());
         _creative = AddSide("creative", new CreativePanel());
         _diplomacy = AddSide("diplomacy", new DiplomacyPanel());
+        _diplomacy.CloseRequested += () => OpenSide(null);
         _help = AddSide("help", new HelpPanel());
         _debug = Add(new DebugPanel());
         _top.Resized += Arrange;
@@ -213,7 +213,7 @@ public partial class Hud : CanvasLayer
 
     private void AddStatusLine()
     {
-        _status = new Label { Name = "Status", HorizontalAlignment = HorizontalAlignment.Center };
+        _status = new Label { Name = "Status", ZIndex = 1, HorizontalAlignment = HorizontalAlignment.Center };
         _status.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom);
         _status.GrowHorizontal = Control.GrowDirection.Both;
         _status.AddThemeColorOverride("font_color", Art.Accent.Lightened(0.3f));
@@ -267,7 +267,14 @@ public partial class Hud : CanvasLayer
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (_shell.Sim is null || !@event.IsActionPressed(InputActions.DebugPanel)) return;
+        if (_shell.Sim is null) return;
+        if (_open is { Whole: true } && @event.IsActionPressed(InputActions.Cancel))
+        {
+            OpenSide(null);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (!@event.IsActionPressed(InputActions.DebugPanel)) return;
         _debug.Visible = !_debug.Visible;
         GetViewport().SetInputAsHandled();
     }
@@ -335,13 +342,24 @@ public partial class Hud : CanvasLayer
         static float Wide(Control panel) => Math.Max(panel.GetCombinedMinimumSize().X, panel is SidePanel side ? side.Width : 0);
         var selection = Wide(_selection);
         var shown = PanelLayout.Fit(width, _open is null ? null : Wide(_open), _pinned.HasTarget ? Wide(_pinned) : null, _selection.HasTarget ? selection : null, _sideNewer, 10);
+        // A window of its own takes the place of everything but the top bar.
+        var whole = _open is { Whole: true };
+        if (whole) shown = new(true, false, false);
+        _build.Visible = _map.Visible = !whole;
+        _feed.Covered = whole;
+        if (whole) _feed.Visible = false;
         foreach (var panel in _side.Values) panel.Visible = shown.Side && panel == _open;
+        if (whole)
+        {
+            _open!.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            (_open.OffsetLeft, _open.OffsetRight, _open.OffsetTop, _open.OffsetBottom) = (6, -6, top, -6);
+        }
         _selection.Visible = shown.Selection;
         _pinned.Visible = shown.Pinned;
 
         _feed.OffsetTop = _feed.OffsetBottom = -(_build.Size.Y + gap);
         var overFeed = bottom - (_feed.Visible ? _feed.GetCombinedMinimumSize().Y + gap : 0);
-        if (_open is not null) Place(_open, overFeed);
+        if (_open is not null && !whole) Place(_open, overFeed);
         Place(_selection, right);
         // Beside the selection, whether something is selected or not: the pinned panel stays put.
         _pinned.OffsetLeft = _pinned.OffsetRight = -(10 + selection + 10);

@@ -56,7 +56,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             state.Requests.Remove(r);
             if (state.Get(r.Faction) is { } f)
             {
-                DiplomacyRules.ChangeAttitude(f, d.RequestExpiredAttitude);
+                FactionLore.Remember(w, f, DeedKind.RequestIgnored, d.RequestExpiredAttitude);
                 w.Log(LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)}: відповіді на прохання не дочекались.");
             }
             changed = true;
@@ -86,7 +86,11 @@ public sealed class DiplomacySystem : ISimulationSystem
                 f.Strength += change;
                 f.Wealth = Math.Max(0, f.Wealth - Math.Max(0, change) * d.CoinsPerStrength);
             }
-            if (f.Stance == Stance.Peace) f.Attitude += (def.BaseAttitude - f.Attitude) * d.AttitudeDriftPerDay;
+            if (f.Stance == Stance.Peace)
+            {
+                f.Attitude += (def.BaseAttitude - f.Attitude) * d.AttitudeDriftPerDay;
+                foreach (var deed in f.Deeds) deed.Weight *= 1 - d.AttitudeDriftPerDay;
+            }
 
             // Relations with others drift toward their old terms, with a little daily noise.
             foreach (var other in f.Relations.Keys.ToList())
@@ -131,7 +135,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             SetRelation(w, f.Id, enemy.Id, d.WarBelow / 2);
             w.Diplomacy.Requests.RemoveAll(r => r.Kind == RequestKind.Support && (r.Faction == f.Id || r.Faction == enemy.Id));
             // Armies still marching turn back.
-            w.Diplomacy.Journeys.RemoveAll(j => j.Kind == PartyKind.Army && (j.Faction == f.Id || j.Faction == enemy.Id));
+            w.Diplomacy.Journeys.RemoveAll(j => j is { Kind: PartyKind.Army, AgainstPlayer: false } && (j.Faction == f.Id || j.Faction == enemy.Id));
             foreach (var p in w.Diplomacy.Parties.Where(p => p.Kind == PartyKind.Army && (p.Faction == f.Id || p.Faction == enemy.Id)))
                 p.Phase = PartyPhase.Returning;
             var loser = Exhausted(f) && (!Exhausted(enemy) || f.Strength <= enemy.Strength) ? f : Exhausted(enemy) ? enemy : null;
@@ -197,7 +201,8 @@ public sealed class DiplomacySystem : ISimulationSystem
         {
             w.Diplomacy.Journeys.Remove(j);
             if (w.Diplomacy.Get(j.Faction) is not { } f) continue;
-            if (j.ToPlayer)
+            if (j.AgainstPlayer) changed |= StartWarBand(c, f, j);
+            else if (j.ToPlayer)
             {
                 var party = PartyRules.Spawn(w, f, j.Kind, j.Count, j.Target);
                 (party.Request, party.Offer) = (j.Request, j.Offer);
@@ -230,7 +235,7 @@ public sealed class DiplomacySystem : ISimulationSystem
         var d = w.Defs.Diplomacy;
         if (w.Day - f.LastArmyDay < d.ArmyEveryDays) return;
         if (w.Diplomacy.Parties.Any(p => p.Faction == f.Id && p.Kind == PartyKind.Army)
-            || w.Diplomacy.Journeys.Any(j => j.Faction == f.Id && j.Kind == PartyKind.Army)) return;
+            || w.Diplomacy.Journeys.Any(j => j.Faction == f.Id && j is { Kind: PartyKind.Army, AgainstPlayer: false })) return;
         var count = Math.Min(d.MaxArmy, (int)Math.Round(f.Strength * d.ArmyShare / d.StrengthPerWarrior));
         if (count < 1) return;
         f.LastArmyDay = w.Day;
@@ -322,28 +327,49 @@ public sealed class DiplomacySystem : ISimulationSystem
                     c.Events.Publish(new WarDeclared(f.Id, ByPlayer: false));
                     changed = true;
                 }
-                continue;
+                else continue;
             }
-            if (!w.ThreatsEnabled || w.Day - f.StanceSince < Math.Max(d.WarFirstRaidDays, WorldMapRules.DaysToPlayer(w, WorldMapRules.NearestToPlayer(w, f)))) continue;
-            if (f.LastWarRaidDay >= 0 && w.Day - f.LastWarRaidDay < d.WarRaidEveryDays) continue;
-            if (w.Raids.Any(r => r.Faction == f.Id)) continue;
+            if (!w.ThreatsEnabled || w.Raids.Any(r => r.Faction == f.Id) || w.Diplomacy.Journeys.Any(j => j.Faction == f.Id && j.AgainstPlayer)) continue;
+            // The band walks for days: it sets out so as to arrive when the next blow is due.
+            var from = WorldMapRules.NearestToPlayer(w, f);
+            var arrives = w.Day + WorldMapRules.DaysToPlayer(w, from);
+            if (arrives - f.StanceSince < d.WarFirstRaidDays || f.LastWarRaidDay >= 0 && arrives - f.LastWarRaidDay < d.WarRaidEveryDays) continue;
             var count = Math.Min(d.MaxWarBand, (int)(f.Strength / d.StrengthPerWarrior));
             if (count < 1 || !w.Buildings.Any()) continue;
             // Too weak to attack: it sits behind its walls (and will ask for peace, see Offers).
             if (!DiplomacyRules.DaresToAttack(w, f, null)) continue;
-            // The war band comes by the faction's road.
-            var heart = w.SettlementHeart();
-            var region = w.Nav.RegionOf(heart);
-            var road = f.Home;
-            var entry = w.EnemyNav.IsGround(road) && (region < 0 || w.Nav.RegionOf(road) == region) ? road : w.EdgeEntry(heart);
-            if (entry is not { } at) continue;
-            f.LastWarRaidDay = w.Day;
-            var raid = w.StartRaid(LogEntry.War + f.Id, d.WarEnemy, at, count, c.Tick * c.Dt, f.Id);
-            foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));
-            c.Events.Publish(new RaidArrived(raid.Id, raid.EventId, d.WarEnemy, count));
-            w.Log(raid.EventId, $"Загін «{DiplomacyRules.Name(w, f.Id)}» іде на поселення!", new EventPlace(at, Raid: raid.Id), bad: true);
+            f.LastWarRaidDay = arrives;
+            w.Diplomacy.Journeys.Add(new Journey
+            {
+                Faction = f.Id, Kind = PartyKind.Army, Count = count, From = from.Position, To = WorldMapRules.PlayerPlace(w.Defs), ToPlayer = true,
+                StartDay = w.Day, ArrivesDay = arrives,
+            });
+            w.Log(LogEntry.Diplomacy, $"Чутки: загін «{DiplomacyRules.Name(w, f.Id)}» вирушив на поселення, днів дороги: {arrives - w.Day}.", DiplomacyRules.RoadPlace(w, f.Id), bad: true);
             changed = true;
         }
         return changed;
+    }
+
+    /// <summary>A war band reaches the settlement by its faction's road.</summary>
+    private static bool StartWarBand(SimContext c, Faction f, Journey j)
+    {
+        var w = c.World;
+        if (f.Stance != Stance.War || !w.ThreatsEnabled || !w.Buildings.Any()) return false; // nobody to fight: it goes home
+        var heart = w.SettlementHeart();
+        var region = w.Nav.RegionOf(heart);
+        var road = f.Home;
+        var entry = w.EnemyNav.IsGround(road) && (region < 0 || w.Nav.RegionOf(road) == region) ? road : w.EdgeEntry(heart);
+        if (entry is not { } at)
+        {
+            j.ArrivesDay = w.Day + 1; // no way in today: it waits
+            w.Diplomacy.Journeys.Add(j);
+            return false;
+        }
+        var warrior = w.Defs.Diplomacy.WarEnemy;
+        var raid = w.StartRaid(LogEntry.War + f.Id, warrior, at, j.Count, c.Tick * c.Dt, f.Id);
+        foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));
+        c.Events.Publish(new RaidArrived(raid.Id, raid.EventId, warrior, j.Count));
+        w.Log(raid.EventId, $"Загін «{DiplomacyRules.Name(w, f.Id)}» іде на поселення!", new EventPlace(at, Raid: raid.Id), bad: true);
+        return true;
     }
 }

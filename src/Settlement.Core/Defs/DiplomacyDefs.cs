@@ -28,6 +28,12 @@ public sealed record DiplomacySettings
     /// <summary>Attitude change of every other faction when the player declares war, times their relation to the victim (−1..1).</summary>
     public double WarDeclaredReaction { get; init; } = 20;
 
+    // ----- What factions remember and what is known of them (factions stage Ф2) -----
+    /// <summary>Deeds of the player a faction remembers, the newest.</summary>
+    public int DeedsKept { get; init; } = 40;
+    /// <summary>For so many days what a faction's merchants told is known exactly; after that there are only rumours.</summary>
+    public int NewsDays { get; init; } = 10;
+
     // ----- Treaties -----
     /// <summary>A trade agreement lowers the merchants' markup by this share and makes their caravans come first.</summary>
     public double TradeAgreementDiscount { get; init; } = 0.2;

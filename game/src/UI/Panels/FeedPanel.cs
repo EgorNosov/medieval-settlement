@@ -20,6 +20,9 @@ public sealed partial class FeedPanel : HudPanel
 
     public MessageFeed Feed { get; private set; } = null!;
 
+    /// <summary>A window lies over the feed: the messages wait until it is closed.</summary>
+    public bool Covered { get; set; }
+
     protected override void Build()
     {
         Feed = new MessageFeed(Shell.Art.Look.FeedLines, Shell.Art.Look.FeedSeconds);
@@ -53,7 +56,7 @@ public sealed partial class FeedPanel : HudPanel
     {
         if (Sim is null) return;
         // Under the mouse the lines stay: none goes away or moves up just as it is clicked.
-        if (!Held) Feed.Advance(delta);
+        if (!Held && !Covered) Feed.Advance(delta);
         Refresh();
     }
 
@@ -76,7 +79,7 @@ public sealed partial class FeedPanel : HudPanel
             }
             line.Modulate = new Color(1, 1, 1, (float)Math.Clamp(m.SecondsLeft, 0, 1)); // the last second fades
         }
-        Visible = items.Count > 0;
+        Visible = items.Count > 0 && !Covered;
     }
 
     private void Open(int slot)

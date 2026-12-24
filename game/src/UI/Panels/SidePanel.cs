@@ -10,6 +10,9 @@ public abstract partial class SidePanel : HudPanel
     /// <summary>Width of the panel; longer lines wrap.</summary>
     public virtual float Width => 460;
 
+    /// <summary>A window of its own: it takes all the room under the top bar, the other panels hide meanwhile.</summary>
+    public virtual bool Whole => false;
+
     protected override void Build()
     {
         Visible = false;

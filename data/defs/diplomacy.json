@@ -14,6 +14,9 @@
   "peaceAttitude": -20,
   "warDeclaredReaction": 20,     // others' attitude change × their relation to the victim (-1..1)
 
+  "deedsKept": 40,               // what a faction remembers the player for: the newest so many deeds
+  "newsDays": 10,                // merchants' news of their faction stay good this long, then only rumours
+
   "tradeAgreementDiscount": 0.2, // merchants' markup is lowered by this share
   "tradeAgreementIntervalDays": 2, // their caravans come this often (others: trade.json intervalDays)
   "aidMinAttitude": 50,
