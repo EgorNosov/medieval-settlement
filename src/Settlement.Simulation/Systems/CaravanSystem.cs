@@ -99,7 +99,7 @@ public sealed class CaravanSystem : ISimulationSystem
     {
         if (!HasFactions(w) || w.Diplomacy.Journeys.Any(j => j.Kind == PartyKind.Caravan)) return;
         if (!w.Buildings.Any(b => w.Defs.Building(b.DefId).TradePost && w.IsComplete(b.Id))) return;
-        var atPeace = w.Diplomacy.Factions.Where(f => f.Stance == Stance.Peace).ToList();
+        var atPeace = w.Diplomacy.Factions.Where(f => f.Stance == Stance.Peace && !DealRules.KeepsCaravans(w, f)).ToList();
         if (atPeace.Count == 0) return;
         var partners = atPeace.Where(f => f.TradeAgreement).ToList();
         var due = w.LastCaravanDay + (partners.Count > 0 ? w.Defs.Diplomacy.TradeAgreementIntervalDays : w.Defs.Trade.IntervalDays);

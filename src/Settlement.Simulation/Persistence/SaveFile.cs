@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 13;
+    public const int FormatVersion = 14;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -162,6 +162,9 @@ public static class SaveFile
                 break;
             case 12:
                 // v13 (factions Ф3) adds embassies, the settlers away with them and caravans on the world map: none in older games.
+                break;
+            case 13:
+                // v14 (factions Ф4) adds loans, protection, guests, planted forest and what settlers learnt: none in older games.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

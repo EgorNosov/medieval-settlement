@@ -1,4 +1,5 @@
 using System.Globalization;
+using Settlement.Core.Defs;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.World;
 
@@ -67,9 +68,41 @@ public static class FactionWords
             DeedKind.WarByFaction => "вони оголосили вам війну",
             DeedKind.WarOnFriend => $"ви напали на їхніх друзів, «{Faction()}»",
             DeedKind.WarOnFoe => $"ви напали на їхніх недругів, «{Faction()}»",
+            DeedKind.LoanRepaid => "ви повернули борг",
+            DeedKind.LoanOverdue => "прострочений борг",
+            DeedKind.Protection => "ви під їхнім захистом",
+            DeedKind.ProtectionEnded => "захист припинено",
+            DeedKind.ProtectedByFoe => $"вас захищає їхній ворог, «{Faction()}»",
+            DeedKind.TributePaid => "ви сплатили данину",
+            DeedKind.TributeRefused => "ви відмовили в данині",
+            DeedKind.Felling => "ви вирубуєте забагато лісу",
+            DeedKind.Planting => "ви садите ліс",
+            DeedKind.GuestHungry => "їхнього гостя не нагодували",
             _ => "укладено мир",
         };
         return d.Count > 1 && d.Kind is not (DeedKind.Gift or DeedKind.RequestDone) ? $"{text} ×{d.Count}" : text;
+    }
+
+    /// <summary>What the faction deals in, and how these deals stand now.</summary>
+    public static List<string> Deals(GameWorld w, Faction f)
+    {
+        var (def, s) = (DiplomacyRules.Def(w, f), w.Defs.Diplomacy.Deals);
+        var list = new List<string>();
+        if (f.Loan is { } loan) list.Add($"Ваш борг: {DealRules.Owed(f)} монет, " + (DealRules.Overdue(w, f) > 0 ? $"прострочено на {DealRules.Overdue(w, f)} дн.!" : $"повернути до дня {loan.Due + 1}."));
+        if (f.Protects) list.Add($"Захищає вас: {s.ProtectionPay} монет, наступна плата — день {f.NextProtectionPay + 1}.");
+        foreach (var deal in def.Deals)
+            list.Add(deal switch
+            {
+                DealKinds.Fair => $"Ярмарок у столиці: купують дорожче за каравани" + (DealRules.NextFair(w, f) > w.Day ? $", наступний — день {DealRules.NextFair(w, f) + 1}." : "."),
+                DealKinds.Loan => $"Позичає до {s.LoanMax} монет на {s.LoanDays} дн., віддати на {s.LoanInterest * 100:0}% більше.",
+                DealKinds.Protection => $"Бере під захист: {s.ProtectionPay} монет кожні {s.ProtectionEveryDays} дн.",
+                DealKinds.Order => "Кує на замовлення: " + string.Join(", ", def.Crafts.Select(r => w.Defs.Resource(r).Name)) + ".",
+                _ => $"Вчить травництва одну людину: {s.LearnPrice} монет.",
+            });
+        if (def.DemandsTribute) list.Add("Вимагає данину зі слабших.");
+        if (def.LovesForest) list.Add("Не любить великої вирубки, радіє посадженому лісу.");
+        if (def.Specialist is { } guest) list.Add($"У дружбі (від {s.GuestFrom:0}) шле на поміч: {guest.Name} — {guest.Does}.");
+        return list;
     }
 
     /// <summary>What a speaker is like, by its tact 0..1.</summary>
@@ -80,6 +113,11 @@ public static class FactionWords
         EmbassyPurpose.TradeAgreement => "торговий договір",
         EmbassyPurpose.Alliance => "союз",
         EmbassyPurpose.Peace => "мир",
+        EmbassyPurpose.Fair => "ярмарок",
+        EmbassyPurpose.Loan => "позика",
+        EmbassyPurpose.Protection => "захист",
+        EmbassyPurpose.Order => "замовлення",
+        EmbassyPurpose.Learn => "наука про трави",
         _ => "подарунок",
     };
 
@@ -105,6 +143,7 @@ public static class FactionWords
         var left = $"{WorldMapSketch.DaysLeft(j, days)} дн.";
         var who = DiplomacyRules.Name(w, j.Faction);
         if (j.Kind == PartyKind.Envoy) return $"Посланець до вас · {who} · {left}";
+        if (j.Kind == PartyKind.Guest) return $"{w.Defs.Factions.FirstOrDefault(f => f.Id == j.Faction)?.Specialist?.Name ?? "Гість"} іде до вас на поміч · {who} · {left}";
         if (j.Kind == PartyKind.Caravan) return $"Торговий караван до вас · {who} · {left}";
         var known = w.Diplomacy.Get(j.Faction) is { } f && FactionLore.Report(w, f).Knowledge != Knowledge.Rumour;
         var men = Number(known ? new Estimate(j.Count, j.Count) : FactionLore.Rough(j.Count));

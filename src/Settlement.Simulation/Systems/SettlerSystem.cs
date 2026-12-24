@@ -797,6 +797,7 @@ public sealed class SettlerSystem : ISimulationSystem
             StepKind.Hide => AtBuilding(c, s, step) && ExecuteHide(c, s, step),
             StepKind.FetchWater => AtBuilding(c, s, step) && ExecuteWait(c, s, step),
             StepKind.Extinguish => AtBuilding(c, s, step) && ExecuteExtinguish(c, s, step),
+            StepKind.Plant => ExecutePlant(c, s, step),
             StepKind.Tend => AtBuilding(c, s, step) && ExecuteWait(c, s, step),
             StepKind.Treat => AtBuilding(c, s, step) && ExecuteTreat(c, s, step),
             _ => Fail(c, s),
@@ -857,7 +858,7 @@ public sealed class SettlerSystem : ISimulationSystem
     private static double WorkProgress(SimContext c, Settler s, BuildingId? workplace)
     {
         var w = c.World;
-        var speed = s.Efficiency * (workplace is { } wp ? w.WorkSpeedOf(wp) : 1) * w.RaceWorkFactor(s.RaceId, workplace);
+        var speed = s.Efficiency * (workplace is { } wp ? w.WorkSpeedOf(wp) : 1) * w.RaceWorkFactor(s.RaceId, workplace) * DealRules.WorkFactor(w, workplace);
         if (s.HasTools)
         {
             var required = workplace is { } id && w.GetBuilding(id) is { } b && w.Defs.Building(b.DefId).ToolsRequired;
@@ -883,7 +884,24 @@ public sealed class SettlerSystem : ISimulationSystem
             s.CargoAmount += taken;
             w.Stats.Produced(step.Resource!, taken);
         }
-        if (changed) c.Events.Publish(new CellChanged(step.CellX, step.CellY));
+        if (changed)
+        {
+            c.Events.Publish(new CellChanged(step.CellX, step.CellY));
+            // Told to look after the forest, it plants where it felled the last tree.
+            if (step.Building is { } wp && w.GetState(wp) is { Replant: true } && w.Regrowth(step.Resource!) is { } rule)
+                s.Plan.Insert(s.StepIndex + 1, step with { Kind = StepKind.Plant, Duration = rule.PlantTime, Activity = SettlerActivity.Sowing });
+        }
+        return Advance(s);
+    }
+
+    private static bool ExecutePlant(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        if (w.Regrowth(step.Resource!) is not { } rule) return Advance(s);
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= WorkProgress(c, s, step.Building);
+        if (s.Timer > 1e-9) return false;
+        if (w.PlantForest(step.CellX, step.CellY, rule, c.Tick * c.Dt / w.Defs.Calendar.SecondsPerDay)) c.Events.Publish(new CellChanged(step.CellX, step.CellY));
         return Advance(s);
     }
 
@@ -958,7 +976,7 @@ public sealed class SettlerSystem : ISimulationSystem
         }
         if (!site.AllDelivered) return Fail(c, s);
 
-        if (site.AddWork(c.Dt * s.Efficiency))
+        if (site.AddWork(c.Dt * s.Efficiency * DealRules.ConstructionFactor(w)))
         {
             if (state.Site is not null)
             {

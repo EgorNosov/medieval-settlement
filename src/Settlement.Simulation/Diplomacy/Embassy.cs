@@ -4,8 +4,11 @@ using Settlement.Simulation.Population;
 
 namespace Settlement.Simulation.Diplomacy;
 
-/// <summary>What an embassy is sent for; whatever it carries is given first (coins of a peace embassy pay for the peace).</summary>
-public enum EmbassyPurpose { Gift, TradeAgreement, Alliance, Peace }
+/// <summary>
+/// What an embassy is sent for. With a gift or a treaty whatever it carries is given first; coins of the
+/// others pay for what they ask. From Fair on these are deals of single factions (Ф4).
+/// </summary>
+public enum EmbassyPurpose { Gift, TradeAgreement, Alliance, Peace, Fair, Loan, Protection, Order, Learn }
 
 public enum EmbassyPhase
 {
@@ -34,6 +37,13 @@ public sealed class Embassy
     public List<int> People { get; set; } = [];
     public string? Resource { get; set; }
     public int Amount { get; set; }
+    /// <summary>What it is to bring: things made to order, or the coins of a loan.</summary>
+    public string? Product { get; set; }
+    public int Wanted { get; set; }
+    /// <summary>Goods the fair did not take (of <see cref="Product"/>): they go home.</summary>
+    public int Unsold { get; set; }
+    /// <summary>Who learns the herbs (settler id).</summary>
+    public int? Learner { get; set; }
     /// <summary>Weapons taken along; they come back to the stores.</summary>
     public int Weapons { get; set; }
     public EmbassyPhase Phase { get; set; }

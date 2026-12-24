@@ -13,9 +13,11 @@ public static class EmbassyRules
 {
     private static EmbassySettings Settings(GameWorld w) => w.Defs.Diplomacy.Embassy;
 
-    /// <summary>A settler's gift of speech, 0..1: born with it, so it follows from the seed and the id.</summary>
-    public static double Eloquence(GameWorld w, Settler s) =>
-        new DeterministicRng(w.Seed ^ ((ulong)s.Id.Value * 0xD6E8FEB86659FD93UL) ^ 0xE10Cul).NextDouble();
+    /// <summary>A settler's gift of speech, 0..1: born with it (it follows from the seed and the id), and grown with every journey.</summary>
+    public static double Eloquence(GameWorld w, Settler s) => Math.Min(1,
+        new DeterministicRng(w.Seed ^ ((ulong)s.Id.Value * 0xD6E8FEB86659FD93UL) ^ 0xE10Cul).NextDouble() + Practice(w, s));
+
+    public static double Practice(GameWorld w, Settler s) => Math.Min(Settings(w).MaxPractice, s.Journeys * Settings(w).PracticePerJourney);
 
     /// <summary>How well a settler would speak for the settlement, 0..1: half the gift, half the mood.</summary>
     public static double Tact(GameWorld w, Settler s) => (Eloquence(w, s) + Math.Clamp(s.Mood, 0, 1)) / 2;
@@ -37,13 +39,28 @@ public static class EmbassyRules
     public static bool MayGo(Settler s) => s is { IsSoldier: false, Disease: null, Embassy: null } && s.Health > 0.5;
 
     /// <summary>Days away from home: both ways, the stay and some to spare.</summary>
-    public static double DaysAway(GameWorld w, Faction f) => 2 * WorldMapRules.DaysToPlayer(w, f.Capital) + Settings(w).StayDays + Settings(w).SpareDays;
+    public static double DaysAway(GameWorld w, Faction f, EmbassyPurpose purpose = EmbassyPurpose.Gift) =>
+        2 * WorldMapRules.DaysToPlayer(w, f.Capital) + StayDays(w, purpose) + Settings(w).SpareDays;
+
+    /// <summary>Days in the capital: things to order take time to make, and herbs time to learn.</summary>
+    public static double StayDays(GameWorld w, EmbassyPurpose purpose) => purpose switch
+    {
+        EmbassyPurpose.Order => w.Defs.Diplomacy.Deals.OrderDays,
+        EmbassyPurpose.Learn => w.Defs.Diplomacy.Deals.LearnDays,
+        _ => Settings(w).StayDays,
+    };
 
     /// <summary>Food for the journey, the most filling first; null when the stores have too little.</summary>
     public static List<(string Resource, int Amount)>? Provisions(GameWorld w, IReadOnlyCollection<Settler> people, double days)
     {
         var need = w.Defs.NeedSettings.FoodNeed;
-        var left = days * w.Defs.Needs[w.Defs.NeedIndex(need)].DecayPerDay * people.Sum(s => w.RaceNeedFactor(s.RaceId, need));
+        return Food(w, days * w.Defs.Needs[w.Defs.NeedIndex(need)].DecayPerDay * people.Sum(s => w.RaceNeedFactor(s.RaceId, need)));
+    }
+
+    /// <summary>Food worth so much of the need, the most filling first; null when the stores have too little.</summary>
+    internal static List<(string Resource, int Amount)>? Food(GameWorld w, double left)
+    {
+        var need = w.Defs.NeedSettings.FoodNeed;
         var list = new List<(string, int)>();
         foreach (var r in w.Defs.Resources.Where(r => r.Needs.ContainsKey(need)).OrderByDescending(r => r.Needs[need]).ThenBy(r => r.Id, StringComparer.Ordinal))
         {
@@ -114,11 +131,12 @@ public static class EmbassyRules
         e.Phase = EmbassyPhase.Held;
         e.End = e.Start; // the whole way home lies before them
         (e.Resource, e.Amount, e.Weapons) = (null, 0, 0);
+        (e.Product, e.Unsold, e.Learner) = (null, 0, null);
         w.Log(Threats.LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)} тримає ваше посольство в полоні! Викуп — {Ransom(w, e)} монет.", bad: true, major: true);
     }
 
     /// <summary>Why an embassy cannot set out now; None = it can.</summary>
-    public static PlacementError Check(GameWorld w, Faction f, EmbassyPurpose purpose, IReadOnlyList<Settler> people, string? resource, int amount, bool armed)
+    public static PlacementError Check(GameWorld w, Faction f, EmbassyPurpose purpose, IReadOnlyList<Settler> people, string? resource, int amount, bool armed, string? product = null, int wanted = 0)
     {
         var s = Settings(w);
         if (people.Count < 1 || people.Count > s.MaxPeople || people.Distinct().Count() != people.Count || !people.All(MayGo)
@@ -127,15 +145,19 @@ public static class EmbassyRules
         // Peace is all one can speak of in a war, and only then.
         if ((f.Stance == Stance.War) != (purpose == EmbassyPurpose.Peace)) return PlacementError.NotAvailable;
         if (purpose == EmbassyPurpose.TradeAgreement && f.TradeAgreement || purpose == EmbassyPurpose.Alliance && (f.Alliance || !f.TradeAgreement)) return PlacementError.NotAvailable;
-        if (amount < 0 || amount > s.MaxCargo && purpose != EmbassyPurpose.Peace || purpose == EmbassyPurpose.Gift && amount == 0
+        if (DealRules.DealOf(purpose) is not null)
+        {
+            if (!DealRules.Fits(w, f, purpose, people.Count, resource, amount, product, wanted)) return PlacementError.NotAvailable;
+        }
+        else if (amount < 0 || amount > s.MaxCargo && purpose != EmbassyPurpose.Peace || purpose == EmbassyPurpose.Gift && amount == 0
             || amount > 0 && (resource is null || !w.Defs.HasResource(resource)) || purpose == EmbassyPurpose.Peace && resource != w.Defs.Trade.Currency)
             return PlacementError.NotAvailable;
         // Cargo, weapons and food together: the same loaf cannot be both a gift and a supper.
-        if (Provisions(w, people, DaysAway(w, f)) is not { } food) return PlacementError.NotEnoughResources;
-        var wanted = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (r, n) in food) wanted[r] = n;
-        if (amount > 0) wanted[resource!] = wanted.GetValueOrDefault(resource!) + amount;
-        if (armed) wanted[s.Weapon] = wanted.GetValueOrDefault(s.Weapon) + people.Count;
-        return wanted.All(kv => DiplomacyRules.HasGoods(w, kv.Key, kv.Value)) ? PlacementError.None : PlacementError.NotEnoughResources;
+        if (Provisions(w, people, DaysAway(w, f, purpose)) is not { } food) return PlacementError.NotEnoughResources;
+        var load = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (r, n) in food) load[r] = n;
+        if (amount > 0) load[resource!] = load.GetValueOrDefault(resource!) + amount;
+        if (armed) load[s.Weapon] = load.GetValueOrDefault(s.Weapon) + people.Count;
+        return load.All(kv => DiplomacyRules.HasGoods(w, kv.Key, kv.Value)) ? PlacementError.None : PlacementError.NotEnoughResources;
     }
 }

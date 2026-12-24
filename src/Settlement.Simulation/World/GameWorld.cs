@@ -896,9 +896,50 @@ public sealed class GameWorld
         var terrainId = Defs.Terrain(Map.TerrainAt(x, y)).Id;
         var resourceId = Defs.Resources[resource].Id;
         var rule = Defs.WorldGen.Deposits.FirstOrDefault(d => d.Terrain == terrainId && d.Resource == resourceId);
-        if (rule?.DepletedTerrain is { } depleted) Map.SetTerrain(x, y, Defs.TerrainIndexOf(depleted));
+        if (rule?.DepletedTerrain is { } depleted)
+        {
+            Map.SetTerrain(x, y, Defs.TerrainIndexOf(depleted));
+            Diplomacy.Felled++;
+        }
         RecomputeNav(x, y, x, y);
         return (taken, true);
+    }
+
+    /// <summary>How a used up deposit of the resource can be planted anew; null = it cannot.</summary>
+    internal Core.Defs.DepositRule? Regrowth(string resource) =>
+        Defs.WorldGen.Deposits.FirstOrDefault(d => d.Resource == resource && d is { RegrowDays: > 0, DepletedTerrain: not null });
+
+    /// <summary>Plants a felled cell; false when something else has come there meanwhile.</summary>
+    internal bool PlantForest(int x, int y, Core.Defs.DepositRule rule, double days)
+    {
+        if (!Map.InBounds(x, y) || !IsFreeOf(x, y, rule)) return false;
+        Map.Deposits.Plant(x, y, days + rule.RegrowDays);
+        Diplomacy.Planted++;
+        return true;
+    }
+
+    /// <summary>A planted cell has grown: it is forest again, unless it was built on.</summary>
+    internal void GrowForest(int x, int y)
+    {
+        Map.Deposits.Uproot(x, y);
+        if (Defs.WorldGen.Deposits.FirstOrDefault(d => d is { RegrowDays: > 0, DepletedTerrain: not null } && IsFreeOf(x, y, d)) is not { } rule) return;
+        Map.SetTerrain(x, y, Defs.TerrainIndexOf(rule.Terrain));
+        Map.Deposits.Set(x, y, Defs.Resources.Select((r, i) => (r.Id, i)).First(r => r.Id == rule.Resource).i, rule.Amount);
+        RecomputeNav(x, y, x, y);
+    }
+
+    /// <summary>The cell is still bare ground: no deposit, building, ruin or road on it.</summary>
+    private bool IsFreeOf(int x, int y, Core.Defs.DepositRule rule)
+    {
+        if (Map.Deposits.HasDeposit(x, y) || Defs.Terrain(Map.TerrainAt(x, y)).Id != rule.DepletedTerrain) return false;
+        var (centre, reach) = (Map.CellCenter(x, y), Map.CellSize * 0.45);
+        for (var j = -1; j <= 1; j++)
+        for (var i = -1; i <= 1; i++)
+        {
+            var p = centre + new Vec2(i * reach, j * reach);
+            if (_buildings.Values.Any(b => b.Footprint.Contains(p)) || FindRuinAt(p) is not null || FindRoadAt(p) is not null) return false;
+        }
+        return true;
     }
 
     /// <summary>Drops a settler's plan and releases everything it had claimed.</summary>
@@ -953,7 +994,7 @@ public sealed class GameWorld
 
     /// <summary>Attack of a settler: the unit's for soldiers, the civilian one otherwise, times the race's.</summary>
     public double AttackOf(Settler s) =>
-        (s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Attack : Defs.Military.CivilianAttack) * Defs.Race(s.RaceId).AttackMultiplier;
+        (s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Attack * DealRules.SoldierAttack(this) : Defs.Military.CivilianAttack) * Defs.Race(s.RaceId).AttackMultiplier;
 
     /// <summary>
     /// The race's work speed at a building: by building id, else by its category; on a building site,

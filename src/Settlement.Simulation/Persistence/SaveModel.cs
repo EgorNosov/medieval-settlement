@@ -57,6 +57,8 @@ public sealed class WorldData
     public string DepositResources { get; set; } = "";
     public string DepositAmounts { get; set; } = "";
     public List<int> ReservedDeposits { get; set; } = [];
+    /// <summary>Format 14: planted cells and the day (with its fraction) each is grown.</summary>
+    public SortedDictionary<int, double> Saplings { get; set; } = [];
 
     public List<BuildingData> Buildings { get; set; } = [];
     public List<RoadData> Roads { get; set; } = [];
@@ -166,6 +168,7 @@ public sealed class BuildingData
     public int? StockLimit { get; set; }
     /// <summary>Since v9: the farm reckons its own limit.</summary>
     public bool AutoLimit { get; set; }
+    public bool Replant { get; set; }
     /// <summary>Missing in saves before stage R9c: normal.</summary>
     public Buildings.RepairPriority RepairPriority { get; set; } = Buildings.RepairPriority.Normal;
 }
@@ -235,6 +238,9 @@ public sealed class SettlerData
     public bool Hiding { get; set; }
     public string? HarmCause { get; set; }
     public int? Embassy { get; set; }
+    // Format 14 (factions Ф4).
+    public int Journeys { get; set; }
+    public bool Herbalist { get; set; }
 }
 
 public sealed class ClimateData

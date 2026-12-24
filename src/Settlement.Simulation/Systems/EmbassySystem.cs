@@ -174,9 +174,10 @@ public sealed class EmbassySystem : ISimulationSystem
             return;
         }
         e.Phase = EmbassyPhase.Staying;
-        (e.Start, e.End) = (now, now + w.Defs.Diplomacy.Embassy.StayDays);
+        (e.Start, e.End) = (now, now + EmbassyRules.StayDays(w, e.Purpose));
         var tact = EmbassyRules.Tact(w, EmbassyRules.People(w, e));
         if (e.Purpose == EmbassyPurpose.Peace) MakePeace(c, e, f, tact);
+        else if (DealRules.DealOf(e.Purpose) is not null) Deal(w, e, f, tact);
         else
         {
             if (e.Amount > 0)
@@ -195,6 +196,71 @@ public sealed class EmbassySystem : ISimulationSystem
         }
         // They see the capital with their own eyes; at home it becomes known when they are back.
         e.News = FactionLore.Now(w, f);
+    }
+
+    /// <summary>The errand is one of the faction's own deals (Ф4). Refused, they bring home what they carried.</summary>
+    private static void Deal(GameWorld w, Embassy e, Faction f, double tact)
+    {
+        var name = DiplomacyRules.Name(w, f.Id);
+        var s = w.Defs.Diplomacy.Deals;
+        var coins = w.Defs.Trade.Currency;
+        if (!DealRules.Agrees(w, f, e.Purpose, EmbassyRules.TreatyBonus(w, tact)))
+        {
+            w.Log(LogEntry.Diplomacy, $"{name} відмовляє вашому посольству.", bad: true, major: true);
+            return;
+        }
+        switch (e.Purpose)
+        {
+            case EmbassyPurpose.Fair:
+                if (e.Amount == 0) return; // robbed of everything
+                var price = DealRules.FairPrice(w, f, e.Resource!, tact);
+                var sold = Math.Min(e.Amount, (int)Math.Floor(f.Wealth / price));
+                var income = (int)Math.Floor(sold * price + 1e-9);
+                f.LastFairDay = w.Day;
+                f.Wealth -= income;
+                FactionLore.Remember(w, f, DeedKind.Trade, w.Defs.Diplomacy.TradeVisitAttitude);
+                w.Log(LogEntry.Diplomacy, $"Ярмарок, {name}: продано {w.Defs.Resource(e.Resource!).Name} {sold} за {income} монет.", major: true);
+                (e.Product, e.Unsold) = (e.Resource, e.Amount - sold);
+                (e.Resource, e.Amount) = (coins, income);
+                break;
+            case EmbassyPurpose.Loan:
+                var lent = Math.Min(e.Wanted, (int)f.Wealth);
+                if (lent < 1) { w.Log(LogEntry.Diplomacy, $"{name}: скарбниця порожня, позичити нічого.", bad: true, major: true); return; }
+                f.Wealth -= lent;
+                f.Loan = new Loan { Owed = DealRules.Debt(w, lent), Due = w.Day + s.LoanDays };
+                (e.Resource, e.Amount) = (coins, lent);
+                w.Log(LogEntry.Diplomacy, $"{name} позичає {lent} монет. Повернути {DealRules.Owed(f)} до дня {f.Loan.Due + 1}.", major: true);
+                break;
+            case EmbassyPurpose.Protection:
+                if (!Pay(w, e, f, s.ProtectionPay)) return;
+                DealRules.StartProtection(w, f);
+                break;
+            case EmbassyPurpose.Learn:
+                if (!Pay(w, e, f, s.LearnPrice)) return;
+                e.Learner = e.People[0];
+                w.Log(LogEntry.Diplomacy, $"{name} вчить травництва: {EmbassyRules.People(w, e)[0].Name}.");
+                break;
+            case EmbassyPurpose.Order:
+                // Robbed on the way they order as much as they can still pay for.
+                var made = Math.Min(e.Wanted, (int)Math.Floor(e.Amount / DealRules.OrderPrice(w, e.Product!) + 1e-9));
+                if (made < 1) { w.Log(LogEntry.Diplomacy, $"{name}: замало монет для замовлення.", bad: true, major: true); return; }
+                f.Wealth += e.Amount;
+                (e.Resource, e.Amount) = (e.Product, made);
+                w.Log(LogEntry.Diplomacy, $"{name} кує на замовлення: {w.Defs.Resource(e.Product!).Name} {made}.");
+                break;
+        }
+    }
+
+    private static bool Pay(GameWorld w, Embassy e, Faction f, int price)
+    {
+        if (e.Amount < price)
+        {
+            w.Log(LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)} хоче {price} монет, а посольство має {e.Amount}.", bad: true, major: true);
+            return false;
+        }
+        e.Amount -= price;
+        f.Wealth += price;
+        return true;
     }
 
     private static void MakePeace(SimContext c, Embassy e, Faction f, double tact)
@@ -221,10 +287,16 @@ public sealed class EmbassySystem : ISimulationSystem
         {
             if (w.BringBack(new SettlerId(id), f.Home) is not { } s) continue;
             if (!quietly) for (var i = 0; i < s.Needs.Length; i++) s.Needs[i] = Math.Max(s.Needs[i], rested); // they ate what they had with them
+            if (!quietly && e.News is not null) s.Journeys++; // saw a foreign capital: an experienced envoy
+            if (e.Learner == id && !s.Herbalist)
+            {
+                s.Herbalist = true;
+                w.Log(LogEntry.Diplomacy, $"{s.Name} тепер знає трави: хвороби минатимуть швидше.", major: true);
+            }
             c.Events.Publish(new SettlerSpawned(s));
         }
-        if (e.Amount > 0) w.AddToStorages(e.Resource!, e.Amount, w.Map.StartPosition);
-        if (e.Weapons > 0) w.AddToStorages(w.Defs.Diplomacy.Embassy.Weapon, e.Weapons, w.Map.StartPosition);
+        foreach (var (resource, n) in new[] { (e.Resource, e.Amount), (e.Product, e.Unsold), (w.Defs.Diplomacy.Embassy.Weapon, e.Weapons) })
+            if (n > 0 && w.AddToStorages(resource!, n, w.Map.StartPosition) is > 0 and var lost) w.LogLost(resource!, lost, w.Map.StartPosition);
         if (e.News is { } news && (f.News is null || f.News.Day <= news.Day)) f.News = news;
         w.Diplomacy.Embassies.Remove(e);
         if (!quietly) w.Log(LogEntry.Diplomacy, $"Посольство повернулося: {DiplomacyRules.Name(w, f.Id)}." + (e.News is null ? "" : " Привезло свіжі новини."), new EventPlace(f.Home), major: true);

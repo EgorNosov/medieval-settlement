@@ -13,9 +13,11 @@ public enum PartyKind
     Reinforcement,
     /// <summary>Merchants on the roads of the wider world (only a <see cref="Journey"/>; on the local map they are a Trade.Caravan).</summary>
     Caravan,
+    /// <summary>One specialist of a friendly faction who stays in the settlement for some days and helps (Ф4).</summary>
+    Guest,
 }
 
-public enum PartyPhase { Going, Returning }
+public enum PartyPhase { Going, Returning, Staying }
 
 /// <summary>One person of a party: its hit points and attack cooldown.</summary>
 public sealed class PartyMember
@@ -59,6 +61,9 @@ public sealed class Party
     /// <summary>The player's squad that attacks it (retargeted to the enemies it turns into).</summary>
     public int? AttackedBySquad { get; set; }
     public long StartDay { get; set; }
+    /// <summary>For a guest: the day it leaves, and the last day it was fed.</summary>
+    public long Until { get; set; }
+    public long FedDay { get; set; }
 }
 
 public sealed record PartySpawned(int Party) : IDomainEvent;

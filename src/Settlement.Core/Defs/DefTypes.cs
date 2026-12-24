@@ -344,6 +344,9 @@ public sealed record DepositRule
     public int Amount { get; init; }
     /// <summary>Terrain the cell turns into when exhausted (e.g. cleared forest → grass). Null keeps it.</summary>
     public string? DepletedTerrain { get; init; }
+    /// <summary>Days until a cell planted anew bears the resource again (0 = it cannot be planted), and seconds of work to plant one.</summary>
+    public double RegrowDays { get; init; }
+    public double PlantTime { get; init; } = 4;
 }
 
 public sealed record WorldGenSettings

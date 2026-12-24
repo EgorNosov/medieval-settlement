@@ -51,6 +51,9 @@ public sealed record DiplomacySettings
     /// <summary>The player's own people sent to factions (factions stage Ф3).</summary>
     public EmbassySettings Embassy { get; init; } = new();
 
+    /// <summary>What each faction does besides (factions stage Ф4): fairs, loans, protection, orders, lessons, guests.</summary>
+    public DealSettings Deals { get; init; } = new();
+
     // ----- Weighing strength before a war (factions stage Ф1) -----
     /// <summary>Two factions on at least these terms stand by each other: each counts part of the other's strength as its own.</summary>
     public double PactFrom { get; init; } = 40;
@@ -204,9 +207,104 @@ public sealed record EmbassySettings
     public double TactHigh { get; init; } = 1.3;
     public double TactAttitude { get; init; } = 8;
     public double Haggle { get; init; } = 0.3;
+    /// <summary>Every journey a settler came home from makes them a better speaker by this much, up to the cap.</summary>
+    public double PracticePerJourney { get; init; } = 0.1;
+    public double MaxPractice { get; init; } = 0.3;
     public int RansomPerPerson { get; init; } = 25;
     /// <summary>Needs of those who come home are at least this full.</summary>
     public double HomecomingNeeds { get; init; } = 0.6;
+}
+
+/// <summary>
+/// What factions deal in (factions stage Ф4); which faction deals in what is in its <see cref="FactionDef.Deals"/>.
+/// Everything starts with an embassy; attitudes are the least needed.
+/// </summary>
+public sealed record DealSettings
+{
+    // ----- Fair: goods are sold in the capital at the base price times fairPrice (wanted goods times fairWanted more) -----
+    public double FairFrom { get; init; } = -10;
+    public double FairPrice { get; init; } = 1.25;
+    public double FairWanted { get; init; } = 1.2;
+    public int FairEveryDays { get; init; } = 6;
+    /// <summary>Units one person carries to the fair.</summary>
+    public int FairCargo { get; init; } = 40;
+
+    // ----- Loan -----
+    public double LoanFrom { get; init; }
+    public int LoanMax { get; init; } = 120;
+    public double LoanInterest { get; init; } = 0.2;
+    public int LoanDays { get; init; } = 12;
+    public double LoanRepaidAttitude { get; init; } = 5;
+    /// <summary>Every day past due the debt grows by this share and the attitude changes by this much.</summary>
+    public double OverdueInterest { get; init; } = 0.03;
+    public double OverdueAttitude { get; init; } = -2;
+    /// <summary>So many days past due the lender's caravans stay away, then it hires a band, again and again until the debt is paid.</summary>
+    public int NoCaravansAfter { get; init; } = 3;
+    public int CollectorsAfter { get; init; } = 8;
+    public int CollectorsEveryDays { get; init; } = 7;
+    public string Collectors { get; init; } = "";
+    public int CollectorsCount { get; init; } = 3;
+
+    // ----- Protection and tribute -----
+    public double ProtectionFrom { get; init; } = -30;
+    public int ProtectionPay { get; init; } = 15;
+    public int ProtectionEveryDays { get; init; } = 5;
+    public double ProtectionUnpaidAttitude { get; init; } = -10;
+    /// <summary>The protector's enemies (relations at most this) turn against the player by this much.</summary>
+    public double ProtectorEnemyBelow { get; init; } = -30;
+    public double ProtectorEnemyAttitude { get; init; } = -10;
+    /// <summary>A faction that demands tribute does so below this attitude, from this day on, if it is the stronger side.</summary>
+    public double TributeBelow { get; init; } = 10;
+    public int TributeFromDay { get; init; } = 12;
+    public int TributeEveryDays { get; init; } = 12;
+    public double TributeChancePerDay { get; init; } = 0.2;
+    public int TributeCoins { get; init; } = 15;
+    public double TributePerSettler { get; init; } = 1;
+    public double TributePaidAttitude { get; init; } = 8;
+    public double TributeRefusedAttitude { get; init; } = -15;
+
+    // ----- Orders: things made for coins -----
+    public double OrderFrom { get; init; } = -10;
+    public double OrderPrice { get; init; } = 1.1;
+    public int OrderMax { get; init; } = 10;
+    public double OrderDays { get; init; } = 2;
+
+    // ----- Lessons: one of the people comes home a herbalist -----
+    public double LearnFrom { get; init; } = 10;
+    public int LearnPrice { get; init; } = 20;
+    public double LearnDays { get; init; } = 3;
+    /// <summary>With a herbalist in the settlement diseases pass this much faster and take this share of the health they usually do.</summary>
+    public double HerbalistCure { get; init; } = 2;
+    public double HerbalistHarm { get; init; } = 0.5;
+
+    // ----- The forest folk count felled and planted forest cells over so many days -----
+    public int ForestDays { get; init; } = 5;
+    public int ForestTolerance { get; init; } = 8;
+    public double FelledAttitude { get; init; } = -0.75;
+    public double PlantedAttitude { get; init; } = 0.4;
+    public double MaxForestAttitude { get; init; } = 10;
+
+    // ----- Guests: a friendly faction sends one of its specialists now and then -----
+    public double GuestFrom { get; init; } = 30;
+    public double GuestChancePerDay { get; init; } = 0.15;
+    public int GuestEveryDays { get; init; } = 15;
+    public int GuestStayDays { get; init; } = 4;
+    /// <summary>A guest nobody feeds leaves offended.</summary>
+    public double GuestHungryAttitude { get; init; } = -5;
+}
+
+/// <summary>What a guest of the faction is good at: while it stays, the whole settlement gains.</summary>
+public sealed record SpecialistDef
+{
+    public string Name { get; init; } = "";
+    /// <summary>What it does, for the player.</summary>
+    public string Does { get; init; } = "";
+    /// <summary>Work speed at buildings: by building id, else by category; "construction" for building sites.</summary>
+    public Dictionary<string, double> Work { get; init; } = [];
+    /// <summary>It knows herbs: the sick recover as with a herbalist (deals: herbalistCure, herbalistHarm).</summary>
+    public bool Herbalist { get; init; }
+    /// <summary>The soldiers' attack is multiplied by this.</summary>
+    public double SoldierAttack { get; init; } = 1;
 }
 
 /// <summary>The map of the wider world; distances in leagues, the player's settlement in the middle.</summary>
@@ -254,4 +352,18 @@ public sealed record FactionDef
     public List<string> Towns { get; init; } = [];
     /// <summary>Starting relations with other factions (−100..100); missing = 0.</summary>
     public Dictionary<string, double> Relations { get; init; } = [];
+    /// <summary>What an embassy can agree on with it besides gifts and treaties: ids of <see cref="DealKinds"/>.</summary>
+    public List<string> Deals { get; init; } = [];
+    /// <summary>What it makes to order.</summary>
+    public List<string> Crafts { get; init; } = [];
+    public bool DemandsTribute { get; init; }
+    /// <summary>It minds felled forests and likes planted ones.</summary>
+    public bool LovesForest { get; init; }
+    public SpecialistDef? Specialist { get; init; }
+}
+
+public static class DealKinds
+{
+    public const string Fair = "fair", Loan = "loan", Protection = "protection", Order = "order", Learn = "learn";
+    public static readonly IReadOnlyList<string> All = [Fair, Loan, Protection, Order, Learn];
 }

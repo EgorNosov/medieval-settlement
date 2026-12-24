@@ -183,6 +183,19 @@ public sealed record SetWorkerLimitCommand(BuildingId Id, int Limit) : IGameComm
     }
 }
 
+/// <summary>Whether woodcutters plant new trees where they felled the last ones (Ф4).</summary>
+public sealed record SetReplantCommand(BuildingId Id, bool Replant) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        var w = c.World;
+        if (w.GetBuilding(Id) is not { } b || w.GetState(Id) is not { } state) { c.Reject(this, PlacementError.NotFound); return; }
+        if (w.Defs.Building(b.DefId).Harvest is not { } harvest || w.Regrowth(harvest.Resource) is null) { c.Reject(this, PlacementError.NotAvailable); return; }
+        state.Replant = Replant;
+        c.Events.Publish(new BuildingSettingsChanged(Id));
+    }
+}
+
 /// <summary>Stops or resumes work in a building (its workers are released while paused).</summary>
 public sealed record SetBuildingPausedCommand(BuildingId Id, bool Paused) : IGameCommand
 {

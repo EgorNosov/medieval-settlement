@@ -57,6 +57,7 @@ public partial class AutoTest
                 Id = dip.NextEmbassyId++, Faction = f.Id, People = world.Settlers.Take(3).Select(s => s.Id.Value).ToList(), Phase = phase,
                 Start = world.Day - 1, End = world.Day + 3, RoadDays = 4, Place = f.Capital.Position,
             });
+        (dip.Factions[0].Loan, dip.Factions[1].Protects) = (new() { Owed = 144, Due = world.Day - 2 }, true);
         await Frames(5);
         var smithy = world.Buildings.First(b => b.DefId == "smithy").Id;
         var store = world.Storages().First().Building.Id;
@@ -105,8 +106,19 @@ public partial class AutoTest
                     await Shot($"{size.X}_{scale * 100:0}_embassy_{f.Id}", look: false);
                     _main.WorldView.Visible = false;
                 }
-                hud.Diplomacy.Select(dip.Factions[0].Id);
+                // The longest form: a deal.
+                hud.Diplomacy.Select(dip.Factions[3].Id);
+                await ClickButton("dip:embassy");
+                await ClickButton("dip:goal:order");
+                await Frames(18);
+                LookOver("embassy:order", wrong);
+                hud.Diplomacy.Select(dip.Factions[1].Id);
                 await ClickButton("dip:about");
+                await Frames(18);
+                LookOver("about:protector", wrong);
+                hud.Diplomacy.Select(dip.Factions[0].Id);
+                await Frames(18);
+                LookOver("about:debtor", wrong);
                 hud.OpenSide(null);
                 hud.Pinned.Pin(store, null);
                 foreach (var category in world.Defs.Categories.Where(c => world.Defs.Buildings.Any(b => b.Category == c.Id)))

@@ -184,7 +184,7 @@ public sealed class FloraScatter
         return Math.Clamp(edge / 0.5, 0, 1);
     }
 
-    /// <summary>One object per deposit cell that shows as an object (stone, ore, berries).</summary>
+    /// <summary>One object per deposit cell that shows as an object (stone, ore, berries), and one young tree per planted cell.</summary>
     private void Deposits(double x0, double y0, double x1, double y1, List<FloraInstance> output, FloraObstacles obstacles)
     {
         var cs = _map.CellSize;
@@ -196,9 +196,10 @@ public sealed class FloraScatter
         for (var y = cy0; y <= cy1; y++)
         for (var x = cx0; x <= cx1; x++)
         {
-            if (!deposits.HasDeposit(x, y)) continue;
+            var sapling = deposits.HasSapling(x, y);
+            if (!sapling && !deposits.HasDeposit(x, y)) continue;
             var resource = deposits.ResourceAt(x, y);
-            var species = resource >= 0 && resource < _look.Deposits.Count ? _look.Deposits[resource] : -1;
+            var species = sapling ? _look.Sapling : resource >= 0 && resource < _look.Deposits.Count ? _look.Deposits[resource] : -1;
             if (species < 0) continue;
             var h = LatticeHash.Hash(x, y, _depositSeed);
             var p = new Vec2((x + 0.25 + 0.5 * Unit16(h, 0)) * cs, (y + 0.25 + 0.5 * Unit16(h, 1)) * cs);

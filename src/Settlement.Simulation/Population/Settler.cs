@@ -43,7 +43,7 @@ public enum SettlerActivity
     Departing,
 }
 
-public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat }
+public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant }
 
 /// <summary>Which stock of a building a step or reservation refers to.</summary>
 public enum BufferKind { Storage, Input, Output }
@@ -137,6 +137,10 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public bool Hiding { get; set; }
     /// <summary>The embassy it belongs to: it goes to the edge of the map and leaves (Ф3).</summary>
     public int? Embassy { get; set; }
+    /// <summary>Journeys with an embassy it came home from: practice makes a better speaker (Ф4).</summary>
+    public int Journeys { get; set; }
+    /// <summary>Learnt the herbs from the forest folk (Ф4).</summary>
+    public bool Herbalist { get; set; }
     /// <summary>What hurt the settler last (cause of death if health reaches 0).</summary>
     public string? HarmCause { get; set; }
     /// <summary>Enemies cannot reach the settler (hiding or inside a tower).</summary>

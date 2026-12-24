@@ -717,7 +717,7 @@ public partial class WorldView : Node2D
         var look = PeopleSprites.Look;
         var race = world.Defs.Race(def.Race);
         var colour = Settlement.Presentation.Colour.Rgb.Parse(def.Color);
-        var envoy = p.Kind == Settlement.Simulation.Diplomacy.PartyKind.Envoy;
+        var envoy = p.Kind is Settlement.Simulation.Diplomacy.PartyKind.Envoy or Settlement.Simulation.Diplomacy.PartyKind.Guest;
         var gear = envoy ? new SoldierGear(null, "envoy_cloak", null, null) : look.Soldier("default");
         var seed = world.Seed;
         var partyId = p.Id;

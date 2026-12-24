@@ -58,6 +58,7 @@ public static class Snapshot
             DepositResources = Convert.ToBase64String(w.Map.Deposits.RawResources),
             DepositAmounts = Convert.ToBase64String(ToBytes(w.Map.Deposits.RawAmounts)),
             ReservedDeposits = w.Map.Deposits.ReservedCells.ToList(),
+            Saplings = new(w.Map.Deposits.RawSaplings),
             Buildings = w.Buildings.Select(b => CaptureBuilding(b, w.GetState(b.Id)!)).ToList(),
             Roads = w.Roads.Select(r => new RoadData { Id = r.Id.Value, Def = r.DefId, Start = r.Start, End = r.End }).ToList(),
             Ruins = w.Ruins.Select(r => new RuinData
@@ -200,6 +201,7 @@ public static class Snapshot
         Paused = s.Paused,
         StockLimit = s.StockLimit,
         AutoLimit = s.AutoLimit,
+        Replant = s.Replant,
         RepairPriority = s.RepairPriority,
     };
 
@@ -256,6 +258,8 @@ public static class Snapshot
         Hiding = s.Hiding,
         HarmCause = s.HarmCause,
         Embassy = s.Embassy,
+        Journeys = s.Journeys,
+        Herbalist = s.Herbalist,
     };
 
     // ----- Restore helpers -----
@@ -265,7 +269,7 @@ public static class Snapshot
         var terrain = Convert.FromBase64String(d.Terrain);
         if (terrain.Length != map.TerrainCells.Length) throw new InvalidDataException("Terrain size does not match the map.");
         terrain.CopyTo(map.TerrainCells, 0);
-        map.Deposits.Restore(Convert.FromBase64String(d.DepositResources), ToUShorts(Convert.FromBase64String(d.DepositAmounts)), d.ReservedDeposits);
+        map.Deposits.Restore(Convert.FromBase64String(d.DepositResources), ToUShorts(Convert.FromBase64String(d.DepositAmounts)), d.ReservedDeposits, d.Saplings);
     }
 
     private static WeatherSpellData SpellData(WeatherSpell x) =>
@@ -333,6 +337,7 @@ public static class Snapshot
                 Paused = b.Paused,
                 StockLimit = b.StockLimit,
                 AutoLimit = b.AutoLimit,
+                Replant = b.Replant,
                 RepairPriority = Enum.IsDefined(b.RepairPriority) ? b.RepairPriority : throw new InvalidDataException("Repair priority out of range."),
             };
             // Saved when storehouses were smaller: as big as the rules say now. Never smaller than saved (creative mode).
@@ -395,6 +400,8 @@ public static class Snapshot
                 Hiding = x.Hiding,
                 HarmCause = x.HarmCause,
                 Embassy = x.Embassy,
+                Journeys = x.Journeys,
+                Herbalist = x.Herbalist,
             };
             s.Plan.AddRange(x.Plan);
             s.Reservations.AddRange(x.Reservations);

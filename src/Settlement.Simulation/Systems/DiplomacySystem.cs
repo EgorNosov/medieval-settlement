@@ -56,7 +56,8 @@ public sealed class DiplomacySystem : ISimulationSystem
             state.Requests.Remove(r);
             if (state.Get(r.Faction) is { } f)
             {
-                FactionLore.Remember(w, f, DeedKind.RequestIgnored, d.RequestExpiredAttitude);
+                if (r.Kind == RequestKind.Tribute) FactionLore.Remember(w, f, DeedKind.TributeRefused, d.Deals.TributeRefusedAttitude);
+                else FactionLore.Remember(w, f, DeedKind.RequestIgnored, d.RequestExpiredAttitude);
                 w.Log(LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)}: відповіді на прохання не дочекались.");
             }
             changed = true;
@@ -256,7 +257,7 @@ public sealed class DiplomacySystem : ISimulationSystem
     private static void AddRequest(SimContext c, Faction f, DiplomaticRequest request) => SendEnvoy(c.World, f).Request = request;
 
     /// <summary>An envoy sets out from the capital and walks onto the local map days later.</summary>
-    private static Journey SendEnvoy(GameWorld w, Faction f)
+    internal static Journey SendEnvoy(GameWorld w, Faction f)
     {
         var journey = new Journey
         {
@@ -321,7 +322,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             if (f.Stance == Stance.Peace)
             {
                 var aggression = DiplomacyRules.Def(w, f).Aggression;
-                if (aggression > 0 && f.Attitude <= d.WarBelow && rng.NextDouble() < aggression && DiplomacyRules.DaresToAttack(w, f, null))
+                if (aggression > 0 && !f.Protects && f.Attitude <= d.WarBelow && rng.NextDouble() < aggression && DiplomacyRules.DaresToAttack(w, f, null))
                 {
                     DiplomacyRules.DeclareWar(w, f, byPlayer: false);
                     c.Events.Publish(new WarDeclared(f.Id, ByPlayer: false));

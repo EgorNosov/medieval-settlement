@@ -1,0 +1,218 @@
+using Godot;
+using Settlement.Core.Geometry;
+using Settlement.Game.Bridge;
+using Settlement.Simulation.Commands;
+using Settlement.Simulation.Diplomacy;
+using Settlement.Simulation.World;
+
+namespace Settlement.Game.Debug;
+
+/// <summary>
+/// Factions stage Ф4 through the window: a fair, a loan and its repayment, protection, an order, a demand
+/// of tribute, a guest on the map, and a forest planted anew. A part of the whole autotest; alone:
+/// godot --path game -- --autotest --deals [--shots=DIR]
+/// </summary>
+public partial class AutoTest
+{
+    private async Task DealsAlone()
+    {
+        await Frames(5);
+        await ClickButton("menu:new");
+        await Frames(5);
+        _s = _main.Sim.World.Map.StartPosition;
+        _main.Sim.Clock.Pause();
+        await Deals();
+    }
+
+    private async Task Deals()
+    {
+        var (hud, sim) = (_main.Hud, _main.Sim);
+        var world = sim.World;
+        var d = world.Defs.Diplomacy;
+        var day = (int)(world.Defs.Calendar.SecondsPerDay * 10);
+        var coins = world.Defs.Trade.Currency;
+        if (!sim.Clock.IsPaused) await TapKey(Key.Space);
+        double Now() => sim.GameSeconds / world.Defs.Calendar.SecondsPerDay;
+        Faction With(string deal) => world.Diplomacy.Factions.First(f => DiplomacyRules.Def(world, f).Deals.Contains(deal));
+        var store = world.Storages().First().Storage;
+        // Friends with everyone, stores with room, food and coins; raids would only be in the way.
+        var (threats, needed) = (world.ThreatsEnabled, new[] { ("bread", 90), (coins, 120) });
+        world.ThreatsEnabled = false;
+        void Prepare()
+        {
+            foreach (var f in world.Diplomacy.Factions)
+            {
+                if (f.Stance == Stance.War) DiplomacyRules.MakePeace(world, f);
+                FactionLore.Remember(world, f, DeedKind.Gift, 50 - f.Attitude, coins, 1);
+                f.Wealth = Math.Max(f.Wealth, 300);
+            }
+            foreach (var (goods, n) in needed)
+                if (world.StockTotal(goods) < n && store.Add(goods, n - world.StockTotal(goods)) == 0)
+                {
+                    foreach (var r in new[] { "stone", "wood", "grain" }) store.TakeUnreserved(r, 60);
+                    store.Add(goods, n - world.StockTotal(goods));
+                }
+        }
+
+        // Sends an embassy by the window and brings it home at once; false when it could not set out.
+        async Task<bool> Errand(string deal, string shot, string words)
+        {
+            Prepare();
+            var f = With(deal);
+            await ClickButton($"dip:f:{f.Id}");
+            await ClickButton("dip:about"); // a fresh form
+            await ClickButton("dip:embassy");
+            await Frames(3);
+            await ClickButton("dip:goal:" + deal);
+            await Frames(18);
+            Check($"the page of embassies tells of the deal: {deal}", hud.Diplomacy.EmbassyText.Contains(words) && hud.Diplomacy.EmbassyText.Contains("погодяться"), hud.Diplomacy.EmbassyText);
+            await Shot(shot);
+            await ClickButton("dip:send");
+            await Step();
+            var e = world.Diplomacy.Embassies.FirstOrDefault(x => x.Faction == f.Id);
+            if (e is null) { Fail($"the embassy sets out: {deal}", hud.StatusLabel.Text); return false; }
+            return await StepUntil(() =>
+            {
+                if (e.Phase != EmbassyPhase.Gathering) (e.Rolls, e.End) = (99, Math.Min(e.End, Now() + 0.05));
+                return !world.Diplomacy.Embassies.Contains(e);
+            }, day * 5) && world.AwayCount == 0;
+        }
+
+        await ClickButton("diplomacy");
+        await Frames(5);
+        var lender = With("loan");
+        await ClickButton($"dip:f:{lender.Id}");
+        await ClickButton("dip:about");
+        await Frames(5);
+        Check("the page of a faction tells what it deals in", hud.Diplomacy.Text.Contains("Ярмарок") && hud.Diplomacy.Text.Contains("Позичає") && hud.Diplomacy.Text.Contains("шле на поміч"), hud.Diplomacy.Text);
+        await ClickButton("dip:embassy");
+        await Frames(5);
+        Check("only its own deals are offered", hud.Buttons["dip:goal:fair"].IsVisibleInTree() && !hud.Buttons["dip:goal:order"].IsVisibleInTree() && !hud.Buttons["dip:goal:protection"].IsVisibleInTree());
+
+        var before = 0;
+        if (await Errand("loan", "36a_loan", "повернути"))
+        {
+            await ClickButton("dip:about");
+            await Frames(18);
+            before = world.StockTotal(coins);
+            var owed = DealRules.Owed(lender);
+            Check("a loan is brought home and the debt is shown", owed > 0 && hud.Buttons["dip:repay"].IsVisibleInTree() && hud.Diplomacy.Text.Contains("Ваш борг"), hud.Diplomacy.Text);
+            await Shot("36b_debt");
+            await ClickButton("dip:repay");
+            await Step();
+            await Frames(18);
+            Check("the debt is paid back by a button", lender.Loan is null && world.StockTotal(coins) == before - owed && !hud.Buttons["dip:repay"].IsVisibleInTree(), $"{before} - {owed}: {world.StockTotal(coins)}");
+        }
+        if (await Errand("fair", "36c_fair", "монет"))
+            Check("goods are sold at the fair", !DealRules.Free(world, lender, EmbassyPurpose.Fair, world.Day) && lender.Deeds.Any(x => x.Kind == DeedKind.Trade));
+        var smith = With("order");
+        var craft = DiplomacyRules.Def(world, smith).Crafts[0];
+        var had = world.StockTotal(craft);
+        if (await Errand("order", "36d_order", "Майстри працюють"))
+            Check("things made to order are brought home", world.StockTotal(craft) > had, $"{craft}: {had} -> {world.StockTotal(craft)}");
+        if (await Errand("learn", "36e_learn", "Вчиться"))
+            Check("one of the people knows the herbs now", world.Settlers.Any(x => x.Herbalist));
+        if (await Errand("protection", "36f_protection", "Захисник лише один"))
+        {
+            await ClickButton("dip:about");
+            await Frames(18);
+            var on = DealRules.Protector(world) == With("protection") && hud.Diplomacy.Text.Contains("Захищає вас") && hud.Buttons["dip:unprotect"].IsVisibleInTree();
+            await ClickButton("dip:unprotect");
+            await Step();
+            Check("protection is taken and given up", on && DealRules.Protector(world) is null, hud.Diplomacy.Text);
+        }
+
+        // A demand of tribute among the appeals, refused.
+        var baron = world.Diplomacy.Factions.First(f => DiplomacyRules.Def(world, f).DemandsTribute);
+        world.Diplomacy.Requests.Clear();
+        world.Diplomacy.Offers.Clear();
+        world.Diplomacy.Requests.Add(new DiplomaticRequest { Id = world.Diplomacy.NextId++, Faction = baron.Id, Kind = RequestKind.Tribute, Resource = coins, Amount = DealRules.Tribute(world), Until = world.Day + 3 });
+        await Frames(18);
+        var asked = hud.Diplomacy.AppealsText.Contains("вимагає данину");
+        await Shot("36g_tribute");
+        await ClickButton("dip:no0");
+        await Step();
+        Check("a demand of tribute is shown and can be refused", asked && baron.Deeds.Any(x => x.Kind == DeedKind.TributeRefused) && baron.Stance == Stance.Peace, hud.Diplomacy.AppealsText);
+
+        // A guest from a friendly faction walks in, is drawn and helps.
+        Prepare();
+        var host = smith;
+        world.Diplomacy.Journeys.Add(new Journey
+        {
+            Faction = host.Id, Kind = PartyKind.Guest, Count = 1, From = host.Capital.Position, To = WorldMapRules.PlayerPlace(world.Defs), ToPlayer = true, StartDay = world.Day - 1, ArrivesDay = world.Day + 1,
+        });
+        await Frames(18);
+        await Shot("36h_guest_on_the_way");
+        await ClickButton("diplomacy");
+        Party? guest = null;
+        var stays = await StepUntil(() => (guest = world.Diplomacy.Parties.FirstOrDefault(p => p is { Kind: PartyKind.Guest, Phase: PartyPhase.Staying } && p.Faction == host.Id)) is not null, day * 5);
+        Check("a specialist of a friendly faction comes to stay", stays && DealRules.Guests(world).Any());
+        if (guest is not null)
+        {
+            await Step(300);
+            await BringFromUnderPanels(guest.Position);
+            await Frames(3);
+            var view = _main.WorldView.GetPartyView(guest.Id);
+            Check("the guest is a figure of its faction's race", view is { People.Count: 1 } && view.Caption.StartsWith("Майстер-коваль") && view.People[0].Race.Id == DiplomacyRules.Def(world, host).Race, view?.Caption ?? "no view");
+            await ClickButton("tool:select");
+            await ClickWorld(guest.Position);
+            await Frames(18);
+            if (_main.Tools.SelectedParty == guest.Id) Check("the guest tells how it helps", hud.InfoText.Contains("гостює"), hud.InfoText);
+            else GD.Print("  note: somebody stood before the guest");
+            await Shot("36i_guest");
+            await CancelTool();
+            var leaves = await StepUntil(() => world.Diplomacy.Parties.All(p => p.Id != guest.Id), day * (d.Deals.GuestStayDays + 3));
+            Check("the guest goes home when its days are over", leaves);
+        }
+
+        // The forest is planted anew where it was felled.
+        Settlement.Simulation.Buildings.Building? Hut() => world.Buildings.LastOrDefault(b => b.DefId == "woodcutter");
+        if (FindWoodcutterSpot(world) is { } spot)
+        {
+            foreach (var goods in new[] { "wood", "stone" })
+            {
+                store.TakeUnreserved("grain", 40);
+                if (world.StockTotal(goods) < 40) store.Add(goods, 40);
+            }
+            sim.Enqueue(new PlaceBuildingCommand("woodcutter", spot, 0));
+            await Step();
+        }
+        var hut = Hut();
+        var ready = hut is not null && await StepUntil(() => world.IsComplete(hut.Id), day * 3);
+        if (!ready) { Fail("a woodcutter to plant a forest", Activities(world)); return; }
+        await SelectBuilding(world, hut!);
+        await ClickButton("replant");
+        await Step();
+        await Frames(18);
+        var state = world.GetState(hut!.Id)!;
+        Check("a woodcutter is told to plant", state.Replant && hud.Buttons["replant"].ButtonPressed);
+        await Shot("36j_replant");
+        await CancelTool();
+        state.StockLimit = null;
+        state.Priority = 5;
+        var map = world.Map;
+        List<(int X, int Y)> Young() => [.. Enumerable.Range(0, map.Width * map.Height).Select(i => (X: i % map.Width, Y: i / map.Width)).Where(c => map.Deposits.HasSapling(c.X, c.Y))];
+        var planted = await StepUntil(() =>
+        {
+            store.TakeUnreserved("wood", Math.Max(0, world.StockTotal("wood") - 60));
+            return Young().Count >= 3;
+        }, day * 5);
+        var young = Young();
+        Check("young trees are planted where the old ones were felled", planted, $"{young.Count}; {state.Status}; {Activities(world)}");
+        if (young.Count > 0)
+        {
+            var at = map.CellCenter(young[0].X, young[0].Y);
+            await BringFromUnderPanels(at);
+            await Frames(3);
+            await StepUntil(() => Now() - Math.Floor(Now()) is > 0.4 and < 0.6, day); // by daylight
+            _main.WorldView.Flora.Flush();
+            var species = _main.WorldView.Flora.Look!.Sapling;
+            var half = new Vec2(map.CellSize, map.CellSize);
+            Check("and are drawn", _main.WorldView.Flora.InstancesIn(new Settlement.Core.Geometry.Aabb(at.X - half.X, at.Y - half.Y, at.X + half.X, at.Y + half.Y)).Any(p => p.Species == species));
+            for (var i = 0; i < 4; i++) await Wheel(GetViewport().GetVisibleRect().Size / 2, MouseButton.WheelUp);
+            await Shot("36k_young_forest");
+            for (var i = 0; i < 4; i++) await Wheel(GetViewport().GetVisibleRect().Size / 2, MouseButton.WheelDown);
+        }
+        world.ThreatsEnabled = threats;
+    }
+}

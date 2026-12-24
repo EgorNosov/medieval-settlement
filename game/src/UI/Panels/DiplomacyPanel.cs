@@ -102,6 +102,8 @@ public sealed partial class DiplomacyPanel : SidePanel
         _acts = AddFlow(right, lineGap: 4);
         AddButton(_acts, "dip:trade", "Розірвати договір", () => Send(f => new BreakTreatyCommand(f.Id, Treaty.TradeAgreement)));
         AddButton(_acts, "dip:alliance", "Розірвати союз", () => Send(f => new BreakTreatyCommand(f.Id, Treaty.Alliance)));
+        AddButton(_acts, "dip:repay", "Повернути борг", () => Send(f => new RepayLoanCommand(f.Id)));
+        AddButton(_acts, "dip:unprotect", "Відмовитися від захисту", () => Send(f => new EndProtectionCommand(f.Id)));
         AddButton(_acts, "dip:aid", "Попросити допомоги", () => Send(f => new AskAidCommand(f.Id)));
         AddButton(_acts, "dip:war", "Оголосити війну", () => Send(f => new DeclareWarCommand(f.Id)));
         _terms = AddBody(right, wrap: true);
@@ -223,6 +225,11 @@ public sealed partial class DiplomacyPanel : SidePanel
         RefreshEmbassy(f);
         Buttons["dip:war"].Disabled = f.Stance == Stance.War;
         Buttons["dip:aid"].Visible = f.Alliance;
+        Buttons["dip:unprotect"].Visible = f.Protects;
+        var owed = DealRules.Owed(f);
+        Buttons["dip:repay"].Visible = f.Loan is not null;
+        Buttons["dip:repay"].Text = $"Повернути борг ({owed})";
+        Buttons["dip:repay"].Disabled = f.Stance == Stance.War || !DiplomacyRules.HasGoods(w, w.Defs.Trade.Currency, owed);
     }
 
     private string About(GameWorld w, Faction f)
@@ -233,6 +240,7 @@ public sealed partial class DiplomacyPanel : SidePanel
         var text = new StringBuilder();
         text.AppendLine(def.Description);
         text.AppendLine("Договори: " + (f.Alliance ? "торговий договір, союз" : f.TradeAgreement ? "торговий договір" : "немає"));
+        foreach (var deal in FactionWords.Deals(w, f)) text.AppendLine(deal);
         text.AppendLine(FactionWords.Source(report));
         text.AppendLine($"Населення {FactionWords.Number(report.People)} · військо {FactionWords.Number(report.Strength)} · скарбниця {FactionWords.Number(report.Wealth)}");
         text.AppendLine("Міста: " + string.Join(", ", f.Towns.Select((t, i) => $"{t.Name}{(t.Capital ? " (столиця)" : "")} {FactionWords.Number(report.Towns[i])}, {WorldMapRules.DaysToPlayer(w, t)} дн. дороги")));
@@ -290,7 +298,8 @@ public sealed partial class DiplomacyPanel : SidePanel
         {
             if (_appeals.Count >= AppealSlots) break;
             _appeals.Add((r.Id, false));
-            lines.Add($"{Names.Faction(w, r.Faction)} " + (r.Kind == RequestKind.Goods
+            lines.Add($"{Names.Faction(w, r.Faction)} " + (r.Kind == RequestKind.Tribute ? $"вимагає данину: {r.Amount} монет (є {w.StockTotal(r.Resource!)}), до дня {r.Until + 1}"
+                : r.Kind == RequestKind.Goods
                 ? $"просить {w.Defs.Resource(r.Resource!).Name} {r.Amount} (є {w.StockTotal(r.Resource!)}), до дня {r.Until + 1}"
                 : $"просить підтримки проти «{Names.Faction(w, r.Against ?? "")}», до дня {r.Until + 1}"));
         }

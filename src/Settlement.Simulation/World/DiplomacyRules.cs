@@ -37,7 +37,7 @@ public static class DiplomacyRules
         var from = w.Defs.Diplomacy.PactFrom;
         return w.Diplomacy.Factions.Where(o => o != f && o != against && o.AtWarWith is null
             && f.Relations.GetValueOrDefault(o.Id) >= from
-            && (against is null ? !o.Alliance : o.Relations.GetValueOrDefault(against.Id) < from));
+            && (against is null ? !o.Alliance && !o.Protects : o.Relations.GetValueOrDefault(against.Id) < from));
     }
 
     /// <summary>The faction's strength together with what its friends would bring; the player stands by an ally with all they have.</summary>
@@ -53,7 +53,7 @@ public static class DiplomacyRules
 
     /// <summary>The settlement's own power and its allies'.</summary>
     public static double PlayerPower(GameWorld w, Faction? against = null) =>
-        PlayerOwnPower(w) + w.Diplomacy.Factions.Where(o => o != against && o is { Alliance: true, Stance: Stance.Peace }).Sum(o => o.Strength) * w.Defs.Diplomacy.PactShare;
+        PlayerOwnPower(w) + w.Diplomacy.Factions.Where(o => o != against && o.Stance == Stance.Peace && (o.Alliance || o.Protects)).Sum(o => o.Strength) * w.Defs.Diplomacy.PactShare;
 
     /// <summary>Whether power <paramref name="own"/> is enough for this faction to start a war against <paramref name="theirs"/>: the bolder, the less it needs.</summary>
     public static bool Dares(GameWorld w, Faction f, double own, double theirs)
@@ -115,12 +115,13 @@ public static class DiplomacyRules
         f.StanceSince = w.Day;
         f.TradeAgreement = false;
         f.Alliance = false;
+        f.Protects = false;
         FactionLore.Remember(w, f, byPlayer ? DeedKind.WarByPlayer : DeedKind.WarByFaction, d.WarAttitude - f.Attitude);
         f.LastWarRaidDay = -1;
         w.Diplomacy.Requests.RemoveAll(r => r.Faction == f.Id);
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id);
         w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.Kind == PartyKind.Envoy);
-        w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.Kind == PartyKind.Caravan);
+        w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && (j.Kind is PartyKind.Caravan or PartyKind.Guest));
         foreach (var e in w.Diplomacy.Embassies.Where(e => e.Faction == f.Id && e.Purpose != EmbassyPurpose.Peace))
             if (e.Phase == EmbassyPhase.Staying) EmbassyRules.Seize(w, e, f);
             else if (e.Phase is EmbassyPhase.Going or EmbassyPhase.Gathering)
@@ -156,6 +157,7 @@ public static class DiplomacyRules
     /// <summary>Journal line for a request handed over by an envoy.</summary>
     public static string RequestText(GameWorld w, DiplomaticRequest r) => r.Kind == RequestKind.Support
         ? $"{Name(w, r.Faction)} просить підтримати її у війні проти: {Name(w, r.Against ?? "")}."
+        : r.Kind == RequestKind.Tribute ? $"{Name(w, r.Faction)} вимагає данину: {r.Amount} монет (до дня {r.Until + 1}). Відмова їх розгніває."
         : $"{Name(w, r.Faction)} просить {r.Amount} од. «{w.Defs.Resource(r.Resource!).Name}» (до дня {r.Until + 1}).";
 
     /// <summary>Journal line for an offer handed over by an envoy.</summary>

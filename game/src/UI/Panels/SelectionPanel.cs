@@ -98,6 +98,10 @@ public sealed partial class SelectionPanel : HudPanel
         var auto = AddButton(actionRow, "limit_auto", "Сіяти за потребою", () => Labour((id, s) => new SetStockLimitCommand(id, s.StockLimit, Auto: !s.AutoLimit)),
             "Ферма сама рахує, скільки їжі посіяти до нового врожаю");
         auto.ToggleMode = true;
+        var plant = AddButton(actionRow, "replant", "Садити ліс", () => Labour((id, s) => new SetReplantCommand(id, !s.Replant)),
+            "Де зрубано останнє дерево, лісоруб садить нові: за пів року там знову ліс");
+        plant.ToggleMode = true;
+        Buttons["replant"].Visible = false;
         AddButton(actionRow, "crop_next", "Інша культура", NextCrop);
         // Ruins (stage R9d): clear (builders, part of the cost back) or restore the same building.
         _ruinButtons = AddRow(info, "RuinButtons");
@@ -326,6 +330,8 @@ public sealed partial class SelectionPanel : HudPanel
         ShowButtons(move: state.Site is not null, demolish: true, labour: state.Site is null && w.WorkersOf(id) > 0);
         Buttons["limit_auto"].Visible = def.AutoLimit && state.Site is null;
         Buttons["limit_auto"].ButtonPressed = state.AutoLimit;
+        Buttons["replant"].Visible = state.Site is null && def.Harvest is { } cut && defs.WorldGen.Deposits.Any(x => x.Resource == cut.Resource && x.RegrowDays > 0);
+        Buttons["replant"].SetPressedNoSignal(state.Replant);
         var upgrade = w.CheckUpgrade(id);
         Buttons["upgrade"].Visible = upgrade is UpgradeError.None or UpgradeError.Locked;
         Buttons["upgrade"].Disabled = upgrade != UpgradeError.None;

@@ -51,6 +51,8 @@
       "autumn": ["#5a5a24", "#b8b05a"], "phenology": { "leaf": [["spring 0.2", 0], ["spring 0.5", 1], ["autumn 0.5", 1], ["winter 0.0", 0]] } },
     "boulder":    { "shape": "boulder",   "height": [0.8, 1.6], "width": [1.2, 2.2], "trunk": "#5c574f", "colors": ["#6d675d", "#8f887b", "#b8b0a0"], "variants": 6, "layer": "standing", "season": "none", "sway": 0 },
     "iron_rock":  { "shape": "boulder",   "height": [0.8, 1.4], "width": [1.2, 2],   "trunk": "#5c4a40", "colors": ["#6a5448", "#8a6a58", "#b08a70"], "accent": "#a4532e", "variants": 4, "layer": "standing", "season": "none", "sway": 0 },
+    "sapling":    { "shape": "broadleaf", "height": [1.3, 2.1], "width": [0.9, 1.4], "trunk": "#6a4f36", "colors": ["#4a7a2e", "#69a03f", "#9cc968"], "variants": 4, "layer": "standing", "season": "deciduous", "sway": 0.35,
+      "autumn": ["#7a5a16", "#e8c040"] },
     "stones":     { "shape": "stones",    "height": [0.2, 0.35],"width": [0.6, 1.1], "trunk": "#5c574f", "colors": ["#6d675d", "#8f887b", "#b8b0a0"], "variants": 4, "layer": "ground", "season": "none", "sway": 0 }
   },
 
@@ -158,6 +160,8 @@
 
   // Natural resources shown as objects: one per deposit cell, gone when the deposit runs out.
   // Wood is the forest itself (its trees vanish when the cell is cleared).
+  // Planted cells show this young tree until they are forest again.
+  "sapling": "sapling",
   "deposits": { "stone": "boulder", "iron_ore": "iron_rock", "berries": "berry_bush" },
 
   // Plants keep this far (m) from buildings and roads.

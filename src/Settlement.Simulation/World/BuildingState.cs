@@ -85,6 +85,8 @@ public sealed class BuildingState
     public int? StockLimit { get; set; }
     /// <summary>A farm sows food crops by what the settlement needs, not by <see cref="StockLimit"/>, until the player sets one.</summary>
     public bool AutoLimit { get; set; }
+    /// <summary>Its workers plant a new forest where they felled the last tree of a cell (Ф4).</summary>
+    public bool Replant { get; set; }
     /// <summary>Whether and how urgently the building is repaired (stage R9c).</summary>
     public RepairPriority RepairPriority { get; set; } = RepairPriority.Normal;
 

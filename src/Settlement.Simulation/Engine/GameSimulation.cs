@@ -43,7 +43,7 @@ public sealed class GameSimulation
         // then soldiers and towers, enemies, factions' parties, and caravans move and trade; last, creative mode refills storages.
         Scheduler = new SystemScheduler(
         [
-            new CalendarSystem(), new ClimateSystem(), new GroundCoverSystem(), new EventSystem(), new DiplomacySystem(), new EmbassySystem(), new FarmingSystem(), new DiseaseSystem(),
+            new CalendarSystem(), new ClimateSystem(), new GroundCoverSystem(), new EventSystem(), new DiplomacySystem(), new DealSystem(), new EmbassySystem(), new ForestSystem(), new FarmingSystem(), new DiseaseSystem(),
             new FireSystem(), new ConditionSystem(), new ComboSystem(), new NeedsSystem(), new LaborSystem(), new HousingSystem(), new ImmigrationSystem(),
             new SettlerSystem(), new MilitarySystem(), new EnemySystem(), new PartySystem(), new CaravanSystem(), new CreativeSystem(),
         ]);

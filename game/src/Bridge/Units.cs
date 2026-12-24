@@ -159,6 +159,7 @@ public static class Units
         var who = w.Defs.Factions.FirstOrDefault(f => f.Id == p.Faction)?.Settlement ?? p.Faction;
         return p.Kind switch
         {
+            Settlement.Simulation.Diplomacy.PartyKind.Guest => $"{w.Defs.Factions.FirstOrDefault(f => f.Id == p.Faction)?.Specialist?.Name ?? "Гість"} · {who}",
             Settlement.Simulation.Diplomacy.PartyKind.Envoy => $"Посланець · {who}",
             Settlement.Simulation.Diplomacy.PartyKind.Reinforcement => $"Підмога · {who}",
             _ => $"Військо · {who}",
@@ -170,8 +171,11 @@ public static class Units
     {
         if (p.Fighting is not null) return "б'ється з ворожим загоном";
         if (p.Phase == Settlement.Simulation.Diplomacy.PartyPhase.Returning) return "повертається додому";
+        if (p.Phase == Settlement.Simulation.Diplomacy.PartyPhase.Staying)
+            return $"гостює до дня {p.Until + 1}: {w.Defs.Factions.FirstOrDefault(f => f.Id == p.Faction)?.Specialist?.Does}";
         return p.Kind switch
         {
+            Settlement.Simulation.Diplomacy.PartyKind.Guest => "іде до вас на поміч",
             Settlement.Simulation.Diplomacy.PartyKind.Envoy => p.Request is not null ? "несе прохання до поселення"
                 : p.Offer is not null ? "несе пропозицію до поселення" : "іде до поселення",
             Settlement.Simulation.Diplomacy.PartyKind.Reinforcement => "іде на допомогу поселенню",

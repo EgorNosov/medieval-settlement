@@ -49,6 +49,25 @@ public sealed class Faction
     /// <summary>What it remembers the player for, the oldest first, and what the player last learnt of it.</summary>
     public List<Deed> Deeds { get; set; } = [];
     public FactionNews? News { get; set; }
+
+    // ----- Special deals (Ф4) -----
+    /// <summary>What the player owes it.</summary>
+    public Loan? Loan { get; set; }
+    /// <summary>It protects the settlement for coins (one faction at a time); the day the next pay is due.</summary>
+    public bool Protects { get; set; }
+    public long NextProtectionPay { get; set; }
+    public long LastTributeDay { get; set; } = -1000;
+    public long LastFairDay { get; set; } = -1000;
+    public long LastGuestDay { get; set; } = -1000;
+}
+
+/// <summary>Coins borrowed from a faction; past its day the debt grows.</summary>
+public sealed class Loan
+{
+    public double Owed { get; set; }
+    /// <summary>The last day to pay it back without trouble.</summary>
+    public long Due { get; set; }
+    public long LastBandDay { get; set; } = -1000;
 }
 
 /// <summary>A town on the world map.</summary>
@@ -91,6 +110,8 @@ public enum RequestKind
     Goods,
     /// <summary>The faction asks the player to take its side against another faction.</summary>
     Support,
+    /// <summary>The faction demands coins and gives nothing for them (Ф4).</summary>
+    Tribute,
 }
 
 public enum OfferKind { TradeAgreement, Alliance, Peace }
@@ -137,6 +158,11 @@ public sealed class DiplomacyState
     public List<string> Absent { get; set; } = [];
     /// <summary>Last day the daily diplomacy step ran.</summary>
     public long LastDay { get; set; } = -1;
+    /// <summary>Last day the daily step of special deals ran (Ф4).</summary>
+    public long LastDealDay { get; set; } = -1;
+    /// <summary>Forest cells felled and planted since the forest folk last counted.</summary>
+    public int Felled { get; set; }
+    public int Planted { get; set; }
 
     public Faction? Get(string id) => Factions.FirstOrDefault(f => f.Id == id);
 }

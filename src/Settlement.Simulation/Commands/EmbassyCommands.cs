@@ -9,7 +9,8 @@ namespace Settlement.Simulation.Commands;
 /// Sends some of the settlement's own people to a faction's capital with a gift, a proposal or coins for a
 /// peace (factions stage Ф3). They take food for the whole journey and, if told to, weapons.
 /// </summary>
-public sealed record SendEmbassyCommand(string Faction, EmbassyPurpose Purpose, IReadOnlyList<int> People, string? Resource = null, int Amount = 0, bool Armed = false) : IGameCommand
+public sealed record SendEmbassyCommand(string Faction, EmbassyPurpose Purpose, IReadOnlyList<int> People, string? Resource = null, int Amount = 0, bool Armed = false,
+    string? Product = null, int Wanted = 0) : IGameCommand
 {
     public void Execute(CommandContext c)
     {
@@ -17,16 +18,16 @@ public sealed record SendEmbassyCommand(string Faction, EmbassyPurpose Purpose, 
         var w = c.World;
         var people = People.Select(id => w.GetSettler(new SettlerId(id))).OfType<Settler>().ToList();
         if (people.Count != People.Count) { c.Reject(this, PlacementError.NotFound); return; }
-        if (EmbassyRules.Check(w, f, Purpose, people, Resource, Amount, Armed) is not PlacementError.None and var why) { c.Reject(this, why); return; }
+        if (EmbassyRules.Check(w, f, Purpose, people, Resource, Amount, Armed, Product, Wanted) is not PlacementError.None and var why) { c.Reject(this, why); return; }
 
         var near = w.Map.StartPosition;
-        foreach (var (food, n) in EmbassyRules.Provisions(w, people, EmbassyRules.DaysAway(w, f))!) w.TakeFromStorages(food, n, near);
+        foreach (var (food, n) in EmbassyRules.Provisions(w, people, EmbassyRules.DaysAway(w, f, Purpose))!) w.TakeFromStorages(food, n, near);
         if (Amount > 0) w.TakeFromStorages(Resource!, Amount, near);
         if (Armed) w.TakeFromStorages(w.Defs.Diplomacy.Embassy.Weapon, people.Count, near);
         var embassy = new Embassy
         {
             Id = w.Diplomacy.NextEmbassyId++, Faction = f.Id, Purpose = Purpose, People = people.Select(s => s.Id.Value).ToList(),
-            Resource = Amount > 0 ? Resource : null, Amount = Amount, Weapons = Armed ? people.Count : 0, Phase = EmbassyPhase.Gathering,
+            Resource = Amount > 0 ? Resource : null, Amount = Amount, Product = Product, Wanted = Wanted, Weapons = Armed ? people.Count : 0, Phase = EmbassyPhase.Gathering,
             Start = w.Day, End = w.Day + 1 + w.Defs.Diplomacy.Embassy.GatherDays, RoadDays = WorldMapRules.DaysToPlayer(w, f.Capital), Place = f.Capital.Position,
         };
         w.Diplomacy.Embassies.Add(embassy);

@@ -55,7 +55,7 @@ public static class PartyRules
         raid.Exit = p.Home;
         for (var i = 0; i < raid.Members.Count; i++)
             if (w.GetEnemy(raid.Members[i]) is { } e) e.Hp = p.Members[i].Hp;
-        if (p.Kind == PartyKind.Envoy)
+        if (p.Kind is PartyKind.Envoy or PartyKind.Guest)
         {
             raid.Phase = RaidPhase.Leaving;
             foreach (var id in raid.Members) if (w.GetEnemy(id) is { } e) e.Leaving = true;

@@ -8,6 +8,7 @@ public enum DeedKind
     RequestDone, RequestRefused, RequestIgnored,
     SupportedUs, SupportedEnemy, AskedAid,
     WarByPlayer, WarByFaction, WarOnFriend, WarOnFoe, Peace,
+    LoanRepaid, LoanOverdue, Protection, ProtectionEnded, ProtectedByFoe, TributePaid, TributeRefused, Felling, Planting, GuestHungry,
 }
 
 /// <summary>

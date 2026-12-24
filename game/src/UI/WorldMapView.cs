@@ -250,6 +250,15 @@ public sealed partial class WorldMapView : Control
                     DrawColoredPolygon(shield, colour);
                     DrawPolyline(shield, trace, 2, antialiased: true);
                 }
+                else if (j.Kind == PartyKind.Guest)
+                {
+                    // A walker with a staff.
+                    DrawLine(p + new Vector2(6, -8), p + new Vector2(6, 8), art.Ink, 1.6f);
+                    var cloak = new[] { new Vector2(0, -4), new Vector2(5, 8), new Vector2(-5, 8), new Vector2(0, -4) }.Select(v => p + v).ToArray();
+                    DrawColoredPolygon(cloak[..3], colour);
+                    DrawPolyline(cloak, art.Ink, 1.2f, antialiased: true);
+                    DrawCircle(p + new Vector2(0, -6), 3.2f, art.Ink);
+                }
                 else if (j.Kind == PartyKind.Caravan)
                 {
                     // A covered wagon.

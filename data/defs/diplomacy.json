@@ -42,7 +42,24 @@
     "robbedShare": 0.5, "wound": 0.35, "robberCause": "bandit",
     "stormPerDay": 0.08, "stormDelay": 0.5, "meetingPerDay": 0.12,
     "tactLow": 0.7, "tactHigh": 1.3, "tactAttitude": 8, "haggle": 0.3, // what a good speaker is worth
-    "ransomPerPerson": 25, "homecomingNeeds": 0.6
+    "ransomPerPerson": 25, "homecomingNeeds": 0.6,
+    "practicePerJourney": 0.1, "maxPractice": 0.3 // whoever came home from journeys speaks better
+  },
+
+  // What single factions deal in (their "deals"); "...From" is the least attitude.
+  "deals": {
+    "fairFrom": -10, "fairPrice": 1.25, "fairWanted": 1.2, "fairEveryDays": 6, "fairCargo": 40, // units per person
+    "loanFrom": 0, "loanMax": 120, "loanInterest": 0.2, "loanDays": 12, "loanRepaidAttitude": 5,
+    "overdueInterest": 0.03, "overdueAttitude": -2, // a day past due
+    "noCaravansAfter": 3, "collectorsAfter": 8, "collectorsEveryDays": 7, "collectors": "bandit", "collectorsCount": 3,
+    "protectionFrom": -30, "protectionPay": 15, "protectionEveryDays": 5, "protectionUnpaidAttitude": -10,
+    "protectorEnemyBelow": -30, "protectorEnemyAttitude": -10,
+    "tributeBelow": 10, "tributeFromDay": 12, "tributeEveryDays": 12, "tributeChancePerDay": 0.2,
+    "tributeCoins": 15, "tributePerSettler": 1, "tributePaidAttitude": 8, "tributeRefusedAttitude": -15,
+    "orderFrom": -10, "orderPrice": 1.1, "orderMax": 10, "orderDays": 2,
+    "learnFrom": 10, "learnPrice": 20, "learnDays": 3, "herbalistCure": 2, "herbalistHarm": 0.5,
+    "forestDays": 5, "forestTolerance": 8, "felledAttitude": -0.75, "plantedAttitude": 0.4, "maxForestAttitude": 10, // forest cells
+    "guestFrom": 30, "guestChancePerDay": 0.15, "guestEveryDays": 15, "guestStayDays": 4, "guestHungryAttitude": -5
   },
 
   // Weighing strength: nobody starts a war against a side that is too strong together with its friends.
@@ -119,24 +136,33 @@
       "baseAttitude": 15, "aggression": 0, "population": 120, "militaryShare": 0.1, "wealth": 400,
       "wants": [ "bread", "clothes" ], "towns": [ "Торжок", "Соляний Брід", "Ярмарки" ],
       "goods": { "tools": 14, "iron": 20, "clothes": 10, "grain": 40, "stone": 40 },
-      "relations": { "chornogor": -40, "lisovyky": 10, "brama": 45 } },
+      "relations": { "chornogor": -40, "lisovyky": 10, "brama": 45 },
+      "deals": [ "fair", "loan" ],
+      "specialist": { "name": "Будівничий", "does": "будови йдуть на 40% швидше", "work": { "construction": 1.4 } } },
     { "id": "chornogor", "name": "Баронство Чорногор", "settlement": "Чорногор", "race": "human", "color": "#8a2f2f",
       "description": "Гордий барон з дружиною. Шанує силу, швидко ображається.",
       "baseAttitude": -15, "aggression": 0.8, "population": 80, "militaryShare": 0.35, "wealth": 150,
       "wants": [ "weapons", "iron", "horses" ], "towns": [ "Вороняк", "Чорна Вежа" ],
       "goods": { "iron": 25, "weapons": 6, "horses": 4, "stone": 50 },
-      "relations": { "lypova": -40, "lisovyky": -60, "brama": -20 } },
+      "relations": { "lypova": -40, "lisovyky": -60, "brama": -20 },
+      "deals": [ "protection" ], "demandsTribute": true,
+      "specialist": { "name": "Військовий наставник", "does": "солдати б'ють на 25% сильніше", "soldierAttack": 1.25 } },
     { "id": "lisovyky", "name": "Лісові общини", "settlement": "Зелений Яр", "race": "forestfolk", "color": "#4f8a3a",
       "description": "Лісовики з пущі: мисливці й травники. Мирні, але пам'ятають кривди.",
       "baseAttitude": 5, "aggression": 0.2, "population": 50, "militaryShare": 0.25, "wealth": 60,
       "wants": [ "tools", "grain" ], "towns": [ "Моховинка", "Дубова Криниця" ],
       "goods": { "wood": 60, "berries": 40, "flax": 30, "bows": 6 },
-      "relations": { "lypova": 10, "chornogor": -60, "brama": -30 } },
+      "relations": { "lypova": 10, "chornogor": -60, "brama": -30 },
+      "deals": [ "learn" ], "lovesForest": true,
+      "specialist": { "name": "Травниця", "does": "хвороби минають удвічі швидше й забирають удвічі менше сил", "herbalist": true } },
     { "id": "brama", "name": "Клан Залізної Брами", "settlement": "Залізна Брама", "race": "dwarf", "color": "#7a7f8c",
       "description": "Гноми-рудокопи з гір. Чесні в торгівлі, вперті в суперечках.",
       "baseAttitude": 0, "aggression": 0.3, "population": 60, "militaryShare": 0.3, "wealth": 250,
       "wants": [ "grain", "bread", "wood" ], "towns": [ "Глибока Шахта", "Кам'яний Горн" ],
       "goods": { "iron": 30, "tools": 16, "weapons": 6, "armor": 4, "stone": 40 },
-      "relations": { "lypova": 45, "chornogor": -20, "lisovyky": -30 } }
+      "relations": { "lypova": 45, "chornogor": -20, "lisovyky": -30 },
+      "deals": [ "order" ], "crafts": [ "tools", "weapons", "spears", "armor" ],
+      "specialist": { "name": "Майстер-коваль", "does": "кузні й плавильні працюють на 30% швидше, дослідження — на 20%",
+        "work": { "smithy": 1.3, "smelter": 1.3, "weaponsmith": 1.3, "spearmaker": 1.3, "armorer": 1.3, "school": 1.2 } } }
   ]
 }

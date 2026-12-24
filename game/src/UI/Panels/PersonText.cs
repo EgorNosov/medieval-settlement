@@ -34,7 +34,8 @@ public static class PersonText
         }
         sections.Add(new InfoSection("life", "Побут", $"Раса: {defs.Race(s.RaceId).Name}\nЖитло: {Names.Building(w, s.Home) ?? "немає"}\n" +
             $"Робота: {Names.Building(w, s.Workplace) ?? "різнороб (будівництво)"}\n" +
-            $"Інструменти: {(s.HasTools ? $"є ({s.ToolLife / defs.Population.ToolLifetime * 100:0}%)" : "немає")}", []));
+            $"Інструменти: {(s.HasTools ? $"є ({s.ToolLife / defs.Population.ToolLifetime * 100:0}%)" : "немає")}" +
+            (s.Journeys > 0 ? $"\nПосольства: {s.Journeys} (дар слова +{EmbassyRules.Practice(w, s) * 100:0}%)" : "") + (s.Herbalist ? "\nЗнає трави: хвороби в поселенні минають швидше" : ""), []));
         return new PanelInfo(s.Name, head.Tidy(),
         [
             InfoBar.Level("Здоров'я", s.Health, $"{s.Health * w.MaxHpOf(s):0}/{w.MaxHpOf(s):0}"),
@@ -52,7 +53,8 @@ public static class PersonText
         text.AppendLine($"Раса: {defs.Race(fdef.Race).Name}");
         text.AppendLine($"Мета: {Units.PartyGoal(w, party)}");
         var unit = defs.Enemy(defs.Diplomacy.WarEnemy);
-        text.AppendLine($"Склад: {party.Members.Count} × {unit.Name.ToLowerInvariant()} (втрачено {party.Lost})");
+        if (party.Kind == PartyKind.Guest) text.AppendLine("Їсть із ваших складів; голодний гість піде ображений.");
+        else text.AppendLine($"Склад: {party.Members.Count} × {unit.Name.ToLowerInvariant()} (втрачено {party.Lost})");
         return new PanelInfo(Units.PartyCaption(w, party), text.Tidy(),
             [Strength(party.Members.Sum(m => m.Hp), PartyRules.MaxHp(w, party.Faction) * party.Members.Count)], []);
     }

@@ -769,6 +769,12 @@ public sealed partial class DefDatabase
         foreach (var (res, n) in d.AidGoods)
             if (!resourceIds.Contains(res) || n <= 0) errors.Add($"diplomacy: aid goods '{res}' must be a known resource with a positive amount");
 
+        var deals = d.Deals;
+        if (s.Threats.Enemies.All(e => e.Id != deals.Collectors)) errors.Add($"diplomacy: unknown deals.collectors '{deals.Collectors}'");
+        if (deals.FairPrice <= 0 || deals.FairWanted <= 0 || deals.OrderPrice <= 0 || deals.HerbalistCure <= 0 || deals.HerbalistHarm < 0) errors.Add("diplomacy: factors in deals must be positive");
+        if (deals.FairCargo < 1 || deals.LoanMax < 1 || deals.LoanDays < 1 || deals.OrderMax < 1 || deals.CollectorsCount < 1 || deals.CollectorsEveryDays < 1
+            || deals.ProtectionEveryDays < 1 || deals.ForestDays < 1 || deals.GuestStayDays < 1) errors.Add("diplomacy: counts and days in deals must be at least 1");
+        if (deals.LoanInterest < 0 || deals.OverdueInterest < 0 || deals.LearnPrice < 0 || deals.ProtectionPay < 1) errors.Add("diplomacy: prices in deals must not be negative");
         CheckUniqueIds(d.Factions.Select(f => f.Id), "faction", errors);
         var factionIds = d.Factions.Select(f => f.Id).ToHashSet();
         foreach (var f in d.Factions)
@@ -785,6 +791,17 @@ public sealed partial class DefDatabase
                 if (!s.Resources.Any(r => r.Id == w && r.Price > 0)) errors.Add($"{owner}: wanted '{w}' must be a known resource with a price");
             foreach (var (res, n) in f.Goods)
                 if (!s.Resources.Any(r => r.Id == res && r.Price > 0) || n <= 0) errors.Add($"{owner}: goods '{res}' must be a priced resource with a positive amount");
+            foreach (var deal in f.Deals.Where(x => !DealKinds.All.Contains(x))) errors.Add($"{owner}: unknown deal '{deal}'");
+            if (f.Deals.Contains(DealKinds.Order) && f.Crafts.Count == 0) errors.Add($"{owner}: takes orders but crafts nothing");
+            foreach (var craft in f.Crafts)
+                if (!s.Resources.Any(r => r.Id == craft && r.Price > 0)) errors.Add($"{owner}: crafted '{craft}' must be a known resource with a price");
+            if (f.Specialist is { } guest)
+            {
+                if (guest.Name.Length == 0 || guest.Does.Length == 0) errors.Add($"{owner}: the specialist needs a name and what it does");
+                if (guest.SoldierAttack <= 0) errors.Add($"{owner}: the specialist's soldierAttack must be positive");
+                foreach (var (at, speed) in guest.Work)
+                    if (speed <= 0 || at != "construction" && !s.Buildings.Any(b => b.Id == at || b.Category == at)) errors.Add($"{owner}: the specialist's work '{at}' must be a building, a category or construction, with a positive speed");
+            }
             foreach (var (other, x) in f.Relations)
             {
                 if (!factionIds.Contains(other) || other == f.Id) errors.Add($"{owner}: relation to unknown faction '{other}'");

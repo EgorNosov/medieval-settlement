@@ -108,7 +108,7 @@ public sealed class FloraLook
         AllowTrailingCommas = true,
     };
 
-    private FloraLook(FloraSpecies[] species, ScatterRule[][] biomes, ShoreRule[] shore, int[] deposits,
+    private FloraLook(FloraSpecies[] species, ScatterRule[][] biomes, ShoreRule[] shore, int[] deposits, int sapling,
         double standingClearance, double groundClearance, int spriteScale, int riverTerrain)
     {
         RiverTerrain = riverTerrain;
@@ -116,6 +116,7 @@ public sealed class FloraLook
         Biomes = biomes;
         Shore = shore;
         Deposits = deposits;
+        Sapling = sapling;
         StandingClearance = standingClearance;
         GroundClearance = groundClearance;
         SpriteScale = spriteScale;
@@ -128,6 +129,8 @@ public sealed class FloraLook
     public IReadOnlyList<ShoreRule> Shore { get; }
     /// <summary>Species shown on a deposit cell, per resource index (-1 = none).</summary>
     public IReadOnlyList<int> Deposits { get; }
+    /// <summary>Species drawn on planted cells until they are forest again.</summary>
+    public int Sapling { get; }
     /// <summary>Metres standing plants keep from buildings and roads.</summary>
     public double StandingClearance { get; }
     public double GroundClearance { get; }
@@ -218,6 +221,8 @@ public sealed class FloraLook
             else deposits[r] = SpeciesIndex(sp, "deposits");
         }
 
+        var sapling = file.Sapling is { } young ? SpeciesIndex(young, "sapling") : -1;
+
         var clear = file.Clearance ?? new ClearanceData();
         var standing = clear.Standing ?? 1;
         var ground = clear.Ground ?? 0.3;
@@ -232,7 +237,7 @@ public sealed class FloraLook
             errors.Add($"{FileName}: riverTerrain '{riverId}' is not a water terrain");
 
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
-        return new FloraLook(species.ToArray(), biomes, shore, deposits, standing, ground, spriteScale, river);
+        return new FloraLook(species.ToArray(), biomes, shore, deposits, sapling, standing, ground, spriteScale, river);
     }
 
     private static void Check(double spacing, double density, string where, List<string> errors)
@@ -339,6 +344,7 @@ public sealed class FloraLook
         public Dictionary<string, RuleData[]>? Biomes { get; set; }
         public RuleData[]? Shore { get; set; }
         public Dictionary<string, string>? Deposits { get; set; }
+        public string? Sapling { get; set; }
         public ClearanceData? Clearance { get; set; }
         public int? SpriteScale { get; set; }
         public string? RiverTerrain { get; set; }

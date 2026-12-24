@@ -45,6 +45,39 @@ public sealed record BreakTreatyCommand(string Faction, Treaty Treaty) : IGameCo
     }
 }
 
+/// <summary>Pays a debt back in full; in time, the lender is pleased (Ф4).</summary>
+public sealed record RepayLoanCommand(string Faction) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (DiplomacyGuard.Faction(c, this, Faction) is not { } f) return;
+        var w = c.World;
+        if (f.Loan is null || f.Stance == Stance.War) { c.Reject(this, PlacementError.NotAvailable); return; }
+        var owed = DealRules.Owed(f);
+        if (!DiplomacyGuard.Pay(c, this, w.Defs.Trade.Currency, owed)) return;
+        var late = DealRules.Overdue(w, f) > 0;
+        f.Wealth += owed;
+        f.Loan = null;
+        FactionLore.Remember(w, f, DeedKind.LoanRepaid, late ? 0 : w.Defs.Diplomacy.Deals.LoanRepaidAttitude);
+        w.Log(LogEntry.Diplomacy, $"Борг повернуто: {DiplomacyRules.Name(w, f.Id)}, {owed} монет.", major: true);
+        DiplomacyGuard.Changed(c);
+    }
+}
+
+/// <summary>Gives up a faction's protection; it takes no offence (Ф4).</summary>
+public sealed record EndProtectionCommand(string Faction) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (DiplomacyGuard.Faction(c, this, Faction) is not { } f) return;
+        if (!f.Protects) { c.Reject(this, PlacementError.NotAvailable); return; }
+        f.Protects = false;
+        FactionLore.Remember(c.World, f, DeedKind.ProtectionEnded, 0);
+        c.World.Log(LogEntry.Diplomacy, $"Ви відмовилися від захисту: {DiplomacyRules.Name(c.World, f.Id)}.", major: true);
+        DiplomacyGuard.Changed(c);
+    }
+}
+
 public sealed record DeclareWarCommand(string Faction) : IGameCommand
 {
     public void Execute(CommandContext c)
@@ -72,7 +105,8 @@ public sealed record AskAidCommand(string Faction) : IGameCommand
         }
         f.LastAidDay = w.Day;
         FactionLore.Remember(w, f, DeedKind.AskedAid, -d.AidAttitudeCost);
-        foreach (var (res, n) in d.AidGoods.OrderBy(kv => kv.Key, StringComparer.Ordinal)) w.AddToStorages(res, n, w.Map.StartPosition);
+        foreach (var (res, n) in d.AidGoods.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            if (w.AddToStorages(res, n, w.Map.StartPosition) is > 0 and var lost) w.LogLost(res, lost, w.Map.StartPosition);
         w.Log(LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)} надсилає допомогу: " +
                            string.Join(", ", d.AidGoods.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value}")) + ".");
         DiplomacyGuard.Changed(c);
@@ -94,14 +128,22 @@ public sealed record AnswerRequestCommand(int Request, bool Accept) : IGameComma
         var name = DiplomacyRules.Name(w, f.Id);
         if (!Accept)
         {
-            FactionLore.Remember(w, f, DeedKind.RequestRefused, d.RequestRefusedAttitude);
+            if (r.Kind == RequestKind.Tribute) FactionLore.Remember(w, f, DeedKind.TributeRefused, d.Deals.TributeRefusedAttitude);
+            else FactionLore.Remember(w, f, DeedKind.RequestRefused, d.RequestRefusedAttitude);
             w.Log(LogEntry.Diplomacy, $"Ви відмовили: {name}.");
+        }
+        else if (r.Kind == RequestKind.Tribute)
+        {
+            if (!DiplomacyGuard.Pay(c, this, r.Resource!, r.Amount)) return;
+            f.Wealth += r.Amount;
+            FactionLore.Remember(w, f, DeedKind.TributePaid, d.Deals.TributePaidAttitude);
+            w.Log(LogEntry.Diplomacy, $"Данину сплачено: {name}, {r.Amount} монет.");
         }
         else if (r.Kind == RequestKind.Goods)
         {
             if (!DiplomacyGuard.Pay(c, this, r.Resource!, r.Amount)) return;
             var pay = (int)Math.Floor(w.Defs.Resource(r.Resource!).Price * r.Amount * d.RequestPayShare);
-            if (pay > 0) w.AddToStorages(w.Defs.Trade.Currency, pay, w.Map.StartPosition);
+            if (pay > 0 && w.AddToStorages(w.Defs.Trade.Currency, pay, w.Map.StartPosition) is > 0 and var lost) w.LogLost(w.Defs.Trade.Currency, lost, w.Map.StartPosition);
             FactionLore.Remember(w, f, DeedKind.RequestDone, d.RequestDoneAttitude, r.Resource, r.Amount);
             w.Log(LogEntry.Diplomacy, $"Прохання виконано: {name} дякує й платить {pay} монет.");
         }

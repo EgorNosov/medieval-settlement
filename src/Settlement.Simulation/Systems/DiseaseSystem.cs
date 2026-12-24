@@ -1,6 +1,7 @@
 using Settlement.Core.Randomness;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.Threats;
+using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Systems;
 
@@ -21,12 +22,15 @@ public sealed class DiseaseSystem : ISimulationSystem
         if (sick.Count == 0) return;
         var rng = new DeterministicRng(w.Seed ^ (0xA24BAED4963EE407UL * (ulong)(c.Tick + 1)) ^ 0x51C4UL);
 
+        // Somebody who knows the herbs helps everyone (Ф4).
+        var deals = w.Defs.Diplomacy.Deals;
+        var (cure, harm) = DealRules.HasHerbalist(w) ? (deals.HerbalistCure, deals.HerbalistHarm) : (1, 1);
         foreach (var s in sick)
         {
             var disease = w.Defs.Disease(s.Disease!);
-            s.Health = Math.Max(0, s.Health - disease.HealthLossPerDay * days);
+            s.Health = Math.Max(0, s.Health - disease.HealthLossPerDay * harm * days);
             s.HarmCause = disease.Id;
-            s.DiseaseLeft -= days;
+            s.DiseaseLeft -= days * cure;
 
             // Spreading: each healthy settler close by (or at home with it) may catch it.
             var chance = disease.SpreadChancePerDay * days;

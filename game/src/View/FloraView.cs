@@ -565,6 +565,9 @@ public partial class FloraView : Node2D
     public static float SortY(FloraInstance p) =>
         (float)((Math.Floor((p.X + p.Y) / BandWidth) + 0.5) * BandWidth / 2 * Units.PixelsPerMetre);
 
+    /// <summary>The looks of plants in use (tests).</summary>
+    public FloraLook? Look => _scatter?.Look;
+
     /// <summary>Plants cached for a world rectangle (tests and the showcase).</summary>
     public IEnumerable<FloraInstance> InstancesIn(Aabb area)
     {

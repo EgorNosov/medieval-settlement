@@ -56,6 +56,7 @@ public partial class AutoTest : Node
         try
         {
             if (OS.GetCmdlineUserArgs().Contains("--panels")) await PanelTour();
+            else if (OS.GetCmdlineUserArgs().Contains("--deals")) await DealsAlone();
             else
             {
                 await CheckScrolling();
@@ -1283,6 +1284,7 @@ public partial class AutoTest : Node
 
         await Release();
         await Diplomacy();
+        await Deals();
         await Parties();
     }
 
@@ -1516,7 +1518,10 @@ public partial class AutoTest : Node
         if (!sim.Clock.IsPaused) await TapKey(Key.Space);
 
         // ---- An envoy walks to the settlement; its message shows only when it arrives ----
-        var seen = world.Diplomacy.Requests.Count + world.Diplomacy.Offers.Count;
+        // Old appeals would run out while waiting and spoil the count.
+        world.Diplomacy.Requests.Clear();
+        world.Diplomacy.Offers.Clear();
+        var seen = 0;
         var sent = await StepUntil(() => parties.Any(p => p.Kind == PartyKind.Envoy && (p.Request is not null || p.Offer is not null)), day * 20);
         var envoy = parties.FirstOrDefault(p => p.Kind == PartyKind.Envoy && (p.Request is not null || p.Offer is not null));
         Check("an envoy sets out with a message", sent && envoy is not null && world.Diplomacy.Requests.Count + world.Diplomacy.Offers.Count == seen);
@@ -1573,7 +1578,9 @@ public partial class AutoTest : Node
             && parties.Any(p => p.Kind == PartyKind.Army && p.Faction == b.Id && p.Target == a.Id), day * 2);
         Check("armies on the road come onto the map", marched, string.Join(", ", parties.Select(p => $"{p.Faction} {p.Kind}")));
         var marchTrace = string.Join("; ", parties.Select(p => $"#{p.Id} {p.Faction} {p.Kind} {p.Phase} -> {p.Target} at {p.Position} x{p.Members.Count}"));
-        var fought = await StepUntil(() => world.EventLog.Any(e => e.Text.StartsWith("Бій на карті")), day * 3);
+        // The living world may have had battles before: only a new one counts.
+        var oldBattles = world.EventLog.Where(e => e.Text.StartsWith("Бій на карті")).ToList();
+        var fought = await StepUntil(() => world.EventLog.Any(e => e.Text.StartsWith("Бій на карті") && !oldBattles.Contains(e)), day * 3);
         var army = parties.FirstOrDefault(p => p.Kind == PartyKind.Army);
         if (army is not null)
         {
