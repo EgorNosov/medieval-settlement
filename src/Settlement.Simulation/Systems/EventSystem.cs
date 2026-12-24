@@ -37,7 +37,7 @@ public sealed class EventSystem : ISimulationSystem
         if (w.Day - w.LastThreatDay <= threats.MinDaysBetween) return;
 
         var rng = new DeterministicRng(w.Seed ^ (0xD1B54A32D192ED03UL * (ulong)(w.Day + 1)) ^ 0xE7E47UL);
-        if (rng.NextDouble() >= threats.DailyChance) return;
+        if (rng.NextDouble() >= threats.DailyChance * w.Difficulty.ThreatChance) return;
         var options = threats.Events.Where(e => CanHappen(w, e)).ToList();
         if (options.Count == 0) return;
         var roll = rng.NextDouble() * options.Sum(e => e.Weight);
@@ -109,6 +109,7 @@ public sealed class EventSystem : ISimulationSystem
         place = null;
         if (w.EdgeEntry(Heart(w)) is not { } entry) return false;
         var count = e.Count + (e.CountPerSettlers > 0 ? w.SettlerCount / e.CountPerSettlers : 0);
+        count = Math.Max(1, (int)Math.Round(count * w.Difficulty.RaidSize, MidpointRounding.AwayFromZero));
         var raid = w.StartRaid(e.Id, e.Enemy!, entry, count, c.Tick * c.Dt);
         place = new EventPlace(entry, Raid: raid.Id);
         foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));

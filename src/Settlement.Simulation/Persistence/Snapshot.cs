@@ -134,6 +134,7 @@ public static class Snapshot
             LastEventRollDay = w.LastEventRollDay,
             Diplomacy = CopyDiplomacy(w.Diplomacy),
             PlayerRace = w.PlayerRace,
+            Difficulty = w.Difficulty.Id,
         };
         return new SaveModel { Seed = w.Seed, Tick = sim.Clock.CurrentTick, MapFingerprint = MapFingerprint(w.Map), World = d };
     }
@@ -496,6 +497,7 @@ public static class Snapshot
         var race = string.IsNullOrEmpty(d.PlayerRace) ? w.Defs.Start.Race : d.PlayerRace;
         _ = w.Defs.Race(race);
         w.PlayerRace = race;
+        if (!string.IsNullOrEmpty(d.Difficulty)) w.Difficulty = w.Defs.Difficulty(d.Difficulty); // unknown → DataMismatch
 
         w.RefreshNavigation();
     }

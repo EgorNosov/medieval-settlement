@@ -66,7 +66,7 @@ public static class FoodOutlookRules
             if (defs.FoodWorth(next.Resource) is > 0 and var foodPer)
             {
                 foodFields++;
-                fieldFood += foodPer * next.YieldPer100M2 * field.AreaM2 / 100 * field.Fertility;
+                fieldFood += foodPer * w.YieldPer100M2(next) * field.AreaM2 / 100 * field.Fertility;
             }
             var tended = sowMore && IsTended(w, b);
             if (field.Stage == FieldStage.Fallow && !tended) continue;
@@ -98,7 +98,7 @@ public static class FoodOutlookRules
             if (stock < 0) runsOut ??= i;
         }
         var perField = foodFields > 0 ? fieldFood / foodFields
-            : main is null ? 0 : defs.FoodWorth(main.Resource) * main.YieldPer100M2 * defs.Building(FieldDef(defs)).Width * defs.Building(FieldDef(defs)).Depth / 100 * 0.7;
+            : main is null ? 0 : defs.FoodWorth(main.Resource) * w.YieldPer100M2(main) * defs.Building(FieldDef(defs)).Width * defs.Building(FieldDef(defs)).Depth / 100 * 0.7;
         return new FoodOutlook(use, stored, coming, gathered, harvestIn, lowest, runsOut, main is null ? 0 : SowDaysLeft(w, main),
             main is not null && CanSowIn(w, main, 0) && RipensAfter(w, main, 0, 0) is { } ripens ? ripens + delay : null, perField,
             main is null ? 0 : defs.FoodWorth(main.Resource));
@@ -125,6 +125,35 @@ public static class FoodOutlookRules
     {
         var o = Of(w, sowMore: false, fillBeds: true);
         return o.Lowest >= o.UsePerDay * w.Defs.NeedSettings.Outlook.ReserveDays;
+    }
+
+    /// <summary>
+    /// Units of the harvests due within a few days that the stores will have no room for; 0 = all fits.
+    /// Storehouses being built count, and so does the room made by eating until then.
+    /// </summary>
+    public static int HarvestWithoutRoom(GameWorld w)
+    {
+        if (w.Creative.InfiniteResources || MainCrop(w.Defs) is not { } main) return 0;
+        var days = w.Defs.NeedSettings.Outlook.RoomWarningDays;
+        var due = 0;
+        foreach (var b in w.Buildings)
+        {
+            if (w.GetState(b.Id)?.Field is not { } field || field.Stage == FieldStage.Fallow || !IsTended(w, b)) continue;
+            var crop = w.Defs.Crop(field.Growing!);
+            if (field.Stage == FieldStage.Ripe) due += field.Remaining;
+            else if (RipensAfter(w, crop, 0, field.Growth) <= days) due += field.ExpectedYield(w.YieldPer100M2(crop));
+        }
+        if (due == 0) return 0;
+        var room = 0;
+        foreach (var b in w.Buildings)
+        {
+            if (w.Defs.Building(b.DefId).StorageCapacity <= 0) continue;
+            var storage = w.GetState(b.Id)?.Storage ?? new Resources.Stockpile(GameWorld.StorageCapacityOf(w.Defs.Building(b.DefId), 1));
+            room += Math.Max(0, w.RoomFor(storage, main.Resource));
+        }
+        var need = w.Defs.NeedSettings.FoodNeed;
+        var eaten = w.Settlers.Sum(s => w.RaceNeedFactor(s.RaceId, need)) * w.Defs.Needs[w.Defs.NeedIndex(need)].DecayPerDay * days / w.Defs.FoodWorth(main.Resource);
+        return Math.Max(0, due - room - (int)eaten);
     }
 
     /// <summary>The crop that feeds most from the same land; null when none is food.</summary>
@@ -197,7 +226,7 @@ public static class FoodOutlookRules
         if (field.Stage != FieldStage.Fallow)
         {
             var crop = defs.Crop(field.Growing!);
-            var amount = field.Stage == FieldStage.Ripe ? field.Remaining : field.ExpectedYield(crop.YieldPer100M2);
+            var amount = field.Stage == FieldStage.Ripe ? field.Remaining : field.ExpectedYield(w.YieldPer100M2(crop));
             if ((field.Stage == FieldStage.Ripe ? 0 : RipensAfter(w, crop, 0, field.Growth)) is not { } ripe) return 0;
             total += Bring(crop, amount, ripe);
             day = ripe + delay; // reaped, then sown again
@@ -208,7 +237,7 @@ public static class FoodOutlookRules
         {
             if (!CanSowIn(w, next, day)) { if (IsDead(SeasonIn(w, day))) break; day++; continue; }
             if (RipensAfter(w, next, day, 0) is not { } ripe) break;
-            total += Bring(next, (int)Math.Round(next.YieldPer100M2 * field.AreaM2 / 100 * field.Fertility), ripe);
+            total += Bring(next, (int)Math.Round(w.YieldPer100M2(next) * field.AreaM2 / 100 * field.Fertility), ripe);
             day = ripe + delay; // reaped, then sown again
         }
         return total;

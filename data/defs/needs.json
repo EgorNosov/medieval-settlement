@@ -19,8 +19,9 @@
   // Will the food last until next year's harvest? harvestDelayDays: from a ripe field to bread;
   // harvestShare: how much of a full harvest to count on (weather and late sowing take the rest);
   // paceDays: the gatherers' pace is their last days' average; reserveDays: farms stop sowing with so
-  // much to spare; sowWarningDays: the player is told so long before it is too late to sow.
-  "outlook": { "harvestDelayDays": 2, "harvestShare": 0.75, "paceDays": 4, "reserveDays": 10, "sowWarningDays": 5 },
+  // much to spare; sowWarningDays: the player is told so long before it is too late to sow;
+  // roomWarningDays: the same for a harvest the stores have no room for.
+  "outlook": { "harvestDelayDays": 2, "harvestShare": 0.75, "paceDays": 4, "reserveDays": 10, "sowWarningDays": 5, "roomWarningDays": 5 },
   // maxMissingFood: how much of the food until next year's harvest may be missing for newcomers to
   // come all the same, × the share of the year left for sowing (so none once it is too late to sow).
   // New settlers arrive while there are free beds, the mood is good and food is stocked.

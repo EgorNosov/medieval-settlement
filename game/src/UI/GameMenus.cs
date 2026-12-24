@@ -32,9 +32,12 @@ public partial class GameMenus : CanvasLayer
     private IReadOnlyList<RaceDef> _races = [];
     private int _race;
     private Label _raceInfo = null!;
+    private IReadOnlyList<DifficultyDef> _difficulties = [];
+    private int _difficulty;
+    private Label _difficultyInfo = null!, _gameInfo = null!;
 
-    /// <summary>Seed (null = random), creative mode, and the founders' race.</summary>
-    public event Action<ulong?, bool, string?>? NewGameRequested;
+    /// <summary>Seed (null = random), creative mode, the founders' race and the difficulty.</summary>
+    public event Action<ulong?, bool, string?, string?>? NewGameRequested;
     public event Action<string>? LoadRequested;
     public event Action<string>? SaveRequested;
     public event Action? ResumeRequested;
@@ -53,6 +56,11 @@ public partial class GameMenus : CanvasLayer
     /// <summary>The race the next new game's founders are of (null before <see cref="Bind"/>).</summary>
     public string? ChosenRace => _races.Count > 0 ? _races[_race].Id : null;
     public Label RaceInfo => _raceInfo;
+    /// <summary>The difficulty of the next new game (null before <see cref="Bind"/>).</summary>
+    public string? ChosenDifficulty => _difficulties.Count > 0 ? _difficulties[_difficulty].Id : null;
+    public Label DifficultyInfo => _difficultyInfo;
+    /// <summary>What kind of game is being played, in the game menu.</summary>
+    public Label GameInfo => _gameInfo;
 
     /// <summary>Theme; set before the menus enter the tree.</summary>
     public required UiArt Art { get; init; }
@@ -86,8 +94,12 @@ public partial class GameMenus : CanvasLayer
         _raceInfo = new Label { Name = "RaceInfo", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(560, 0) };
         _raceInfo.AddThemeFontSizeOverride("font_size", 13);
         main.AddChild(_raceInfo);
-        AddButton(main, "menu:new", "Нова гра", () => NewGameRequested?.Invoke(ParseSeed(), false, ChosenRace));
-        AddButton(main, "menu:creative", "Творчість (вільне будівництво)", () => NewGameRequested?.Invoke(ParseSeed(), true, ChosenRace));
+        AddButton(main, "menu:difficulty", "Складність", () => ChooseDifficulty(_difficulty + 1));
+        _difficultyInfo = new Label { Name = "DifficultyInfo", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(560, 0) };
+        _difficultyInfo.AddThemeFontSizeOverride("font_size", 13);
+        main.AddChild(_difficultyInfo);
+        AddButton(main, "menu:new", "Нова гра", () => NewGameRequested?.Invoke(ParseSeed(), false, ChosenRace, ChosenDifficulty));
+        AddButton(main, "menu:creative", "Творчість (вільне будівництво)", () => NewGameRequested?.Invoke(ParseSeed(), true, ChosenRace, ChosenDifficulty));
         AddButton(main, "menu:load", "Завантажити", () => Show(Screen.Load));
         AddButton(main, "menu:settings", "Налаштування", () => Show(Screen.Settings));
         AddButton(main, "menu:quit", "Вихід", () => GetTree().Quit());
@@ -97,6 +109,8 @@ public partial class GameMenus : CanvasLayer
         var gameTitle = new Label { Text = "Меню (гра на паузі)", HorizontalAlignment = HorizontalAlignment.Center };
         gameTitle.AddThemeFontSizeOverride("font_size", 24);
         game.AddChild(gameTitle);
+        _gameInfo = new Label { Name = "GameInfo", HorizontalAlignment = HorizontalAlignment.Center };
+        game.AddChild(_gameInfo);
         AddButton(game, "game:resume", "Продовжити", () => ResumeRequested?.Invoke());
         AddButton(game, "game:save", "Зберегти", () => Show(Screen.Save));
         AddButton(game, "game:load", "Завантажити", () => Show(Screen.Load));
@@ -125,7 +139,8 @@ public partial class GameMenus : CanvasLayer
     }
 
     /// <summary>Where slot lists come from, and the current preferences.</summary>
-    public void Bind(Func<IReadOnlyList<SlotInfo>> listSlots, GameSettings prefs, Func<long, string> dayText, IReadOnlyList<RaceDef> races, string startRace)
+    public void Bind(Func<IReadOnlyList<SlotInfo>> listSlots, GameSettings prefs, Func<long, string> dayText, IReadOnlyList<RaceDef> races, string startRace,
+        IReadOnlyList<DifficultyDef> difficulties, string startDifficulty)
     {
         _listSlots = listSlots;
         _settingsScreen.Bind(prefs);
@@ -135,6 +150,17 @@ public partial class GameMenus : CanvasLayer
         for (var i = 0; i < races.Count; i++)
             if (races[i].Id == startRace) start = i;
         ChooseRace(start);
+        _difficulties = difficulties;
+        ChooseDifficulty(Math.Max(0, difficulties.ToList().FindIndex(d => d.Id == startDifficulty)));
+    }
+
+    /// <summary>Selects the difficulty by index (wrapping), and shows what it means.</summary>
+    public void ChooseDifficulty(int index)
+    {
+        if (_difficulties.Count == 0) return;
+        _difficulty = ((index % _difficulties.Count) + _difficulties.Count) % _difficulties.Count;
+        Buttons["menu:difficulty"].Text = $"Складність: {_difficulties[_difficulty].Name}";
+        _difficultyInfo.Text = _difficulties[_difficulty].Description;
     }
 
     /// <summary>Selects the founders' race by index (wrapping), and shows what it is good at.</summary>

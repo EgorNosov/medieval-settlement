@@ -5,7 +5,7 @@ using Settlement.Core.Defs;
 
 // Balance check: plays many games by script and prints how the settlements fare.
 //   dotnet run -c Release --project tools/Settlement.Balance -- [--styles=careful,slow] [--seeds=1-40]
-//     [--days=62] [--start=1] [--soil=1] [--peaceful] [--csv=<file>] [--defs=<folder>]
+//     [--days=62] [--start=1] [--soil=1] [--peaceful] [--difficulty=hard] [--csv=<file>] [--defs=<folder>]
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var options = args.Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(a => a[0], a => a.Length > 1 ? a[1] : "true");
 string Option(string name, string otherwise) => options.GetValueOrDefault(name, otherwise);
@@ -21,7 +21,7 @@ var games = (from s in styles from seed in Enumerable.Range(range[0], range[^1] 
 
 var results = new ConcurrentBag<BalanceResult>();
 Parallel.ForEach(Partitioner.Create(games, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount },
-    g => results.Add(BalanceRun.Play(defs, g.Seed, g.Style, days, threats: !options.ContainsKey("peaceful"))));
+    g => results.Add(BalanceRun.Play(defs, g.Seed, g.Style, days, threats: !options.ContainsKey("peaceful"), difficulty: options.GetValueOrDefault("difficulty"))));
 
 var marks = new[] { 24, 36, 48, 62, 96, 144 }.Where(d => d <= days).ToList();
 Console.WriteLine($"{"style",-9} {"n",3}  {"gone",4} {"<8",3} {">=8",4} {">=20",4}  {"most",4} {"deaths",6} {"starved",7} {"hungry d.",9} {"after 3 d.",10} {"food work",9}  median people on day {string.Join("/", marks)}");

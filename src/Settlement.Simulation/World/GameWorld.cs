@@ -73,6 +73,7 @@ public sealed class GameWorld
         _groundKind = new GroundKind[map.Width * map.Height];
         ThreatsEnabled = defs.Threats.Enabled;
         PlayerRace = defs.Start.Race;
+        Difficulty = defs.DefaultDifficulty;
         var cheapestTerrain = defs.Terrains.Where(t => t.Walkable).Select(t => t.MoveCost).DefaultIfEmpty(1).Min();
         var fastestRoad = defs.Roads.Select(r => r.SpeedMultiplier).DefaultIfEmpty(1).Max();
         Nav.MinCost = (float)Math.Min(cheapestTerrain, cheapestTerrain / fastestRoad);
@@ -176,6 +177,10 @@ public sealed class GameWorld
     public Market Market { get; } = new();
     /// <summary>The race the player's settlement was founded by (chosen in a new game).</summary>
     public string PlayerRace { get; internal set; } = "";
+    /// <summary>How forgiving this game is (chosen in a new game).</summary>
+    public DifficultyDef Difficulty { get; internal set; }
+    /// <summary>What 100 m² of a crop yield in this game, before soil and weather.</summary>
+    public double YieldPer100M2(CropDef crop) => crop.YieldPer100M2 * Difficulty.Harvest;
     /// <summary>Factions, their requests and offers (stage 7).</summary>
     public DiplomacyState Diplomacy { get; internal set; } = new();
     /// <summary>Player trade orders by resource.</summary>

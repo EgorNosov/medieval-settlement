@@ -313,4 +313,30 @@ public class FoodOutlookTests
         Assert.Contains("Цього вистачить", FoodWatch.Explain(f.World, o));
         Assert.False(FoodWatch.IsPressing(o));
     }
+
+    [Fact]
+    public void AHarvestThatWillNotFitIsForetoldUntilAStorehouseIsPlanned()
+    {
+        var f = new EconomyFixture(settlers: 1, wood: 0, stone: 0, forest: false);
+        f.World.ThreatsEnabled = false;
+        var store = f.World.GetState(f.Store)!.Storage!;
+        var field = Farm(f, 1)[0];
+        (field.Stage, field.Growing, field.Growth, field.Health) = (FieldStage.Growing, "grain", 0.95, 1);
+        SetDay(f, 14);
+        Assert.Equal(0, FoodOutlookRules.HarvestWithoutRoom(f.World)); // an empty storehouse holds it
+
+        f.World.AddToStorages("bread", store.FreeSpace - 30, EconomyFixture.StorePos);
+        var units = FoodOutlookRules.HarvestWithoutRoom(f.World);
+        Assert.InRange(units, 1, field.ExpectedYield(f.World.YieldPer100M2(f.World.Defs.Crop("grain"))));
+        Assert.Contains($"{units} од.", FoodWatch.NoRoom(f.World));
+
+        // Told in the morning, and only once in some days.
+        f.Sim.Clock.RestoreTick((long)(14.95 * f.World.Defs.Calendar.SecondsPerDay * f.Sim.Clock.TicksPerSecond));
+        f.Run(f.World.Defs.Calendar.SecondsPerDay * 0.1);
+        Assert.True(Assert.Single(f.World.EventLog, e => e.EventId == Chronicle.NoRoom).Bad);
+
+        f.World.AddBuilding("storehouse", new Vec2(24, 60), 0, complete: false);
+        Assert.Equal(0, FoodOutlookRules.HarvestWithoutRoom(f.World));
+        Assert.Equal("", FoodWatch.NoRoom(f.World));
+    }
 }

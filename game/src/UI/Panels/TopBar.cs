@@ -217,6 +217,10 @@ public sealed partial class TopBar : HudPanel
             chip.Box.AddThemeStyleboxOverride("panel", chip.Scarce ? ScarceBox() : new StyleBoxEmpty());
         }
         _store.Text = $"Склад: {w.StorageUsedTotal}/{w.StorageCapacityTotal}";
+        var noRoom = FoodWatch.NoRoom(w);
+        _store.TooltipText = noRoom.Length > 0 ? noRoom : "Зайнято й усього місця на складах";
+        _store.MouseFilter = MouseFilterEnum.Pass;
+        _store.AddThemeColorOverride("font_color", noRoom.Length > 0 ? Shell.Art.Bad : Shell.Art.Ink);
 
         var homeless = w.Settlers.Count(s => s.Home is null);
         var working = w.Settlers.Count(s => s.Workplace is not null);

@@ -391,6 +391,33 @@ public sealed record DefSet
     public DiplomacySettings Diplomacy { get; init; } = new() { Enabled = false };
     public CombosSettings Combos { get; init; } = new();
     public ConditionSettings Condition { get; init; } = new();
+    public DifficultySettings Difficulty { get; init; } = new();
+}
+
+/// <summary>How forgiving a new game can be (difficulty.json).</summary>
+public sealed record DifficultySettings
+{
+    /// <summary>The level of a new game unless chosen otherwise, and of saves older than the choice.</summary>
+    public string Default { get; init; } = "normal";
+    public List<DifficultyDef> Levels { get; init; } = [new DifficultyDef { Id = "normal", Name = "normal" }];
+}
+
+/// <summary>One level of difficulty; its numbers are factors on the common rules.</summary>
+public sealed record DifficultyDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Description { get; init; } = "";
+    /// <summary>Goods the founders bring.</summary>
+    public double StartGoods { get; init; } = 1;
+    /// <summary>Crop yields.</summary>
+    public double Harvest { get; init; } = 1;
+    /// <summary>Health lost for lack of food.</summary>
+    public double Hunger { get; init; } = 1;
+    /// <summary>Chance of a random event a day.</summary>
+    public double ThreatChance { get; init; } = 1;
+    /// <summary>How many come in a raid.</summary>
+    public double RaidSize { get; init; } = 1;
 }
 
 /// <summary>
@@ -560,6 +587,8 @@ public sealed record OutlookSettings
     public double ReserveDays { get; init; } = 10;
     /// <summary>The player is warned this many days before it is too late to sow.</summary>
     public int SowWarningDays { get; init; } = 4;
+    /// <summary>The player is warned this many days ahead of a harvest the stores have no room for (and not more often).</summary>
+    public int RoomWarningDays { get; init; } = 4;
 }
 
 public sealed record NeedsSettings

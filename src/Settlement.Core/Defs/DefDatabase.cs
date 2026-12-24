@@ -35,6 +35,7 @@ public sealed partial class DefDatabase
     public const string DiplomacyFile = "diplomacy.json";
     public const string CombosFile = "combos.json";
     public const string ConditionFile = "condition.json";
+    public const string DifficultyFile = "difficulty.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -137,6 +138,11 @@ public sealed partial class DefDatabase
     public IReadOnlyList<FactionDef> Factions => Set.Diplomacy.Factions;
     public CombosSettings CombosSettings => Set.Combos;
     public ConditionSettings Condition => Set.Condition;
+    /// <summary>Levels of difficulty, from the easiest.</summary>
+    public IReadOnlyList<DifficultyDef> Difficulties => Set.Difficulty.Levels;
+    public DifficultyDef DefaultDifficulty => Difficulty(Set.Difficulty.Default);
+    public DifficultyDef Difficulty(string id) =>
+        Set.Difficulty.Levels.FirstOrDefault(d => d.Id == id) ?? throw new KeyNotFoundException($"Unknown difficulty '{id}'.");
     /// <summary>Days the building takes to wear out completely; 0 = it never wears.</summary>
     public double WearDaysOf(BuildingDef def) => def.WearDays ?? Set.Condition.WearDays;
     /// <summary>Building combinations (empty when disabled).</summary>
@@ -174,6 +180,7 @@ public sealed partial class DefDatabase
             Diplomacy = Read<DiplomacySettings>(directory, DiplomacyFile),
             Combos = Read<CombosSettings>(directory, CombosFile),
             Condition = Read<ConditionSettings>(directory, ConditionFile),
+            Difficulty = Read<DifficultySettings>(directory, DifficultyFile),
         });
     }
 
@@ -454,6 +461,14 @@ public sealed partial class DefDatabase
         if (p.IdleWait <= 0) errors.Add("population: idleWait must be positive");
         if (p.DemolishRefund is < 0 or > 1) errors.Add("population: demolishRefund must be within 0..1");
 
+        if (s.Difficulty.Levels.All(d => d.Id != s.Difficulty.Default)) errors.Add($"difficulty: unknown default '{s.Difficulty.Default}'");
+        foreach (var d in s.Difficulty.Levels)
+        {
+            if (d.Id.Length == 0 || d.Name.Length == 0) errors.Add($"difficulty '{d.Id}': needs an id and a name");
+            if (s.Difficulty.Levels.Count(x => x.Id == d.Id) > 1) errors.Add($"difficulty '{d.Id}': duplicate id");
+            if (d.StartGoods < 0 || d.Harvest <= 0 || d.Hunger <= 0 || d.ThreatChance < 0 || d.RaidSize <= 0) errors.Add($"difficulty '{d.Id}': factor out of range");
+        }
+
         var st = s.Start;
         if (!s.Races.Any(r => r.Id == st.Race)) errors.Add($"start: unknown race '{st.Race}'");
         if (st.Settlers < 0) errors.Add("start: settlers must not be negative");
@@ -515,7 +530,7 @@ public sealed partial class DefDatabase
             if (need.LackWorkSpeed is <= 0 or > 1) errors.Add($"need '{need.Id}': lackWorkSpeed must be within (0, 1]");
         }
         if (n0.Immigration.MaxMissingFood < 0) errors.Add("needs: immigration.maxMissingFood must not be negative");
-        if (n0.Outlook.HarvestDelayDays < 0 || n0.Outlook.PaceDays < 1 || n0.Outlook.ReserveDays < 0 || n0.Outlook.SowWarningDays < 1 || n0.Outlook.HarvestShare is <= 0 or > 1)
+        if (n0.Outlook.HarvestDelayDays < 0 || n0.Outlook.PaceDays < 1 || n0.Outlook.ReserveDays < 0 || n0.Outlook.SowWarningDays < 1 || n0.Outlook.RoomWarningDays < 1 || n0.Outlook.HarvestShare is <= 0 or > 1)
             errors.Add("needs: outlook needs harvestDelayDays and reserveDays of 0 or more, paceDays and sowWarningDays of 1 or more, harvestShare within (0, 1]");
         if (s.Population.FinishedGoodsShare is < 0 or > 0.5 || s.Population.FoodAndGoodsShare is < 0 or > 0.5)
             errors.Add("population: finishedGoodsShare and foodAndGoodsShare must be within 0..0.5");

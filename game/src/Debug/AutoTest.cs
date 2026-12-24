@@ -89,6 +89,16 @@ public partial class AutoTest : Node
         }
         Check("race button cycles through every race and back", _main.Menus.ChosenRace == _main.Defs.Start.Race
             && raceTexts.Count == _main.Defs.Races.Count, $"{_main.Menus.ChosenRace}, {raceTexts.Count} descriptions");
+        var levelTexts = new HashSet<string>();
+        Check("difficulty defaults to the data's", _main.Menus.ChosenDifficulty == _main.Defs.DefaultDifficulty.Id
+            && _main.Menus.Buttons["menu:difficulty"].Text.Contains(_main.Defs.DefaultDifficulty.Name), _main.Menus.Buttons["menu:difficulty"].Text);
+        for (var i = 0; i < _main.Defs.Difficulties.Count; i++)
+        {
+            await ClickButton("menu:difficulty");
+            levelTexts.Add(_main.Menus.DifficultyInfo.Text);
+        }
+        Check("difficulty button cycles through every level and back", _main.Menus.ChosenDifficulty == _main.Defs.DefaultDifficulty.Id
+            && levelTexts.Count == _main.Defs.Difficulties.Count, $"{_main.Menus.ChosenDifficulty}, {levelTexts.Count} descriptions");
         await Shot("00_main_menu");
         await ClickButton("menu:new");
         await Frames(5);
@@ -1684,6 +1694,7 @@ public partial class AutoTest : Node
         await ClickButton("game:mainmenu");
         Check("main menu from the game", menus.Current == GameMenus.Screen.Main);
         while (menus.ChosenRace != "dwarf") await ClickButton("menu:race");
+        while (menus.ChosenDifficulty != "hard") await ClickButton("menu:difficulty");
         await Shot("00b_race_dwarf");
         await ClickButton("menu:creative");
         await Frames(5);
@@ -1692,6 +1703,7 @@ public partial class AutoTest : Node
         _s = world.Map.StartPosition;
         Check("creative game founded by dwarves", world.PlayerRace == "dwarf" && world.Settlers.Any()
             && world.Settlers.All(x => x.RaceId == "dwarf"), string.Join(",", world.Settlers.Select(x => x.RaceId).Distinct()));
+        Check("the chosen difficulty is the game's", world.Difficulty.Id == "hard", world.Difficulty.Id);
         if (world.Settlers.FirstOrDefault() is { } founder)
         {
             var wasPaused = creative.Clock.IsPaused;

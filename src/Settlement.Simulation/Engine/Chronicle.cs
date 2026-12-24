@@ -41,7 +41,7 @@ public sealed class Chronicle
             if (_w.GetSettler(e.Id) is { } s) Bad("sick", $"Хворіє {s.Name}: {_w.Defs.Disease(e.Disease).Name.ToLowerInvariant()}", At(s));
         });
         events.Subscribe<FamineChanged>(e => { if (e.Famine) Bad("famine", "Голод! Їжі не вистачає", null); });
-        events.Subscribe<DayEnded>(_ => WarnOfHunger());
+        events.Subscribe<DayEnded>(_ => { WarnOfHunger(); WarnOfNoRoom(); });
         events.Subscribe<BuildingPlaced>(e => WarnOfLastWood(e.Building));
         events.Subscribe<SettlerArrived>(e => Good("arrived", $"Новий мешканець: {e.Settler.Name}", At(e.Settler)));
         events.Subscribe<SoldierTrained>(e =>
@@ -63,8 +63,8 @@ public sealed class Chronicle
         events.Subscribe<CaravanSpawned>(e => Good("caravan", "Іде торговий караван", new EventPlace(e.Caravan.Position, e.Caravan.Post)));
     }
 
-    /// <summary>EventIds of the warnings: too little food until next year's harvest, too little left for a workshop.</summary>
-    public const string FoodShort = "food_short", LastOf = "last_of";
+    /// <summary>EventIds of the warnings: too little food until next year's harvest, no room for the coming one, too little left for a workshop.</summary>
+    public const string FoodShort = "food_short", NoRoom = "no_room", LastOf = "last_of";
 
     /// <summary>
     /// On the morning when it is nearly too late to sow and on the first of every season in which
@@ -83,6 +83,14 @@ public sealed class Chronicle
             Bad(FoodShort, $"Сіяти ще {o.SowDaysLeft} дн., а до нового врожаю бракує {o.MissingGrain} зерна", null);
         else if (o.SowDaysLeft == 0)
             Bad(FoodShort, $"До нового врожаю бракує {o.MissingGrain} зерна: їжі на {o.RunsOutIn} дн.", null);
+    }
+
+    /// <summary>A harvest is coming that the stores have no room for: there is still time to build one. Not told again for some days.</summary>
+    private void WarnOfNoRoom()
+    {
+        if (_w.Creative.Enabled || FoodOutlookRules.HarvestWithoutRoom(_w) is not (> 0 and var units)) return;
+        if (_w.EventLog.Any(e => e.EventId == NoRoom && _w.Day - e.Day < _w.Defs.NeedSettings.Outlook.RoomWarningDays)) return;
+        Bad(NoRoom, $"Урожай не вміститься: бракує місця на {units} од. Потрібен склад", null);
     }
 
     /// <summary>

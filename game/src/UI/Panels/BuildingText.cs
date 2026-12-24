@@ -193,7 +193,7 @@ public static class BuildingText
         if (field.Stage == FieldStage.Growing)
         {
             var crop = defs.Crop(field.Growing!);
-            text.AppendLine($"Очікуваний урожай: {field.ExpectedYield(crop.YieldPer100M2)} {defs.Resource(crop.Resource).Name}");
+            text.AppendLine($"Очікуваний урожай: {field.ExpectedYield(w.YieldPer100M2(crop))} {defs.Resource(crop.Resource).Name}");
         }
         if (field.Stage == FieldStage.Ripe) text.AppendLine($"Залишилось зібрати: {field.Remaining} (здоров'я {field.Health * 100:0}%)");
         if (w.CropDamagePerDay > 0 && field.Stage != FieldStage.Fallow)

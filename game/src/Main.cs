@@ -107,10 +107,10 @@ public partial class Main : Node2D
         Camera.MakeCurrent();
         GetWindow().SizeChanged += ApplyUiScale;
 
-        Hud.NewMapRequested += () => StartNewGame(NewRandomSeed(), Sim.World.Creative.Enabled, Sim.World.PlayerRace);
+        Hud.NewMapRequested += () => StartNewGame(NewRandomSeed(), Sim.World.Creative.Enabled, Sim.World.PlayerRace, Sim.World.Difficulty.Id);
         Hud.MenuRequested += OpenGameMenu;
         Tools.LookAtRequested += at => Camera.CenterOn(Units.ToScreen(at));
-        Menus.NewGameRequested += (s, creative, race) => StartNewGame(s ?? NewRandomSeed(), creative, race);
+        Menus.NewGameRequested += (s, creative, race, difficulty) => StartNewGame(s ?? NewRandomSeed(), creative, race, difficulty);
         Menus.LoadRequested += LoadSlot;
         Menus.SaveRequested += SaveSlot;
         Menus.ResumeRequested += CloseGameMenu;
@@ -126,7 +126,7 @@ public partial class Main : Node2D
         _bookmarks = new CameraBookmarks(Settings.Bookmarks);
         Hud.Map.Minimap.Bookmarks = () => _bookmarks.Of(Sim.World.Seed);
         Hud.AlarmRaised += at => { if (!_show.On) Camera.GlideTo(Units.ToScreen(at)); };
-        Menus.Bind(Saves.List, Settings, DayText, _defs.Races, _defs.Start.Race);
+        Menus.Bind(Saves.List, Settings, DayText, _defs.Races, _defs.Start.Race, _defs.Difficulties, _defs.DefaultDifficulty.Id);
         ApplySettings(Settings);
 
         if (seed is { } fixedSeed) Menus.SeedField.Text = fixedSeed.ToString();
@@ -143,9 +143,9 @@ public partial class Main : Node2D
         if (Array.IndexOf(args, "--film") >= 0) AddChild(new Debug.Film { Name = "Film" });
     }
 
-    public void StartNewGame(ulong seed, bool creative = false, string? race = null)
+    public void StartNewGame(ulong seed, bool creative = false, string? race = null, string? difficulty = null)
     {
-        Bind(new GameSimulation(_defs, seed, creative: creative, race: race));
+        Bind(new GameSimulation(_defs, seed, creative: creative, race: race, difficulty: difficulty));
         Hud.ShowMessage(creative ? $"Творчість: нова карта, seed {seed}" : $"Нова карта, seed {seed}");
         GD.Print($"New game: seed={seed}, creative={creative}, race={Sim.World.PlayerRace}, map {Sim.World.Map.Width}x{Sim.World.Map.Height} cells, start={Sim.World.Map.StartPosition}");
     }
@@ -214,6 +214,7 @@ public partial class Main : Node2D
         if (Sim is null || Menus.IsOpen) return;
         _wasPaused = Sim.Clock.IsPaused;
         Sim.Clock.Pause();
+        Menus.GameInfo.Text = Sim.World.Creative.Enabled ? "Творчість" : $"Складність: {Sim.World.Difficulty.Name}";
         Menus.Show(GameMenus.Screen.Game);
     }
 

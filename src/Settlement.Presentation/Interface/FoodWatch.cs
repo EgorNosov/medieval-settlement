@@ -38,9 +38,14 @@ public static class FoodWatch
                 ? "Посіяне зараз не встигне: допоможуть ягоди й торгівля."
                 : $"Це врожай {Fields(o.MissingFields)}. Сіяти ще {o.SowDaysLeft} дн.");
         }
+        if (NoRoom(w) is { Length: > 0 } noRoom) text.AppendLine(noRoom);
         if (!FoodOutlookRules.AllowsNewcomers(w, 1)) text.AppendLine("Новачки не йдуть: їжі на них не вистачить.");
         return text.ToString().TrimEnd();
     }
+
+    /// <summary>That the coming harvest will not fit into the stores; empty when it will.</summary>
+    public static string NoRoom(GameWorld w) =>
+        FoodOutlookRules.HarvestWithoutRoom(w) is > 0 and var units ? $"Урожай не вміститься: бракує місця на {units} од. Потрібен склад." : "";
 
     /// <summary>"зерна": the food crop in the genitive, as the interface counts it.</summary>
     private static string Crop(GameWorld w) => w.Defs.FoodWorth("grain") > 0 ? "зерна" : "їжі";

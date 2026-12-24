@@ -22,8 +22,9 @@ public sealed class GameSimulation
     /// <param name="applyStart">Place the starting buildings, goods and settlers from start.json.</param>
     /// <param name="creative">Creative mode (GDD §13): free, instant building, infinite resources, no threats.</param>
     /// <param name="race">Race of the founders (races.json); null = start.json's.</param>
-    public GameSimulation(DefDatabase defs, ulong seed, GameClock? clock = null, bool applyStart = true, bool creative = false, string? race = null)
-        : this(WithRace(new GameWorld(defs, MapGenerator.Generate(defs, seed), seed), race), clock, applyStart)
+    public GameSimulation(DefDatabase defs, ulong seed, GameClock? clock = null, bool applyStart = true, bool creative = false, string? race = null,
+        string? difficulty = null)
+        : this(Chosen(new GameWorld(defs, MapGenerator.Generate(defs, seed), seed), race, difficulty), clock, applyStart)
     {
         if (!creative) return;
         World.Creative.Enabled = true;
@@ -51,13 +52,14 @@ public sealed class GameSimulation
         ComboRules.Refresh(World);
     }
 
-    private static GameWorld WithRace(GameWorld world, string? race)
+    private static GameWorld Chosen(GameWorld world, string? race, string? difficulty)
     {
         if (race is not null)
         {
             _ = world.Defs.Race(race); // unknown race: KeyNotFoundException
             world.PlayerRace = race;
         }
+        if (difficulty is not null) world.Difficulty = world.Defs.Difficulty(difficulty); // unknown: KeyNotFoundException
         return world;
     }
 
@@ -119,7 +121,7 @@ public sealed class GameSimulation
             Events.Publish(new BuildingCompleted(b.Id));
         }
         foreach (var (res, amount) in start.Resources.OrderBy(kv => kv.Key, StringComparer.Ordinal))
-            if (World.AddToStorages(res, amount, origin) is > 0 and var lost) World.LogLost(res, lost, origin);
+            if (World.AddToStorages(res, (int)Math.Round(amount * World.Difficulty.StartGoods), origin) is > 0 and var lost) World.LogLost(res, lost, origin);
 
         var anchor = World.Buildings.FirstOrDefault() is { } first ? World.AccessPoint(first.Id) ?? origin : origin;
         for (var i = 0; i < start.Settlers; i++)

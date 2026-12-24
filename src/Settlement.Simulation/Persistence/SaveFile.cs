@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 9;
+    public const int FormatVersion = 10;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -142,6 +142,9 @@ public static class SaveFile
                     foreach (var b in buildings.OfType<JsonObject>())
                         if (b["Def"]?.GetValue<string>() == "farm" && b["StockLimit"]?.GetValue<int>() == 300)
                             b["AutoLimit"] = true;
+                break;
+            case 9:
+                // v10 records the difficulty; games before the choice were of the default one (the loader sees to it).
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

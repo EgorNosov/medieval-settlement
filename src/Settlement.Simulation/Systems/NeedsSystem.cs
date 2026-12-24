@@ -62,6 +62,7 @@ public sealed class NeedsSystem : ISimulationSystem
                 {
                     // Of several lacks the one that hurts most counts.
                     var hurts = defs.Needs[i].DamagePerDay ?? settings.Health.DamagePerDay;
+                    if (defs.Needs[i].Id == settings.FoodNeed) hurts *= w.Difficulty.Hunger;
                     if (hurts > harm) (lacking, harm) = (defs.Needs[i].Id, hurts);
                 }
                 if (s.Needs[i] <= settings.Health.RecoverAbove) allVitalOk = false;

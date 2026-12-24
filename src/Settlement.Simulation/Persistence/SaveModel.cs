@@ -83,6 +83,8 @@ public sealed class WorldData
     public long LastEventRollDay { get; set; }
     /// <summary>Race of the founders (format 3; migration fills it in from the first settler).</summary>
     public string PlayerRace { get; set; } = "";
+    /// <summary>Level of difficulty (format 10; empty in older files: the default one).</summary>
+    public string Difficulty { get; set; } = "";
     /// <summary>Factions, requests and offers (format 2; null in files migrated from format 1).</summary>
     public Diplomacy.DiplomacyState? Diplomacy { get; set; }
 }

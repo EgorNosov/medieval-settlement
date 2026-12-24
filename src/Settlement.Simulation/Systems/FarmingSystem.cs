@@ -39,7 +39,7 @@ public sealed class FarmingSystem : ISimulationSystem
             if (field.Growth < 1) continue;
 
             field.Stage = FieldStage.Ripe;
-            field.Remaining = field.ExpectedYield(crop.YieldPer100M2);
+            field.Remaining = field.ExpectedYield(w.YieldPer100M2(crop));
             if (field.Remaining <= 0) { field.Clear(); continue; }
             c.Events.Publish(new CropRipe(b.Id, crop.Id, field.Remaining));
         }

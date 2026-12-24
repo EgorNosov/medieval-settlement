@@ -38,9 +38,10 @@ public sealed record BalanceResult(string Style, ulong Seed, IReadOnlyList<Balan
 public static class BalanceRun
 {
     /// <summary>A new game on a generated map, played for a number of days or until nobody is left.</summary>
-    public static BalanceResult Play(DefDatabase defs, ulong seed, PlayStyle style, int days, bool threats = true, Action<GameSimulation>? eachDay = null)
+    public static BalanceResult Play(DefDatabase defs, ulong seed, PlayStyle style, int days, bool threats = true, Action<GameSimulation>? eachDay = null,
+        string? difficulty = null)
     {
-        var sim = new GameSimulation(defs, seed);
+        var sim = new GameSimulation(defs, seed, difficulty: difficulty);
         var w = sim.World;
         w.ThreatsEnabled = threats;
         var player = new ScriptedPlayer(sim, style);
