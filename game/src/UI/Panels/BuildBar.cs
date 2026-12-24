@@ -29,6 +29,7 @@ public sealed partial class BuildBar : HudPanel
         _buildings = AddFlow(column);
         _mode = AddLabel(column, "");
         _mode.AddThemeColorOverride("font_color", Shell.Art.Faint);
+        _mode.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; // a long hint must not push the bar under the small map
     }
 
     public override void Bind()
@@ -42,6 +43,7 @@ public sealed partial class BuildBar : HudPanel
         }
         _tabs.AddChild(new VSeparator());
         AddButton(_tabs, "tool:road", Defs.Roads[0].Name, () => Tools.SetMode(ToolMode.Road));
+        AddButton(_tabs, "tool:grove", "Гай", () => Tools.SetMode(ToolMode.Grove)).TooltipText = "Позначити місце, де лісоруби поблизу садитимуть дерева";
         AddButton(_tabs, "tool:demolish", "Знесення", () => Tools.SetMode(ToolMode.Demolish));
         AddButton(_tabs, "tool:select", "Вибір", () => Tools.SetMode(ToolMode.Select));
         ShowCategory(Defs.Buildings[0].Category);
@@ -110,6 +112,7 @@ public sealed partial class BuildBar : HudPanel
             ToolMode.PlaceBuilding => $"Будівництво: {defs.Building(Tools.BuildingDefId!).Name}. ЛКМ — поставити, {InputActions.Text(InputActions.RotateLeft)}/{InputActions.Text(InputActions.RotateRight)} — повернути, ПКМ — скасувати.",
             ToolMode.MoveBuilding => $"Переміщення: ЛКМ — нове місце, {InputActions.Text(InputActions.RotateLeft)}/{InputActions.Text(InputActions.RotateRight)} — повернути, ПКМ — скасувати.",
             ToolMode.Road => "Дорога: ЛКМ — початок, ЛКМ — кінець (можна продовжувати). ПКМ — обірвати.",
+            ToolMode.Grove => "Гай: ЛКМ — один кут, ЛКМ — інший; почати з позначеного — зняти. ПКМ — скасувати.",
             ToolMode.Demolish => "Знесення: ЛКМ по будівлі або дорозі.",
             ToolMode.Wall => $"{defs.Building(Tools.BuildingDefId!).Name}: ЛКМ — початок, ЛКМ — кінець лінії. ПКМ — скасувати.",
             ToolMode.SquadOrder => Tools.PendingOrder switch

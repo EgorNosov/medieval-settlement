@@ -56,7 +56,8 @@ public sealed class DiplomacySystem : ISimulationSystem
             state.Requests.Remove(r);
             if (state.Get(r.Faction) is { } f)
             {
-                if (r.Kind == RequestKind.Tribute) FactionLore.Remember(w, f, DeedKind.TributeRefused, d.Deals.TributeRefusedAttitude);
+                if (r.Kind == RequestKind.Tribute) DealRules.RefuseTribute(w, f);
+                else if (r.Kind == RequestKind.Refugees) FactionLore.Remember(w, f, DeedKind.RefugeesRefused, d.Deals.RefugeesRefusedAttitude);
                 else FactionLore.Remember(w, f, DeedKind.RequestIgnored, d.RequestExpiredAttitude);
                 w.Log(LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)}: відповіді на прохання не дочекались.");
             }
@@ -89,7 +90,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             }
             if (f.Stance == Stance.Peace)
             {
-                f.Attitude += (def.BaseAttitude - f.Attitude) * d.AttitudeDriftPerDay;
+                f.Attitude += (DiplomacyRules.Temper(w, f) - f.Attitude) * d.AttitudeDriftPerDay;
                 foreach (var deed in f.Deeds) deed.Weight *= 1 - d.AttitudeDriftPerDay;
             }
 
@@ -274,7 +275,7 @@ public sealed class DiplomacySystem : ISimulationSystem
         var d = w.Defs.Diplomacy;
         if (rng.NextDouble() >= d.RequestChancePerDay) return false;
         var askers = w.Diplomacy.Factions
-            .Where(f => f.Stance == Stance.Peace && DiplomacyRules.Def(w, f).Wants.Count > 0 && w.Diplomacy.Requests.All(r => r.Faction != f.Id)
+            .Where(f => f.Stance == Stance.Peace && DiplomacyRules.Def(w, f) is { Trades: true, Wants.Count: > 0 } && w.Diplomacy.Requests.All(r => r.Faction != f.Id)
                         && !DiplomacyRules.EnvoyUnderway(w, f.Id))
             .ToList();
         if (askers.Count == 0) return false;
@@ -301,6 +302,7 @@ public sealed class DiplomacySystem : ISimulationSystem
                             || DiplomacyRules.Power(w, f, null) < DiplomacyRules.PlayerPower(w, f) * d.FearRatio;
                 if (tired) candidates.Add(new DiplomaticOffer { Faction = f.Id, Kind = OfferKind.Peace });
             }
+            else if (!DiplomacyRules.Def(w, f).Trades) { }
             else if (!f.TradeAgreement && f.Attitude >= d.TradeAgreementFrom)
                 candidates.Add(new DiplomaticOffer { Faction = f.Id, Kind = OfferKind.TradeAgreement });
             else if (f.TradeAgreement && !f.Alliance && f.Attitude >= d.AllianceFrom)
@@ -322,7 +324,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             if (f.Stance == Stance.Peace)
             {
                 var aggression = DiplomacyRules.Def(w, f).Aggression;
-                if (aggression > 0 && !f.Protects && f.Attitude <= d.WarBelow && rng.NextDouble() < aggression && DiplomacyRules.DaresToAttack(w, f, null))
+                if (aggression > 0 && !f.Protects && f.Kin is null && f.TributeUntil < w.Day && f.Attitude <= d.WarBelow && rng.NextDouble() < aggression && DiplomacyRules.DaresToAttack(w, f, null))
                 {
                     DiplomacyRules.DeclareWar(w, f, byPlayer: false);
                     c.Events.Publish(new WarDeclared(f.Id, ByPlayer: false));
@@ -355,7 +357,8 @@ public sealed class DiplomacySystem : ISimulationSystem
     private static bool StartWarBand(SimContext c, Faction f, Journey j)
     {
         var w = c.World;
-        if (f.Stance != Stance.War || !w.ThreatsEnabled || !w.Buildings.Any()) return false; // nobody to fight: it goes home
+        var horde = j.Kind == PartyKind.Band;
+        if ((f.Stance != Stance.War && !horde) || !w.ThreatsEnabled || !w.Buildings.Any()) return false; // nobody to fight: it goes home
         var heart = w.SettlementHeart();
         var region = w.Nav.RegionOf(heart);
         var road = f.Home;
@@ -366,7 +369,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             w.Diplomacy.Journeys.Add(j);
             return false;
         }
-        var warrior = w.Defs.Diplomacy.WarEnemy;
+        var warrior = horde ? w.Defs.Diplomacy.Deals.HordeEnemy : w.Defs.Diplomacy.WarEnemy;
         var raid = w.StartRaid(LogEntry.War + f.Id, warrior, at, j.Count, c.Tick * c.Dt, f.Id);
         foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));
         c.Events.Publish(new RaidArrived(raid.Id, raid.EventId, warrior, j.Count));

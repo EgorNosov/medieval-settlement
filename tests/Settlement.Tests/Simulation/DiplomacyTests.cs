@@ -94,7 +94,7 @@ public class DiplomacyTests
         Assert.Equal(Json(a.Diplomacy), Json(b.Diplomacy));
         Assert.True(F(a, "lypova").Population > lypovaPeople);
         Assert.Contains(a.EventLog, e => e.Text.StartsWith("Війна між фракціями"));
-        Assert.Contains(a.EventLog, e => e.Text.Contains("уклали мир"));
+        Assert.Contains(a.EventLog, e => e.Text.Contains("уклали мир") || e.Text.Contains("виснажена війною"));
         Assert.Contains(events, e => e is RequestReceived);
         // Relations stay symmetric.
         foreach (var f in a.Diplomacy.Factions)

@@ -15,6 +15,8 @@ public enum PartyKind
     Caravan,
     /// <summary>One specialist of a friendly faction who stays in the settlement for some days and helps (Ф4).</summary>
     Guest,
+    /// <summary>The horde coming for the tribute it was refused: a raid, not a war (only a <see cref="Journey"/>, Ф5).</summary>
+    Band,
 }
 
 public enum PartyPhase { Going, Returning, Staying }

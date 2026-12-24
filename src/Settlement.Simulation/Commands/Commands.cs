@@ -183,6 +183,19 @@ public sealed record SetWorkerLimitCommand(BuildingId Id, int Limit) : IGameComm
     }
 }
 
+/// <summary>Marks bare ground between two corners to be forest (Ф5), or takes the mark off: woodcutters nearby plant trees there.</summary>
+public sealed record MarkGroveCommand(Vec2 From, Vec2 To, bool On) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (c.World.MarkGrove(From, To, On) == 0) c.Reject(this, PlacementError.NotAvailable);
+        else c.Events.Publish(new GroveChanged());
+    }
+}
+
+/// <summary>Cells were marked to be forest, or not any more.</summary>
+public sealed record GroveChanged : Settlement.Core.Events.IDomainEvent;
+
 /// <summary>Whether woodcutters plant new trees where they felled the last ones (Ф4).</summary>
 public sealed record SetReplantCommand(BuildingId Id, bool Replant) : IGameCommand
 {

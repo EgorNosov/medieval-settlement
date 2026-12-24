@@ -59,6 +59,7 @@ public static class Snapshot
             DepositAmounts = Convert.ToBase64String(ToBytes(w.Map.Deposits.RawAmounts)),
             ReservedDeposits = w.Map.Deposits.ReservedCells.ToList(),
             Saplings = new(w.Map.Deposits.RawSaplings),
+            Grove = [.. w.Map.Deposits.Grove],
             Buildings = w.Buildings.Select(b => CaptureBuilding(b, w.GetState(b.Id)!)).ToList(),
             Roads = w.Roads.Select(r => new RoadData { Id = r.Id.Value, Def = r.DefId, Start = r.Start, End = r.End }).ToList(),
             Ruins = w.Ruins.Select(r => new RuinData
@@ -260,6 +261,8 @@ public static class Snapshot
         Embassy = s.Embassy,
         Journeys = s.Journeys,
         Herbalist = s.Herbalist,
+        Craft = s.Craft,
+        Spouse = s.Spouse,
     };
 
     // ----- Restore helpers -----
@@ -269,7 +272,7 @@ public static class Snapshot
         var terrain = Convert.FromBase64String(d.Terrain);
         if (terrain.Length != map.TerrainCells.Length) throw new InvalidDataException("Terrain size does not match the map.");
         terrain.CopyTo(map.TerrainCells, 0);
-        map.Deposits.Restore(Convert.FromBase64String(d.DepositResources), ToUShorts(Convert.FromBase64String(d.DepositAmounts)), d.ReservedDeposits, d.Saplings);
+        map.Deposits.Restore(Convert.FromBase64String(d.DepositResources), ToUShorts(Convert.FromBase64String(d.DepositAmounts)), d.ReservedDeposits, d.Saplings, d.Grove);
     }
 
     private static WeatherSpellData SpellData(WeatherSpell x) =>
@@ -402,6 +405,8 @@ public static class Snapshot
                 Embassy = x.Embassy,
                 Journeys = x.Journeys,
                 Herbalist = x.Herbalist,
+                Craft = x.Craft,
+                Spouse = x.Spouse,
             };
             s.Plan.AddRange(x.Plan);
             s.Reservations.AddRange(x.Reservations);
@@ -602,6 +607,8 @@ public static class Snapshot
             if (state.Get(fresh.Id) is null && !state.Absent.Contains(fresh.Id))
             {
                 foreach (var old in state.Factions) old.Relations[fresh.Id] = fresh.Relations.GetValueOrDefault(old.Id);
+                WorldMapRules.MakeRoom(w.Defs, fresh, state.Factions.SelectMany(f => f.Towns).Select(t => t.Position).ToList());
+                fresh.Home = w.RoadEnd(fresh.Capital.Position);
                 state.Factions.Add(fresh);
             }
         w.Diplomacy = state;

@@ -42,7 +42,7 @@
     { "id": "wolves", "name": "Вовча зграя", "kind": "raid", "enemy": "wolf", "count": 3, "countPerSettlers": 15,
       "weight": 3, "minDay": 10, "cooldownDays": 8, "seasons": [ "autumn", "winter" ],
       "message": "З лісу вийшла вовча зграя!" },
-    { "id": "bandits", "name": "Набіг бандитів", "kind": "raid", "enemy": "bandit", "count": 3, "countPerSettlers": 8,
+    { "id": "bandits", "name": "Набіг бандитів", "kind": "raid", "enemy": "bandit", "brigands": true, "count": 3, "countPerSettlers": 8,
       "weight": 3, "minDay": 14, "cooldownDays": 10, "minPopulation": 10, "seasons": [ "spring", "summer", "autumn" ],
       "message": "Бандити йдуть грабувати склади!" },
     { "id": "troll", "name": "Троль", "kind": "raid", "enemy": "troll", "count": 1, "weight": 1, "minDay": 30,

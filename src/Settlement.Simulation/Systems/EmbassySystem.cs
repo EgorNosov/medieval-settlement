@@ -240,6 +240,24 @@ public sealed class EmbassySystem : ISimulationSystem
                 e.Learner = e.People[0];
                 w.Log(LogEntry.Diplomacy, $"{name} вчить травництва: {EmbassyRules.People(w, e)[0].Name}.");
                 break;
+            case EmbassyPurpose.Marriage:
+                if (EmbassyRules.People(w, e).FirstOrDefault(x => !DealRules.Married(w, x)) is not { } single) return;
+                if (!Pay(w, e, f, s.MarriagePrice)) return;
+                e.Betrothed = single.Id.Value;
+                w.Log(LogEntry.Diplomacy, $"{name}: весілля! Пару собі знайшли: {single.Name}.", major: true);
+                break;
+            case EmbassyPurpose.Truce:
+                if (!Pay(w, e, f, s.TrucePrice)) return;
+                f.TruceUntil = w.Day + s.TruceDays;
+                f.TheftDay = 0;
+                FactionLore.Remember(w, f, DeedKind.Truce, 0);
+                w.Log(LogEntry.Diplomacy, $"{name} обіцяє не красти й не нападати до дня {f.TruceUntil + 1}.", major: true);
+                break;
+            case EmbassyPurpose.Invite:
+                if (!Pay(w, e, f, s.InvitePrice)) return;
+                DealRules.SendGuest(w, f);
+                w.Log(LogEntry.Diplomacy, $"{name} відпускає до вас свою людину: {DiplomacyRules.Def(w, f).Specialist!.Name}.", major: true);
+                break;
             case EmbassyPurpose.Order:
                 // Robbed on the way they order as much as they can still pay for.
                 var made = Math.Min(e.Wanted, (int)Math.Floor(e.Amount / DealRules.OrderPrice(w, e.Product!) + 1e-9));
@@ -279,6 +297,19 @@ public sealed class EmbassySystem : ISimulationSystem
         c.Events.Publish(new PeaceMade(f.Id));
     }
 
+    /// <summary>The bride or the groom comes along and stays: one more settler, kin to the faction.</summary>
+    private static void Wed(SimContext c, Faction f, Settler s)
+    {
+        var w = c.World;
+        var kin = w.AddSettler(DiplomacyRules.Def(w, f).Race, f.Home);
+        (kin.Spouse, s.Spouse, f.Kin) = (s.Id.Value, kin.Id.Value, kin.Id.Value);
+        w.Stats.Arrived(1);
+        c.Events.Publish(new SettlerSpawned(kin));
+        c.Events.Publish(new SettlerArrived(kin));
+        FactionLore.Remember(w, f, DeedKind.Marriage, 0);
+        w.Log(LogEntry.Diplomacy, $"Молода пара вдома: {s.Name} і {kin.Name}. Тепер ви родичі: {DiplomacyRules.Name(w, f.Id)}.", new EventPlace(f.Home), major: true);
+    }
+
     private static void ComeHome(SimContext c, Embassy e, Faction f, bool quietly = false)
     {
         var w = c.World;
@@ -294,6 +325,7 @@ public sealed class EmbassySystem : ISimulationSystem
                 w.Log(LogEntry.Diplomacy, $"{s.Name} тепер знає трави: хвороби минатимуть швидше.", major: true);
             }
             c.Events.Publish(new SettlerSpawned(s));
+            if (e.Betrothed == id && f.Kin is null) Wed(c, f, s);
         }
         foreach (var (resource, n) in new[] { (e.Resource, e.Amount), (e.Product, e.Unsold), (w.Defs.Diplomacy.Embassy.Weapon, e.Weapons) })
             if (n > 0 && w.AddToStorages(resource!, n, w.Map.StartPosition) is > 0 and var lost) w.LogLost(resource!, lost, w.Map.StartPosition);

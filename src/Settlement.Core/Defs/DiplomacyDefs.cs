@@ -291,6 +291,63 @@ public sealed record DealSettings
     public int GuestStayDays { get; init; } = 4;
     /// <summary>A guest nobody feeds leaves offended.</summary>
     public double GuestHungryAttitude { get; init; } = -5;
+    /// <summary>Chance that a well-fed guest teaches one of the people its craft; otherwise it leaves a present.</summary>
+    public double GuestTeaches { get; init; } = 0.5;
+    /// <summary>Share of the specialist's advantage its pupil has at own work.</summary>
+    public double CraftShare { get; init; } = 0.5;
+    public double InviteFrom { get; init; } = 10;
+    public int InvitePrice { get; init; } = 25;
+
+    // ----- Marriage: a bride or a groom from the faction comes to live in the settlement -----
+    public double MarriageFrom { get; init; } = 40;
+    public int MarriagePrice { get; init; } = 40;
+    /// <summary>By how much the faction's temper is warmer while its kin lives in the settlement.</summary>
+    public double KinAttitude { get; init; } = 20;
+
+    // ----- The monastery: a healer in a time of sickness, refugees to take in -----
+    public double HealerFrom { get; init; }
+    public int HealerEveryDays { get; init; } = 8;
+    public int RefugeesFromDay { get; init; } = 10;
+    public int RefugeesEveryDays { get; init; } = 16;
+    public double RefugeesChancePerDay { get; init; } = 0.1;
+    public int RefugeesMin { get; init; } = 2;
+    public int RefugeesMax { get; init; } = 4;
+    /// <summary>Refugees come hungry and worn out.</summary>
+    public double RefugeeNeeds { get; init; } = 0.4;
+    public double RefugeeHealth { get; init; } = 0.7;
+    public double RefugeesTakenAttitude { get; init; } = 15;
+    public double RefugeesRefusedAttitude { get; init; } = -4;
+
+    // ----- The horde: once a year it demands a share of the harvest, or comes for it -----
+    public string HordeSeason { get; init; } = "";
+    public string HordeResource { get; init; } = "";
+    public int HordeWarnDays { get; init; } = 8;
+    /// <summary>Days to answer the demand.</summary>
+    public int HordeAnswerDays { get; init; } = 8;
+    public int HordeMinPeople { get; init; } = 12;
+    public int HordeBase { get; init; } = 10;
+    public double HordePerSettler { get; init; } = 2;
+    public string HordeEnemy { get; init; } = "";
+    public int HordeBand { get; init; } = 3;
+    /// <summary>One more rider per this many settlers.</summary>
+    public int HordeBandPerSettlers { get; init; } = 8;
+
+    // ----- The brotherhood: thefts and raids, until it is paid off or beaten -----
+    public int TheftFromDay { get; init; } = 10;
+    public int TheftMinPeople { get; init; } = 8;
+    public int TheftEveryDays { get; init; } = 6;
+    public double TheftChancePerDay { get; init; } = 0.3;
+    public double TheftShare { get; init; } = 0.1;
+    public int TheftMax { get; init; } = 10;
+    /// <summary>Chance to catch the thieves: for every soldier and every finished tower.</summary>
+    public double CatchPerSoldier { get; init; } = 0.15;
+    public double CatchPerTower { get; init; } = 0.3;
+    public double CatchMax { get; init; } = 0.9;
+    /// <summary>Below this share of its peacetime strength the brotherhood licks its wounds: no thefts, no raids.</summary>
+    public double BrigandsBeaten { get; init; } = 0.4;
+    public double TruceFrom { get; init; } = -80;
+    public int TrucePrice { get; init; } = 30;
+    public int TruceDays { get; init; } = 24;
 }
 
 /// <summary>What a guest of the faction is good at: while it stays, the whole settlement gains.</summary>
@@ -305,6 +362,12 @@ public sealed record SpecialistDef
     public bool Herbalist { get; init; }
     /// <summary>The soldiers' attack is multiplied by this.</summary>
     public double SoldierAttack { get; init; } = 1;
+    /// <summary>How many of the sick it cures every day.</summary>
+    public int Treats { get; init; }
+    /// <summary>Keeps the thieves away and tells how all the factions stand.</summary>
+    public bool Scout { get; init; }
+    /// <summary>What it leaves as a present for a good stay.</summary>
+    public Dictionary<string, int> Gift { get; init; } = [];
 }
 
 /// <summary>The map of the wider world; distances in leagues, the player's settlement in the middle.</summary>
@@ -359,11 +422,20 @@ public sealed record FactionDef
     public bool DemandsTribute { get; init; }
     /// <summary>It minds felled forests and likes planted ones.</summary>
     public bool LovesForest { get; init; }
+    /// <summary>It sends a healer when there is sickness, and asks to take refugees in.</summary>
+    public bool Merciful { get; init; }
+    /// <summary>Once a year it demands a share of the harvest; refused, it comes for it.</summary>
+    public bool Horde { get; init; }
+    /// <summary>It steals from the stores and stands behind the bandits' raids.</summary>
+    public bool Brigands { get; init; }
+    /// <summary>Whether it sends caravans and signs treaties.</summary>
+    public bool Trades { get; init; } = true;
     public SpecialistDef? Specialist { get; init; }
 }
 
 public static class DealKinds
 {
-    public const string Fair = "fair", Loan = "loan", Protection = "protection", Order = "order", Learn = "learn";
-    public static readonly IReadOnlyList<string> All = [Fair, Loan, Protection, Order, Learn];
+    public const string Fair = "fair", Loan = "loan", Protection = "protection", Order = "order", Learn = "learn",
+        Marriage = "marriage", Truce = "truce";
+    public static readonly IReadOnlyList<string> All = [Fair, Loan, Protection, Order, Learn, Marriage, Truce];
 }

@@ -131,7 +131,7 @@ public static class EmbassyRules
         e.Phase = EmbassyPhase.Held;
         e.End = e.Start; // the whole way home lies before them
         (e.Resource, e.Amount, e.Weapons) = (null, 0, 0);
-        (e.Product, e.Unsold, e.Learner) = (null, 0, null);
+        (e.Product, e.Unsold, e.Learner, e.Betrothed) = (null, 0, null, null);
         w.Log(Threats.LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)} тримає ваше посольство в полоні! Викуп — {Ransom(w, e)} монет.", bad: true, major: true);
     }
 
@@ -145,6 +145,7 @@ public static class EmbassyRules
         // Peace is all one can speak of in a war, and only then.
         if ((f.Stance == Stance.War) != (purpose == EmbassyPurpose.Peace)) return PlacementError.NotAvailable;
         if (purpose == EmbassyPurpose.TradeAgreement && f.TradeAgreement || purpose == EmbassyPurpose.Alliance && (f.Alliance || !f.TradeAgreement)) return PlacementError.NotAvailable;
+        if (!DealRules.Offers(w, f, purpose) || purpose == EmbassyPurpose.Marriage && people.All(p => DealRules.Married(w, p))) return PlacementError.NotAvailable;
         if (DealRules.DealOf(purpose) is not null)
         {
             if (!DealRules.Fits(w, f, purpose, people.Count, resource, amount, product, wanted)) return PlacementError.NotAvailable;

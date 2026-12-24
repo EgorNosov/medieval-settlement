@@ -249,6 +249,9 @@ public sealed class SettlerSystem : ISimulationSystem
     private static void PlanHarvest(SimContext c, Settler s, BuildingId workplaceId, Building building, BuildingState state, HarvestDef harvest)
     {
         var w = c.World;
+        // The first of them looks after the marked grove; the others too when there is nothing else to do.
+        var planter = state.Workers.Count > 0 && state.Workers[0] == s.Id;
+        if (planter && PlanPlanting(w, s, workplaceId, building, state, harvest)) return;
         if (w.IsHarvestBlocked(harvest.Resource))
         {
             state.Status = WorkStatus.OutOfSeason;
@@ -257,6 +260,7 @@ public sealed class SettlerSystem : ISimulationSystem
         }
         if (!w.Storages().Any(x => w.RoomFor(x.Storage, harvest.Resource) >= harvest.AmountPerTrip))
         {
+            if (PlanPlanting(w, s, workplaceId, building, state, harvest)) return;
             state.Status = WorkStatus.StorageFull;
             Wait(c, s, SettlerActivity.Waiting);
             return;
@@ -265,6 +269,7 @@ public sealed class SettlerSystem : ISimulationSystem
         var cell = FindDeposit(w, building.Position, harvest.Radius, harvest.Resource, s.Position);
         if (cell is not { } target)
         {
+            if (PlanPlanting(w, s, workplaceId, building, state, harvest)) return;
             state.Status = WorkStatus.NoDeposits;
             Wait(c, s, SettlerActivity.Waiting);
             return;
@@ -280,6 +285,29 @@ public sealed class SettlerSystem : ISimulationSystem
             Amount = Math.Min(harvest.AmountPerTrip + w.Combos.BonusOf(workplaceId).Carry, w.CarryCapacityOf(workplaceId)),
             Duration = harvest.WorkTime, Activity = SettlerActivity.Harvesting,
         });
+    }
+
+    /// <summary>Goes to plant the nearest bare cell of a marked grove (factions stage Ф5); false when there is none.</summary>
+    private static bool PlanPlanting(GameWorld w, Settler s, BuildingId workplaceId, Building building, BuildingState state, HarvestDef harvest)
+    {
+        var deposits = w.Map.Deposits;
+        if (deposits.Grove.Count == 0 || w.Regrowth(harvest.Resource) is not { } rule) return false;
+        var region = w.Nav.RegionOf(s.Position);
+        var target = deposits.Grove.Select(i => (X: i % deposits.Width, Y: i / deposits.Width))
+            .Where(p => !deposits.HasSapling(p.X, p.Y) && !deposits.HasDeposit(p.X, p.Y) && !deposits.IsReserved(p.X, p.Y) && region >= 0 && w.Nav.RegionOf(p.X, p.Y) == region)
+            .Select(p => (p.X, p.Y, At: w.Map.CellCenter(p.X, p.Y))).Where(p => p.At.DistanceTo(building.Position) <= harvest.Radius)
+            .OrderBy(p => p.At.DistanceTo(s.Position)).ThenBy(p => p.Y).ThenBy(p => p.X)
+            .Cast<(int X, int Y, Vec2 At)?>().FirstOrDefault(p => w.IsFreeOf(p!.Value.X, p.Value.Y, rule));
+        if (target is not { } cell) return false;
+        state.Status = WorkStatus.Ok;
+        deposits.Reserve(cell.X, cell.Y);
+        s.Reservations.Add(new Reservation(ReservationKind.Deposit) { CellX = cell.X, CellY = cell.Y });
+        s.Plan.Add(Move(cell.At, SettlerActivity.GoingToWork));
+        s.Plan.Add(new TaskStep(StepKind.Plant)
+        {
+            Building = workplaceId, CellX = cell.X, CellY = cell.Y, Resource = harvest.Resource, Duration = rule.PlantTime, Activity = SettlerActivity.Sowing,
+        });
+        return true;
     }
 
     /// <summary>
@@ -858,7 +886,7 @@ public sealed class SettlerSystem : ISimulationSystem
     private static double WorkProgress(SimContext c, Settler s, BuildingId? workplace)
     {
         var w = c.World;
-        var speed = s.Efficiency * (workplace is { } wp ? w.WorkSpeedOf(wp) : 1) * w.RaceWorkFactor(s.RaceId, workplace) * DealRules.WorkFactor(w, workplace);
+        var speed = s.Efficiency * (workplace is { } wp ? w.WorkSpeedOf(wp) : 1) * w.RaceWorkFactor(s.RaceId, workplace) * DealRules.WorkFactor(w, workplace) * DealRules.CraftFactor(w, s, workplace);
         if (s.HasTools)
         {
             var required = workplace is { } id && w.GetBuilding(id) is { } b && w.Defs.Building(b.DefId).ToolsRequired;
@@ -901,6 +929,7 @@ public sealed class SettlerSystem : ISimulationSystem
         if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
         s.Timer -= WorkProgress(c, s, step.Building);
         if (s.Timer > 1e-9) return false;
+        Consume(w, s, ReservationKind.Deposit, null, null, x: step.CellX, y: step.CellY);
         if (w.PlantForest(step.CellX, step.CellY, rule, c.Tick * c.Dt / w.Defs.Calendar.SecondsPerDay)) c.Events.Publish(new CellChanged(step.CellX, step.CellY));
         return Advance(s);
     }
@@ -976,7 +1005,7 @@ public sealed class SettlerSystem : ISimulationSystem
         }
         if (!site.AllDelivered) return Fail(c, s);
 
-        if (site.AddWork(c.Dt * s.Efficiency * DealRules.ConstructionFactor(w)))
+        if (site.AddWork(c.Dt * s.Efficiency * DealRules.ConstructionFactor(w) * DealRules.CraftFactor(w, s, null)))
         {
             if (state.Site is not null)
             {

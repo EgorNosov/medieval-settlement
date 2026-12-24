@@ -236,7 +236,7 @@ public sealed partial class WorldMapView : Control
             foreach (var j in w.Diplomacy.Journeys)
             {
                 var colour = _map.FactionColour(j.Faction);
-                var army = j.Kind == PartyKind.Army;
+                var army = j.Kind is PartyKind.Army or PartyKind.Band;
                 // The rest of the way as dots, red when it leads to the player in war.
                 var trace = j.AgainstPlayer ? art.Bad : art.Ink;
                 var gone = WorldMapSketch.Progress(j, days);

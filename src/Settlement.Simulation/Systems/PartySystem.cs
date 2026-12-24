@@ -75,14 +75,14 @@ public sealed class PartySystem : ISimulationSystem
         if (d.MaxReinforcement <= 0 || !w.Raids.Any(r => r.Phase == RaidPhase.Attacking && r.Members.Count > 0)) return;
         foreach (var f in w.Diplomacy.Factions)
         {
-            if (!(f.Alliance || f.Protects) || f.Stance != Stance.Peace || w.Day - f.LastReinforcementDay < d.ReinforcementCooldownDays) continue;
+            if (!(f.Alliance || f.Protects || f.TributeUntil >= w.Day) || w.Raids.Any(r => r.Faction == f.Id) || f.Stance != Stance.Peace || w.Day - f.LastReinforcementDay < d.ReinforcementCooldownDays) continue;
             if (w.Diplomacy.Parties.Any(p => p.Faction == f.Id && p.Kind == PartyKind.Reinforcement)) continue;
             var count = Math.Min(d.MaxReinforcement, (int)(f.Strength * d.ReinforcementShare / d.StrengthPerWarrior));
             if (count < 1) continue;
             f.LastReinforcementDay = w.Day;
             var party = PartyRules.Spawn(w, f, PartyKind.Reinforcement, count);
             c.Events.Publish(new PartySpawned(party.Id));
-            w.Log(LogEntry.Diplomacy, $"{(f.Alliance ? "Союзник" : "Захисник")} «{DiplomacyRules.Name(w, f.Id)}» шле на допомогу {count} воїнів.", new EventPlace(party.Position));
+            w.Log(LogEntry.Diplomacy, $"{(f.Alliance ? "Союзник" : f.Protects ? "Захисник" : "Данину сплачено не дарма:")} «{DiplomacyRules.Name(w, f.Id)}» шле на допомогу {count} воїнів.", new EventPlace(party.Position));
         }
     }
 
@@ -238,6 +238,7 @@ public sealed class PartySystem : ISimulationSystem
                 p.Phase = PartyPhase.Staying;
                 p.Until = w.Day + d.Deals.GuestStayDays;
                 p.FedDay = w.Day;
+                if (guest.Scout) foreach (var other in w.Diplomacy.Factions) FactionLore.Learn(w, other);
                 w.Log(LogEntry.Diplomacy, $"{guest.Name} ({DiplomacyRules.Name(w, f.Id)}) гостює у вас до дня {p.Until + 1}: {guest.Does}.", new EventPlace(p.Position), major: true);
                 c.Events.Publish(new DiplomacyChanged());
                 break;
@@ -257,7 +258,10 @@ public sealed class PartySystem : ISimulationSystem
         var w = c.World;
         if (w.Day >= p.Until)
         {
-            w.Log(LogEntry.Diplomacy, $"{w.Defs.Factions.First(f => f.Id == p.Faction).Specialist?.Name} дякує за гостину й вирушає додому.", new EventPlace(p.Position));
+            // Whoever went hungry has left already: this one was fed every day.
+            var guest = w.Defs.Factions.First(f => f.Id == p.Faction).Specialist;
+            var thanks = guest is null ? "" : DealRules.Thanks(w, p, guest);
+            w.Log(LogEntry.Diplomacy, $"{guest?.Name} дякує за гостину" + (thanks.Length == 0 ? "" : $", {thanks}") + " і вирушає додому.", new EventPlace(p.Position), major: thanks.Length > 0);
             Leave(w, p);
             return;
         }
@@ -294,7 +298,7 @@ public sealed class PartySystem : ISimulationSystem
             && (request.Kind != RequestKind.Support || (request.Against is { } a && f.AtWarWith == a)))
         {
             request.Id = w.Diplomacy.NextId++;
-            request.Until = w.Day + d.RequestDays;
+            request.Until = w.Day + (request.Kind == RequestKind.Tribute && DiplomacyRules.Def(w, f).Horde ? d.Deals.HordeAnswerDays : d.RequestDays);
             w.Diplomacy.Requests.Add(request);
             w.Log(LogEntry.Diplomacy, DiplomacyRules.RequestText(w, request), DiplomacyRules.RoadPlace(w, f.Id));
             c.Events.Publish(new RequestReceived(request.Id));

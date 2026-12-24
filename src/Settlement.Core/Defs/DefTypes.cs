@@ -363,6 +363,8 @@ public sealed record WorldGenSettings
     public MarshSettings? Marsh { get; init; }
     public RiverSettings Rivers { get; init; } = new();
     public TerrainMapping Terrain { get; init; } = new();
+    /// <summary>The longest side of a grove marked at once, in cells.</summary>
+    public int GroveSide { get; init; } = 16;
     /// <summary>Side of the square area (metres) that must be fully buildable at the start position.</summary>
     public double StartAreaSize { get; init; }
     public List<DepositRule> Deposits { get; init; } = [];
@@ -972,6 +974,8 @@ public sealed record EventDef
     public int MinPopulation { get; init; }
     /// <summary>Raid: enemy id.</summary>
     public string? Enemy { get; init; }
+    /// <summary>The raiders are of the faction of brigands, if the game has one: it can be paid off or beaten.</summary>
+    public bool Brigands { get; init; }
     /// <summary>Raid enemies / infected / migrants.</summary>
     public int Count { get; init; }
     /// <summary>One more enemy per this many settlers (0 = fixed size).</summary>

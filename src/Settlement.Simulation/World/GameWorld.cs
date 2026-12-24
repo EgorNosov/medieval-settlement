@@ -918,6 +918,31 @@ public sealed class GameWorld
         return true;
     }
 
+    /// <summary>Whether a cell can be marked to be forest: bare ground trees grow on, or forest already.</summary>
+    public bool CanBeGrove(int x, int y) => Map.InBounds(x, y) && Defs.WorldGen.Deposits.Any(d => d is { RegrowDays: > 0, DepletedTerrain: not null }
+        && (Defs.Terrain(Map.TerrainAt(x, y)).Id == d.Terrain || IsFreeOf(x, y, d)));
+
+    /// <summary>Marks the cells between two corners to be forest, or takes the mark off; returns how many changed.</summary>
+    internal int MarkGrove(Vec2 from, Vec2 to, bool on)
+    {
+        var changed = 0;
+        foreach (var (x, y) in GroveCells(from, to))
+            if ((!on || CanBeGrove(x, y)) && Map.Deposits.MarkGrove(x, y, on)) changed++;
+        return changed;
+    }
+
+    /// <summary>Cells between two corners, at most groveSide each way.</summary>
+    public IEnumerable<(int X, int Y)> GroveCells(Vec2 from, Vec2 to)
+    {
+        var side = Defs.WorldGen.GroveSide;
+        var (ax, ay) = Map.CellOf(from);
+        var (bx, by) = Map.CellOf(to);
+        (bx, by) = (Math.Clamp(bx, ax - side + 1, ax + side - 1), Math.Clamp(by, ay - side + 1, ay + side - 1));
+        for (var y = Math.Min(ay, by); y <= Math.Max(ay, by); y++)
+        for (var x = Math.Min(ax, bx); x <= Math.Max(ax, bx); x++)
+            if (Map.InBounds(x, y)) yield return (x, y);
+    }
+
     /// <summary>A planted cell has grown: it is forest again, unless it was built on.</summary>
     internal void GrowForest(int x, int y)
     {
@@ -929,7 +954,7 @@ public sealed class GameWorld
     }
 
     /// <summary>The cell is still bare ground: no deposit, building, ruin or road on it.</summary>
-    private bool IsFreeOf(int x, int y, Core.Defs.DepositRule rule)
+    internal bool IsFreeOf(int x, int y, Core.Defs.DepositRule rule)
     {
         if (Map.Deposits.HasDeposit(x, y) || Defs.Terrain(Map.TerrainAt(x, y)).Id != rule.DepletedTerrain) return false;
         var (centre, reach) = (Map.CellCenter(x, y), Map.CellSize * 0.45);
@@ -994,7 +1019,7 @@ public sealed class GameWorld
 
     /// <summary>Attack of a settler: the unit's for soldiers, the civilian one otherwise, times the race's.</summary>
     public double AttackOf(Settler s) =>
-        (s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Attack * DealRules.SoldierAttack(this) : Defs.Military.CivilianAttack) * Defs.Race(s.RaceId).AttackMultiplier;
+        (s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Attack * DealRules.SoldierAttack(this) * DealRules.CraftAttack(this, s) : Defs.Military.CivilianAttack) * Defs.Race(s.RaceId).AttackMultiplier;
 
     /// <summary>
     /// The race's work speed at a building: by building id, else by its category; on a building site,

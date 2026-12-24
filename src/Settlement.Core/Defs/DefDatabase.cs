@@ -775,6 +775,17 @@ public sealed partial class DefDatabase
         if (deals.FairCargo < 1 || deals.LoanMax < 1 || deals.LoanDays < 1 || deals.OrderMax < 1 || deals.CollectorsCount < 1 || deals.CollectorsEveryDays < 1
             || deals.ProtectionEveryDays < 1 || deals.ForestDays < 1 || deals.GuestStayDays < 1) errors.Add("diplomacy: counts and days in deals must be at least 1");
         if (deals.LoanInterest < 0 || deals.OverdueInterest < 0 || deals.LearnPrice < 0 || deals.ProtectionPay < 1) errors.Add("diplomacy: prices in deals must not be negative");
+        if (deals.HealerEveryDays < 1 || deals.RefugeesEveryDays < 1 || deals.RefugeesMin < 1 || deals.RefugeesMax < deals.RefugeesMin || deals.HordeWarnDays < 1 || deals.HordeAnswerDays < 1
+            || deals.HordeBand < 1 || deals.HordeBase < 1 || deals.TheftEveryDays < 1 || deals.TheftMax < 1 || deals.TruceDays < 1) errors.Add("diplomacy: counts and days in deals must be at least 1");
+        if (new[] { deals.RefugeeNeeds, deals.RefugeeHealth, deals.TheftShare, deals.CatchMax, deals.CatchPerSoldier, deals.CatchPerTower, deals.GuestTeaches, deals.CraftShare, deals.BrigandsBeaten }.Any(x => x is < 0 or > 1)
+            || deals.RefugeeHealth <= 0) errors.Add("diplomacy: shares in deals must be within 0..1");
+        if (deals.InvitePrice < 1 || deals.MarriagePrice < 1 || deals.TrucePrice < 1) errors.Add("diplomacy: prices in deals must be positive");
+        if (d.Factions.Any(f => f.Horde))
+        {
+            if (s.Threats.Enemies.All(e => e.Id != deals.HordeEnemy)) errors.Add($"diplomacy: unknown deals.hordeEnemy '{deals.HordeEnemy}'");
+            if (!resourceIds.Contains(deals.HordeResource)) errors.Add($"diplomacy: unknown deals.hordeResource '{deals.HordeResource}'");
+            if (s.Climate.Seasons.All(x => x.Id != deals.HordeSeason)) errors.Add($"diplomacy: unknown deals.hordeSeason '{deals.HordeSeason}'");
+        }
         CheckUniqueIds(d.Factions.Select(f => f.Id), "faction", errors);
         var factionIds = d.Factions.Select(f => f.Id).ToHashSet();
         foreach (var f in d.Factions)
@@ -798,6 +809,8 @@ public sealed partial class DefDatabase
             if (f.Specialist is { } guest)
             {
                 if (guest.Name.Length == 0 || guest.Does.Length == 0) errors.Add($"{owner}: the specialist needs a name and what it does");
+                foreach (var (res, n) in guest.Gift)
+                    if (!resourceIds.Contains(res) || n <= 0) errors.Add($"{owner}: the specialist's gift '{res}' must be a known resource with a positive amount");
                 if (guest.SoldierAttack <= 0) errors.Add($"{owner}: the specialist's soldierAttack must be positive");
                 foreach (var (at, speed) in guest.Work)
                     if (speed <= 0 || at != "construction" && !s.Buildings.Any(b => b.Id == at || b.Category == at)) errors.Add($"{owner}: the specialist's work '{at}' must be a building, a category or construction, with a positive speed");

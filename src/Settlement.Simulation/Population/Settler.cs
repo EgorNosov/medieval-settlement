@@ -141,6 +141,10 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public int Journeys { get; set; }
     /// <summary>Learnt the herbs from the forest folk (Ф4).</summary>
     public bool Herbalist { get; set; }
+    /// <summary>The faction whose specialist taught it the craft (Ф5): it works better at the places of that craft.</summary>
+    public string? Craft { get; set; }
+    /// <summary>Settler id of its wife or husband.</summary>
+    public int? Spouse { get; set; }
     /// <summary>What hurt the settler last (cause of death if health reaches 0).</summary>
     public string? HarmCause { get; set; }
     /// <summary>Enemies cannot reach the settler (hiding or inside a tower).</summary>

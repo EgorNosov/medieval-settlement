@@ -59,6 +59,18 @@ public sealed class Faction
     public long LastTributeDay { get; set; } = -1000;
     public long LastFairDay { get; set; } = -1000;
     public long LastGuestDay { get; set; } = -1000;
+
+    // ----- Monastery, horde, brotherhood, kin (Ф5) -----
+    /// <summary>The settler who came from this faction by marriage.</summary>
+    public int? Kin { get; set; }
+    public long LastRefugeesDay { get; set; } = -1000;
+    /// <summary>Day the horde's coming was announced, and until when the tribute paid keeps the peace.</summary>
+    public long WarnedDay { get; set; } = -1000;
+    public long TributeUntil { get; set; } = -1;
+    /// <summary>The night thieves are to come (0 = none planned), the last one they came, and until when they are paid off.</summary>
+    public long TheftDay { get; set; }
+    public long LastTheftDay { get; set; } = -1000;
+    public long TruceUntil { get; set; } = -1;
 }
 
 /// <summary>Coins borrowed from a faction; past its day the debt grows.</summary>
@@ -101,7 +113,7 @@ public sealed class Journey
     public DiplomaticOffer? Offer { get; set; }
     /// <summary>A war band marching on the player's settlement.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool AgainstPlayer => Kind == PartyKind.Army && Target is null;
+    public bool AgainstPlayer => Kind == PartyKind.Band || Kind == PartyKind.Army && Target is null;
 }
 
 public enum RequestKind
@@ -112,6 +124,8 @@ public enum RequestKind
     Support,
     /// <summary>The faction demands coins and gives nothing for them (Ф4).</summary>
     Tribute,
+    /// <summary>The faction asks the player to take people in who have lost their homes (Ф5).</summary>
+    Refugees,
 }
 
 public enum OfferKind { TradeAgreement, Alliance, Peace }

@@ -23,11 +23,18 @@ public static class DealRules
         EmbassyPurpose.Protection => DealKinds.Protection,
         EmbassyPurpose.Order => DealKinds.Order,
         EmbassyPurpose.Learn => DealKinds.Learn,
+        EmbassyPurpose.Marriage => DealKinds.Marriage,
+        EmbassyPurpose.Truce => DealKinds.Truce,
+        EmbassyPurpose.Invite => Invitation,
         _ => null,
     };
 
+    /// <summary>Not one of the faction's "deals": whoever has a specialist can be asked to send them.</summary>
+    private const string Invitation = "invite";
+
     public static bool Offers(GameWorld w, Faction f, EmbassyPurpose purpose) =>
-        DealOf(purpose) is not { } deal || DiplomacyRules.Def(w, f).Deals.Contains(deal);
+        DealOf(purpose) is not { } deal ? DiplomacyRules.Def(w, f).Trades || purpose is EmbassyPurpose.Gift or EmbassyPurpose.Peace
+        : deal == Invitation ? DiplomacyRules.Def(w, f).Specialist is not null : DiplomacyRules.Def(w, f).Deals.Contains(deal);
 
     /// <summary>The least attitude the faction deals at.</summary>
     public static double From(GameWorld w, EmbassyPurpose purpose)
@@ -40,6 +47,9 @@ public static class DealRules
             EmbassyPurpose.Protection => s.ProtectionFrom,
             EmbassyPurpose.Order => s.OrderFrom,
             EmbassyPurpose.Learn => s.LearnFrom,
+            EmbassyPurpose.Marriage => s.MarriageFrom,
+            EmbassyPurpose.Truce => s.TruceFrom,
+            EmbassyPurpose.Invite => s.InviteFrom,
             _ => DiplomacyRules.MinAttitude,
         };
     }
@@ -54,6 +64,9 @@ public static class DealRules
         EmbassyPurpose.Loan => f.Loan is null,
         EmbassyPurpose.Protection => Protector(w) is null,
         EmbassyPurpose.Learn => !w.Settlers.Any(s => s.Herbalist),
+        EmbassyPurpose.Marriage => f.Kin is null,
+        EmbassyPurpose.Truce => day > f.TruceUntil,
+        EmbassyPurpose.Invite => !GuestUnderway(w, f),
         _ => true,
     };
 
@@ -64,6 +77,9 @@ public static class DealRules
     {
         EmbassyPurpose.Protection => Settings(w).ProtectionPay,
         EmbassyPurpose.Learn => Settings(w).LearnPrice,
+        EmbassyPurpose.Marriage => Settings(w).MarriagePrice,
+        EmbassyPurpose.Truce => Settings(w).TrucePrice,
+        EmbassyPurpose.Invite => Settings(w).InvitePrice,
         EmbassyPurpose.Order when product is not null && w.Defs.HasResource(product) => (int)Math.Ceiling(OrderPrice(w, product) * wanted - 1e-9),
         _ => 0,
     };
@@ -126,7 +142,122 @@ public static class DealRules
     /// <summary>Coins demanded as tribute: more from a bigger settlement.</summary>
     public static int Tribute(GameWorld w) => (int)Math.Round(Settings(w).TributeCoins + Settings(w).TributePerSettler * w.SettlerCount);
 
+    // ----- The horde (Ф5) -----
+
+    /// <summary>What the horde demands of the harvest: more from a bigger settlement.</summary>
+    public static int HordeDemand(GameWorld w) => (int)Math.Round(Settings(w).HordeBase + Settings(w).HordePerSettler * (w.SettlerCount + w.AwayCount));
+
+    /// <summary>A tribute paid: the horde leaves the settlement in peace for a year, and stands by it.</summary>
+    internal static void PayTribute(GameWorld w, Faction f)
+    {
+        FactionLore.Remember(w, f, DeedKind.TributePaid, Settings(w).TributePaidAttitude);
+        if (!DiplomacyRules.Def(w, f).Horde) return;
+        f.TributeUntil = w.Day + w.Defs.Calendar.DaysPerYear;
+        w.Log(Threats.LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)} задоволена: рік не нападатиме й прийде на поміч, якщо нападуть інші.", major: true);
+    }
+
+    /// <summary>A tribute refused, or not answered in time: resented, and the horde comes for it.</summary>
+    internal static void RefuseTribute(GameWorld w, Faction f)
+    {
+        var s = Settings(w);
+        FactionLore.Remember(w, f, DeedKind.TributeRefused, s.TributeRefusedAttitude);
+        if (!DiplomacyRules.Def(w, f).Horde || !w.ThreatsEnabled || f.Stance == Stance.War) return;
+        var count = Math.Min((int)Math.Round((s.HordeBand + w.SettlerCount / Math.Max(1, s.HordeBandPerSettlers)) * w.Difficulty.RaidSize, MidpointRounding.AwayFromZero), (int)(f.Strength / w.Defs.Diplomacy.StrengthPerWarrior));
+        if (count < 1) return;
+        var from = WorldMapRules.NearestToPlayer(w, f);
+        var journey = new Journey
+        {
+            Faction = f.Id, Kind = PartyKind.Band, Count = count, From = from.Position, To = WorldMapRules.PlayerPlace(w.Defs), ToPlayer = true,
+            StartDay = w.Day, ArrivesDay = w.Day + WorldMapRules.DaysToPlayer(w, from),
+        };
+        w.Diplomacy.Journeys.Add(journey);
+        w.Log(Threats.LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)} іде забрати своє силою: воїнів {count}, днів дороги: {journey.ArrivesDay - w.Day}.",
+            DiplomacyRules.RoadPlace(w, f.Id), bad: true, major: true);
+    }
+
+    // ----- The brotherhood (Ф5) -----
+
+    /// <summary>Whether the brotherhood goes stealing and raiding: strong enough, not paid off, no friend.</summary>
+    public static bool Prowls(GameWorld w, Faction f) => w.Day > f.TruceUntil && f.Attitude < Settings(w).GuestFrom && !Beaten(w, f);
+
+    public static bool Beaten(GameWorld w, Faction f) => f.Strength < DiplomacyRules.PeacetimeStrength(w, f) * Settings(w).BrigandsBeaten;
+
+    /// <summary>Chance that thieves are caught: soldiers and finished towers watch the stores.</summary>
+    public static double CatchChance(GameWorld w) => Math.Min(Settings(w).CatchMax,
+        w.Settlers.Count(s => s.IsSoldier) * Settings(w).CatchPerSoldier
+        + w.Buildings.Count(b => w.IsComplete(b.Id) && w.Defs.Building(b.DefId).Defense is not null) * Settings(w).CatchPerTower);
+
+    // ----- Kin (Ф5) -----
+
+    /// <summary>Has a living wife or husband.</summary>
+    public static bool Married(GameWorld w, Settler s) => s.Spouse is { } id && (w.GetSettler(new SettlerId(id)) ?? w.GetAway(new SettlerId(id))) is not null;
+
     // ----- Guests -----
+
+    public static bool GuestUnderway(GameWorld w, Faction f) =>
+        w.Diplomacy.Parties.Any(p => p.Faction == f.Id && p.Kind == PartyKind.Guest) || w.Diplomacy.Journeys.Any(j => j.Faction == f.Id && j.Kind == PartyKind.Guest);
+
+    internal static void SendGuest(GameWorld w, Faction f)
+    {
+        f.LastGuestDay = w.Day;
+        w.Diplomacy.Journeys.Add(new Journey
+        {
+            Faction = f.Id, Kind = PartyKind.Guest, Count = 1, From = f.Capital.Position, To = WorldMapRules.PlayerPlace(w.Defs), ToPlayer = true,
+            StartDay = w.Day, ArrivesDay = w.Day + WorldMapRules.DaysToPlayer(w, f.Capital),
+        });
+    }
+
+    /// <summary>The craft a settler learnt from a guest: a share of what the guest itself is worth (1 = none).</summary>
+    public static double CraftFactor(GameWorld w, Settler s, BuildingId? at)
+    {
+        if (s.Craft is null || CraftOf(w, s) is not { } craft) return 1;
+        var speed = 1.0;
+        if (at is not { } id) speed = craft.Work.GetValueOrDefault("construction", 1);
+        else if (w.GetBuilding(id) is { } b)
+        {
+            var def = w.Defs.Building(b.DefId);
+            speed = craft.Work.TryGetValue(def.Id, out var own) ? own : craft.Work.GetValueOrDefault(def.Category, 1);
+        }
+        return 1 + (speed - 1) * Settings(w).CraftShare;
+    }
+
+    public static double CraftAttack(GameWorld w, Settler s) => s.Craft is not null && CraftOf(w, s) is { } craft ? 1 + (craft.SoldierAttack - 1) * Settings(w).CraftShare : 1;
+
+    public static SpecialistDef? CraftOf(GameWorld w, Settler s) => w.Defs.Factions.FirstOrDefault(f => f.Id == s.Craft)?.Specialist;
+
+    /// <summary>
+    /// A guest fed every day says thank you: teaches one of the people its craft, those who can use it first,
+    /// or leaves a present. Returns what is told about it.
+    /// </summary>
+    internal static string Thanks(GameWorld w, Party p, SpecialistDef guest)
+    {
+        var s = Settings(w);
+        var rng = new Core.Randomness.DeterministicRng(w.Seed ^ ((ulong)(p.Id + 1) * 0x9E6C63D0876A9A47UL) ^ ((ulong)w.Day << 20) ^ 0x7A4Bul);
+        var (teaches, pick) = (rng.NextDouble() < s.GuestTeaches || guest.Gift.Count == 0, rng.NextDouble());
+        var crafty = guest.Work.Count > 0 || guest.SoldierAttack > 1;
+        if (teaches && (crafty || guest.Herbalist && !w.Settlers.Any(x => x.Herbalist)))
+        {
+            bool Useful(Settler x) => crafty && (guest.SoldierAttack > 1 && x.IsSoldier
+                || x.Workplace is { } at && w.GetBuilding(at) is { } b && (guest.Work.ContainsKey(b.DefId) || guest.Work.ContainsKey(w.Defs.Building(b.DefId).Category)));
+            var pupils = w.Settlers.Where(x => crafty ? x.Craft is null : true).ToList();
+            if (pupils.Where(Useful).ToList() is { Count: > 0 } useful) pupils = useful;
+            if (pupils.Count > 0)
+            {
+                var pupil = pupils[Math.Min(pupils.Count - 1, (int)(pick * pupils.Count))];
+                if (crafty) pupil.Craft = p.Faction;
+                else pupil.Herbalist = true;
+                return $"навчає свого ремесла: {pupil.Name}";
+            }
+        }
+        var left = new List<string>();
+        foreach (var (resource, n) in guest.Gift.OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            left.Add($"{w.Defs.Resource(resource).Name} {n}");
+            if (w.AddToStorages(resource, n, p.Position) is > 0 and var lost) w.LogLost(resource, lost, p.Position);
+        }
+        return left.Count == 0 ? "" : $"лишає подарунок: {string.Join(", ", left)}";
+    }
+
 
     /// <summary>What the specialists staying in the settlement now are good at.</summary>
     public static IEnumerable<SpecialistDef> Guests(GameWorld w) =>

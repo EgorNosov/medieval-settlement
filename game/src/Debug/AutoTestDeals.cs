@@ -33,7 +33,7 @@ public partial class AutoTest
         var coins = world.Defs.Trade.Currency;
         if (!sim.Clock.IsPaused) await TapKey(Key.Space);
         double Now() => sim.GameSeconds / world.Defs.Calendar.SecondsPerDay;
-        Faction With(string deal) => world.Diplomacy.Factions.First(f => DiplomacyRules.Def(world, f).Deals.Contains(deal));
+        Faction With(string deal) => world.Diplomacy.Factions.First(f => DiplomacyRules.Def(world, f).Deals.Contains(deal) || deal == "invite" && !DealRules.GuestUnderway(world, f));
         var store = world.Storages().First().Storage;
         // Friends with everyone, stores with room, food and coins; raids would only be in the way.
         var (threats, needed) = (world.ThreatsEnabled, new[] { ("bread", 90), (coins, 120) });
@@ -78,6 +78,12 @@ public partial class AutoTest
             }, day * 5) && world.AwayCount == 0;
         }
 
+        // Whoever is still on the road from an earlier errand comes home first.
+        await StepUntil(() =>
+        {
+            foreach (var e in world.Diplomacy.Embassies.Where(e => e.Phase is not (EmbassyPhase.Gathering or EmbassyPhase.Held))) (e.Rolls, e.End) = (99, Math.Min(e.End, Now() + 0.05));
+            return world.Diplomacy.Embassies.Count == 0;
+        }, day * 5);
         await ClickButton("diplomacy");
         await Frames(5);
         var lender = With("loan");
@@ -121,6 +127,50 @@ public partial class AutoTest
             await Step();
             Check("protection is taken and given up", on && DealRules.Protector(world) is null, hud.Diplomacy.Text);
         }
+
+        // Stage Ф5: a wedding, an invited specialist, a truce with the thieves.
+        var people = world.SettlerCount;
+        if (await Errand("marriage", "36l_wedding", "Одружиться"))
+        {
+            var kin = With("marriage");
+            await ClickButton("dip:about");
+            await Frames(18);
+            Check("a wedding brings a new settler and a bond with the faction", world.SettlerCount == people + 1 && kin.Kin is not null && hud.Diplomacy.ReasonsText.Contains("Ви родичі"), hud.Diplomacy.ReasonsText);
+        }
+        var invited = With("invite");
+        if (await Errand("invite", "36m_invite", "приїде на"))
+            Check("an invited specialist is on the way", DealRules.GuestUnderway(world, invited));
+        if (await Errand("truce", "36n_truce", "без крадіжок"))
+        {
+            await ClickButton("dip:about");
+            await Frames(18);
+            Check("the thieves are paid off", !DealRules.Prowls(world, With("truce")) && hud.Diplomacy.Text.Contains("Відкуп сплачено"), hud.Diplomacy.Text);
+            await Shot("36o_brotherhood");
+        }
+
+        // Refugees are let in; the horde is refused and sets out.
+        var (monks, horde) = (world.Diplomacy.Factions.First(f => DiplomacyRules.Def(world, f).Merciful), world.Diplomacy.Factions.First(f => DiplomacyRules.Def(world, f).Horde));
+        world.Diplomacy.Requests.Clear();
+        world.Diplomacy.Offers.Clear();
+        world.Diplomacy.Requests.Add(new DiplomaticRequest { Id = world.Diplomacy.NextId++, Faction = monks.Id, Kind = RequestKind.Refugees, Amount = 2, Until = world.Day + 3 });
+        world.Diplomacy.Requests.Add(new DiplomaticRequest { Id = world.Diplomacy.NextId++, Faction = horde.Id, Kind = RequestKind.Tribute, Resource = d.Deals.HordeResource, Amount = DealRules.HordeDemand(world), Until = world.Day + 3 });
+        await ClickButton($"dip:f:{horde.Id}");
+        await Frames(18);
+        await Shot("36p_horde_and_refugees");
+        var listed = hud.Diplomacy.AppealsText.Contains("прийняти біженців") && hud.Diplomacy.AppealsText.Contains(world.Defs.Resource(d.Deals.HordeResource).Name);
+        people = world.SettlerCount;
+        await ClickButton("dip:yes0");
+        await Step();
+        await Frames(18);
+        Check("refugees are listed and let in by a button", listed && world.SettlerCount == people + 2, $"{people} -> {world.SettlerCount}; {hud.Diplomacy.AppealsText}");
+        world.ThreatsEnabled = true;
+        await ClickButton("dip:no0");
+        await Step();
+        world.ThreatsEnabled = false;
+        await Frames(18);
+        Check("the horde refused comes for its due, without a war", horde.Stance == Stance.Peace && world.Diplomacy.Journeys.Any(j => j.Kind == PartyKind.Band && j.Faction == horde.Id) && hud.Diplomacy.Text.Contains("Загін по відкуп"), hud.Diplomacy.Text);
+        await Shot("36q_horde_on_the_way");
+        world.Diplomacy.Journeys.RemoveAll(j => j.Kind == PartyKind.Band);
 
         // A demand of tribute among the appeals, refused.
         var baron = world.Diplomacy.Factions.First(f => DiplomacyRules.Def(world, f).DemandsTribute);
@@ -212,6 +262,37 @@ public partial class AutoTest
             for (var i = 0; i < 4; i++) await Wheel(GetViewport().GetVisibleRect().Size / 2, MouseButton.WheelUp);
             await Shot("36k_young_forest");
             for (var i = 0; i < 4; i++) await Wheel(GetViewport().GetVisibleRect().Size / 2, MouseButton.WheelDown);
+        }
+
+        // A grove is marked by two clicks and unmarked by two more.
+        (Vec2 A, Vec2 B)? bare = null;
+        for (var r = 6.0; r < 60 && bare is null; r += 3)
+            for (var a = 0; a < 16 && bare is null; a++)
+            {
+                var p = world.Map.StartPosition + new Vec2(Math.Cos(a * Math.PI / 8), Math.Sin(a * Math.PI / 8)) * r;
+                if (world.GroveCells(p, p + new Vec2(8, 6)).All(c => world.CanBeGrove(c.X, c.Y))) bare = (p, p + new Vec2(8, 6));
+            }
+        if (bare is not { } grove) Fail("bare ground for a grove", "none");
+        else
+        {
+            await BringFromUnderPanels((grove.A + grove.B) * 0.5);
+            await ClickButton("tool:grove");
+            await ClickWorld(grove.A);
+            await Frames(3);
+            await MoveTo(grove.B);
+            await Frames(18);
+            var ghost = _main.Tools.WallGhostCells;
+            await ClickWorld(grove.B);
+            await Step();
+            await Frames(3);
+            var marked = map.Deposits.Grove.Count;
+            Check("a grove is marked with two clicks", ghost > 1 && marked == ghost, $"{ghost} shown, {marked} marked");
+            await Shot("36r_grove");
+            await ClickWorld(grove.A);
+            await ClickWorld(grove.B);
+            await Step();
+            Check("and unmarked the same way", map.Deposits.Grove.Count == 0, $"{map.Deposits.Grove.Count}");
+            await CancelTool();
         }
         world.ThreatsEnabled = threats;
     }

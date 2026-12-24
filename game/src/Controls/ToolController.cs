@@ -15,7 +15,7 @@ using Settlement.Simulation.World;
 
 namespace Settlement.Game.Controls;
 
-public enum ToolMode { Select, PlaceBuilding, MoveBuilding, Road, Demolish, Wall, SquadOrder }
+public enum ToolMode { Select, PlaceBuilding, MoveBuilding, Road, Demolish, Wall, SquadOrder, Grove }
 
 /// <summary>
 /// Turns mouse/keyboard input on the map into simulation commands and shows placement ghosts.
@@ -33,6 +33,7 @@ public partial class ToolController : Node2D
     private RoadView? _roadGhost;
     private WallGhostView? _wallGhost;
     private BuildGridView? _grid;
+    private GroveView? _grove;
     private Vector2 _mouseScreen;
     private bool _hasMouse;
     private Vec2? _roadStart;
@@ -83,9 +84,14 @@ public partial class ToolController : Node2D
         _grid = Marks.Unshaded(new BuildGridView { Name = "BuildGrid", Visible = false });
         _grid.SetCellSize(sim.World.Map.CellSize);
         worldView.GroundOverlay.AddChild(_grid);
+        _grove?.QueueFree();
+        _grove = Marks.Unshaded(GroveView.Create(sim.World.Map.CellSize));
+        _grove.Name = "Grove";
+        worldView.GroundOverlay.AddChild(_grove);
         SetMode(ToolMode.Select);
         Select(null);
 
+        _subscriptions.Add(sim.Events.Subscribe<GroveChanged>(_ => { ShowGrove(); UpdateGhosts(); }));
         _subscriptions.Add(sim.Events.Subscribe<CommandRejected>(OnRejected));
         _subscriptions.Add(sim.Events.Subscribe<BuildingMoved>(e =>
         {
@@ -183,7 +189,7 @@ public partial class ToolController : Node2D
                 break;
 
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }:
-                if (Mode is ToolMode.Road or ToolMode.Wall && _roadStart is not null) { _roadStart = null; UpdateGhosts(); }
+                if (Mode is ToolMode.Road or ToolMode.Wall or ToolMode.Grove && _roadStart is not null) { _roadStart = null; UpdateGhosts(); }
                 else SetMode(ToolMode.Select);
                 GetViewport().SetInputAsHandled();
                 break;
@@ -251,6 +257,11 @@ public partial class ToolController : Node2D
                 var point = SnapRoadPoint(world);
                 if (_roadStart is not { } start) { _roadStart = point; UpdateGhosts(); }
                 else _sim.Enqueue(new PlaceRoadCommand(RoadDefId, start, point));
+                break;
+            case ToolMode.Grove:
+                if (_roadStart is not { } corner) _roadStart = world;
+                else { _sim.Enqueue(new MarkGroveCommand(corner, world, !Marked(corner))); _roadStart = null; }
+                UpdateGhosts();
                 break;
             case ToolMode.Demolish:
                 if (BuildingAtScreen(screen) is { } b) _sim.Enqueue(Demolish(b.Id));
@@ -395,6 +406,22 @@ public partial class ToolController : Node2D
 
     // ---------- Ghosts ----------
 
+    /// <summary>Whether a point lies in a marked grove: a click there starts taking marks off.</summary>
+    private bool Marked(Vec2 p)
+    {
+        var (x, y) = _sim.World.Map.CellOf(p);
+        return _sim.World.Map.InBounds(x, y) && _sim.World.Map.Deposits.InGrove(x, y);
+    }
+
+    /// <summary>Marked cells, while the grove tool is on.</summary>
+    private void ShowGrove()
+    {
+        if (_grove is null) return;
+        _grove.Visible = Mode == ToolMode.Grove;
+        var map = _sim.World.Map;
+        if (_grove.Visible) _grove.SetCells(map.Deposits.Grove.Select(i => map.CellCenter(i % map.Width, i / map.Width)));
+    }
+
     private string RoadDefId => _sim.World.Defs.Roads[0].Id;
 
     private void RebuildGhosts()
@@ -409,7 +436,8 @@ public partial class ToolController : Node2D
         _wallGhost?.QueueFree();
         _wallGhost = null;
         WallGhostCells = 0;
-        if (_grid is not null) _grid.Visible = Mode is ToolMode.PlaceBuilding or ToolMode.MoveBuilding or ToolMode.Road or ToolMode.Wall;
+        ShowGrove();
+        if (_grid is not null) _grid.Visible = Mode is ToolMode.Grove or ToolMode.PlaceBuilding or ToolMode.MoveBuilding or ToolMode.Road or ToolMode.Wall;
 
         if (Mode is ToolMode.PlaceBuilding or ToolMode.MoveBuilding && BuildingDefId is not null)
         {
@@ -424,7 +452,7 @@ public partial class ToolController : Node2D
             _roadGhost.Name = "RoadGhost";
             _worldView.GroundOverlay.AddChild(_roadGhost);
         }
-        else if (Mode == ToolMode.Wall)
+        else if (Mode is ToolMode.Wall or ToolMode.Grove)
         {
             _wallGhost = Marks.Unshaded(WallGhostView.Create(_sim.World.Map.CellSize));
             _wallGhost.Name = "WallGhost";
@@ -472,6 +500,15 @@ public partial class ToolController : Node2D
             _wallGhost.SetCells(cells);
             WallGhostCells = cells.Count;
             GhostError = cells.Exists(c => c.Item2) ? PlacementError.None : w.CheckBuildingPlacement(BuildingDefId, world, 0);
+        }
+
+        if (_wallGhost is not null && Mode == ToolMode.Grove)
+        {
+            var w = _sim.World;
+            var remove = Marked(_roadStart ?? world);
+            var cells = w.GroveCells(_roadStart ?? world, world).Select(p => (w.Map.CellCenter(p.X, p.Y), !remove && w.CanBeGrove(p.X, p.Y))).ToList();
+            _wallGhost.SetCells(cells);
+            WallGhostCells = cells.Count;
         }
 
         if (_roadGhost is not null)

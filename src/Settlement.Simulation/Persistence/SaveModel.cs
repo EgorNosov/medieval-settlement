@@ -59,6 +59,8 @@ public sealed class WorldData
     public List<int> ReservedDeposits { get; set; } = [];
     /// <summary>Format 14: planted cells and the day (with its fraction) each is grown.</summary>
     public SortedDictionary<int, double> Saplings { get; set; } = [];
+    /// <summary>Cells marked to be forest (format 15).</summary>
+    public List<int> Grove { get; set; } = [];
 
     public List<BuildingData> Buildings { get; set; } = [];
     public List<RoadData> Roads { get; set; } = [];
@@ -241,6 +243,9 @@ public sealed class SettlerData
     // Format 14 (factions Ф4).
     public int Journeys { get; set; }
     public bool Herbalist { get; set; }
+    // Format 15 (factions Ф5).
+    public string? Craft { get; set; }
+    public int? Spouse { get; set; }
 }
 
 public sealed class ClimateData

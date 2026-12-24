@@ -75,6 +75,28 @@ public static class WorldMapRules
         return towns;
     }
 
+    /// <summary>
+    /// Turns a new faction's towns round the player's settlement to where the map is emptiest: it joins a
+    /// saved game whose towns were placed before the faction existed. Stays where it is when that is as good.
+    /// </summary>
+    internal static void MakeRoom(DefDatabase defs, Faction f, IReadOnlyList<Vec2> taken)
+    {
+        if (taken.Count == 0) return;
+        var s = defs.Diplomacy.World;
+        var centre = PlayerPlace(defs);
+        var (rx, ry) = (s.Width / 2 - s.Margin, s.Height / 2 - s.Margin);
+        List<Vec2> Turned(double angle) => [.. f.Towns.Select(t =>
+        {
+            var (x, y) = ((t.Position.X - centre.X) / rx, (t.Position.Y - centre.Y) / ry);
+            var (sin, cos) = Math.SinCos(angle);
+            return new Vec2(Math.Clamp(centre.X + (x * cos - y * sin) * rx, s.Margin, s.Width - s.Margin), Math.Clamp(centre.Y + (x * sin + y * cos) * ry, s.Margin, s.Height - s.Margin));
+        })];
+        double Room(List<Vec2> places) => places.Min(p => taken.Min(t => t.DistanceTo(p)));
+        const int steps = 36;
+        var best = Enumerable.Range(0, steps).Select(i => Turned(i * Math.Tau / steps)).MaxBy(Room)!;
+        for (var i = 0; i < f.Towns.Count; i++) f.Towns[i].Position = best[i];
+    }
+
     /// <summary>Whole days on the road between two places, at least one.</summary>
     public static int Days(GameWorld w, Vec2 from, Vec2 to) =>
         Math.Max(1, (int)Math.Ceiling(from.DistanceTo(to) / w.Defs.Diplomacy.World.LeaguesPerDay));

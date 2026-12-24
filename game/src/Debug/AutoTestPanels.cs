@@ -112,6 +112,16 @@ public partial class AutoTest
                 await ClickButton("dip:goal:order");
                 await Frames(18);
                 LookOver("embassy:order", wrong);
+                await ClickButton("dip:goal:marriage");
+                await Frames(18);
+                LookOver("embassy:marriage", wrong);
+                foreach (var f in dip.Factions.Skip(2))
+                {
+                    hud.Diplomacy.Select(f.Id);
+                    await ClickButton("dip:about");
+                    await Frames(18);
+                    LookOver($"about:{f.Id}", wrong);
+                }
                 hud.Diplomacy.Select(dip.Factions[1].Id);
                 await ClickButton("dip:about");
                 await Frames(18);
@@ -126,6 +136,12 @@ public partial class AutoTest
                     await ClickButton("cat:" + category.Id);
                     await Frames(3);
                     LookOver("cat:" + category.Id + "+pinned", wrong);
+                }
+                foreach (var tool in new[] { "tool:grove", "tool:road", "tool:select" })
+                {
+                    await ClickButton(tool); // the widest hints of the bar below
+                    await Frames(3);
+                    LookOver(tool, wrong);
                 }
                 hud.Pinned.Pin(null, null);
                 _main.Tools.ClearSelected();

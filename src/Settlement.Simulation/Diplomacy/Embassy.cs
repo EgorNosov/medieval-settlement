@@ -8,7 +8,7 @@ namespace Settlement.Simulation.Diplomacy;
 /// What an embassy is sent for. With a gift or a treaty whatever it carries is given first; coins of the
 /// others pay for what they ask. From Fair on these are deals of single factions (Ф4).
 /// </summary>
-public enum EmbassyPurpose { Gift, TradeAgreement, Alliance, Peace, Fair, Loan, Protection, Order, Learn }
+public enum EmbassyPurpose { Gift, TradeAgreement, Alliance, Peace, Fair, Loan, Protection, Order, Learn, Marriage, Invite, Truce }
 
 public enum EmbassyPhase
 {
@@ -44,6 +44,8 @@ public sealed class Embassy
     public int Unsold { get; set; }
     /// <summary>Who learns the herbs (settler id).</summary>
     public int? Learner { get; set; }
+    /// <summary>Who marries (settler id).</summary>
+    public int? Betrothed { get; set; }
     /// <summary>Weapons taken along; they come back to the stores.</summary>
     public int Weapons { get; set; }
     public EmbassyPhase Phase { get; set; }

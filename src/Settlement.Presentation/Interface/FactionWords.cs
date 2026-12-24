@@ -41,6 +41,7 @@ public static class FactionWords
     public static List<AttitudeReason> Reasons(GameWorld w, Faction f)
     {
         var list = new List<AttitudeReason> { new("Їхня вдача", DiplomacyRules.Def(w, f).BaseAttitude) };
+        if (f.Kin is { } kin) list.Add(new($"Ви родичі: у вас живе {(w.GetSettler(new(kin)) ?? w.GetAway(new(kin)))?.Name ?? "їхня людина"}", w.Defs.Diplomacy.Deals.KinAttitude));
         list.AddRange(f.Deeds.AsEnumerable().Reverse().Select(d => new AttitudeReason($"День {d.Day + 1}: {Deed(w, d)}", d.Weight)));
         var past = FactionLore.Forgotten(w, f);
         if (Math.Abs(past) >= 0.05) list.Add(new("Давні справи", past));
@@ -77,6 +78,12 @@ public static class FactionWords
             DeedKind.TributeRefused => "ви відмовили в данині",
             DeedKind.Felling => "ви вирубуєте забагато лісу",
             DeedKind.Planting => "ви садите ліс",
+            DeedKind.Marriage => "зіграно весілля",
+            DeedKind.KinDied => "померла їхня людина, що жила у вас",
+            DeedKind.RefugeesTaken => "ви прийняли біженців",
+            DeedKind.RefugeesRefused => "ви не прийняли біженців",
+            DeedKind.Truce => "ви відкупилися від злодіїв",
+            DeedKind.ThievesCaught => "ви спіймали їхнього злодія",
             DeedKind.GuestHungry => "їхнього гостя не нагодували",
             _ => "укладено мир",
         };
@@ -96,12 +103,20 @@ public static class FactionWords
                 DealKinds.Fair => $"Ярмарок у столиці: купують дорожче за каравани" + (DealRules.NextFair(w, f) > w.Day ? $", наступний — день {DealRules.NextFair(w, f) + 1}." : "."),
                 DealKinds.Loan => $"Позичає до {s.LoanMax} монет на {s.LoanDays} дн., віддати на {s.LoanInterest * 100:0}% більше.",
                 DealKinds.Protection => $"Бере під захист: {s.ProtectionPay} монет кожні {s.ProtectionEveryDays} дн.",
+                DealKinds.Marriage => f.Kin is null ? $"Весілля (від ставлення {s.MarriageFrom:0}): їхня людина переїде до вас, а дружба стане міцнішою." : "Ви родичі: їхня людина живе у вас.",
+                DealKinds.Truce => w.Day <= f.TruceUntil ? $"Відкуп сплачено: не крадуть і не нападають до дня {f.TruceUntil + 1}."
+                    : $"Відкуп: {s.TrucePrice} монет — і {s.TruceDays} дн. без крадіжок і набігів.",
                 DealKinds.Order => "Кує на замовлення: " + string.Join(", ", def.Crafts.Select(r => w.Defs.Resource(r).Name)) + ".",
                 _ => $"Вчить травництва одну людину: {s.LearnPrice} монет.",
             });
         if (def.DemandsTribute) list.Add("Вимагає данину зі слабших.");
+        if (def.Merciful) list.Add("Шле лікаря, коли у вас хворіють; просить прийняти біженців.");
+        if (def.Horde) list.Add(f.Alliance || f.Kin is not null ? "З друзів і родичів відкупу не беруть." : f.TributeUntil >= w.Day ? $"Відкуп сплачено: мир до дня {f.TributeUntil + 1}, а якщо нападуть інші — прийде підмога."
+            : $"Щоосені вимагає відкуп: {w.Defs.Resource(s.HordeResource).Name}, зараз це було б {DealRules.HordeDemand(w)}. Не платити — чекати загону.");
+        if (def.Brigands) list.Add(DealRules.Beaten(w, f) ? "Розбиті: поки що не крадуть і не нападають."
+            : DealRules.Prowls(w, f) ? $"Крадуть зі складів і нападають. Ваша варта спіймає злодія з імовірністю {DealRules.CatchChance(w) * 100:0}%." : "Зараз вас не чіпають.");
         if (def.LovesForest) list.Add("Не любить великої вирубки, радіє посадженому лісу.");
-        if (def.Specialist is { } guest) list.Add($"У дружбі (від {s.GuestFrom:0}) шле на поміч: {guest.Name} — {guest.Does}.");
+        if (def.Specialist is { } guest) list.Add($"У дружбі (від {s.GuestFrom:0}) шле на поміч: {guest.Name} — {guest.Does}. Можна й запросити посольством (від {s.InviteFrom:0}, {s.InvitePrice} монет).");
         return list;
     }
 
@@ -118,6 +133,9 @@ public static class FactionWords
         EmbassyPurpose.Protection => "захист",
         EmbassyPurpose.Order => "замовлення",
         EmbassyPurpose.Learn => "наука про трави",
+        EmbassyPurpose.Marriage => "весілля",
+        EmbassyPurpose.Invite => "запросити майстра",
+        EmbassyPurpose.Truce => "відкуп",
         _ => "подарунок",
     };
 
@@ -147,7 +165,8 @@ public static class FactionWords
         if (j.Kind == PartyKind.Caravan) return $"Торговий караван до вас · {who} · {left}";
         var known = w.Diplomacy.Get(j.Faction) is { } f && FactionLore.Report(w, f).Knowledge != Knowledge.Rumour;
         var men = Number(known ? new Estimate(j.Count, j.Count) : FactionLore.Rough(j.Count));
-        return j.AgainstPlayer ? $"Військо проти вас · {who} · воїнів {men} · {left}"
+        return j.Kind == PartyKind.Band ? $"Загін по відкуп, якого ви не дали · {who} · воїнів {men} · {left}"
+            : j.AgainstPlayer ? $"Військо проти вас · {who} · воїнів {men} · {left}"
             : $"Військо · {who} іде на «{DiplomacyRules.Name(w, j.Target!)}» · воїнів {men} · {left}";
     }
 }

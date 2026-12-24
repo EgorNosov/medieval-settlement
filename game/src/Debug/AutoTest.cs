@@ -2720,8 +2720,13 @@ public partial class AutoTest : Node
         {
             var closed = world.Stats.History.LastOrDefault()?.Day;
             await StepUntil(() => world.Stats.History.LastOrDefault()?.Day != closed, 20000);
-            await ClickButton("cr:res_remove");
-            await Step();
+            // The panel may shift under the mouse as its lines change: a click that missed is made again.
+            var had = world.StockTotal("stone");
+            for (var i = 0; i < 3 && world.StockTotal("stone") >= had; i++)
+            {
+                await ClickButton("cr:res_remove");
+                await Step();
+            }
         }
         await Frames(20);
         Check("an arrow shows a stock that shrinks for days", hud.Stock("stone").Trend == -1 && hud.Stock("stone").Hint.Contains("тане"),

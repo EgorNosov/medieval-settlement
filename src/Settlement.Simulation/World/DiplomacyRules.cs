@@ -15,6 +15,9 @@ public static class DiplomacyRules
     public static FactionDef Def(GameWorld w, Faction f) => w.Defs.Factions.First(d => d.Id == f.Id);
     public static string Name(GameWorld w, string faction) => w.Defs.Factions.FirstOrDefault(d => d.Id == faction)?.Name ?? faction;
 
+    /// <summary>The attitude the faction drifts back to: its own temper, warmer while its kin lives in the settlement.</summary>
+    public static double Temper(GameWorld w, Faction f) => Def(w, f).BaseAttitude + (f.Kin is null ? 0 : w.Defs.Diplomacy.Deals.KinAttitude);
+
     public static void ChangeAttitude(Faction f, double delta) =>
         f.Attitude = Math.Clamp(f.Attitude + delta, MinAttitude, MaxAttitude);
 
@@ -121,7 +124,7 @@ public static class DiplomacyRules
         w.Diplomacy.Requests.RemoveAll(r => r.Faction == f.Id);
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id);
         w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.Kind == PartyKind.Envoy);
-        w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && (j.Kind is PartyKind.Caravan or PartyKind.Guest));
+        w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && (j.Kind is PartyKind.Caravan or PartyKind.Guest or PartyKind.Band));
         foreach (var e in w.Diplomacy.Embassies.Where(e => e.Faction == f.Id && e.Purpose != EmbassyPurpose.Peace))
             if (e.Phase == EmbassyPhase.Staying) EmbassyRules.Seize(w, e, f);
             else if (e.Phase is EmbassyPhase.Going or EmbassyPhase.Gathering)
@@ -157,7 +160,8 @@ public static class DiplomacyRules
     /// <summary>Journal line for a request handed over by an envoy.</summary>
     public static string RequestText(GameWorld w, DiplomaticRequest r) => r.Kind == RequestKind.Support
         ? $"{Name(w, r.Faction)} просить підтримати її у війні проти: {Name(w, r.Against ?? "")}."
-        : r.Kind == RequestKind.Tribute ? $"{Name(w, r.Faction)} вимагає данину: {r.Amount} монет (до дня {r.Until + 1}). Відмова їх розгніває."
+        : r.Kind == RequestKind.Tribute ? $"{Name(w, r.Faction)} вимагає данину: {w.Defs.Resource(r.Resource!).Name} {r.Amount} (до дня {r.Until + 1}). Відмова їх розгніває."
+        : r.Kind == RequestKind.Refugees ? $"{Name(w, r.Faction)} просить прийняти біженців, людей: {r.Amount} (до дня {r.Until + 1})."
         : $"{Name(w, r.Faction)} просить {r.Amount} од. «{w.Defs.Resource(r.Resource!).Name}» (до дня {r.Until + 1}).";
 
     /// <summary>Journal line for an offer handed over by an envoy.</summary>

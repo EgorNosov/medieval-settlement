@@ -39,7 +39,7 @@ public static class FactionLore
 
     /// <summary>What is left of the attitude beside the temper and the remembered deeds: things long past.</summary>
     public static double Forgotten(GameWorld w, Faction f) =>
-        f.Attitude - DiplomacyRules.Def(w, f).BaseAttitude - f.Deeds.Sum(d => d.Weight);
+        f.Attitude - DiplomacyRules.Temper(w, f) - f.Deeds.Sum(d => d.Weight);
 
     /// <summary>The player learns how the faction stands now.</summary>
     public static void Learn(GameWorld w, Faction f) => f.News = Now(w, f);

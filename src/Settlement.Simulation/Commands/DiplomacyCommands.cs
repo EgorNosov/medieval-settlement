@@ -1,4 +1,5 @@
 using Settlement.Simulation.Diplomacy;
+using Settlement.Simulation.Population;
 using Settlement.Simulation.Threats;
 using Settlement.Simulation.World;
 
@@ -128,16 +129,32 @@ public sealed record AnswerRequestCommand(int Request, bool Accept) : IGameComma
         var name = DiplomacyRules.Name(w, f.Id);
         if (!Accept)
         {
-            if (r.Kind == RequestKind.Tribute) FactionLore.Remember(w, f, DeedKind.TributeRefused, d.Deals.TributeRefusedAttitude);
+            if (r.Kind == RequestKind.Tribute) DealRules.RefuseTribute(w, f);
+            else if (r.Kind == RequestKind.Refugees) FactionLore.Remember(w, f, DeedKind.RefugeesRefused, d.Deals.RefugeesRefusedAttitude);
             else FactionLore.Remember(w, f, DeedKind.RequestRefused, d.RequestRefusedAttitude);
             w.Log(LogEntry.Diplomacy, $"Ви відмовили: {name}.");
         }
         else if (r.Kind == RequestKind.Tribute)
         {
             if (!DiplomacyGuard.Pay(c, this, r.Resource!, r.Amount)) return;
-            f.Wealth += r.Amount;
-            FactionLore.Remember(w, f, DeedKind.TributePaid, d.Deals.TributePaidAttitude);
-            w.Log(LogEntry.Diplomacy, $"Данину сплачено: {name}, {r.Amount} монет.");
+            f.Wealth += r.Amount * (r.Resource == w.Defs.Trade.Currency ? 1 : w.Defs.Resource(r.Resource!).Price);
+            w.Log(LogEntry.Diplomacy, $"Данину сплачено: {name}, {w.Defs.Resource(r.Resource!).Name} {r.Amount}.");
+            DealRules.PayTribute(w, f);
+        }
+        else if (r.Kind == RequestKind.Refugees)
+        {
+            var human = w.Defs.Factions.First(x => x.Id == f.Id).Race;
+            for (var i = 0; i < r.Amount; i++)
+            {
+                var s = w.AddSettler(human, f.Home);
+                for (var n = 0; n < s.Needs.Length; n++) s.Needs[n] = d.Deals.RefugeeNeeds;
+                s.Health = d.Deals.RefugeeHealth;
+                c.Events.Publish(new SettlerSpawned(s));
+                c.Events.Publish(new SettlerArrived(s));
+            }
+            w.Stats.Arrived(r.Amount);
+            FactionLore.Remember(w, f, DeedKind.RefugeesTaken, d.Deals.RefugeesTakenAttitude);
+            w.Log(LogEntry.Diplomacy, $"Біженців прийнято, людей: {r.Amount}. {name} дякує вам.", DiplomacyRules.RoadPlace(w, f.Id), major: true);
         }
         else if (r.Kind == RequestKind.Goods)
         {

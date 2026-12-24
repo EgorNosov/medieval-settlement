@@ -59,7 +59,7 @@ public sealed class EventSystem : ISimulationSystem
         if (e.Weather.Count > 0 && !e.Weather.Contains(w.Weather.Id)) return false;
         return e.Kind switch
         {
-            ThreatKind.Raid => w.Buildings.Any() && w.EdgeEntry(Heart(w)) is not null,
+            ThreatKind.Raid => !(e.Brigands && w.Diplomacy.Factions.FirstOrDefault(f => DiplomacyRules.Def(w, f).Brigands) is { } gang && !DealRules.Prowls(w, gang)) && w.Buildings.Any() && w.EdgeEntry(Heart(w)) is not null,
             ThreatKind.Disease => w.Settlers.Any(s => s.Disease is null),
             ThreatKind.Fire => FireTargets(w).Any(),
             ThreatKind.Hail => GrowingFields(w).Any(),
@@ -110,7 +110,7 @@ public sealed class EventSystem : ISimulationSystem
         if (w.EdgeEntry(Heart(w)) is not { } entry) return false;
         var count = e.Count + (e.CountPerSettlers > 0 ? w.SettlerCount / e.CountPerSettlers : 0);
         count = Math.Max(1, (int)Math.Round(count * w.Difficulty.RaidSize, MidpointRounding.AwayFromZero));
-        var raid = w.StartRaid(e.Id, e.Enemy!, entry, count, c.Tick * c.Dt);
+        var raid = w.StartRaid(e.Id, e.Enemy!, entry, count, c.Tick * c.Dt, e.Brigands ? w.Diplomacy.Factions.FirstOrDefault(f => DiplomacyRules.Def(w, f).Brigands)?.Id : null);
         place = new EventPlace(entry, Raid: raid.Id);
         foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));
         c.Events.Publish(new RaidArrived(raid.Id, e.Id, e.Enemy!, count));
