@@ -99,7 +99,7 @@ public sealed partial class Minimap : Control
         DrawSetTransformMatrix(Transform2D.Identity);
 
         foreach (var f in w.Diplomacy.Factions)
-            if (w.Outposts.TryGetValue(f.Id, out var camp)) Flag(At(camp.Center), FactionColour(f.Id));
+            Flag(At(f.Home), FactionColour(f.Id)); // where its road leaves the map
         foreach (var p in w.Diplomacy.Parties) Dot(p.Position, FactionColour(p.Faction), 2.5f);
         foreach (var soldier in w.Settlers.Where(x => x.IsSoldier)) Dot(soldier.Position, new Color(0.45f, 0.75f, 1f), 1.8f);
         foreach (var e in w.Enemies) Dot(e.Position, new Color(1f, 0.2f, 0.12f), 2.4f);

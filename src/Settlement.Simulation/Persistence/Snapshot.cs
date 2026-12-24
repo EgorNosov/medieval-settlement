@@ -576,10 +576,23 @@ public static class Snapshot
         {
             if (w.Defs.Factions.All(x => x.Id != f.Id)) throw new KeyNotFoundException($"unknown faction '{f.Id}'");
             f.Relations = new SortedDictionary<string, double>(f.Relations, StringComparer.Ordinal);
+            if (f.Towns.Count == 0) throw new InvalidDataException($"faction '{f.Id}' has no towns");
+            if (f.Towns is [{ Name: "", Population: var people }] && w.Diplomacy.Get(f.Id) is { } start)
+            {
+                // From before the world map: the towns every new game would have, with the people it had.
+                var scale = people / start.Population;
+                f.Towns = start.Towns;
+                foreach (var t in f.Towns) t.Population *= scale;
+                f.Home = start.Home;
+            }
         }
-        // Factions added to the game data since the save join at their starting values.
+        // Factions added to the game data since the save (not those left out of this game) join at their starting values.
         foreach (var fresh in w.Diplomacy.Factions)
-            if (state.Get(fresh.Id) is null) state.Factions.Add(fresh);
+            if (state.Get(fresh.Id) is null && !state.Absent.Contains(fresh.Id))
+            {
+                foreach (var old in state.Factions) old.Relations[fresh.Id] = fresh.Relations.GetValueOrDefault(old.Id);
+                state.Factions.Add(fresh);
+            }
         w.Diplomacy = state;
     }
 }

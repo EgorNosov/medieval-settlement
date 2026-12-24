@@ -229,13 +229,11 @@ public partial class Hud : CanvasLayer
         {
             old.StateChanged -= RefreshTools;
             old.Message -= ShowMessage;
-            old.OutpostClicked -= ShowFaction;
             old.PartyAttackRequested -= _confirm.Ask;
         }
         _shell.Bind(sim, tools);
         tools.StateChanged += RefreshTools;
         tools.Message += ShowMessage;
-        tools.OutpostClicked += ShowFaction;
         tools.PartyAttackRequested += _confirm.Ask;
         SubscribeMessages(sim);
         foreach (var panel in _panels) panel.Bind();
@@ -347,7 +345,9 @@ public partial class Hud : CanvasLayer
         Place(_selection, right);
         // Beside the selection, whether something is selected or not: the pinned panel stays put.
         _pinned.OffsetLeft = _pinned.OffsetRight = -(10 + selection + 10);
-        Place(_pinned, right);
+        // On a narrow screen it hangs over the message feed: then it ends above the feed.
+        var pinnedLeft = width - 10 - selection - 10 - Wide(_pinned);
+        Place(_pinned, pinnedLeft < 10 + FeedPanel.FeedWidth + gap ? Math.Min(right, overFeed) : right);
 
         void Place(HudPanel panel, float end)
         {
@@ -410,12 +410,6 @@ public partial class Hud : CanvasLayer
     {
         if (!panel.Visible) Toggle(panel);
         else panel.Refresh();
-    }
-
-    /// <summary>Opens the diplomacy panel on a faction (a click on its camp).</summary>
-    private void ShowFaction(string factionId)
-    {
-        if (_diplomacy.Select(factionId)) Open(_diplomacy);
     }
 
     /// <summary>Opens the panel of a resource; a second click on the same one closes it.</summary>

@@ -39,8 +39,6 @@ public enum PlacementError
     NotEnoughResources,
     /// <summary>No settler can be taken for it.</summary>
     NoOneAvailable,
-    /// <summary>A faction's camp stands there (stage 8).</summary>
-    FactionOutpost,
     /// <summary>A ruin lies there (stage R9d): clear it first, or restore the building.</summary>
     OverlapsRuin,
 }
@@ -62,7 +60,8 @@ public sealed class GameWorld
     private int _nextRoadId = 1;
     private int _nextSettlerId = 1;
 
-    public GameWorld(DefDatabase defs, TerrainMap map, ulong seed)
+    /// <param name="factions">Ids of the factions in this game; null = all of them.</param>
+    public GameWorld(DefDatabase defs, TerrainMap map, ulong seed, IReadOnlyCollection<string>? factions = null)
     {
         Defs = defs;
         Map = map;
@@ -79,78 +78,57 @@ public sealed class GameWorld
         Nav.MinCost = (float)Math.Min(cheapestTerrain, cheapestTerrain / fastestRoad);
         EnemyNav.MinCost = Nav.MinCost;
         RecomputeNav(0, 0, map.Width - 1, map.Height - 1);
-        SetUpFactions();
+        SetUpFactions(factions);
     }
 
-    /// <summary>The factions of diplomacy.json at their starting values, each homed on its map edge.</summary>
-    private void SetUpFactions()
+    /// <summary>The chosen factions of diplomacy.json at their starting values, with their towns on the world map.</summary>
+    private void SetUpFactions(IReadOnlyCollection<string>? chosen)
     {
+        if (chosen?.FirstOrDefault(id => Defs.Factions.All(f => f.Id != id)) is { } unknown) throw new KeyNotFoundException($"unknown faction '{unknown}'");
         if (!Defs.Diplomacy.Enabled) return;
-        foreach (var def in Defs.Factions)
+        var present = Defs.Factions.Where(f => chosen is null || chosen.Contains(f.Id)).ToList();
+        var towns = WorldMapRules.Settle(Defs, Seed);
+        Diplomacy.Absent.AddRange(Defs.Factions.Except(present).Select(f => f.Id));
+        foreach (var def in present)
         {
             var f = new Faction
             {
                 Id = def.Id,
-                Home = SideEntry(def.Side),
+                Towns = towns[def.Id],
+                Home = RoadEnd(towns[def.Id][0].Position),
                 Attitude = def.BaseAttitude,
-                Population = def.Population,
                 Strength = def.Population * def.MilitaryShare,
                 Wealth = def.Wealth,
             };
-            foreach (var other in Defs.Factions.Where(o => o.Id != def.Id))
+            foreach (var other in present.Where(o => o.Id != def.Id))
                 f.Relations[other.Id] = def.Relations.GetValueOrDefault(other.Id, other.Relations.GetValueOrDefault(def.Id));
             Diplomacy.Factions.Add(f);
-            _outposts[def.Id] = OutpostAround(f.Home);
         }
     }
 
     /// <summary>
-    /// A faction's camp: a square of <see cref="DiplomacySettings.OutpostSize"/> moved in from the map edge
-    /// nearest its home by <see cref="DiplomacySettings.OutpostInset"/>. Derived from the map and the data, not saved.
+    /// Where the road from a place of the world map comes onto the local map: of the walkable edge cells
+    /// from which the start is reachable, the one nearest to the point where that direction meets the edge.
     /// </summary>
-    private OrientedRect OutpostAround(Vec2 home)
-    {
-        var d = Defs.Diplomacy;
-        var half = d.OutpostSize / 2;
-        var (w, h) = (Map.WorldWidth, Map.WorldHeight);
-        var edges = new[] { (home.Y, new Vec2(0, 1)), (h - home.Y, new Vec2(0, -1)), (home.X, new Vec2(1, 0)), (w - home.X, new Vec2(-1, 0)) };
-        var inward = edges.OrderBy(e => e.Item1).First().Item2;
-        var c = new Vec2(home.X + inward.X * d.OutpostInset, home.Y + inward.Y * d.OutpostInset);
-        c = new Vec2(Math.Clamp(c.X, half, Math.Max(half, w - half)), Math.Clamp(c.Y, half, Math.Max(half, h - half)));
-        return new OrientedRect(c, d.OutpostSize, d.OutpostSize, 0);
-    }
-
-    private readonly SortedDictionary<string, OrientedRect> _outposts = new(StringComparer.Ordinal);
-
-    /// <summary>Faction camps on the map (faction id → square); nothing can be built on them.</summary>
-    public IReadOnlyDictionary<string, OrientedRect> Outposts => _outposts;
-
-    /// <summary>The faction whose camp contains the point, if any.</summary>
-    public string? FindOutpostAt(Vec2 point) => _outposts.FirstOrDefault(o => o.Value.Contains(point)).Key;
-
-    private bool OnOutpost(OrientedRect rect) => _outposts.Values.Any(o => o.Intersects(rect));
-
-    /// <summary>
-    /// The walkable cell on one map edge ("north" = top row) nearest to that edge's middle, from which the
-    /// start is reachable; if that edge has none, the reachable edge cell nearest to the start.
-    /// </summary>
-    private Vec2 SideEntry(string side)
+    public Vec2 RoadEnd(Vec2 worldPlace)
     {
         var start = Map.StartPosition;
         var region = Nav.RegionOf(start);
-        var cells = side switch
+        var way = worldPlace - WorldMapRules.PlayerPlace(Defs);
+        var (hw, hh) = (Map.WorldWidth / 2, Map.WorldHeight / 2);
+        var reach = Math.Min(Math.Abs(way.X) < 1e-9 ? double.MaxValue : hw / Math.Abs(way.X), Math.Abs(way.Y) < 1e-9 ? double.MaxValue : hh / Math.Abs(way.Y));
+        var point = reach == double.MaxValue ? new Vec2(hw, 0) : new Vec2(hw, hh) + way * reach;
+        Vec2? best = null;
+        var bestDistance = double.MaxValue;
+        void Try(int x, int y)
         {
-            "north" => Enumerable.Range(0, Map.Width).Select(x => (x, y: 0)),
-            "south" => Enumerable.Range(0, Map.Width).Select(x => (x, y: Map.Height - 1)),
-            "west" => Enumerable.Range(0, Map.Height).Select(y => (x: 0, y)),
-            _ => Enumerable.Range(0, Map.Height).Select(y => (x: Map.Width - 1, y)),
-        };
-        var middle = side is "north" or "south" ? Map.Width / 2.0 : Map.Height / 2.0;
-        var best = cells
-            .Where(c => EnemyNav.IsGround(c.x, c.y) && (region < 0 || Nav.RegionOf(c.x, c.y) == region))
-            .OrderBy(c => Math.Abs((side is "north" or "south" ? c.x : c.y) - middle)).ThenBy(c => c.x).ThenBy(c => c.y)
-            .Select(c => (Vec2?)Map.CellCenter(c.x, c.y))
-            .FirstOrDefault();
+            if (!EnemyNav.IsGround(x, y) || (region >= 0 && Nav.RegionOf(x, y) != region)) return;
+            var p = Map.CellCenter(x, y);
+            var d = p.DistanceTo(point);
+            if (d < bestDistance) { bestDistance = d; best = p; }
+        }
+        for (var x = 0; x < Map.Width; x++) { Try(x, 0); Try(x, Map.Height - 1); }
+        for (var y = 1; y < Map.Height - 1; y++) { Try(0, y); Try(Map.Width - 1, y); }
         return best ?? EdgeEntry(start) ?? start;
     }
 
@@ -248,7 +226,6 @@ public sealed class GameWorld
 
         var terrain = CheckTerrain(rect);
         if (terrain != PlacementError.None) return terrain;
-        if (OnOutpost(rect)) return PlacementError.FactionOutpost;
 
         foreach (var b in _buildings.Values)
             if (b.Id != ignore && b.Footprint.Intersects(rect)) return PlacementError.OverlapsBuilding;
@@ -278,7 +255,6 @@ public sealed class GameWorld
         var rect = OrientedRect.FromSegment(start, end, def.Width);
         var terrain = CheckTerrain(rect);
         if (terrain != PlacementError.None) return terrain;
-        if (OnOutpost(rect)) return PlacementError.FactionOutpost;
 
         foreach (var b in _buildings.Values)
             if (b.Footprint.Intersects(rect)) return PlacementError.OverlapsBuilding;

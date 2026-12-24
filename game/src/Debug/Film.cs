@@ -389,12 +389,12 @@ public partial class Film : Node
         _main.Hud.OpenSide("diplomacy");
         await Frames(20);
         var shown = _main.Hud.SelectedFaction!.Id;
-        var faction = World.Outposts.First(o => o.Key == shown);
-        Look(faction.Value.Center, 1.6f);
+        var road = World.Diplomacy.Get(shown)!.Home;
+        Look(road, 1.6f);
         await Frames(20);
         Begin("neighbours");
         Say("Сусіди", "Чотири фракції зі своєю думкою про вас: дарунки, договори, союз або війна", top: true);
-        await Hold(6, _ => Lead(faction.Value.Center, 2f, 3));
+        await Hold(6, _ => Lead(road, 2f, 3));
         await Finish();
         _main.Hud.OpenSide(null);
         ShowHud(false);

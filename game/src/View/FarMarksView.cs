@@ -28,7 +28,7 @@ public partial class FarMarksView : Node2D
         QueueRedraw();
     }
 
-    /// <summary>Names of the camps, readable at any distance.</summary>
+    /// <summary>Where the factions' roads lead, readable at any distance.</summary>
     public IReadOnlyList<(Vec2 At, string Text, Color Colour)> Names { get; private set; } = [];
 
     public void ShowNames(IReadOnlyList<(Vec2 At, string Text, Color Colour)> names, float zoom)

@@ -62,16 +62,18 @@ public sealed class CaravanSystem : ISimulationSystem
 
         // Try once per day, even if no edge can reach the post.
         w.LastCaravanDay = w.Day;
-        if (FindEntry(w, access) is not { } entry) return;
+        if ((RoadOf(w, faction, access) ?? FindEntry(w, access)) is not { } entry) return;
         var path = Pathfinder.FindPath(w.Nav, entry, access);
         if (path is null) return;
 
         var caravan = new Caravan(w.NextCaravanId++, entry, entry, post.Id) { Path = path, Faction = faction };
         var factionGoods = faction is null ? null : w.Defs.Factions.First(f => f.Id == faction).Goods;
         if (factionGoods is { Count: > 0 })
-            foreach (var (res, n) in factionGoods.OrderBy(kv => kv.Key, StringComparer.Ordinal)) caravan.Goods[res] = n;
+            foreach (var (res, n) in factionGoods.OrderBy(kv => kv.Key, StringComparer.Ordinal)) // fuller from a rich faction
+                caravan.Goods[res] = Math.Max(1, (int)Math.Round(n * DiplomacyRules.WealthFactor(w, w.Diplomacy.Get(faction!)!)));
         else
             foreach (var g in trade.Goods) caravan.Goods[g.Resource] = g.Amount;
+        if (faction is not null) w.Diplomacy.Get(faction)!.LastCaravanDay = w.Day;
         w.Caravans.Add(caravan);
         c.Events.Publish(new CaravanSpawned(caravan));
     }
@@ -79,7 +81,7 @@ public sealed class CaravanSystem : ISimulationSystem
     /// <summary>
     /// Whether a caravan is due today and whose it is. Without factions: every intervalDays, nobody's.
     /// With factions: only factions at peace send merchants; those with a trade agreement come every
-    /// tradeAgreementIntervalDays, the rest every intervalDays, taking turns.
+    /// tradeAgreementIntervalDays, the rest every intervalDays; near neighbours come more often than far ones.
     /// </summary>
     private static bool WhoComes(GameWorld w, out string? faction)
     {
@@ -92,8 +94,18 @@ public sealed class CaravanSystem : ISimulationSystem
         if (partners.Count > 0 && since >= w.Defs.Diplomacy.TradeAgreementIntervalDays) pool = partners;
         else if (atPeace.Count > 0 && since >= w.Defs.Trade.IntervalDays) pool = atPeace;
         else return false;
-        faction = pool[w.NextCaravanId % pool.Count].Id;
+        faction = pool
+            .OrderByDescending(f => (w.Day - f.LastCaravanDay) / (1.0 + WorldMapRules.DaysToPlayer(w, WorldMapRules.NearestToPlayer(w, f))))
+            .ThenBy(f => f.Id, StringComparer.Ordinal).First().Id;
         return true;
+    }
+
+    /// <summary>The end of the road from the faction's town nearest to the settlement, if the post can be reached from there.</summary>
+    private static Vec2? RoadOf(GameWorld w, string? faction, Vec2 access)
+    {
+        if (faction is null || w.Diplomacy.Get(faction) is not { } f) return null;
+        var at = w.RoadEnd(WorldMapRules.NearestToPlayer(w, f).Position);
+        return w.Nav.IsGround(at) && w.Nav.RegionOf(at) == w.Nav.RegionOf(access) ? at : null;
     }
 
     /// <summary>The walkable map-edge cell in the post's area closest to it.</summary>
@@ -130,7 +142,10 @@ public sealed class CaravanSystem : ISimulationSystem
                 var record = Exchange(w, caravan);
                 w.LastTrade = record;
                 if (caravan.Faction is { } id && w.Diplomacy.Get(id) is { } partner && (record.Sold.Count > 0 || record.Bought.Count > 0))
+                {
                     DiplomacyRules.ChangeAttitude(partner, w.Defs.Diplomacy.TradeVisitAttitude);
+                    partner.Wealth = Math.Max(0, partner.Wealth + record.CoinsSpent - record.CoinsEarned); // the coins stay with the faction
+                }
                 c.Events.Publish(new CaravanTraded(caravan.Id, record));
                 caravan.Phase = CaravanPhase.Trading;
                 caravan.Timer = w.Defs.Trade.StaySeconds;

@@ -16,7 +16,7 @@ namespace Settlement.Simulation.Systems;
 /// warrior lost is the faction's strength lost;</item>
 /// <item>reinforcements fight the attackers, and the attackers strike back;</item>
 /// <item>the rest walk: an envoy hands its request or offer over at the settlement, an army hits the enemy
-/// faction's camp, then everyone goes home.</item>
+/// faction's town beyond the map, then everyone goes home.</item>
 /// </list>
 /// </summary>
 public sealed class PartySystem : ISimulationSystem
@@ -201,9 +201,9 @@ public sealed class PartySystem : ISimulationSystem
     {
         // An army turns towards the enemy's army when it comes within the intercept radius (the two
         // roads may run far apart and the armies would pass each other unseen), otherwise it marches
-        // on the enemy's camp. The radius keeps it from chasing an army across the whole map.
+        // off the map by the road to the enemy. The radius keeps it from chasing an army across the whole map.
         PartyKind.Army when p.Target is { } t && EnemyArmy(w, p, t) is { } foe => foe.Position,
-        PartyKind.Army when p.Target is { } t && w.Diplomacy.Get(t) is { } target => PartyRules.Camp(w, target),
+        PartyKind.Army when p.Target is { } t && w.Diplomacy.Get(t) is { } target => target.Home,
         PartyKind.Army => p.Home,
         _ => w.SettlementHeart(),
     };
@@ -234,11 +234,8 @@ public sealed class PartySystem : ISimulationSystem
             case PartyKind.Envoy when f is not null:
                 Deliver(c, p, f);
                 break;
-            case PartyKind.Army when p.Target is { } t && w.Diplomacy.Get(t) is { } target && PartyRules.AtWar(w, p.Faction, t):
-                var loss = p.Members.Count * d.CampAttackPerWarrior;
-                target.Strength = Math.Max(0, target.Strength - loss);
-                w.Log(LogEntry.Battle, $"Загін «{DiplomacyRules.Name(w, p.Faction)}» дійшов до табору «{DiplomacyRules.Name(w, t)}» і розорив його " +
-                                $"(сила −{loss:0}).", new EventPlace(p.Position));
+            case PartyKind.Army when f is not null && p.Target is { } t && w.Diplomacy.Get(t) is { } target && PartyRules.AtWar(w, p.Faction, t):
+                DiplomacySystem.LogStrike(w, f, target, p.Members.Count);
                 c.Events.Publish(new DiplomacyChanged());
                 break;
         }
@@ -255,7 +252,7 @@ public sealed class PartySystem : ISimulationSystem
             request.Id = w.Diplomacy.NextId++;
             request.Until = w.Day + d.RequestDays;
             w.Diplomacy.Requests.Add(request);
-            w.Log(LogEntry.Diplomacy, DiplomacyRules.RequestText(w, request), DiplomacyRules.CampPlace(w, f.Id));
+            w.Log(LogEntry.Diplomacy, DiplomacyRules.RequestText(w, request), DiplomacyRules.RoadPlace(w, f.Id));
             c.Events.Publish(new RequestReceived(request.Id));
             c.Events.Publish(new DiplomacyChanged());
         }
@@ -264,7 +261,7 @@ public sealed class PartySystem : ISimulationSystem
             offer.Id = w.Diplomacy.NextId++;
             offer.Until = w.Day + d.OfferDays;
             w.Diplomacy.Offers.Add(offer);
-            w.Log(LogEntry.Diplomacy, DiplomacyRules.OfferText(w, offer), DiplomacyRules.CampPlace(w, f.Id));
+            w.Log(LogEntry.Diplomacy, DiplomacyRules.OfferText(w, offer), DiplomacyRules.RoadPlace(w, f.Id));
             c.Events.Publish(new OfferReceived(offer.Id));
             c.Events.Publish(new DiplomacyChanged());
         }

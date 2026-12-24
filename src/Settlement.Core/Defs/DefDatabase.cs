@@ -740,8 +740,15 @@ public sealed partial class DefDatabase
             || d.CampAttackPerWarrior < 0 || d.WarExhaustedBelow is < 0 or >= 1 || d.ReinforcementShare is < 0 or > 1 || d.MaxReinforcement < 0
             || d.ReinforcementCooldownDays < 0 || d.PartyMaxDays < 1 || d.ArmyInterceptRadius < 0)
             errors.Add("diplomacy: party settings out of range (radii, armyEveryDays, maxArmy, partyMaxDays positive; shares within 0..1)");
-        if (d.OutpostSize <= 0 || d.OutpostInset < d.OutpostSize / 2)
-            errors.Add("diplomacy: outpostSize must be positive and outpostInset at least half of it");
+        var m = d.World;
+        if (m.Margin < 0 || m.Width <= 2 * m.Margin || m.Height <= 2 * m.Margin || m.LeaguesPerDay <= 0 || m.CapitalNear <= 0 || m.CapitalFar < m.CapitalNear
+            || m.CapitalFar > 1 || m.TownSpacing <= 0 || m.TownRadius < m.TownSpacing || m.PlayerSpacing < 0 || m.CapitalShare is <= 0 or > 1 || m.PassDistance < 0)
+            errors.Add("diplomacy: world map settings out of range");
+        if (d.PactShare is < 0 or > 1 || d.PactHelpShare is < 0 or > 1 || d.BoldRatio <= 0 || d.CautiousRatio < d.BoldRatio || d.FearRatio < 0 || d.StrengthPerSettler < 0)
+            errors.Add("diplomacy: pact shares must be within 0..1 and 0 < boldRatio <= cautiousRatio");
+        if (d.UpkeepPerStrength < 0 || d.CoinsPerStrength < 0 || d.SpendPerDay is < 0 or > 1 || d.PoorFactor <= 0 || d.PoorFactor > 1 || d.RichFactor < 1
+            || d.PlunderPerWarrior is < 0 or > 1 || d.TownLossPerWarrior is < 0 or > 1 || d.MaxGrowthFactor < 1)
+            errors.Add("diplomacy: treasury settings out of range (0 < poorFactor <= 1 <= richFactor)");
         if (d.GiftValuePerPoint <= 0 || d.MaxGiftAttitude <= 0 || d.StrengthPerWarrior <= 0 || d.MaxWarBand <= 0 || d.StrengthPerKill < 0
             || d.PeaceTributePerStrength < 0 || d.GrowthPerDay < 0 || d.WealthPerPersonPerDay < 0 || d.RelationNoisePerDay < 0)
             errors.Add("diplomacy: giftValuePerPoint, maxGiftAttitude, strengthPerWarrior and maxWarBand must be positive, the rest not negative");
@@ -757,7 +764,6 @@ public sealed partial class DefDatabase
 
         CheckUniqueIds(d.Factions.Select(f => f.Id), "faction", errors);
         var factionIds = d.Factions.Select(f => f.Id).ToHashSet();
-        string[] sides = ["north", "east", "south", "west"];
         foreach (var f in d.Factions)
         {
             var owner = $"faction '{f.Id}'";
@@ -767,7 +773,7 @@ public sealed partial class DefDatabase
             if (!Attitude(f.BaseAttitude)) errors.Add($"{owner}: baseAttitude outside -100..100");
             if (f.Aggression is < 0 or > 1 || f.MilitaryShare is <= 0 or > 1) errors.Add($"{owner}: aggression must be 0..1, militaryShare 0..1 and positive");
             if (f.Population <= 0 || f.Wealth < 0) errors.Add($"{owner}: population must be positive, wealth not negative");
-            if (!sides.Contains(f.Side)) errors.Add($"{owner}: side must be north, east, south or west");
+            if (f.Towns.Any(t => t.Length == 0) || f.Towns.Append(f.Settlement).Distinct().Count() != f.Towns.Count + 1) errors.Add($"{owner}: towns need different names");
             foreach (var w in f.Wants)
                 if (!s.Resources.Any(r => r.Id == w && r.Price > 0)) errors.Add($"{owner}: wanted '{w}' must be a known resource with a price");
             foreach (var (res, n) in f.Goods)

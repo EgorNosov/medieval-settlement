@@ -39,11 +39,28 @@ public sealed record DiplomacySettings
     public double AidAttitudeCost { get; init; } = 10;
     public Dictionary<string, int> AidGoods { get; init; } = [];
 
-    // ----- Outposts (stage 8) -----
-    /// <summary>Side of a faction's square camp on its map edge, metres; nothing may be built on it.</summary>
-    public double OutpostSize { get; init; } = 14;
-    /// <summary>Distance of the camp's centre from the map edge, metres (at least half its size).</summary>
-    public double OutpostInset { get; init; } = 12;
+    /// <summary>The map of the wider world (factions stage Ф1).</summary>
+    public WorldMapSettings World { get; init; } = new();
+
+    // ----- Weighing strength before a war (factions stage Ф1) -----
+    /// <summary>Two factions on at least these terms stand by each other: each counts part of the other's strength as its own.</summary>
+    public double PactFrom { get; init; } = 40;
+    /// <summary>Share of a friend's strength that counts when a war is weighed.</summary>
+    public double PactShare { get; init; } = 0.5;
+    /// <summary>Share of its strength a friend sends to the attacked side when a war breaks out.</summary>
+    public double PactHelpShare { get; init; } = 0.3;
+    /// <summary>How much worse a friend of the attacked side thinks of the attacker.</summary>
+    public double PactAnger { get; init; } = -15;
+    /// <summary>
+    /// A faction starts a war only when its power is at least this many times the other side's: the first
+    /// number for a wholly unaggressive one, the second for the most aggressive, in between by aggression.
+    /// </summary>
+    public double CautiousRatio { get; init; } = 1.3;
+    public double BoldRatio { get; init; } = 0.8;
+    /// <summary>At war with the player, a faction weaker than this share of the player's power asks for peace.</summary>
+    public double FearRatio { get; init; } = 0.5;
+    /// <summary>What an ordinary settler of the player counts for (a soldier counts as strengthPerWarrior).</summary>
+    public double StrengthPerSettler { get; init; } = 0.5;
 
     // ----- Parties on the map (stage 8): envoys, armies, reinforcements -----
     /// <summary>An envoy hands over its message within this distance of the settlement's heart, metres.</summary>
@@ -61,7 +78,7 @@ public sealed record DiplomacySettings
     /// <summary>Share of the faction's strength that marches out; at most maxArmy warriors.</summary>
     public double ArmyShare { get; init; } = 0.6;
     public int MaxArmy { get; init; } = 8;
-    /// <summary>Strength the enemy faction loses per warrior that reaches its camp.</summary>
+    /// <summary>Strength the enemy faction loses per warrior that reaches its town.</summary>
     public double CampAttackPerWarrior { get; init; } = 3;
     /// <summary>A war between factions ends when one side's strength falls below this share of its peacetime strength.</summary>
     public double WarExhaustedBelow { get; init; } = 0.35;
@@ -93,6 +110,21 @@ public sealed record DiplomacySettings
     /// <summary>Supporting a side in a conflict between factions: attitude of that side and of its enemy.</summary>
     public double SupportAttitude { get; init; } = 15;
     public double OpposeAttitude { get; init; } = -15;
+
+    // ----- Treasury (factions stage Ф1) -----
+    /// <summary>Coins a day to keep one point of strength, and to raise a new one.</summary>
+    public double UpkeepPerStrength { get; init; } = 0.4;
+    public double CoinsPerStrength { get; init; } = 2;
+    /// <summary>Share of the treasury the towns spend on themselves each day.</summary>
+    public double SpendPerDay { get; init; } = 0.03;
+    /// <summary>A treasury against the starting one makes the army and the caravans smaller or bigger, within these bounds.</summary>
+    public double PoorFactor { get; init; } = 0.7;
+    public double RichFactor { get; init; } = 1.3;
+    /// <summary>Per warrior who reaches an enemy town: share of the treasury carried off, share of the town's people lost.</summary>
+    public double PlunderPerWarrior { get; init; } = 0.02;
+    public double TownLossPerWarrior { get; init; } = 0.01;
+    /// <summary>Towns grow slower the nearer the faction is to this many times its starting people.</summary>
+    public double MaxGrowthFactor { get; init; } = 3;
 
     // ----- War with the player -----
     /// <summary>Days between the war bands a faction at war sends.</summary>
@@ -131,11 +163,32 @@ public sealed record DiplomacySettings
     public List<FactionDef> Factions { get; init; } = [];
 }
 
+/// <summary>The map of the wider world; distances in leagues, the player's settlement in the middle.</summary>
+public sealed record WorldMapSettings
+{
+    public double Width { get; init; } = 100;
+    public double Height { get; init; } = 80;
+    /// <summary>No town lies closer to the map's edge.</summary>
+    public double Margin { get; init; } = 5;
+    public double LeaguesPerDay { get; init; } = 14;
+    /// <summary>How far capitals lie from the player: shares of the way to the map's edge.</summary>
+    public double CapitalNear { get; init; } = 0.6;
+    public double CapitalFar { get; init; } = 1;
+    /// <summary>Towns lie this far from their capital at most, and this far from each other and from the player at least.</summary>
+    public double TownRadius { get; init; } = 18;
+    public double TownSpacing { get; init; } = 7;
+    public double PlayerSpacing { get; init; } = 12;
+    /// <summary>Share of a faction's people living in its capital.</summary>
+    public double CapitalShare { get; init; } = 0.5;
+    /// <summary>A road that runs this close to the player's settlement crosses the local map.</summary>
+    public double PassDistance { get; init; } = 10;
+}
+
 public sealed record FactionDef
 {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
-    /// <summary>Name of the settlement shown on the map.</summary>
+    /// <summary>Name of its capital.</summary>
     public string Settlement { get; init; } = "";
     public string Description { get; init; } = "";
     public string Race { get; init; } = "";
@@ -151,8 +204,8 @@ public sealed record FactionDef
     public List<string> Wants { get; init; } = [];
     /// <summary>Goods its caravans bring (resource → units); empty = the common list in trade.json.</summary>
     public Dictionary<string, int> Goods { get; init; } = [];
-    /// <summary>Where its settlement lies: map edge "north", "east", "south" or "west".</summary>
-    public string Side { get; init; } = "north";
+    /// <summary>Names of its towns besides the capital (<see cref="Settlement"/>).</summary>
+    public List<string> Towns { get; init; } = [];
     /// <summary>Starting relations with other factions (−100..100); missing = 0.</summary>
     public Dictionary<string, double> Relations { get; init; } = [];
 }

@@ -75,10 +75,10 @@ public class DiplomacyTests
             Diplomacy = set.Diplomacy with
             {
                 WarEnemy = "dragon",
-                Factions = [.. set.Diplomacy.Factions.Select((f, i) => i == 0 ? f with { Side = "up", Race = "elf", Wants = ["gold"], Relations = new() { ["nobody"] = 5 } } : f)],
+                Factions = [.. set.Diplomacy.Factions.Select((f, i) => i == 0 ? f with { Towns = [f.Settlement], Race = "elf", Wants = ["gold"], Relations = new() { ["nobody"] = 5 } } : f)],
             },
         }));
-        foreach (var part in new[] { "warEnemy 'dragon'", "side must be", "unknown race 'elf'", "wanted 'gold'", "unknown faction 'nobody'" })
+        foreach (var part in new[] { "warEnemy 'dragon'", "towns need different names", "unknown race 'elf'", "wanted 'gold'", "unknown faction 'nobody'" })
             Assert.Contains(ex.Errors, e => e.Contains(part));
     }
 
@@ -109,6 +109,7 @@ public class DiplomacyTests
         var (x, y) = (F(w, "chornogor"), F(w, "lisovyky"));
         x.AtWarWith = y.Id; y.AtWarWith = x.Id;
         x.WarUntil = y.WarUntil = 1000;
+        x.LastArmyDay = y.LastArmyDay = 1000; // no armies: the war itself
         var (sx, sy) = (x.Strength, y.Strength);
         LiveDays(w, 5);
         var loss = Math.Pow(1 - w.Defs.Diplomacy.FactionWarLossPerDay, 5);
@@ -236,7 +237,7 @@ public class DiplomacyTests
         Assert.False(declared[0].ByPlayer);
         Assert.Equal(Stance.War, chornogor.Stance);
 
-        f.RunUntil(() => raids.Count > 0, w.Defs.Calendar.SecondsPerDay * (d.WarFirstRaidDays + 1));
+        f.RunUntil(() => raids.Count > 0, w.Defs.Calendar.SecondsPerDay * (d.WarFirstRaidDays + 5));
         var raid = w.Raids.Single();
         Assert.Equal("chornogor", raid.Faction);
         Assert.Equal(d.WarEnemy, raid.Enemy);
@@ -384,37 +385,6 @@ public class DiplomacyTests
         Assert.Equal(TestData.Defs.Factions.First(x => x.Id == "lypova").BaseAttitude, F(migrated.World, "lypova").Attitude);
         Assert.False(F(migrated.World, "lypova").TradeAgreement);
         Assert.Empty(migrated.World.Diplomacy.Offers);
-    }
-
-    [Fact]
-    public void FactionOutpostsStandOnTheirEdgesAndBlockBuilding()
-    {
-        var sim = new GameSimulation(TestData.Defs, 777);
-        var w = sim.World;
-        var d = TestData.Defs.Diplomacy;
-        Assert.Equal(w.Diplomacy.Factions.Select(f => f.Id).Order(StringComparer.Ordinal), w.Outposts.Keys);
-        foreach (var f in w.Diplomacy.Factions)
-        {
-            var camp = w.Outposts[f.Id];
-            Assert.Equal(d.OutpostSize, camp.Width);
-            Assert.All(camp.Corners(), c => Assert.True(w.Map.InWorldBounds(c)));
-            Assert.True(camp.Center.DistanceTo(f.Home) <= d.OutpostInset + 1e-9, $"{f.Id}: camp {camp.Center}, home {f.Home}");
-            Assert.Equal(f.Id, w.FindOutpostAt(camp.Center));
-            Assert.Equal(PlacementError.FactionOutpost, w.CheckBuildingPlacement("storehouse", camp.Center, 0) switch
-            {
-                PlacementError.BlockedTerrain or PlacementError.BlockedByResource => PlacementError.FactionOutpost, // terrain is checked first
-                var e => e,
-            });
-        }
-        Assert.Null(w.FindOutpostAt(w.Map.StartPosition));
-        // The starting camp is clear of every outpost.
-        Assert.All(w.Buildings, b => Assert.DoesNotContain(w.Outposts.Values, o => o.Intersects(b.Footprint)));
-
-        // On flat ground the camp is what stops a building or a road.
-        var flat = TestData.FlatWorld(TestData.Defs, 60);
-        var at = flat.Outposts.Values.First().Center;
-        Assert.Equal(PlacementError.FactionOutpost, flat.CheckBuildingPlacement("storehouse", at, 0));
-        Assert.Equal(PlacementError.FactionOutpost, flat.CheckRoadPlacement("dirt_road", at, at + new Settlement.Core.Geometry.Vec2(6, 0)));
     }
 
     /// <summary>Rewrites a save as format 1 would have it: no diplomacy, no faction fields.</summary>

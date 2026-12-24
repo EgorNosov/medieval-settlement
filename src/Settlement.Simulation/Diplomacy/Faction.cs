@@ -12,7 +12,7 @@ public enum Stance { Peace, War }
 public sealed class Faction
 {
     public string Id { get; set; } = "";
-    /// <summary>Where its people come from and go back to (a map-edge point on its side).</summary>
+    /// <summary>Where its people enter the local map and leave it: the map-edge point on the way to its capital.</summary>
     public Vec2 Home { get; set; }
     /// <summary>−100 (hatred) … 100 (friendship).</summary>
     public double Attitude { get; set; }
@@ -21,7 +21,13 @@ public sealed class Faction
     public long StanceSince { get; set; }
     public bool TradeAgreement { get; set; }
     public bool Alliance { get; set; }
-    public double Population { get; set; }
+    /// <summary>Its towns on the world map, the capital first; never empty while the faction lives.</summary>
+    public List<Town> Towns { get; set; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Town Capital => Towns.FirstOrDefault(t => t.Capital) ?? Towns[0];
+    /// <summary>The people of all its towns.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double Population => Towns.Sum(t => t.Population);
     /// <summary>Fighting strength (warriors' worth); peacetime level is population × militaryShare.</summary>
     public double Strength { get; set; }
     public double Wealth { get; set; }
@@ -35,6 +41,39 @@ public sealed class Faction
     /// <summary>Days its last army (against another faction) and its last reinforcement set out.</summary>
     public long LastArmyDay { get; set; } = -1000;
     public long LastReinforcementDay { get; set; } = -1000;
+    /// <summary>Day its last caravan came.</summary>
+    public long LastCaravanDay { get; set; }
+}
+
+/// <summary>A town on the world map.</summary>
+public sealed class Town
+{
+    public string Name { get; set; } = "";
+    public bool Capital { get; set; }
+    /// <summary>Leagues from the world map's corner.</summary>
+    public Vec2 Position { get; set; }
+    public double Population { get; set; }
+}
+
+/// <summary>
+/// People of a faction on the road beyond the local map: an envoy to the player, or an army marching on
+/// another faction's town. Armies whose road runs by the settlement enter the local map as a <see cref="Party"/>.
+/// </summary>
+public sealed class Journey
+{
+    public string Faction { get; set; } = "";
+    public PartyKind Kind { get; set; }
+    public int Count { get; set; }
+    /// <summary>For an army: the faction it marches on.</summary>
+    public string? Target { get; set; }
+    public Vec2 From { get; set; }
+    public Vec2 To { get; set; }
+    public long StartDay { get; set; }
+    public long ArrivesDay { get; set; }
+    /// <summary>It ends at the player's settlement: the people then walk onto the local map.</summary>
+    public bool ToPlayer { get; set; }
+    public DiplomaticRequest? Request { get; set; }
+    public DiplomaticOffer? Offer { get; set; }
 }
 
 public enum RequestKind
@@ -80,6 +119,10 @@ public sealed class DiplomacyState
     /// <summary>Factions' parties on the map (stage 8).</summary>
     public List<Party> Parties { get; set; } = [];
     public int NextPartyId { get; set; } = 1;
+    /// <summary>Factions' people on the roads of the wider world.</summary>
+    public List<Journey> Journeys { get; set; } = [];
+    /// <summary>Factions of the game data left out when this game was started.</summary>
+    public List<string> Absent { get; set; } = [];
     /// <summary>Last day the daily diplomacy step ran.</summary>
     public long LastDay { get; set; } = -1;
 

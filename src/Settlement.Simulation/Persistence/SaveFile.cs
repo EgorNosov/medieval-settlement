@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 10;
+    public const int FormatVersion = 11;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -145,6 +145,16 @@ public static class SaveFile
                 break;
             case 9:
                 // v10 records the difficulty; games before the choice were of the default one (the loader sees to it).
+                break;
+            case 10:
+                // v11 (factions Ф1) puts factions' towns on a world map. A v10 faction had only the number
+                // of its people: it goes into one nameless town, and the loader spreads it over the real ones.
+                if (root["World"]?["Diplomacy"]?["Factions"] is JsonArray factions)
+                    foreach (var f in factions.OfType<JsonObject>())
+                    {
+                        f["Towns"] = new JsonArray(new JsonObject { ["Name"] = "", ["Population"] = f["Population"]?.GetValue<double>() ?? 0 });
+                        f.Remove("Population");
+                    }
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

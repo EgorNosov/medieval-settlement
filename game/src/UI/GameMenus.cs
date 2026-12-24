@@ -14,10 +14,10 @@ namespace Settlement.Game.UI;
 /// </summary>
 public partial class GameMenus : CanvasLayer
 {
-    public enum Screen { None, Main, Game, Save, Load, Settings }
+    public enum Screen { None, Main, Game, Save, Load, Settings, Factions }
 
     private Control _root = null!;
-    private Control _main = null!;
+    private Control _factions = null!, _main = null!;
     private Control _game = null!;
     private Control _slots = null!;
     private Control _settings = null!;
@@ -37,7 +37,7 @@ public partial class GameMenus : CanvasLayer
     private Label _difficultyInfo = null!, _gameInfo = null!;
 
     /// <summary>Seed (null = random), creative mode, the founders' race and the difficulty.</summary>
-    public event Action<ulong?, bool, string?, string?>? NewGameRequested;
+    public event Action<ulong?, bool, string?, string?, IReadOnlyList<string>>? NewGameRequested;
     public event Action<string>? LoadRequested;
     public event Action<string>? SaveRequested;
     public event Action? ResumeRequested;
@@ -59,6 +59,8 @@ public partial class GameMenus : CanvasLayer
     /// <summary>The difficulty of the next new game (null before <see cref="Bind"/>).</summary>
     public string? ChosenDifficulty => _difficulties.Count > 0 ? _difficulties[_difficulty].Id : null;
     public Label DifficultyInfo => _difficultyInfo;
+    /// <summary>The factions of the next new game.</summary>
+    public FactionPicker Factions { get; } = new() { Name = "Factions" };
     /// <summary>What kind of game is being played, in the game menu.</summary>
     public Label GameInfo => _gameInfo;
 
@@ -98,11 +100,21 @@ public partial class GameMenus : CanvasLayer
         _difficultyInfo = new Label { Name = "DifficultyInfo", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(560, 0) };
         _difficultyInfo.AddThemeFontSizeOverride("font_size", 13);
         main.AddChild(_difficultyInfo);
-        AddButton(main, "menu:new", "Нова гра", () => NewGameRequested?.Invoke(ParseSeed(), false, ChosenRace, ChosenDifficulty));
-        AddButton(main, "menu:creative", "Творчість (вільне будівництво)", () => NewGameRequested?.Invoke(ParseSeed(), true, ChosenRace, ChosenDifficulty));
+        AddButton(main, "menu:factions", "Фракції", () => Show(Screen.Factions));
+        AddButton(main, "menu:new", "Нова гра", () => NewGameRequested?.Invoke(ParseSeed(), false, ChosenRace, ChosenDifficulty, Factions.Chosen));
+        AddButton(main, "menu:creative", "Творчість (вільне будівництво)", () => NewGameRequested?.Invoke(ParseSeed(), true, ChosenRace, ChosenDifficulty, Factions.Chosen));
         AddButton(main, "menu:load", "Завантажити", () => Show(Screen.Load));
         AddButton(main, "menu:settings", "Налаштування", () => Show(Screen.Settings));
         AddButton(main, "menu:quit", "Вихід", () => GetTree().Quit());
+
+        // ----- Factions of the next game -----
+        var factions = Panel("FactionChoice", out _factions);
+        var factionsTitle = new Label { Text = "Фракції нового світу", HorizontalAlignment = HorizontalAlignment.Center };
+        factionsTitle.AddThemeFontSizeOverride("font_size", 24);
+        factions.AddChild(factionsTitle);
+        factions.AddChild(Factions);
+        Factions.Changed += () => Buttons["menu:factions"].Text = $"Фракції: {Factions.Summary}";
+        AddButton(factions, "factions:back", "Назад", () => Show(Screen.Main));
 
         // ----- Game menu -----
         var game = Panel("GameMenu", out _game);
@@ -140,7 +152,7 @@ public partial class GameMenus : CanvasLayer
 
     /// <summary>Where slot lists come from, and the current preferences.</summary>
     public void Bind(Func<IReadOnlyList<SlotInfo>> listSlots, GameSettings prefs, Func<long, string> dayText, IReadOnlyList<RaceDef> races, string startRace,
-        IReadOnlyList<DifficultyDef> difficulties, string startDifficulty)
+        IReadOnlyList<DifficultyDef> difficulties, string startDifficulty, IReadOnlyList<FactionDef> factions)
     {
         _listSlots = listSlots;
         _settingsScreen.Bind(prefs);
@@ -152,6 +164,7 @@ public partial class GameMenus : CanvasLayer
         ChooseRace(start);
         _difficulties = difficulties;
         ChooseDifficulty(Math.Max(0, difficulties.ToList().FindIndex(d => d.Id == startDifficulty)));
+        Factions.Bind(factions, Buttons);
     }
 
     /// <summary>Selects the difficulty by index (wrapping), and shows what it means.</summary>
@@ -184,6 +197,7 @@ public partial class GameMenus : CanvasLayer
         _root.Visible = screen != Screen.None;
         _main.Visible = screen == Screen.Main;
         _game.Visible = screen == Screen.Game;
+        _factions.Visible = screen == Screen.Factions;
         _slots.Visible = screen is Screen.Save or Screen.Load;
         _settings.Visible = screen == Screen.Settings;
         if (screen is Screen.Save or Screen.Load) FillSlots(screen == Screen.Save);

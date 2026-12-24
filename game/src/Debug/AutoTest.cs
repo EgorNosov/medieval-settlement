@@ -99,6 +99,17 @@ public partial class AutoTest : Node
         }
         Check("difficulty button cycles through every level and back", _main.Menus.ChosenDifficulty == _main.Defs.DefaultDifficulty.Id
             && levelTexts.Count == _main.Defs.Difficulties.Count, $"{_main.Menus.ChosenDifficulty}, {levelTexts.Count} descriptions");
+        // Which factions live in the new world: all, unless some are switched off.
+        var allFactions = _main.Defs.Factions.Count;
+        await ClickButton("menu:factions");
+        var skipped = _main.Defs.Factions[^1].Id;
+        await ClickButton("faction:" + skipped);
+        await Shot("00a_factions");
+        Check("a faction can be left out of the new world", _main.Menus.Factions.Chosen.Count == allFactions - 1 && !_main.Menus.Factions.Chosen.Contains(skipped)
+            && _main.Menus.Buttons["menu:factions"].Text.Contains($"{allFactions - 1} з {allFactions}"), _main.Menus.Buttons["menu:factions"].Text);
+        await ClickButton("faction:" + skipped);
+        await ClickButton("factions:back");
+        Check("all factions are in by default", _main.Menus.Factions.Chosen.Count == allFactions && _main.Menus.Buttons["menu:factions"].Text.Contains("усі"));
         await Shot("00_main_menu");
         await ClickButton("menu:new");
         await Frames(5);
@@ -1287,36 +1298,14 @@ public partial class AutoTest : Node
         var d = world.Defs.Diplomacy;
         string Name(Faction f) => world.Defs.Factions.First(x => x.Id == f.Id).Name;
 
-        Check("faction camps stand by their map edges", factions.Count == world.Defs.Factions.Count && factions.Count > 1
-            && factions.All(f => _main.WorldView.FactionMarkers.TryGetValue(f.Id, out var m) && m.Position == Units.ToScreen(world.Outposts[f.Id].Center)
-                && world.Outposts[f.Id].Center.DistanceTo(f.Home) <= d.OutpostInset + 1e-6));
-
-        // A click on a camp opens that faction; nothing can be built on it.
-        await CancelTool();
-        var camp = world.Outposts[factions[1].Id].Center;
-        _main.Camera.CenterOn(Units.ToScreen(camp));
-        await Frames(2);
-        await ClickWorld(camp);
-        await Frames(5);
-        Check("click on a faction camp opens its diplomacy", hud.DiplomacyPanel.Visible && hud.SelectedFaction == factions[1]
-            && hud.DiplomacyBody.Text.Contains(Name(factions[1])), hud.SelectedFaction?.Id ?? "none");
-        await Shot("37_faction_camp");
-        await ClickButton("dip:prev");
-        await ClickButton("diplomacy");
-        var buildingsBefore = world.BuildingCount;
-        await ClickButton("build:house");
-        await ClickWorld(camp);
-        await Step();
-        Check("no building on a faction camp", world.BuildingCount == buildingsBefore
-            && world.CheckBuildingPlacement("house", camp, 0) != Settlement.Simulation.World.PlacementError.None);
-        await CancelTool();
-        _main.Camera.CenterOn(Units.ToScreen(_s));
-        await Frames(2);
+        // Factions stage Ф1: they live in towns of the wider world, not on the local map.
+        Check("every faction has a capital and towns on the world map", factions.Count == world.Defs.Factions.Count && factions.Count > 1
+            && factions.All(f => f.Towns.Count(t => t.Capital) == 1 && f.Towns.Count > 1 && f.Towns.All(t => WorldMapRules.DaysToPlayer(world, t) >= 1)));
 
         await ClickButton("diplomacy");
         await Frames(15);
         Check("diplomacy panel shows the first faction", hud.DiplomacyPanel.Visible && hud.SelectedFaction == factions[0]
-            && hud.DiplomacyBody.Text.Contains(Name(factions[0])), hud.DiplomacyBody.Text);
+            && hud.DiplomacyBody.Text.Contains(Name(factions[0])) && factions[0].Towns.All(t => hud.DiplomacyBody.Text.Contains(t.Name)), hud.DiplomacyBody.Text);
         await ClickButton("dip:next");
         await Frames(5);
         Check("next faction", hud.SelectedFaction == factions[1] && hud.DiplomacyBody.Text.Contains(Name(factions[1])));
@@ -1356,13 +1345,14 @@ public partial class AutoTest : Node
 
         // War on the second faction: its banner turns red, its war band comes.
         var foe = factions[1];
+        foe.Strength = Math.Max(foe.Strength, 200); // sure enough of itself to attack whatever we have
         await ClickButton("dip:next");
         await ClickButton("dip:war");
         await Step();
         await Frames(15);
-        Check("war declared", foe.Stance == Stance.War && _main.WorldView.FactionMarkers[foe.Id].AtWar && hud.DiplomacyBody.Text.Contains("ВІЙНА"));
+        Check("war declared", foe.Stance == Stance.War && hud.DiplomacyBody.Text.Contains("ВІЙНА"));
         world.ThreatsEnabled = true;
-        var band = await StepUntil(() => world.Raids.Any(r => r.Faction == foe.Id), (int)(world.Defs.Calendar.SecondsPerDay * 10 * (d.WarFirstRaidDays + 1)));
+        var band = await StepUntil(() => world.Raids.Any(r => r.Faction == foe.Id), (int)(world.Defs.Calendar.SecondsPerDay * 10 * (d.WarFirstRaidDays + 5)));
         await Frames(15);
         var warrior = world.Defs.Enemy(d.WarEnemy).Name;
         Check("the enemy's war band arrives", band && hud.AlertLabel.Text.Contains(warrior), hud.AlertLabel.Text);
@@ -1371,6 +1361,7 @@ public partial class AutoTest : Node
             && x.Tint(Settlement.Presentation.People.TintKey.Faction) == Settlement.Presentation.Colour.Rgb.Parse(world.Defs.Factions.First(f => f.Id == foe.Id).Color)), $"{warParty.Count} of {foe.Id}");
         await Shot("35_war_band");
 
+        foe.Strength = DiplomacyRules.PeacetimeStrength(world, foe);
         var tribute = DiplomacyRules.PeaceTribute(world, foe);
         var coins = world.StockTotal(world.Defs.Trade.Currency);
         await ClickButton("dip:peace");
@@ -1461,9 +1452,14 @@ public partial class AutoTest : Node
         a.Strength = Math.Max(a.Strength, DiplomacyRules.PeacetimeStrength(world, a));
         b.Strength = Math.Max(b.Strength, DiplomacyRules.PeacetimeStrength(world, b));
         var strength0 = a.Strength + b.Strength;
+        // Whether their road crosses our land depends on the world map: here both armies are sent across it.
+        world.Diplomacy.Journeys.RemoveAll(j => j.Kind == PartyKind.Army);
+        a.LastArmyDay = b.LastArmyDay = world.Day;
+        foreach (var (from, to) in new[] { (a, b), (b, a) })
+            world.Diplomacy.Journeys.Add(new Journey { Faction = from.Id, Target = to.Id, Kind = PartyKind.Army, Count = 4, ToPlayer = true, StartDay = world.Day, ArrivesDay = world.Day + 1 });
         var marched = await StepUntil(() => parties.Any(p => p.Kind == PartyKind.Army && p.Faction == a.Id && p.Target == b.Id)
             && parties.Any(p => p.Kind == PartyKind.Army && p.Faction == b.Id && p.Target == a.Id), day * 2);
-        Check("both factions send armies", marched, string.Join(", ", parties.Select(p => $"{p.Faction} {p.Kind}")));
+        Check("armies on the road come onto the map", marched, string.Join(", ", parties.Select(p => $"{p.Faction} {p.Kind}")));
         var marchTrace = string.Join("; ", parties.Select(p => $"#{p.Id} {p.Faction} {p.Kind} {p.Phase} -> {p.Target} at {p.Position} x{p.Members.Count}"));
         var fought = await StepUntil(() => world.EventLog.Any(e => e.Text.StartsWith("Бій на карті")), day * 3);
         var army = parties.FirstOrDefault(p => p.Kind == PartyKind.Army);
@@ -2185,6 +2181,9 @@ public partial class AutoTest : Node
         await Frames(15);
         Check("a pinned building stays beside the selected one", hud.Pinned.Visible && hud.Pinned.Building == shed && hud.InfoPanel.Visible && _main.Tools.Selected == store.Id
             && hud.Pinned.Info!.Title == world.Defs.Building("woodshed").Name && hud.InfoTitle.Text == world.Defs.Building(store.DefId).Name);
+        // With the feed full too, the pinned panel ends above it (it overlapped on a small screen).
+        for (var i = 0; i < Settlement.Presentation.Interface.InterfaceLook.Default.FeedLines; i++) hud.Feed.Feed.Add($"test{i}", $"Довга перевірна звістка номер {i + 1}, яка не влазить в один рядок стрічки повідомлень");
+        await Frames(5);
         await Shot("12b_pinned");
         await ClickButton("pin:show");
         await Frames(15);
@@ -2498,7 +2497,8 @@ public partial class AutoTest : Node
         var marks = view.FarMarks.Warnings;
         Check("from afar near warnings gather into one", view.Far && marks.Sum(m => m.Count) == warned && marks.Count <= warned
             && world.Buildings.All(b => view.GetBuildingView(b.Id)!.Warning == ""), $"{warned} warnings in {marks.Count} marks");
-        Check("names of the camps stand over the woods", view.FarMarks.Names.Select(n => n.Text).Order().SequenceEqual(world.Diplomacy.Factions.Select(f => view.GetFactionMarker(f.Id)!.Caption).Order()));
+        Check("from afar the ways to the capitals are named", view.FarMarks.Names.Count == world.Diplomacy.Factions.Count
+            && world.Diplomacy.Factions.All(f => view.FarMarks.Names.Any(n => n.Text.StartsWith(f.Capital.Name))));
         await Shot("12e_far");
         cam.Zoom = Vector2.One;
         await Frames(4);

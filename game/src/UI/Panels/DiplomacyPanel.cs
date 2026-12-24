@@ -131,7 +131,7 @@ public sealed partial class DiplomacyPanel : SidePanel
         }
         var def = w.Defs.Factions.First(x => x.Id == f.Id);
         var text = new StringBuilder();
-        text.AppendLine($"{def.Name} ({_factionIndex + 1}/{w.Diplomacy.Factions.Count}) — поселення {def.Settlement}");
+        text.AppendLine($"{def.Name} ({_factionIndex + 1}/{w.Diplomacy.Factions.Count}) — столиця {f.Capital.Name}");
         text.AppendLine(def.Description);
         text.AppendLine($"Ставлення: {f.Attitude:0} ({AttitudeWord(f.Attitude)})   " +
                         (f.Stance == Stance.War ? $"ВІЙНА з дня {f.StanceSince + 1}" : "мир"));
@@ -140,6 +140,7 @@ public sealed partial class DiplomacyPanel : SidePanel
         if (f.Alliance) treaties.Add("союз");
         text.AppendLine("Договори: " + (treaties.Count > 0 ? string.Join(", ", treaties) : "немає"));
         text.AppendLine($"Населення {f.Population:0} · військо {f.Strength:0} · скарбниця {f.Wealth:0}");
+        text.AppendLine("Міста: " + string.Join(", ", f.Towns.Select(t => $"{t.Name} {t.Population:0} ({WorldMapRules.DaysToPlayer(w, t)} дн. дороги)")));
         text.AppendLine("Хоче: " + string.Join(", ", def.Wants.Select(r => w.Defs.Resource(r).Name)));
         var parties = w.Diplomacy.Parties.Where(p => p.Faction == f.Id).ToList();
         text.AppendLine(parties.Count == 0 ? "На карті: нікого"
@@ -147,6 +148,15 @@ public sealed partial class DiplomacyPanel : SidePanel
         if (f.AtWarWith is { } foeId) text.AppendLine($"Воює з: {Names.Faction(World, foeId)}");
         text.AppendLine("Стосунки: " + string.Join(", ", f.Relations.Select(kv => $"{Names.Faction(World, kv.Key)} {kv.Value:0}")) +
                         (f.AtWarWith is { } enemy ? $" — воює з «{Names.Faction(World, enemy)}»" : ""));
+        // Whom it would gladly fight, but does not dare: the other side is too strong with its friends.
+        var feared = w.Diplomacy.Factions.Where(o => o != f && f.AtWarWith is null && def.Aggression > 0 && f.Relations.GetValueOrDefault(o.Id) <= d.WarBelow
+                && !DiplomacyRules.DaresToAttack(w, f, o))
+            .Select(o => string.Join(" + ", DiplomacyRules.Friends(w, o, f).Select(x => x.Id).Prepend(o.Id).Select(id => Names.Faction(World, id)))).ToList();
+        if (feared.Count > 0) text.AppendLine("Не наважується напасти на: " + string.Join(", ", feared));
+        if (f.Stance == Stance.Peace && f.Attitude <= d.WarBelow && def.Aggression > 0 && !DiplomacyRules.DaresToAttack(w, f, null))
+            text.AppendLine("Ненавидить вас, але боїться вашої сили.");
+        var friends = DiplomacyRules.Friends(w, f, null).Select(x => Names.Faction(World, x.Id)).ToList();
+        if (friends.Count > 0) text.AppendLine("Стоїть за нею: " + string.Join(", ", friends));
         if (GiftResource is { } gift)
         {
             var name = gift == w.Defs.Trade.Currency ? "Монети" : w.Defs.Resource(gift).Name;

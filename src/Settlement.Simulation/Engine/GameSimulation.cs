@@ -22,9 +22,10 @@ public sealed class GameSimulation
     /// <param name="applyStart">Place the starting buildings, goods and settlers from start.json.</param>
     /// <param name="creative">Creative mode (GDD §13): free, instant building, infinite resources, no threats.</param>
     /// <param name="race">Race of the founders (races.json); null = start.json's.</param>
+    /// <param name="factions">Factions of diplomacy.json in this game; null = all.</param>
     public GameSimulation(DefDatabase defs, ulong seed, GameClock? clock = null, bool applyStart = true, bool creative = false, string? race = null,
-        string? difficulty = null)
-        : this(Chosen(new GameWorld(defs, MapGenerator.Generate(defs, seed), seed), race, difficulty), clock, applyStart)
+        string? difficulty = null, IReadOnlyCollection<string>? factions = null)
+        : this(Chosen(new GameWorld(defs, MapGenerator.Generate(defs, seed), seed, factions), race, difficulty), clock, applyStart)
     {
         if (!creative) return;
         World.Creative.Enabled = true;

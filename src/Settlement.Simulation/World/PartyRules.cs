@@ -22,22 +22,10 @@ public static class PartyRules
     public static double Speed(GameWorld w, string faction) =>
         w.Defs.Population.WalkSpeed * Unit(w).Speed * (RaceOf(w, faction)?.SpeedMultiplier ?? 1) * w.WalkSpeedFactor;
 
-    /// <summary>
-    /// Where the faction's people set out from and come back to: its camp when the settlement can be
-    /// reached from there, else its map-edge home.
-    /// </summary>
-    public static Vec2 Camp(GameWorld w, Faction f)
-    {
-        if (!w.Outposts.TryGetValue(f.Id, out var camp)) return f.Home;
-        var region = w.Nav.RegionOf(w.Map.StartPosition);
-        var at = camp.Center;
-        return w.Map.InWorldBounds(at) && w.Nav.IsGround(at) && (region < 0 || w.Nav.RegionOf(at) == region) ? at : f.Home;
-    }
-
-    /// <summary>Sends a party of <paramref name="count"/> people out of the faction's camp.</summary>
+    /// <summary>Sends a party of <paramref name="count"/> people onto the local map, by the road from the faction's capital.</summary>
     public static Party Spawn(GameWorld w, Faction f, PartyKind kind, int count, string? target = null)
     {
-        var home = Camp(w, f);
+        var home = f.Home;
         var hp = MaxHp(w, f.Id);
         var party = new Party
         {

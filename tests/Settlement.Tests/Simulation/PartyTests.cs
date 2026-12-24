@@ -45,7 +45,7 @@ public class PartyTests
         var envoy = PartyRules.Spawn(w, lypova, PartyKind.Envoy, 1);
         envoy.Request = new DiplomaticRequest { Faction = lypova.Id, Kind = RequestKind.Goods, Resource = "bread", Amount = 10 };
         var start = envoy.Position;
-        Assert.Equal(PartyRules.Camp(w, lypova), start);
+        Assert.Equal(lypova.Home, start);
 
         f.Run(5);
         Assert.Empty(w.Diplomacy.Requests);
@@ -70,9 +70,9 @@ public class PartyTests
         MakeWar(w, "lypova", "chornogor");
         var envoy = PartyRules.Spawn(w, F(w, "lypova"), PartyKind.Envoy, 1);
         envoy.Offer = new DiplomaticOffer { Faction = "lypova", Kind = OfferKind.TradeAgreement };
-        // An enemy army stands in its way, at the settlement.
+        // An enemy army stands in its way, not far from where it comes onto the map.
         var army = PartyRules.Spawn(w, F(w, "chornogor"), PartyKind.Army, 4, "lypova");
-        army.Position = army.PreviousPosition = w.SettlementHeart();
+        army.Position = army.PreviousPosition = envoy.Position + (w.SettlementHeart() - envoy.Position).Normalized() * 12;
         var battles = Collect<FactionBattle>(f);
 
         f.RunUntil(() => battles.Count > 0, 600);
@@ -139,7 +139,7 @@ public class PartyTests
         MakeWar(w, "lypova", "chornogor");
         var a = PartyRules.Spawn(w, F(w, "lypova"), PartyKind.Army, 4, "chornogor");
         var b = PartyRules.Spawn(w, F(w, "chornogor"), PartyKind.Army, 4, "lypova");
-        var camp = PartyRules.Camp(w, F(w, "chornogor"));
+        var camp = F(w, "chornogor").Home;
         Assert.True(a.Position.DistanceTo(b.Position) > d.ArmyInterceptRadius, "the camps are farther apart than the radius");
         b.Position = b.PreviousPosition = a.Position + (b.Position - a.Position).Normalized() * (d.ArmyInterceptRadius + 10);
         f.Run(1);
@@ -156,7 +156,7 @@ public class PartyTests
     }
 
     [Fact]
-    public void AnArmyReachingTheEnemyCampWearsItDown()
+    public void AnArmyThatCrossedTheMapReachesTheEnemyTownAndWearsItDown()
     {
         var f = Quiet();
         var w = f.World;
@@ -192,8 +192,8 @@ public class PartyTests
         MakeWar(w, "lypova", "chornogor");
         f.RunUntil(() => w.Day >= 1, 400);
         f.Run(5);
-        Assert.Contains(w.Diplomacy.Parties, p => p.Faction == "lypova" && p.Kind == PartyKind.Army && p.Target == "chornogor");
-        Assert.Contains(w.Diplomacy.Parties, p => p.Faction == "chornogor" && p.Kind == PartyKind.Army && p.Target == "lypova");
+        Assert.Contains(w.Diplomacy.Journeys, p => p.Faction == "lypova" && p.Kind == PartyKind.Army && p.Target == "chornogor");
+        Assert.Contains(w.Diplomacy.Journeys, p => p.Faction == "chornogor" && p.Kind == PartyKind.Army && p.Target == "lypova");
     }
 
     [Fact]

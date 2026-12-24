@@ -7,7 +7,7 @@ public enum PartyKind
 {
     /// <summary>Brings a request or an offer to the settlement and goes home.</summary>
     Envoy,
-    /// <summary>Marches on the camp of a faction its own faction is at war with.</summary>
+    /// <summary>Marches through on the way to a town of a faction its own faction is at war with.</summary>
     Army,
     /// <summary>An ally's warriors coming to help against an attack on the settlement.</summary>
     Reinforcement,
@@ -33,11 +33,11 @@ public sealed class Party
     public string Faction { get; set; } = "";
     public PartyKind Kind { get; set; }
     public PartyPhase Phase { get; set; }
-    /// <summary>For an army: the faction whose camp it marches on.</summary>
+    /// <summary>For an army: the faction whose town it marches on.</summary>
     public string? Target { get; set; }
     public Vec2 Position { get; set; }
     public Vec2 PreviousPosition { get; set; }
-    /// <summary>Its own faction's camp, where it came from and goes back to.</summary>
+    /// <summary>The map edge where it came from and goes back to.</summary>
     public Vec2 Home { get; set; }
     public List<Vec2>? Path { get; set; }
     public int PathIndex { get; set; }

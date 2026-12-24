@@ -57,8 +57,6 @@ public partial class WorldView : Node2D
     private Node2D _settlerLayer = null!;
     private Node2D _caravanLayer = null!;
     private Node2D _enemyLayer = null!;
-    private Node2D _factionLayer = null!;
-    private readonly Dictionary<string, FactionMarkerView> _factionMarkers = new();
     private Atmosphere _atmosphere = null!;
     private LightPoolsView _lightPools = null!;
     private SmokeView _smoke = null!;
@@ -119,7 +117,6 @@ public partial class WorldView : Node2D
         return share < 0.5f ? bad.Lerp(middling, share * 2) : middling.Lerp(good, share * 2 - 1);
     }
 
-    public FactionMarkerView? GetFactionMarker(string id) => _factionMarkers.GetValueOrDefault(id);
 
     /// <summary>The whole ground small, for the map in the corner.</summary>
     public Texture2D Overview() => _terrain.Overview(_sim.World.Defs, new Color(0.16f, 0.36f, 0.55f));
@@ -133,7 +130,6 @@ public partial class WorldView : Node2D
     public int CaravanViewCount => _caravans.Count;
     public int EnemyViewCount => _enemies.Count;
     /// <summary>Faction banners on the map edge (faction id → view).</summary>
-    public IReadOnlyDictionary<string, FactionMarkerView> FactionMarkers => _factionMarkers;
     /// <summary>Settler discs currently drawn (hidden and garrisoned settlers are not).</summary>
     public int VisibleSettlerCount { get; private set; }
     public TerrainView Terrain => _terrain;
@@ -200,8 +196,7 @@ public partial class WorldView : Node2D
         _settlerLayer = new Node2D { Name = "Settlers", YSortEnabled = true };
         _caravanLayer = new Node2D { Name = "Caravans", YSortEnabled = true };
         _enemyLayer = new Node2D { Name = "Enemies", YSortEnabled = true };
-        _factionLayer = new Node2D { Name = "Factions", YSortEnabled = true };
-        foreach (var layer in new[] { _factionLayer, _buildingLayer, _settlerLayer, _caravanLayer, _enemyLayer }) _objects.AddChild(layer);
+        foreach (var layer in new[] { _buildingLayer, _settlerLayer, _caravanLayer, _enemyLayer }) _objects.AddChild(layer);
         AddChild(_objects);
         _smoke = new SmokeView { Name = "Smoke" };
         AddChild(_smoke);
@@ -286,18 +281,6 @@ public partial class WorldView : Node2D
         UpdateFloraObstacles();
         foreach (var s in sim.World.Settlers) AddSettler(s);
         foreach (var c in sim.World.Caravans) AddCaravan(c);
-        foreach (var v in _factionMarkers.Values) v.QueueFree();
-        _factionMarkers.Clear();
-        foreach (var f in sim.World.Diplomacy.Factions)
-        {
-            var def = sim.World.Defs.Factions.First(x => x.Id == f.Id);
-            var camp = sim.World.Outposts[f.Id];
-            var marker = FactionMarkerView.Create(Units.ParseColour(def.Color), def.Settlement, (float)camp.Width);
-            marker.Name = "Faction_" + f.Id;
-            marker.Position = Units.ToScreen(camp.Center);
-            _factionLayer.AddChild(marker);
-            _factionMarkers[f.Id] = marker;
-        }
 
         // Roads are cobbled near buildings: building changes re-pave them too.
         _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Threats.LightningStruck>(e =>
@@ -378,8 +361,6 @@ public partial class WorldView : Node2D
 
         SyncEnemies(world, alpha);
         SyncParties(world, alpha);
-        foreach (var f in world.Diplomacy.Factions)
-            if (_factionMarkers.TryGetValue(f.Id, out var marker)) marker.SetWar(f.Stance == Settlement.Simulation.Diplomacy.Stance.War);
 
         // Windmill sails turn with game time and the wind: still on pause, faster when the game runs faster.
         var gameTime = (_sim.Clock.CurrentTick + _sim.Clock.Alpha) * _sim.Clock.TickDuration;
@@ -445,8 +426,9 @@ public partial class WorldView : Node2D
 
         _farMarks.Show(_warningsAt, Far ? [.. world.Enemies.Select(e => Units.Iso.Project(e.Position))] : [], zoomNow, _visuals.Interface.ClusterPixels);
         foreach (var party in _parties.Values) party.Far = Far;
-        foreach (var marker in _factionMarkers.Values) marker.Far = Far;
-        _farMarks.ShowNames(Far ? [.. _factionMarkers.Values.Select(m => (new Vec2(m.Position.X, m.Position.Y), m.Caption, m.CaptionColour))] : [], zoomNow);
+        // From afar: which way each faction's road leads, at the map's edge, and how many days it takes.
+        _farMarks.ShowNames(Far ? [.. world.Diplomacy.Factions.Select(f => (Units.Iso.Project(f.Home),
+            $"{f.Capital.Name} · {WorldMapRules.DaysToPlayer(world, f.Capital)} дн.", Units.ParseColour(world.Defs.Factions.First(d => d.Id == f.Id).Color).Lightened(0.35f)))] : [], zoomNow);
 
         // A ruin being cleared shows how far the builders have got (stage R9e).
         foreach (var r in world.Ruins)

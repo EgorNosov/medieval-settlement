@@ -68,7 +68,6 @@ public partial class ToolController : Node2D
     /// <summary>The camera should turn to a place (world metres).</summary>
     public event Action<Vec2>? LookAtRequested;
     /// <summary>A faction's camp was clicked in select mode (faction id).</summary>
-    public event Action<string>? OutpostClicked;
     /// <summary>A squad was ordered against a party of a faction at peace: the player must confirm the war (squad, party).</summary>
     public event Action<int, int>? PartyAttackRequested;
 
@@ -232,11 +231,6 @@ public partial class ToolController : Node2D
                 else if ((_worldView.SettlerAtCanvas(GetViewport().GetCanvasTransform().AffineInverse() * screen) ?? _worldView.SettlerAt(world)) is { } settler)
                     SelectSettler(settler);
                 else if (BuildingAtScreen(screen) is { } hit) Select(hit.Id);
-                else if (_sim.World.FindOutpostAt(world) is { } faction)
-                {
-                    Select(null);
-                    OutpostClicked?.Invoke(faction);
-                }
                 else Select(null);
                 break;
             }

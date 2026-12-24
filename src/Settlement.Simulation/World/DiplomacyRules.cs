@@ -21,6 +21,68 @@ public static class DiplomacyRules
     /// <summary>Strength the faction keeps in peacetime.</summary>
     public static double PeacetimeStrength(GameWorld w, Faction f) => f.Population * Def(w, f).MilitaryShare;
 
+    /// <summary>How full the treasury is against the starting one: scales the army it keeps and the goods it sends.</summary>
+    public static double WealthFactor(GameWorld w, Faction f)
+    {
+        var d = w.Defs.Diplomacy;
+        var start = Def(w, f).Wealth;
+        return start <= 0 ? 1 : Math.Clamp(f.Wealth / start, d.PoorFactor, d.RichFactor);
+    }
+
+    // ----- Weighing strength (factions stage Ф1) -----
+
+    /// <summary>Factions that stand by this one against <paramref name="against"/> (null = the player): good friends, free of wars, who are not friends of the other side too.</summary>
+    public static IEnumerable<Faction> Friends(GameWorld w, Faction f, Faction? against)
+    {
+        var from = w.Defs.Diplomacy.PactFrom;
+        return w.Diplomacy.Factions.Where(o => o != f && o != against && o.AtWarWith is null
+            && f.Relations.GetValueOrDefault(o.Id) >= from
+            && (against is null ? !o.Alliance : o.Relations.GetValueOrDefault(against.Id) < from));
+    }
+
+    /// <summary>The faction's strength together with what its friends would bring; the player stands by an ally with all they have.</summary>
+    public static double Power(GameWorld w, Faction f, Faction? against) =>
+        f.Strength + Friends(w, f, against).Sum(o => o.Strength) * w.Defs.Diplomacy.PactShare
+        + (against is not null && f.Alliance ? PlayerOwnPower(w) : 0);
+
+    private static double PlayerOwnPower(GameWorld w)
+    {
+        var d = w.Defs.Diplomacy;
+        return w.Settlers.Sum(s => s.IsSoldier ? d.StrengthPerWarrior : d.StrengthPerSettler);
+    }
+
+    /// <summary>The settlement's own power and its allies'.</summary>
+    public static double PlayerPower(GameWorld w, Faction? against = null) =>
+        PlayerOwnPower(w) + w.Diplomacy.Factions.Where(o => o != against && o is { Alliance: true, Stance: Stance.Peace }).Sum(o => o.Strength) * w.Defs.Diplomacy.PactShare;
+
+    /// <summary>Whether power <paramref name="own"/> is enough for this faction to start a war against <paramref name="theirs"/>: the bolder, the less it needs.</summary>
+    public static bool Dares(GameWorld w, Faction f, double own, double theirs)
+    {
+        var d = w.Defs.Diplomacy;
+        return own >= theirs * (d.CautiousRatio + (d.BoldRatio - d.CautiousRatio) * Def(w, f).Aggression);
+    }
+
+    /// <summary>Whether the faction is sure enough of itself to attack another one, or the player (null).</summary>
+    public static bool DaresToAttack(GameWorld w, Faction f, Faction? enemy) =>
+        Dares(w, f, Power(w, f, enemy), enemy is null ? PlayerPower(w, f) : Power(w, enemy, f));
+
+    /// <summary>
+    /// Counts the blow of warriors who reached an enemy town (the one nearest to their own capital):
+    /// strength and people lost, part of the treasury carried off. Returns the strength taken and the town.
+    /// </summary>
+    public static (double Loss, Town Town) Strike(GameWorld w, Faction attacker, Faction target, int warriors)
+    {
+        var d = w.Defs.Diplomacy;
+        var town = WorldMapRules.NearestTown(target, attacker.Capital.Position);
+        var loss = warriors * d.CampAttackPerWarrior;
+        target.Strength = Math.Max(0, target.Strength - loss);
+        town.Population *= 1 - Math.Min(1, warriors * d.TownLossPerWarrior);
+        var plunder = target.Wealth * Math.Min(1, warriors * d.PlunderPerWarrior);
+        target.Wealth -= plunder;
+        attacker.Wealth += plunder;
+        return (loss, town);
+    }
+
     /// <summary>Coins asked for peace: more for a strong enemy.</summary>
     public static int PeaceTribute(GameWorld w, Faction f) =>
         (int)Math.Ceiling(f.Strength * w.Defs.Diplomacy.PeaceTributePerStrength);
@@ -57,6 +119,7 @@ public static class DiplomacyRules
         f.LastWarRaidDay = -1;
         w.Diplomacy.Requests.RemoveAll(r => r.Faction == f.Id);
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id);
+        w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.Kind == PartyKind.Envoy);
         if (byPlayer)
         {
             // Friends of the victim take offence, its enemies are pleased.
@@ -65,7 +128,7 @@ public static class DiplomacyRules
         }
         w.Log(LogEntry.Diplomacy, byPlayer
             ? $"Ви оголосили війну: {Def(w, f).Name}."
-            : $"{Def(w, f).Name} оголошує вам війну!", CampPlace(w, f.Id), bad: true, major: true);
+            : $"{Def(w, f).Name} оголошує вам війну!", RoadPlace(w, f.Id), bad: true, major: true);
     }
 
     public static void MakePeace(GameWorld w, Faction f)
@@ -74,11 +137,11 @@ public static class DiplomacyRules
         f.StanceSince = w.Day;
         f.Attitude = Math.Max(f.Attitude, w.Defs.Diplomacy.PeaceAttitude);
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id && o.Kind == OfferKind.Peace);
-        w.Log(LogEntry.Diplomacy, $"Укладено мир: {Def(w, f).Name}.", CampPlace(w, f.Id), major: true);
+        w.Log(LogEntry.Diplomacy, $"Укладено мир: {Def(w, f).Name}.", RoadPlace(w, f.Id), major: true);
     }
 
-    /// <summary>A faction's camp as the place of an event.</summary>
-    public static EventPlace? CampPlace(GameWorld w, string faction) => w.Outposts.TryGetValue(faction, out var camp) ? new EventPlace(camp.Center) : null;
+    /// <summary>Where the faction's road leaves the local map, as the place of an event.</summary>
+    public static EventPlace? RoadPlace(GameWorld w, string faction) => w.Diplomacy.Get(faction) is { } f ? new EventPlace(f.Home) : null;
 
     /// <summary>Journal line for a request handed over by an envoy.</summary>
     public static string RequestText(GameWorld w, DiplomaticRequest r) => r.Kind == RequestKind.Support
@@ -95,7 +158,8 @@ public static class DiplomacyRules
 
     /// <summary>Whether an envoy of the faction is on its way with a message.</summary>
     public static bool EnvoyUnderway(GameWorld w, string faction) =>
-        w.Diplomacy.Parties.Any(p => p.Faction == faction && p.Kind == PartyKind.Envoy && (p.Request is not null || p.Offer is not null));
+        w.Diplomacy.Parties.Any(p => p.Faction == faction && p.Kind == PartyKind.Envoy && (p.Request is not null || p.Offer is not null))
+        || w.Diplomacy.Journeys.Any(j => j.Faction == faction && j.Kind == PartyKind.Envoy);
 
     /// <summary>
     /// Race of the next newcomer: usually the player's own; with <c>foreignMigrantChance</c> one of the

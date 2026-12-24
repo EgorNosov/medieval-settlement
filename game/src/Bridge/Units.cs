@@ -50,7 +50,6 @@ public static class Units
         PlacementError.BlockedTerrain => "Непридатна місцевість (вода, ліс або гори)",
         PlacementError.OverlapsBuilding => "Перетинається з іншою будівлею",
         PlacementError.OverlapsRoad => "Перетинається з дорогою",
-        PlacementError.FactionOutpost => "Тут табір іншої фракції",
         PlacementError.OverlapsRuin => "Тут руїна — спершу розчистіть її або відновіть будівлю",
         PlacementError.TooShort => "Дорога надто коротка",
         PlacementError.TooLong => maxRoadLength > 0 ? $"Дорога надто довга (макс. {maxRoadLength:0} м)" : "Дорога надто довга",
