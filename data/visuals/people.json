@@ -196,6 +196,7 @@
     "shield": { "kind": "shield", "tint": "faction", "params": { "radius": 0.28 } },
     "banner": { "kind": "banner", "tint": "faction", "params": { "length": 1.9 } },
     "staff": { "kind": "staff", "params": { "length": 1.0 } },
+    "club": { "kind": "club", "params": { "length": 0.62 } },
     "book": { "kind": "book", "color": "#6a3a2a" },
     "bucket": { "kind": "bucket" },
     "basket": { "kind": "basket" },
@@ -230,6 +231,20 @@
     "levy": { "weapon": "spear" },
     "archer": { "helmet": "helmet", "over": "tabard", "weapon": "bow" },
     "heavy_infantry": { "helmet": "helmet", "over": "mail", "weapon": "sword", "shield": "shield" }
+  },
+  // Enemies that are people, by enemy id of threats.json (beasts and monsters have no entry here).
+  // race: left out = the race and colours of the faction that sent them; colors: of the clothes, one
+  // per person; gear: sets that the members of a band take in turn (helmet and over may be any
+  // clothes of the race). All of them fight hand to hand, so there are no bows.
+  "enemies": {
+    "bandit": { "race": "human", "appearances": ["masculine", "neutral"], "colors": ["#4a3a30", "#3f4238", "#5a322a", "#3c3a44", "#5a4a34"], "gear": [
+      { "helmet": "hood", "over": "vest", "weapon": "sword" },
+      { "over": "vest", "weapon": "axe" },
+      { "helmet": "hood", "weapon": "spear" },
+      { "helmet": "hood", "over": "vest", "weapon": "club", "shield": "shield" } ] },
+    "warrior": { "colors": ["#5a1f3a"], "gear": [
+      { "helmet": "helmet", "over": "tabard", "weapon": "spear", "shield": "shield" },
+      { "helmet": "helmet", "over": "mail", "weapon": "sword", "shield": "shield" } ] }
   },
   "settlementColor": "#3a5a9a",
   "envoy": "staff",

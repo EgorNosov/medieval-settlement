@@ -16,7 +16,7 @@ internal static class FigureShapes
     private static readonly Rgb Steel = Rgb.Parse("#a9b0b8");
 
     public static readonly IReadOnlySet<string> ToolKinds = new HashSet<string>(StringComparer.Ordinal)
-        { "axe", "pickaxe", "hammer", "sickle", "knife", "spear", "sword", "bow", "shield", "banner", "staff", "book", "bucket", "basket", "seedbag", "ladle" };
+        { "axe", "club", "pickaxe", "hammer", "sickle", "knife", "spear", "sword", "bow", "shield", "banner", "staff", "book", "bucket", "basket", "seedbag", "ladle" };
     public static readonly IReadOnlySet<string> LoadKinds = new HashSet<string>(StringComparer.Ordinal)
         { "sack", "log", "stone", "ore", "bundle", "crate", "firewood", "bread", "coins" };
     public static readonly IReadOnlySet<string> PropKinds = new HashSet<string>(ToolKinds.Concat(LoadKinds), StringComparer.Ordinal);
@@ -497,6 +497,13 @@ internal static class FigureShapes
                 else r.Box(end, perp, 0.07, dir, 0.035, g.Right, 0.035, head);
                 break;
             }
+            case "club":
+                // A rough cudgel, thicker towards the end.
+                if (!Main()) break;
+                r.Capsule(hand - dir * 0.08, hand + dir * (len * 0.45), 0.02, 0.028, tinted ? main : DarkWood);
+                r.Capsule(hand + dir * (len * 0.45), hand + dir * len, 0.03, 0.055, tinted ? main : DarkWood);
+                r.Sphere(hand + dir * (len * 0.8) + perp * 0.05, 0.022, tinted ? main : Wood);
+                break;
             case "sickle":
             {
                 if (Fixed()) r.Capsule(hand - dir * 0.04, hand + dir * 0.12, 0.014, 0.014, Wood);

@@ -1072,6 +1072,7 @@ public partial class AutoTest : Node
         Check("F9 opens the debug panel", hud.DebugPanel.Visible);
         await ClickButton("event:wolves");
         await Step(12);
+        Check("a wolf is no person", world.Enemies.All(e => view.GetEnemyView(e.Id) is { Person: null }));
         Check("wolves come", world.EnemyCount > 0 && view.EnemyViewCount == world.EnemyCount, $"{world.EnemyCount} / views {view.EnemyViewCount}");
         await Frames(15);
         Check("top bar warns of enemies", hud.AlertLabel.Text.Contains("Вовк"), hud.AlertLabel.Text);
@@ -1343,6 +1344,9 @@ public partial class AutoTest : Node
         await Frames(15);
         var warrior = world.Defs.Enemy(d.WarEnemy).Name;
         Check("the enemy's war band arrives", band && hud.AlertLabel.Text.Contains(warrior), hud.AlertLabel.Text);
+        var warParty = world.Enemies.Where(e => world.Raids.Any(r => r.Id == e.Raid && r.Faction == foe.Id)).Select(e => _main.WorldView.GetEnemyView(e.Id)?.Person).ToList();
+        Check("a war band is drawn as people of its faction's race and colour", warParty.Count > 0 && warParty.All(x => x is { Weapon: not null } && x.Race.Id == world.Defs.Factions.First(f => f.Id == foe.Id).Race
+            && x.Tint(Settlement.Presentation.People.TintKey.Faction) == Settlement.Presentation.Colour.Rgb.Parse(world.Defs.Factions.First(f => f.Id == foe.Id).Color)), $"{warParty.Count} of {foe.Id}");
         await Shot("35_war_band");
 
         var tribute = DiplomacyRules.PeaceTribute(world, foe);
@@ -1474,6 +1478,7 @@ public partial class AutoTest : Node
         await ClickButton("event:bandits");
         await TapKey(Key.F9);
         await Step(12);
+        await CheckBandits(world);
         var help = parties.FirstOrDefault(p => p.Faction == ally.Id && p.Kind == PartyKind.Reinforcement);
         Check("the ally sends reinforcements", help is not null && help.Members.Count > 0 && world.EventLog.Any(e => e.Text.Contains("на допомогу")),
             string.Join(", ", parties.Select(p => $"{p.Faction} {p.Kind}")) + $"; raids {string.Join(", ", world.Raids.Select(r => $"{r.EventId} {r.Phase} {r.Members.Count}"))}; " +
@@ -3575,6 +3580,33 @@ public partial class AutoTest : Node
         await Frames(1);
         Input.ParseInputEvent(new InputEventMouseButton { Position = screen, GlobalPosition = screen, ButtonIndex = button, Pressed = false });
         await Frames(3);
+    }
+
+    /// <summary>Bandits are drawn as people: weapons, facing, pose and a click on the figure (stage В1).</summary>
+    private async Task CheckBandits(GameWorld world)
+    {
+        var view = _main.WorldView;
+        var bandits = world.Enemies.Where(e => e.DefId == "bandit").ToList();
+        var drawn = bandits.Select(e => view.GetEnemyView(e.Id)?.Person?.Weapon?.Id).ToList();
+        Check("bandits are drawn as armed people", bandits.Count > 1 && drawn.All(x => x is not null) && drawn.Distinct().Count() > 1, string.Join(", ", drawn));
+        if (bandits.Count == 0) return;
+        await Frames(2);
+        var walking = bandits.Where(Settlement.Presentation.People.EnemyLooks.IsMoving).ToList();
+        var anims = Settlement.Game.View.PeopleSprites.Look.AnimationNames;
+        Check("walking bandits face the way they go", walking.Count > 0 && walking.All(e => view.GetEnemyView(e.Id) is { } v
+            && v.Facing == Settlement.Presentation.People.PersonAnimator.FacingOf(e.Position - e.PreviousPosition, v.Facing) && anims[v.Action.Anim] == "walk"),
+            string.Join(", ", bandits.Select(e => $"{e.Id} {view.GetEnemyView(e.Id)?.Facing} {e.Position - e.PreviousPosition}")));
+        // The one nearest the viewer: nobody of the band stands before it.
+        var one = bandits.OrderByDescending(e => Units.ToScreen(e.Position).Y).First();
+        _main.Camera.CenterOn(Units.ToScreen(one.Position));
+        await Frames(3);
+        var figure = view.GetEnemyView(one.Id)!;
+        var chest = figure.Position - new Vector2(0, figure.FigureHeight * 0.6f);
+        await ClickWorld(Units.ToWorld(chest));
+        await Frames(5);
+        Check("a click on a bandit's figure selects it", _main.Tools.SelectedEnemy == one.Id, $"{_main.Tools.SelectedEnemy}, wanted {one.Id}");
+        await Shot("40_bandits");
+        await CancelTool();
     }
 
     private async Task ClickWorld(Vec2 world, MouseButton button = MouseButton.Left) =>

@@ -39,6 +39,8 @@ public sealed class PeopleAtlas
     public byte[] Rgba { get; }
     public int SpriteCount => _rects.Count;
     public double PaintMilliseconds { get; }
+    /// <summary>Rows of the texture in use (the rest up to <see cref="Height"/> is free).</summary>
+    public int UsedHeight { get; private init; }
 
     public static int BuildIndex(RaceLook race, Appearance a) => race.Index * AppearanceTypes.All.Count + (int)a;
 
@@ -57,7 +59,7 @@ public sealed class PeopleAtlas
     public Vec2 HeadShift(int build, int anim, int frame, Facing f) => _headShift.GetValueOrDefault((build, anim, frame, (int)f));
 
     /// <summary>Props each animation may show: tools of the work rules, every load while carrying, gear while standing, walking and fighting.</summary>
-    internal static Dictionary<int, SortedSet<int>> PropsByAnimation(PeopleLook look)
+    internal static Dictionary<int, SortedSet<int>> PropsByAnimation(PeopleLook look, RaceLook race)
     {
         var map = new Dictionary<int, SortedSet<int>>();
         void Add(string anim, string? prop)
@@ -86,8 +88,14 @@ public sealed class PeopleAtlas
         }
         foreach (var anim in gearAnims)
             foreach (var g in gear) Add(anim, g);
+        // Weapons of enemies that are people: for their race only, and only in the poses that show them.
+        foreach (var e in look.Enemies.Where(e => e.Race is null || e.Race == race.Id))
+            foreach (var g in e.Gear)
+                foreach (var anim in EnemyWeaponAnimations) { Add(anim, g.Weapon); Add(anim, g.Shield); }
         return map;
     }
+
+    private static readonly string[] EnemyWeaponAnimations = ["idle", "walk", "handle", "fight"];
 
     /// <summary>
     /// Poses soldiers and envoys are seen in (standing, walking, carrying, eating, fighting): their
@@ -106,7 +114,7 @@ public sealed class PeopleAtlas
     {
         sun ??= SunLight.Default;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var propsByAnim = PropsByAnimation(look);
+        var propsByRace = look.Races.Select(r => PropsByAnimation(look, r)).ToList();
         var gearAnims = GearAnimations(look);
         var jobs = new List<(RaceLook Race, Appearance Appearance, Facing Facing)>();
         foreach (var race in look.Races)
@@ -119,7 +127,7 @@ public sealed class PeopleAtlas
         Parallel.For(0, jobs.Count, j =>
         {
             var (race, appearance, facing) = jobs[j];
-            (results[j], shifts[j]) = PaintJob(look, iso, sun, race, appearance, facing, propsByAnim, gearAnims);
+            (results[j], shifts[j]) = PaintJob(look, iso, sun, race, appearance, facing, propsByRace[race.Index], gearAnims);
         });
 
         // Shelf packing, tallest first; ties in job order (deterministic).
@@ -153,7 +161,7 @@ public sealed class PeopleAtlas
         }
         var headShift = new Dictionary<(int, int, int, int), Vec2>();
         foreach (var list in shifts) foreach (var (key, shift) in list) headShift[key] = shift;
-        return new PeopleAtlas(AtlasWidth, height, rgba, rects, headShift, clock.Elapsed.TotalMilliseconds);
+        return new PeopleAtlas(AtlasWidth, height, rgba, rects, headShift, clock.Elapsed.TotalMilliseconds) { UsedHeight = cy + shelf + Padding };
     }
 
     /// <summary>Canvas (atlas pixels) big enough for a figure of this build with raised tools and a banner.</summary>

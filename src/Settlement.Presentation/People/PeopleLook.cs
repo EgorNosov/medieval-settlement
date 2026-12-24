@@ -133,6 +133,7 @@ public sealed class PeopleLook
     private readonly Dictionary<string, PropLook> _props;
     private readonly Dictionary<(string Set, string Anim), AnimationLook> _animations;
     private readonly Dictionary<string, SoldierGear> _soldiers;
+    private Dictionary<string, EnemyLook> _enemies = new();
 
     private PeopleLook(int spriteScale, int supersample, IReadOnlyList<RaceLook> races, IReadOnlyList<PropLook> props,
         IReadOnlyList<string> animationNames, Dictionary<(string, string), AnimationLook> animations,
@@ -194,6 +195,10 @@ public sealed class PeopleLook
     public WinterWear Winter { get; private init; } = WinterWear.None;
 
     public PartLook? Part(RaceLook race, string? id) => id is null ? null : race.Parts.FirstOrDefault(p => p.Id == $"{race.Id}.{id}");
+
+    /// <summary>How an enemy that is a person looks; null for beasts and monsters.</summary>
+    public EnemyLook? Enemy(string id) => _enemies.GetValueOrDefault(id);
+    public IEnumerable<EnemyLook> Enemies => _enemies.Values;
 
     /// <summary>Units with their own gear (and "default").</summary>
     public IEnumerable<string> SoldierUnits => _soldiers.Keys;
@@ -390,6 +395,26 @@ public sealed class PeopleLook
                     errors.Add($"{FileName}: soldiers '{unit}' names '{pid}', which is not in gear");
             soldiers[unit] = new SoldierGear(g.Helmet, g.Over, g.Weapon, g.Shield);
         }
+        // ----- Enemies that are people.
+        var enemies = new Dictionary<string, EnemyLook>(StringComparer.Ordinal);
+        foreach (var (id, e) in file.Enemies ?? [])
+        {
+            var where = $"{FileName}: enemy '{id}'";
+            if (defs.Threats.Enemies.All(x => x.Id != id)) errors.Add($"{where} is not in threats.json");
+            var wearers = e.Race is null ? all : all.Where(r => r.Id == e.Race).ToList();
+            if (wearers.Count == 0) errors.Add($"{where}: unknown race '{e.Race}'");
+            if (e.Gear is not { Count: > 0 }) errors.Add($"{where}: needs at least one set of gear");
+            foreach (var g in e.Gear ?? [])
+            {
+                foreach (var pid in new[] { g.Weapon, g.Shield })
+                    if (!KnownProp(pid)) errors.Add($"{where} names unknown prop '{pid}'");
+                foreach (var pid in new[] { g.Helmet, g.Over })
+                    if (pid is not null && wearers.Any(r => r.Parts.All(p => p.Id != $"{r.Id}.{pid}"))) errors.Add($"{where} names unknown clothes '{pid}'");
+            }
+            enemies[id] = new EnemyLook(e.Race, e.Appearances is { Count: > 0 } ? e.Appearances : AppearanceTypes.All,
+                [.. (e.Colors ?? ["#5a4a3a"]).Select(c => Colour(c, where))], [.. (e.Gear ?? []).Select(g => new SoldierGear(g.Helmet, g.Over, g.Weapon, g.Shield))]);
+            if (e.Colors is { Count: 0 }) errors.Add($"{where}: colors must not be empty");
+        }
         if (!KnownProp(file.Envoy)) errors.Add($"{FileName}: envoy names unknown prop '{file.Envoy}'");
         if (!KnownProp(file.Banner)) errors.Add($"{FileName}: banner names unknown prop '{file.Banner}'");
 
@@ -417,6 +442,7 @@ public sealed class PeopleLook
             SettlementColour = settlementColour,
             FigureScale = figureScale,
             Winter = winter,
+            _enemies = enemies,
         };
     }
 
@@ -467,6 +493,7 @@ public sealed class PeopleLook
         public Dictionary<string, string>? Cargo { get; set; }
         public Dictionary<string, GearData>? Soldiers { get; set; }
         public Dictionary<string, PartData>? Gear { get; set; }
+        public Dictionary<string, EnemyData>? Enemies { get; set; }
         public string? Envoy { get; set; }
         public string? Banner { get; set; }
         public string? SettlementColor { get; set; }
@@ -558,6 +585,14 @@ public sealed class PeopleLook
         public bool Inside { get; set; }
         public RoomTask Room { get; set; }
         public string? Seated { get; set; }
+    }
+
+    private sealed class EnemyData
+    {
+        public string? Race { get; set; }
+        public List<Appearance>? Appearances { get; set; }
+        public List<string>? Colors { get; set; }
+        public List<GearData>? Gear { get; set; }
     }
 
     private sealed class GearData

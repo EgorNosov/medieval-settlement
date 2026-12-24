@@ -227,7 +227,7 @@ public partial class ToolController : Node2D
                 // People first, by their drawn figure under the cursor (else the ground point where a
                 // figure stands, for tiny figures far out), even when a building stands in front of
                 // them (a silhouette shows them there); buildings by their whole drawn silhouette.
-                if (_sim.World.FindEnemyAt(world) is { } enemy) SelectEnemy(enemy.Id);
+                if ((_worldView.EnemyAtCanvas(GetViewport().GetCanvasTransform().AffineInverse() * screen) ?? _sim.World.FindEnemyAt(world)?.Id) is { } enemy) SelectEnemy(enemy);
                 else if (PartyRules.FindAt(_sim.World, world) is { } party) SelectParty(party.Id);
                 else if ((_worldView.SettlerAtCanvas(GetViewport().GetCanvasTransform().AffineInverse() * screen) ?? _worldView.SettlerAt(world)) is { } settler)
                     SelectSettler(settler);

@@ -571,6 +571,8 @@ Persistence: Snapshot, SaveFile, SaveStore
     для опалого листя й тоншого снігу під деревами;
   * Атлас рослин (`FloraSprites`) малює листяним деревам і кущам другий, безлистий спрайт (`Bare`) і
     маску RGBA8 (листя, верх, ранг опадання, цвіт); `FigureCover.PlantAlphaAt` враховує листя.
+  * Вороги-люди — `EnemyLooks` (`people.json` `enemies`): вигляд від seed і id ворога, поза й кадр удару зі стану
+    симуляції (`Enemy.Cooldown`, `Stealing`, цілі). Їхня зброя є в атласі лише для їхньої раси й потрібних рухів.
   * Зимовий одяг — `PersonLooks.WearsWinter` / `InWinter` (`people.json` `winter`), лише вигляд.
 * Симуляція (Р7): `ClimateState` — сніговий покрив і лід (значення на початок і кінець дня,
   `SnowAt`/`IceAt` між ними), `ClimateSystem.Cover` (раз на день: сезон + погода з `climate.json`),

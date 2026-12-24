@@ -964,6 +964,22 @@ public partial class Showcase : Node
                 "idle", 0, Facing.SouthEast, At(units.Count + 2, r), look.Prop(look.EnvoyProp)));
         }
         await Shot("people_factions", At(4, 1), 4f, magnify: 2);
+
+        // Enemies that are people (stage В1): every set of gear standing, walking and striking.
+        gallery.Clear();
+        var bandits = look.Enemy("bandit")!;
+        for (var g = 0; g < bandits.Gear.Count; g++)
+        {
+            var who = PeopleSprites.Person("human", bandits.Appearances[g % bandits.Appearances.Count], seed, 4000 + g, bandits.Gear[g], PeopleSprites.ToColor(bandits.Colours[g]));
+            gallery.Add(new(who, "idle", 0, Facing.SouthEast, At(g * 2, 0)));
+            gallery.Add(new(who, "walk", 1, Facing.SouthWest, At(g * 2 + 1, 0)));
+            for (var fr = 0; fr < 2; fr++) gallery.Add(new(who, "fight", fr, Facing.SouthEast, At(g * 2 + fr, 1)));
+        }
+        var warriors = look.Enemy("warrior")!;
+        for (var i = 0; i < 9; i++)
+            gallery.Add(new(PeopleSprites.Person(look.Races[i / 3].Id, appearances[i % 3], seed, 4100 + i, warriors.Gear[i % 2], factionColours[i / 3]), i % 3 == 2 ? "fight" : "idle", 1,
+                Facing.SouthEast, At(i, 2)));
+        await Shot("people_enemies", At(4, 1), 4f, magnify: 2);
         gallery.QueueFree();
         _main.WorldView.Flora.SetLayersVisible(true, true, true);
 

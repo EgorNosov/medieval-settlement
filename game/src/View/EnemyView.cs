@@ -1,9 +1,14 @@
 using Godot;
 using Settlement.Game.Bridge;
+using Settlement.Presentation.People;
 
 namespace Settlement.Game.View;
 
-/// <summary>Placeholder enemy: a disc of the enemy's colour with a red rim, its letter and a health bar.</summary>
+/// <summary>
+/// An enemy: people (bandits, factions' warriors) as figures from the people atlas in the pose of
+/// what they do, with a thin red ring at their feet.
+/// TEMP: beasts and monsters are still a disc with a letter, until stages В2 and В3 give them figures.
+/// </summary>
 public partial class EnemyView : Node2D
 {
     private static readonly Color Rim = new(0.9f, 0.15f, 0.1f);
@@ -17,6 +22,39 @@ public partial class EnemyView : Node2D
     private Color? _loot;
     private bool _selected;
     private Marks? _marks;
+    private PersonLook? _person;
+    private readonly PersonLayer[] _layers = new PersonLayer[PersonDrawList.MaxLayers];
+    private int _layerCount;
+    private PersonAction _action = new(-1, null, null, false);
+    private int _frame = -1;
+    private Facing _facing = Facing.SouthWest;
+    private bool _simplified;
+
+    /// <summary>Metres walked (walking frames).</summary>
+    public double Walked;
+    public Settlement.Core.Geometry.Vec2? LastGround;
+
+    /// <summary>The person drawn; null for a disc.</summary>
+    public PersonLook? Person => _person;
+    public PersonAction Action => _action;
+    public Facing Facing => _facing;
+    public int Frame => _frame;
+    /// <summary>Screen height of what is drawn (pixels at zoom 1).</summary>
+    public float FigureHeight => _person is { } p ? Units.ToPixels(PeopleSprites.Look.HeightOf(p) * Units.Iso.HeightScale) : _radius;
+    /// <summary>Half the width of what is drawn.</summary>
+    public float HalfWidth => _radius;
+
+    public static EnemyView Create(PersonLook person, string name) =>
+        new() { _person = person, _name = name, _radius = Units.ToPixels(PeopleSprites.Look.RadiusOf(person)) * 1.3f };
+
+    /// <summary>Sets the pose of a figure; redraws only when something visible changed.</summary>
+    public void SetPose(PersonAction action, int frame, Facing facing, bool simplified)
+    {
+        if (_person is null || action == _action && frame == _frame && facing == _facing && simplified == _simplified) return;
+        (_action, _frame, _facing, _simplified) = (action, frame, facing, simplified);
+        _layerCount = PersonDrawList.Build(PeopleSprites.Atlas, PeopleSprites.Look, _person, action, frame, facing, _layers, simplified);
+        QueueRedraw();
+    }
 
     /// <summary>Bigger enemies (more hit points) are drawn bigger.</summary>
     public static EnemyView Create(Color colour, string label, string name, double maxHp) =>
@@ -44,6 +82,34 @@ public partial class EnemyView : Node2D
 
     public override void _Draw()
     {
+        if (_person is { } person)
+        {
+            PeopleSprites.Shadow(this, Vector2.Zero, PeopleSprites.Look.RadiusOf(person), 1);
+            DrawRing();
+            PeopleSprites.Draw(this, Vector2.Zero, person, _layers.AsSpan(0, _layerCount), 1);
+        }
+        else DrawDisc();
+
+        if (_marks is null)
+        {
+            _marks = new Marks(DrawMarks);
+            AddChild(_marks);
+        }
+        _marks.QueueRedraw();
+    }
+
+    /// <summary>The red ring under an enemy's feet: tells foe from settler at a glance, by night as well.</summary>
+    private void DrawRing()
+    {
+        var a = PeopleSprites.Ambient;
+        var c = new Color(Rim.R / Mathf.Max(a.R, 0.05f), Rim.G / Mathf.Max(a.G, 0.05f), Rim.B / Mathf.Max(a.B, 0.05f), 0.75f);
+        DrawSetTransform(Vector2.Zero, 0, new Vector2(1, 0.5f));
+        DrawArc(Vector2.Zero, _radius, 0, Mathf.Tau, 24, c, 1.4f, true);
+        DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+    }
+
+    private void DrawDisc()
+    {
         var r = _radius;
         DrawCircle(Vector2.Zero, r, _colour);
         DrawArc(Vector2.Zero, r, 0, Mathf.Tau, 20, Rim, 2f);
@@ -59,13 +125,6 @@ public partial class EnemyView : Node2D
             DrawRect(sack, loot);
             DrawRect(sack, loot.Darkened(0.5f), filled: false, width: 1f);
         }
-
-        if (_marks is null)
-        {
-            _marks = new Marks(DrawMarks);
-            AddChild(_marks);
-        }
-        _marks.QueueRedraw();
     }
 
     /// <summary>Health bar, selection and name: not darkened by the scene light.</summary>
@@ -75,16 +134,18 @@ public partial class EnemyView : Node2D
         var font = ThemeDB.FallbackFont;
         if (_hp < 0.999f)
         {
-            var bar = new Rect2(-r, -r - 6, 2 * r, 3);
+            var bar = new Rect2(-r, _person is null ? -r - 6 : 3, 2 * r, 3);
             m.DrawRect(bar, new Color(0, 0, 0, 0.7f));
             m.DrawRect(bar with { Size = new Vector2(2 * r * Mathf.Clamp(_hp, 0, 1), 3) }, new Color(0.9f, 0.2f, 0.15f));
         }
 
         if (_selected)
         {
+            if (_person is not null) m.DrawSetTransform(Vector2.Zero, 0, new Vector2(1, 0.5f));
             m.DrawArc(Vector2.Zero, r + 3, 0, Mathf.Tau, 24, SelectionColour, 2f);
+            m.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
             var nw = font.GetStringSize(_name, HorizontalAlignment.Left, -1, 12).X;
-            m.DrawString(font, new Vector2(-nw / 2, -r - 10), _name, HorizontalAlignment.Left, -1, 12, Colors.White);
+            m.DrawString(font, new Vector2(-nw / 2, _person is null ? -r - 10 : -FigureHeight - 6), _name, HorizontalAlignment.Left, -1, 12, Colors.White);
         }
     }
 }
