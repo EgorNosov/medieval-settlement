@@ -49,13 +49,16 @@ public static class PersonAnimator
     /// <param name="distance">Metres walked so far (any running total).</param>
     /// <param name="time">Game seconds (stops on pause).</param>
     /// <param name="phase">0..1 per person, so neighbours do not move in step.</param>
-    public static int Frame(AnimationLook anim, bool moving, double distance, double time, double phase)
+    public static int Frame(AnimationLook anim, bool moving, double distance, double time, double phase) =>
+        Frame(anim.FrameCount, anim.Stride, anim.Fps, moving, distance, time, phase);
+
+    /// <summary>The same for any animation of <paramref name="n"/> frames (beasts have their own).</summary>
+    public static int Frame(int n, double stride, double fps, bool moving, double distance, double time, double phase)
     {
-        var n = anim.FrameCount;
         if (n <= 1) return 0;
         double cycles;
-        if (moving && anim.Stride > 0) cycles = distance / anim.Stride;
-        else if (anim.Fps > 0) cycles = time * anim.Fps / n;
+        if (moving && stride > 0) cycles = distance / stride;
+        else if (fps > 0) cycles = time * fps / n;
         else return 0;
         var f = (int)Math.Floor((cycles + phase) * n) % n;
         return f < 0 ? f + n : f;

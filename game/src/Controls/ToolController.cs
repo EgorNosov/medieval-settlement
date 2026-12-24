@@ -363,7 +363,7 @@ public partial class ToolController : Node2D
         StateChanged?.Invoke();
     }
 
-    private void SelectEnemy(int id)
+    public void SelectEnemy(int id)
     {
         ClearSelection();
         SelectedEnemy = id;

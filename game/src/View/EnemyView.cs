@@ -1,13 +1,15 @@
 using Godot;
 using Settlement.Game.Bridge;
+using Settlement.Presentation.Beasts;
 using Settlement.Presentation.People;
 
 namespace Settlement.Game.View;
 
 /// <summary>
 /// An enemy: people (bandits, factions' warriors) as figures from the people atlas in the pose of
-/// what they do, with a thin red ring at their feet.
-/// TEMP: beasts and monsters are still a disc with a letter, until stages В2 and В3 give them figures.
+/// what they do, beasts from the beast
+/// atlas, all with a thin red ring at their feet.
+/// TEMP: monsters (the troll) are still a disc with a letter, until stage В3 gives them a figure.
 /// </summary>
 public partial class EnemyView : Node2D
 {
@@ -23,6 +25,8 @@ public partial class EnemyView : Node2D
     private bool _selected;
     private Marks? _marks;
     private PersonLook? _person;
+    private BeastFigure? _beast;
+    private int _beastAnim = -1;
     private readonly PersonLayer[] _layers = new PersonLayer[PersonDrawList.MaxLayers];
     private int _layerCount;
     private PersonAction _action = new(-1, null, null, false);
@@ -36,16 +40,34 @@ public partial class EnemyView : Node2D
 
     /// <summary>The person drawn; null for a disc.</summary>
     public PersonLook? Person => _person;
+    /// <summary>The beast drawn; null for people and discs.</summary>
+    public BeastFigure? Beast => _beast;
+    public string? BeastAction => _beast is { } b && _beastAnim >= 0 ? b.Look.Animations[_beastAnim].Name : null;
+    /// <summary>The beast's way in eighths of a circle.</summary>
+    public int BeastFacing { get; private set; } = 2;
+    private bool IsDisc => _person is null && _beast is null;
     public PersonAction Action => _action;
     public Facing Facing => _facing;
     public int Frame => _frame;
     /// <summary>Screen height of what is drawn (pixels at zoom 1).</summary>
-    public float FigureHeight => _person is { } p ? Units.ToPixels(PeopleSprites.Look.HeightOf(p) * Units.Iso.HeightScale) : _radius;
+    public float FigureHeight => _person is { } p ? Units.ToPixels(PeopleSprites.Look.HeightOf(p) * Units.Iso.HeightScale)
+        : _beast is { } b ? Units.ToPixels(b.Look.Height * 1.3 * BeastSprites.ScaleOf(b) * Units.Iso.HeightScale) : _radius;
     /// <summary>Half the width of what is drawn.</summary>
     public float HalfWidth => _radius;
 
     public static EnemyView Create(PersonLook person, string name) =>
         new() { _person = person, _name = name, _radius = Units.ToPixels(PeopleSprites.Look.RadiusOf(person)) * 1.3f };
+
+    public static EnemyView Create(BeastFigure beast, string name) =>
+        new() { _beast = beast, _name = name, _radius = Units.ToPixels(beast.Look.Radius * BeastSprites.ScaleOf(beast)) };
+
+    /// <summary>Sets the pose of a beast; redraws only when something visible changed.</summary>
+    public void SetBeastPose(int anim, int frame, int facing)
+    {
+        if (anim == _beastAnim && frame == _frame && facing == BeastFacing) return;
+        (_beastAnim, _frame, BeastFacing) = (anim, frame, facing);
+        QueueRedraw();
+    }
 
     /// <summary>Sets the pose of a figure; redraws only when something visible changed.</summary>
     public void SetPose(PersonAction action, int frame, Facing facing, bool simplified)
@@ -87,6 +109,12 @@ public partial class EnemyView : Node2D
             PeopleSprites.Shadow(this, Vector2.Zero, PeopleSprites.Look.RadiusOf(person), 1);
             DrawRing();
             PeopleSprites.Draw(this, Vector2.Zero, person, _layers.AsSpan(0, _layerCount), 1);
+        }
+        else if (_beast is { } beast)
+        {
+            PeopleSprites.Shadow(this, Vector2.Zero, beast.Look.Radius * BeastSprites.ScaleOf(beast), 1);
+            DrawRing();
+            BeastSprites.Draw(this, Vector2.Zero, beast, _beastAnim, _frame, BeastFacing);
         }
         else DrawDisc();
 
@@ -134,18 +162,18 @@ public partial class EnemyView : Node2D
         var font = ThemeDB.FallbackFont;
         if (_hp < 0.999f)
         {
-            var bar = new Rect2(-r, _person is null ? -r - 6 : 3, 2 * r, 3);
+            var bar = new Rect2(-r, IsDisc ? -r - 6 : 3, 2 * r, 3);
             m.DrawRect(bar, new Color(0, 0, 0, 0.7f));
             m.DrawRect(bar with { Size = new Vector2(2 * r * Mathf.Clamp(_hp, 0, 1), 3) }, new Color(0.9f, 0.2f, 0.15f));
         }
 
         if (_selected)
         {
-            if (_person is not null) m.DrawSetTransform(Vector2.Zero, 0, new Vector2(1, 0.5f));
+            if (!IsDisc) m.DrawSetTransform(Vector2.Zero, 0, new Vector2(1, 0.5f));
             m.DrawArc(Vector2.Zero, r + 3, 0, Mathf.Tau, 24, SelectionColour, 2f);
             m.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
             var nw = font.GetStringSize(_name, HorizontalAlignment.Left, -1, 12).X;
-            m.DrawString(font, new Vector2(-nw / 2, _person is null ? -r - 10 : -FigureHeight - 6), _name, HorizontalAlignment.Left, -1, 12, Colors.White);
+            m.DrawString(font, new Vector2(-nw / 2, IsDisc ? -r - 10 : -FigureHeight - 6), _name, HorizontalAlignment.Left, -1, 12, Colors.White);
         }
     }
 }

@@ -67,6 +67,8 @@ public partial class Main : Node2D
             // People are painted on a worker thread while the menu is up; the first map waits for it.
             View.PeopleSprites.Start(Settlement.Presentation.People.PeopleLook.LoadFromFile(
                 System.IO.Path.Combine(DataPaths.VisualsDirectory(), Settlement.Presentation.People.PeopleLook.FileName), _defs));
+            View.BeastSprites.Start(Settlement.Presentation.Beasts.BeastLooks.LoadFromFile(
+                System.IO.Path.Combine(DataPaths.VisualsDirectory(), Settlement.Presentation.Beasts.BeastLooks.FileName), _defs));
         }
         catch (Exception ex) when (ex is DefValidationException or System.IO.InvalidDataException or System.Text.Json.JsonException)
         {

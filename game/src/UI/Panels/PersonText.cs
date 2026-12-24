@@ -66,7 +66,7 @@ public static class PersonText
             : enemy.TargetBuilding is { } tb ? $"Ціль: {Names.Building(w, tb)}" : "Шукає здобич");
         text.AppendLine($"Атака {w.EnemyAttack(enemy):0}, захист {def.Defense:0}");
         if (enemy.LootResource is { } loot && enemy.LootAmount > 0) text.AppendLine($"Несе: {defs.Resource(loot).Name} × {enemy.LootAmount}");
-        return new PanelInfo(def.Name, text.Tidy(), [Strength(enemy.Hp, w.EnemyMaxHp(enemy))], []);
+        return new PanelInfo(Settlement.Presentation.People.EnemyLooks.NameOf(View.PeopleSprites.Look, w, enemy), text.Tidy(), [Strength(enemy.Hp, w.EnemyMaxHp(enemy))], []);
     }
 
     private static InfoBar Strength(double hp, double max) => InfoBar.Level("Сили", max > 0 ? hp / max : 0, $"{hp:0}/{max:0}");

@@ -40,6 +40,7 @@ public partial class Hud : CanvasLayer
     private MapPanel _map = null!;
     private HistoryReader? _history;
     private AlarmCamera _alarms = null!;
+    private ThreatArrows _arrows = null!;
     private ResourcePanel _resource = null!;
     private StatsPanel _stats = null!;
     private ResearchPanel _research = null!;
@@ -86,6 +87,7 @@ public partial class Hud : CanvasLayer
     public Dictionary<string, Button> Buttons => _shell.Buttons;
 
     // What the automated test reads.
+    public ThreatArrows ThreatArrows => _arrows;
     public Label StatusLabel => _status;
     public PanelContainer TopBar => _top;
     public PanelContainer BuildBar => _build;
@@ -149,6 +151,10 @@ public partial class Hud : CanvasLayer
         _shell.Message += ShowMessage;
         _shell.RefreshRequested += () => _refreshIn = 0;
 
+        // Under the panels: they are never covered by an arrow.
+        _arrows = new ThreatArrows();
+        _arrows.Clicked += at => AlarmRaised?.Invoke(at);
+        AddChild(_arrows);
         _top = Add(new TopBar());
         _top.PanelRequested += key => Toggle(_side[key]);
         _top.ResourceRequested += ShowResource;
@@ -273,6 +279,7 @@ public partial class Hud : CanvasLayer
         if (_shell.Sim is null) return;
         DarkenByNight();
         TellNews(delta);
+        _arrows.Refresh(_shell.Sim.World, _panels.Where(p => p.Visible));
         _refreshIn -= delta;
         if (_refreshIn <= 0)
         {

@@ -979,7 +979,29 @@ public partial class Showcase : Node
         for (var i = 0; i < 9; i++)
             gallery.Add(new(PeopleSprites.Person(look.Races[i / 3].Id, appearances[i % 3], seed, 4100 + i, warriors.Gear[i % 2], factionColours[i / 3]), i % 3 == 2 ? "fight" : "idle", 1,
                 Facing.SouthEast, At(i, 2)));
+        var chief = bandits.Chief!;
+        gallery.Add(new(PeopleSprites.Person("human", bandits.Appearances[0], seed, 4050, chief.Gear, PeopleSprites.ToColor(chief.Colour)) with { HeightScale = chief.Size, WidthScale = chief.Size },
+            "idle", 0, Facing.SouthEast, At(8, 0)));
         await Shot("people_enemies", At(4, 1), 4f, magnify: 2);
+
+        // Wolves (stage В2): eight ways standing, then a run and a bite frame by frame, each in another coat.
+        gallery.Clear();
+        var wolf = BeastSprites.Looks.Beast("wolf")!;
+        var pack = new System.Collections.Generic.List<EnemyView>();
+        void Wolf(string anim, int frame, int facing, int col, int row)
+        {
+            var one = EnemyView.Create(Settlement.Presentation.Beasts.BeastLooks.Figure(wolf, seed, pack.Count) with { Coat = wolf.Coats[pack.Count % wolf.Coats.Count] }, "");
+            one.Position = Units.ToScreen(At(col, row, 2.2, 3.4));
+            one.SetBeastPose(wolf.AnimationIndex(anim), frame, facing);
+            pack.Add(one);
+            gallery.AddChild(one);
+        }
+        for (var f = 0; f < 8; f++) Wolf("idle", f == 0 ? 3 : 0, f, f, 0);
+        for (var f = 0; f < 6; f++) Wolf("run", f, 7, f, 1);
+        for (var f = 0; f < 3; f++) Wolf("bite", f, 0, f, 2);
+        for (var f = 0; f < 4; f++) Wolf("walk", f, 3, f + 4, 2);
+        await Shot("people_wolves", At(4, 1, 2.2, 3.4), 4f, magnify: 2);
+        foreach (var one in pack) one.QueueFree();
         gallery.QueueFree();
         _main.WorldView.Flora.SetLayersVisible(true, true, true);
 

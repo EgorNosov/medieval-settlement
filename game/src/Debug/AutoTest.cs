@@ -1072,7 +1072,9 @@ public partial class AutoTest : Node
         Check("F9 opens the debug panel", hud.DebugPanel.Visible);
         await ClickButton("event:wolves");
         await Step(12);
-        Check("a wolf is no person", world.Enemies.All(e => view.GetEnemyView(e.Id) is { Person: null }));
+        Check("wolves are drawn as beasts", world.Enemies.All(e => view.GetEnemyView(e.Id) is { Person: null, Beast.Look.Id: "wolf", BeastAction: not null } v
+            && (!Settlement.Presentation.People.EnemyLooks.IsMoving(e) || v.BeastAction is "run" or "walk" && v.BeastFacing == Settlement.Presentation.Beasts.BeastLooks.FacingOf(e.Position - e.PreviousPosition, v.BeastFacing))),
+            string.Join(", ", world.Enemies.Select(e => $"{e.Id} {view.GetEnemyView(e.Id)?.BeastAction} {view.GetEnemyView(e.Id)?.BeastFacing}")));
         Check("wolves come", world.EnemyCount > 0 && view.EnemyViewCount == world.EnemyCount, $"{world.EnemyCount} / views {view.EnemyViewCount}");
         await Frames(15);
         Check("top bar warns of enemies", hud.AlertLabel.Text.Contains("Вовк"), hud.AlertLabel.Text);
@@ -1097,6 +1099,26 @@ public partial class AutoTest : Node
         await Frames(15);
         Check("click selects an enemy", _main.Tools.SelectedEnemy == wolf.Id && hud.InfoPanel.Visible && hud.InfoText.Contains("Сили"), hud.InfoText);
         await Shot("21_wolves");
+
+        // ---- An arrow leads to enemies out of sight ----
+        Check("no arrow to enemies in sight", hud.ThreatArrows.Shown.Count == 0, $"{hud.ThreatArrows.Shown.Count}");
+        cam.CenterOn(Bridge.Units.ToScreen(world.Enemies.MaxBy(e => e.Position.DistanceTo(barracks.Position))!.Position is var far && far.X < world.Map.WorldWidth / 2
+            ? new Vec2(world.Map.WorldWidth * 0.95, wolf.Position.Y) : new Vec2(world.Map.WorldWidth * 0.05, wolf.Position.Y)));
+        await Frames(3);
+        Check("an arrow points to enemies out of sight", hud.ThreatArrows.Shown is [{ } arrow] && arrow.Count == world.EnemyCount
+            && Math.Sign(arrow.Direction.X) == Math.Sign(Bridge.Units.ToScreen(wolf.Position).X - cam.GetScreenCenterPosition().X), string.Join("; ", hud.ThreatArrows.Shown));
+        await Shot("21_threat_arrow");
+        if (hud.ThreatArrows.Shown is [{ } lead, ..])
+        {
+            await ClickScreen(GetViewport().GetFinalTransform() * new Vector2((float)lead.At.X, (float)lead.At.Y));
+            var led = world.GetEnemy(lead.Enemy)!;
+            for (var i = 0; i < 200 && (Bridge.Units.ToScreen(led.Position) - cam.GetScreenCenterPosition()).Length() >= 2; i++) await Frames(1);
+            Check("a click on the arrow shows the enemy", (Bridge.Units.ToScreen(led.Position) - cam.GetScreenCenterPosition()).Length() < 60 && hud.ThreatArrows.Shown.Count == 0,
+                $"{Bridge.Units.ToScreen(led.Position)}, camera {cam.GetScreenCenterPosition()}");
+        }
+        Check("the arrow left the wolf selected", _main.Tools.SelectedEnemy == wolf.Id);
+        cam.CenterOn(Bridge.Units.ToScreen(wolf.Position));
+        await Frames(3);
 
         await ClickButton("order_attack");
         await ClickWorld(world.GetEnemy(wolf.Id)?.Position ?? wolf.Position);
@@ -3606,6 +3628,16 @@ public partial class AutoTest : Node
         await Frames(5);
         Check("a click on a bandit's figure selects it", _main.Tools.SelectedEnemy == one.Id, $"{_main.Tools.SelectedEnemy}, wanted {one.Id}");
         await Shot("40_bandits");
+        // The first of the band is its chief.
+        var chief = bandits.FirstOrDefault(e => Settlement.Presentation.People.EnemyLooks.IsChief(world, e));
+        if (chief is not null)
+        {
+            _main.Camera.CenterOn(Units.ToScreen(chief.Position));
+            _main.Tools.SelectEnemy(chief.Id);
+            await Frames(15);
+        }
+        Check("the band has a chief with his own name", chief is not null && _main.Hud.InfoTitle.Text == "Отаман"
+            && view.GetEnemyView(chief.Id)!.FigureHeight >= bandits.Max(e => view.GetEnemyView(e.Id)!.FigureHeight) - 0.01f, _main.Hud.InfoTitle.Text);
         await CancelTool();
     }
 

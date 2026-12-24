@@ -253,6 +253,7 @@ public partial class WorldView : Node2D
 
         _sim = sim;
         PeopleSprites.Ensure();
+        BeastSprites.Ensure();
         _settlerLayer.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
         _enemyLayer.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
         _lastGameTime = -1;
@@ -754,7 +755,8 @@ public partial class WorldView : Node2D
             if (!_enemies.TryGetValue(e.Id, out var view))
             {
                 view = EnemyLooks.For(PeopleSprites.Look, world, e) is { } person
-                    ? EnemyView.Create(person, def.Name)
+                    ? EnemyView.Create(person, EnemyLooks.NameOf(PeopleSprites.Look, world, e))
+                    : BeastSprites.Looks.For(world, e) is { } beast ? EnemyView.Create(beast, def.Name)
                     : EnemyView.Create(Units.ParseColour(def.Color), def.Label, def.Name, def.Hp);
                 view.Name = "Enemy" + e.Id;
                 _enemyLayer.AddChild(view);
@@ -763,7 +765,7 @@ public partial class WorldView : Node2D
             }
             var ground = e.PreviousPosition + (e.Position - e.PreviousPosition) * alpha;
             view.Position = Units.ToScreen(ground);
-            if (view.Person is { } figure) PoseEnemy(world, e, def, view, figure, ground, alpha);
+            PoseEnemy(world, e, def, view, ground, alpha);
             view.HpShare = (float)(e.Hp / _sim.World.EnemyMaxHp(e));
             view.Loot = e.LootResource is { } loot && e.LootAmount > 0 ? _resourceColours.GetValueOrDefault(loot, Colors.White) : null;
         }
@@ -780,19 +782,32 @@ public partial class WorldView : Node2D
     }
 
     /// <summary>The figure of an enemy in the pose of what it does, facing the way it goes or what it fights.</summary>
-    private void PoseEnemy(GameWorld world, Settlement.Simulation.Military.Enemy e, EnemyDef def, EnemyView view, PersonLook person, Vec2 ground, double alpha)
+    private void PoseEnemy(GameWorld world, Settlement.Simulation.Military.Enemy e, EnemyDef def, EnemyView view, Vec2 ground, double alpha)
     {
         if (view.LastGround is { } last) view.Walked += ground.DistanceTo(last);
         view.LastGround = ground;
+        var target = e.TargetSettler is { } s ? world.GetSettler(s)?.Position : e.TargetBuilding is { } b ? world.GetBuilding(b)?.Position : null;
+        var moving = EnemyLooks.IsMoving(e);
+        var towards = moving || target is null ? e.Position - e.PreviousPosition : target.Value - e.Position;
+        var gameTime = (_sim!.Clock.CurrentTick + alpha) * _sim.Clock.TickDuration;
+        if (view.Beast is { } beast)
+        {
+            var name = Settlement.Presentation.Beasts.BeastLooks.Action(e);
+            var index = beast.Look.AnimationIndex(name);
+            var steps = beast.Look.Animations[index];
+            view.SetBeastPose(index, name == "bite"
+                    ? EnemyLooks.StrikeFrame(steps.Frames.Count, e.Cooldown, def.Cooldown)
+                    : PersonAnimator.Frame(steps.Frames.Count, steps.Stride, steps.Fps, moving, view.Walked, gameTime, beast.Phase),
+                Settlement.Presentation.Beasts.BeastLooks.FacingOf(towards, view.BeastFacing));
+        }
+        if (view.Person is not { } person) return;
         var look = PeopleSprites.Look;
         var action = EnemyLooks.Action(look, e);
         var anim = look.Animation(person.Race, look.AnimationNames[action.Anim]);
         var fighting = EnemyLooks.IsFighting(e);
         var frame = fighting
             ? EnemyLooks.StrikeFrame(anim.FrameCount, e.Cooldown, def.Cooldown)
-            : PersonAnimator.Frame(anim, EnemyLooks.IsMoving(e), view.Walked, (_sim!.Clock.CurrentTick + alpha) * _sim.Clock.TickDuration, person.Phase);
-        var target = e.TargetSettler is { } s ? world.GetSettler(s)?.Position : e.TargetBuilding is { } b ? world.GetBuilding(b)?.Position : null;
-        var towards = EnemyLooks.IsMoving(e) || target is null ? e.Position - e.PreviousPosition : target.Value - e.Position;
+            : PersonAnimator.Frame(anim, moving, view.Walked, gameTime, person.Phase);
         view.SetPose(action, frame, PersonAnimator.FacingOf(towards, view.Facing), (GetViewport()?.GetCamera2D()?.Zoom.X ?? 1f) < SimplifiedZoom);
     }
 

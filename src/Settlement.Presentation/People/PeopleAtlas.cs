@@ -15,7 +15,6 @@ namespace Settlement.Presentation.People;
 public sealed class PeopleAtlas
 {
     private const int AtlasWidth = 2048;
-    private const int Padding = 2;
     internal const int BodyLayer = 0;
     internal const int PropLayerBase = 1 << 20;
 
@@ -90,7 +89,7 @@ public sealed class PeopleAtlas
             foreach (var g in gear) Add(anim, g);
         // Weapons of enemies that are people: for their race only, and only in the poses that show them.
         foreach (var e in look.Enemies.Where(e => e.Race is null || e.Race == race.Id))
-            foreach (var g in e.Gear)
+            foreach (var g in e.Chief is { } chief ? e.Gear.Append(chief.Gear) : e.Gear)
                 foreach (var anim in EnemyWeaponAnimations) { Add(anim, g.Weapon); Add(anim, g.Shield); }
         return map;
     }
@@ -130,38 +129,17 @@ public sealed class PeopleAtlas
             (results[j], shifts[j]) = PaintJob(look, iso, sun, race, appearance, facing, propsByRace[race.Index], gearAnims);
         });
 
-        // Shelf packing, tallest first; ties in job order (deterministic).
         var all = results.SelectMany(r => r).Where(r => !r.Sprite.IsEmpty).ToList();
-        var order = all.Select((it, i) => (it, i)).OrderByDescending(p => p.it.Sprite.Height).ThenBy(p => p.i).Select(p => p.it).ToList();
-        var places = new List<(int X, int Y)>(order.Count);
-        int cx = Padding, cy = Padding, shelf = 0;
-        foreach (var it in order)
+        var (used, height, rgba, places) = SpriteShelf.Pack([.. all.Select(it => it.Sprite)], AtlasWidth);
+        var rects = new Dictionary<(int, int, int, int, int), AtlasRect>(all.Count);
+        for (var k = 0; k < all.Count; k++)
         {
-            if (cx + it.Sprite.Width + Padding > AtlasWidth)
-            {
-                cx = Padding;
-                cy += shelf + Padding;
-                shelf = 0;
-            }
-            places.Add((cx, cy));
-            cx += it.Sprite.Width + Padding;
-            shelf = Math.Max(shelf, it.Sprite.Height);
-        }
-        var height = 1;
-        while (height < cy + shelf + Padding) height *= 2;
-        var rgba = new byte[AtlasWidth * height * 4];
-        var rects = new Dictionary<(int, int, int, int, int), AtlasRect>(order.Count);
-        for (var k = 0; k < order.Count; k++)
-        {
-            var (key, sp) = order[k];
-            var (px, py) = places[k];
-            for (var y = 0; y < sp.Height; y++)
-                Array.Copy(sp.Rgba, y * sp.Width * 4, rgba, ((py + y) * AtlasWidth + px) * 4, sp.Width * 4);
-            rects[key] = new AtlasRect(px, py, sp.Width, sp.Height, sp.AnchorX, sp.AnchorY, look.SpriteScale);
+            var (key, sp) = all[k];
+            rects[key] = new AtlasRect(places[k].X, places[k].Y, sp.Width, sp.Height, sp.AnchorX, sp.AnchorY, look.SpriteScale);
         }
         var headShift = new Dictionary<(int, int, int, int), Vec2>();
         foreach (var list in shifts) foreach (var (key, shift) in list) headShift[key] = shift;
-        return new PeopleAtlas(AtlasWidth, height, rgba, rects, headShift, clock.Elapsed.TotalMilliseconds) { UsedHeight = cy + shelf + Padding };
+        return new PeopleAtlas(AtlasWidth, height, rgba, rects, headShift, clock.Elapsed.TotalMilliseconds) { UsedHeight = used };
     }
 
     /// <summary>Canvas (atlas pixels) big enough for a figure of this build with raised tools and a banner.</summary>

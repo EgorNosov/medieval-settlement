@@ -404,7 +404,12 @@ public sealed class PeopleLook
             var wearers = e.Race is null ? all : all.Where(r => r.Id == e.Race).ToList();
             if (wearers.Count == 0) errors.Add($"{where}: unknown race '{e.Race}'");
             if (e.Gear is not { Count: > 0 }) errors.Add($"{where}: needs at least one set of gear");
-            foreach (var g in e.Gear ?? [])
+            if (e.Chief is { } boss)
+            {
+                if (string.IsNullOrWhiteSpace(boss.Name)) errors.Add($"{where}: the chief needs a name");
+                if (boss.Size is < 0.8 or > 1.5) errors.Add($"{where}: the chief's size must be 0.8..1.5");
+            }
+            foreach (var g in (e.Gear ?? []).Concat(e.Chief is null ? [] : [e.Chief]))
             {
                 foreach (var pid in new[] { g.Weapon, g.Shield })
                     if (!KnownProp(pid)) errors.Add($"{where} names unknown prop '{pid}'");
@@ -412,7 +417,10 @@ public sealed class PeopleLook
                     if (pid is not null && wearers.Any(r => r.Parts.All(p => p.Id != $"{r.Id}.{pid}"))) errors.Add($"{where} names unknown clothes '{pid}'");
             }
             enemies[id] = new EnemyLook(e.Race, e.Appearances is { Count: > 0 } ? e.Appearances : AppearanceTypes.All,
-                [.. (e.Colors ?? ["#5a4a3a"]).Select(c => Colour(c, where))], [.. (e.Gear ?? []).Select(g => new SoldierGear(g.Helmet, g.Over, g.Weapon, g.Shield))]);
+                [.. (e.Colors ?? ["#5a4a3a"]).Select(c => Colour(c, where))], [.. (e.Gear ?? []).Select(g => new SoldierGear(g.Helmet, g.Over, g.Weapon, g.Shield))])
+            {
+                Chief = e.Chief is { } c ? new ChiefLook(c.Name ?? "", new SoldierGear(c.Helmet, c.Over, c.Weapon, c.Shield), Colour(c.Color, where), c.Size) : null,
+            };
             if (e.Colors is { Count: 0 }) errors.Add($"{where}: colors must not be empty");
         }
         if (!KnownProp(file.Envoy)) errors.Add($"{FileName}: envoy names unknown prop '{file.Envoy}'");
@@ -593,9 +601,17 @@ public sealed class PeopleLook
         public List<Appearance>? Appearances { get; set; }
         public List<string>? Colors { get; set; }
         public List<GearData>? Gear { get; set; }
+        public ChiefData? Chief { get; set; }
     }
 
-    private sealed class GearData
+    private sealed class ChiefData : GearData
+    {
+        public string? Name { get; set; }
+        public string? Color { get; set; }
+        public double Size { get; set; } = 1.15;
+    }
+
+    private class GearData
     {
         public string? Helmet { get; set; }
         public string? Over { get; set; }

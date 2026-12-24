@@ -573,6 +573,9 @@ Persistence: Snapshot, SaveFile, SaveStore
     маску RGBA8 (листя, верх, ранг опадання, цвіт); `FigureCover.PlantAlphaAt` враховує листя.
   * Вороги-люди — `EnemyLooks` (`people.json` `enemies`): вигляд від seed і id ворога, поза й кадр удару зі стану
     симуляції (`Enemy.Cooldown`, `Stealing`, цілі). Їхня зброя є в атласі лише для їхньої раси й потрібних рухів.
+  * Звірі — `Beasts/`: `BeastLooks` (`beasts.json`: розміри, масті, пози), `BeastAtlas` (тим самим `FigureRaster`,
+    спільна укладка `SpriteShelf`), вісім напрямів замість чотирьох.
+  * `Interface/ThreatPointers` — де стоять стрілки до невидимих ватаг (чиста функція); у грі — `UI/ThreatArrows`.
   * Зимовий одяг — `PersonLooks.WearsWinter` / `InWinter` (`people.json` `winter`), лише вигляд.
 * Симуляція (Р7): `ClimateState` — сніговий покрив і лід (значення на початок і кінець дня,
   `SnowAt`/`IceAt` між ними), `ClimateSystem.Cover` (раз на день: сезон + погода з `climate.json`),

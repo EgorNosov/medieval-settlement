@@ -1,0 +1,48 @@
+{
+  // How enemies that are beasts are drawn (stage В2), by enemy id of threats.json; looks only.
+  // Lengths in metres at true scale (drawn bigger by figureScale of people.json, like people).
+  "spriteScale": 4,
+  "supersample": 3,
+  "beasts": {
+    "wolf": {
+      "height": 0.95,         // at the shoulder
+      "length": 0.82,         // from shoulders to hips
+      "girth": 0.235,         // half the thickness of the chest
+      "radius": 0.5,          // shadow, ring and clicks
+      "sizeJitter": 0.08,
+      // Painted colours; the whole beast is then multiplied by its coat.
+      "fur": "#cbc8c2", "back": "#8a8580", "belly": "#f4f0e8", "nose": "#26221f", "eyes": "#ffd24a", "mouth": "#b0463c",
+      "coats": [ "#f2f4fa", "#dccfbe", "#c2c6d2", "#fff2dc", "#a8a4aa" ],
+      // A pose: legs = swing forward in degrees (front left, front right, hind left, hind right), bend = the
+      // lower leg folded back; pitch = nose up; head = up from its rest; jaw 0..1; tail = up from hanging;
+      // bob = height added and reach = body moved forward (shares of the height).
+      // stride = metres per cycle of a moving animation, fps = speed of the others. "bite" is timed by the
+      // simulation: ready, strike (the moment of the damage), recover.
+      "animations": {
+        "idle": { "fps": 1.2, "frames": [
+          { "legs": [ 0, 3, -2, 3 ], "head": 8, "tail": 12 },
+          { "legs": [ 0, 3, -2, 3 ], "head": 14, "tail": 18 },
+          { "legs": [ 0, 3, -2, 3 ], "head": 8, "tail": 10 },
+          { "legs": [ 0, 3, -2, 3 ], "head": -30, "tail": 6 } ] },
+        "walk": { "stride": 1.5, "frames": [
+          { "legs": [ 26, -24, -24, 26 ], "bend": [ 0, 8, 8, 0 ], "tail": 14 },
+          { "legs": [ 14, -14, -14, 14 ], "bend": [ 0, 34, 30, 0 ], "bob": 0.03, "tail": 17 },
+          { "legs": [ -6, 10, 10, -6 ], "bend": [ 0, 38, 30, 0 ], "bob": 0.03, "tail": 20 },
+          { "legs": [ -24, 26, 26, -24 ], "bend": [ 8, 0, 0, 8 ], "tail": 17 },
+          { "legs": [ -14, 14, 14, -14 ], "bend": [ 34, 0, 0, 30 ], "bob": 0.03, "tail": 14 },
+          { "legs": [ 10, -6, -6, 10 ], "bend": [ 38, 0, 0, 30 ], "bob": 0.03, "tail": 11 } ] },
+        "run": { "stride": 2.8, "frames": [
+          { "legs": [ -38, -26, 46, 36 ], "bend": [ 40, 30, 0, 5 ], "pitch": -5, "head": -4, "tail": 36 },
+          { "legs": [ 5, 16, 18, 8 ], "bend": [ 60, 50, 0, 0 ], "pitch": 5, "head": -8, "tail": 40, "bob": 0.02 },
+          { "legs": [ 46, 56, -26, -34 ], "bend": [ 20, 10, 5, 8 ], "pitch": 7, "head": -6, "tail": 44, "bob": 0.09 },
+          { "legs": [ 58, 50, -48, -54 ], "bend": [ 0, 0, 20, 25 ], "pitch": 1, "head": -2, "tail": 42, "bob": 0.11 },
+          { "legs": [ 26, 12, -18, -6 ], "bend": [ 0, 0, 55, 50 ], "pitch": -6, "head": 2, "tail": 38, "bob": 0.04 },
+          { "legs": [ -14, -24, 22, 32 ], "bend": [ 0, 5, 35, 25 ], "pitch": -8, "head": 4, "tail": 36 } ] },
+        "bite": { "frames": [
+          { "legs": [ 12, 6, 14, 8 ], "bend": [ 25, 20, 10, 10 ], "pitch": -7, "head": -14, "jaw": 0.35, "tail": 30, "bob": -0.08, "reach": -0.1 },
+          { "legs": [ 44, 34, -28, -34 ], "bend": [ 10, 20, 0, 0 ], "pitch": 12, "head": 6, "jaw": 1, "tail": 46, "bob": 0.05, "reach": 0.3 },
+          { "legs": [ 16, 8, -8, -14 ], "bend": [ 5, 5, 0, 0 ], "pitch": -3, "head": -24, "jaw": 0, "tail": 36, "reach": 0.14 } ] }
+      }
+    }
+  }
+}

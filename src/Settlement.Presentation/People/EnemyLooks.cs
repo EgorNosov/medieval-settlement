@@ -10,7 +10,14 @@ namespace Settlement.Presentation.People;
 /// go about in, and the colours of their clothes. <see cref="Race"/> null = the race and the colour
 /// are those of the faction that sent the band.
 /// </summary>
-public sealed record EnemyLook(string? Race, IReadOnlyList<Appearance> Appearances, IReadOnlyList<Rgb> Colours, IReadOnlyList<SoldierGear> Gear);
+public sealed record EnemyLook(string? Race, IReadOnlyList<Appearance> Appearances, IReadOnlyList<Rgb> Colours, IReadOnlyList<SoldierGear> Gear)
+{
+    /// <summary>The leader each band has; null = the band has none.</summary>
+    public ChiefLook? Chief { get; init; }
+}
+
+/// <summary>The leader of a band (looks only: it fights like the rest): own name, gear and colour, a bigger build.</summary>
+public sealed record ChiefLook(string Name, SoldierGear Gear, Rgb Colour, double Size);
 
 /// <summary>
 /// Enemies drawn as people: the look from the seed and the enemy's id, the pose from what the
@@ -28,10 +35,22 @@ public static class EnemyLooks
         var sent = w.Raids.FirstOrDefault(r => r.Id == e.Raid)?.Faction is { } id ? w.Defs.Factions.FirstOrDefault(f => f.Id == id) : null;
         var race = kind.Race ?? sent?.Race ?? look.Races[0].Id;
         var colour = kind.Race is null && sent is not null ? Rgb.Parse(sent.Color) : kind.Colours[e.Id % kind.Colours.Count];
+        if (kind.Chief is { } chief && IsChief(w, e))
+        {
+            var p = PersonLooks.For(look, race, kind.Appearances[0], w.Seed, Key(e.Id), chief.Gear, chief.Colour);
+            return p with { HeightScale = chief.Size, WidthScale = chief.Size };
+        }
         // One after another, so even a small band shows different weapons.
         var gear = kind.Gear[e.Id % kind.Gear.Count];
         return PersonLooks.For(look, race, kind.Appearances[e.Id / kind.Gear.Count % kind.Appearances.Count], w.Seed, Key(e.Id), gear, colour);
     }
+
+    /// <summary>The first of the band leads it (the band keeps the list of all who came, so it is the same after a death or loading).</summary>
+    public static bool IsChief(GameWorld w, Enemy e) => w.Raids.FirstOrDefault(r => r.Id == e.Raid)?.Members is [var first, ..] && first == e.Id;
+
+    /// <summary>What the player calls it: the kind's name, or the leader's own.</summary>
+    public static string NameOf(PeopleLook look, GameWorld w, Enemy e) =>
+        look.Enemy(e.DefId)?.Chief is { } chief && IsChief(w, e) ? chief.Name : w.Defs.Enemy(e.DefId).Name;
 
     /// <summary>What the enemy is seen doing: carrying its loot off, fighting, filling a sack, walking or standing.</summary>
     public static PersonAction Action(PeopleLook look, Enemy e)

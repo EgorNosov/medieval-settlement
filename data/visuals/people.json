@@ -236,12 +236,14 @@
   // race: left out = the race and colours of the faction that sent them; colors: of the clothes, one
   // per person; gear: sets that the members of a band take in turn (helmet and over may be any
   // clothes of the race). All of them fight hand to hand, so there are no bows.
+  // chief: how the first of every band looks (looks only: the same strength as the rest).
   "enemies": {
     "bandit": { "race": "human", "appearances": ["masculine", "neutral"], "colors": ["#4a3a30", "#3f4238", "#5a322a", "#3c3a44", "#5a4a34"], "gear": [
       { "helmet": "hood", "over": "vest", "weapon": "sword" },
       { "over": "vest", "weapon": "axe" },
       { "helmet": "hood", "weapon": "spear" },
-      { "helmet": "hood", "over": "vest", "weapon": "club", "shield": "shield" } ] },
+      { "helmet": "hood", "over": "vest", "weapon": "club", "shield": "shield" } ],
+      "chief": { "name": "Отаман", "helmet": "helmet", "over": "envoy_cloak", "weapon": "sword", "shield": "shield", "color": "#8a1f1a", "size": 1.18 } },
     "warrior": { "colors": ["#5a1f3a"], "gear": [
       { "helmet": "helmet", "over": "tabard", "weapon": "spear", "shield": "shield" },
       { "helmet": "helmet", "over": "mail", "weapon": "sword", "shield": "shield" } ] }

@@ -35,11 +35,31 @@ public class EnemyLookTests(ITestOutputHelper output)
     {
         var w = Raid("bandits").World;
         var people = w.Enemies.Select(e => EnemyLooks.For(Look, w, e)!).ToList();
+        Assert.True(people.Count >= 5);
         Assert.Equal(4, people.Select(p => p.Weapon!.Id).Distinct().Count());
         Assert.All(people, p => Assert.Equal("human", p.Race.Id));
         Assert.True(people.Select(p => p.Tint(TintKey.Cloth)).Distinct().Count() > 1);
         // They all fight at arm's length: a bow would tell a lie.
         Assert.All(Look.Enemies.SelectMany(e => e.Gear), g => Assert.NotEqual("bow", g.Weapon));
+    }
+
+    [Fact]
+    public void EveryBandHasOneChiefWhoeverDiesAndAfterLoading()
+    {
+        var sim = Raid("bandits");
+        var w = sim.World;
+        var chief = Assert.Single(w.Enemies, e => EnemyLooks.IsChief(w, e));
+        Assert.Equal("Отаман", EnemyLooks.NameOf(Look, w, chief));
+        var tallest = w.Enemies.MaxBy(e => EnemyLooks.For(Look, w, e)!.HeightScale)!;
+        Assert.Equal(chief.Id, tallest.Id);
+        // Same strength: the look promises nothing the fight does not have.
+        Assert.All(w.Enemies, e => Assert.Equal(w.EnemyAttack(chief), w.EnemyAttack(e)));
+        // The others do not take over when he falls.
+        w.RemoveEnemy(chief.Id);
+        var back = SaveFile.Load(D, SaveFile.Write(sim)).World;
+        Assert.All(w.Enemies, e => Assert.False(EnemyLooks.IsChief(w, e)));
+        Assert.All(back.Enemies, e => Assert.False(EnemyLooks.IsChief(back, e)));
+        Assert.Equal("Бандит", EnemyLooks.NameOf(Look, w, w.Enemies.First()));
     }
 
     [Fact]
@@ -133,6 +153,8 @@ public class EnemyLookTests(ITestOutputHelper output)
         Assert.Contains("unknown race", Error(e => e["bandit"]!["race"] = "elf"));
         Assert.Contains("unknown prop", Error(e => e["bandit"]!["gear"]![0]!["weapon"] = "gun"));
         Assert.Contains("unknown clothes", Error(e => e["warrior"]!["gear"]![0]!["over"] = "wings"));
+        Assert.Contains("chief's size", Error(e => e["bandit"]!["chief"]!["size"] = 3));
+        Assert.Contains("unknown prop", Error(e => e["bandit"]!["chief"]!["weapon"] = "gun"));
         Assert.Contains("at least one set of gear", Error(e => e["bandit"]!["gear"] = new JsonArray()));
     }
 }
