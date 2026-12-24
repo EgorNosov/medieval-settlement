@@ -18,11 +18,9 @@ public class FactionLoreTests
     {
         var f = new EconomyFixture(settlers: 0);
         var w = f.World;
-        w.AddToStorages("bread", 60, w.Map.StartPosition);
         var lypova = F(w, "lypova");
-        f.Sim.Enqueue(new SendGiftCommand("lypova", "bread", 10));
-        f.Sim.Enqueue(new SendGiftCommand("lypova", "bread", 10));
-        f.Sim.StepOnce();
+        EmbassyRules.Give(w, lypova, "bread", 10, 1);
+        EmbassyRules.Give(w, lypova, "bread", 10, 1);
         var gift = Assert.Single(lypova.Deeds);
         Assert.Equal((DeedKind.Gift, "bread", 20, 2), (gift.Kind, gift.Subject, gift.Amount, gift.Count));
         Assert.Equal(Explained(w, lypova), lypova.Attitude, 6);

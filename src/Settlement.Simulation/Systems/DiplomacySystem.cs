@@ -197,7 +197,7 @@ public sealed class DiplomacySystem : ISimulationSystem
     {
         var w = c.World;
         var changed = false;
-        foreach (var j in w.Diplomacy.Journeys.Where(j => j.ArrivesDay <= w.Day).ToList())
+        foreach (var j in w.Diplomacy.Journeys.Where(j => j.ArrivesDay <= w.Day && j.Kind != PartyKind.Caravan).ToList())
         {
             w.Diplomacy.Journeys.Remove(j);
             if (w.Diplomacy.Get(j.Faction) is not { } f) continue;

@@ -55,6 +55,7 @@ public sealed class GameWorld
     private readonly SortedDictionary<int, BuildingState> _states = new();
     private readonly SortedDictionary<int, Road> _roads = new();
     private readonly SortedDictionary<int, Settler> _settlers = new();
+    private readonly SortedDictionary<int, Settler> _away = new();
     private readonly SortedDictionary<int, Ruin> _ruins = new();
     private int _nextBuildingId = 1;
     private int _nextRoadId = 1;
@@ -207,6 +208,10 @@ public sealed class GameWorld
     public Ruin? GetRuin(BuildingId id) => _ruins.GetValueOrDefault(id.Value);
     public BuildingState? GetState(BuildingId id) => _states.GetValueOrDefault(id.Value);
     public Road? GetRoad(RoadId id) => _roads.GetValueOrDefault(id.Value);
+    /// <summary>Settlers away with an embassy (factions stage Ф3): alive, but nowhere on this map. Their beds wait for them.</summary>
+    public IEnumerable<Settler> Away => _away.Values;
+    public int AwayCount => _away.Count;
+    public Settler? GetAway(SettlerId id) => _away.GetValueOrDefault(id.Value);
     public Settler? GetSettler(SettlerId id) => _settlers.GetValueOrDefault(id.Value);
 
     public bool IsComplete(BuildingId id) => GetState(id)?.IsComplete ?? false;
@@ -630,6 +635,9 @@ public sealed class GameWorld
             if (s.Plan.Any(step => step.Building == id) || s.Reservations.Any(r => r.Building == id)) AbortPlan(s);
         }
 
+        foreach (var s in _away.Values)
+            if (s.Home == id) s.Home = null;
+
         if (state is not null)
         {
             // Soldiers in a tower step out.
@@ -722,6 +730,30 @@ public sealed class GameWorld
         }
         _settlers.Remove(id.Value);
         return true;
+    }
+
+    /// <summary>A settler leaves the map with an embassy; its bed stays its own.</summary>
+    internal void SendAway(Settler s)
+    {
+        AbortPlan(s);
+        _settlers.Remove(s.Id.Value);
+        _away.Add(s.Id.Value, s);
+    }
+
+    /// <summary>One who was away steps onto the map again.</summary>
+    internal Settler? BringBack(SettlerId id, Vec2 at)
+    {
+        if (!_away.Remove(id.Value, out var s)) return null;
+        s.Embassy = null;
+        s.Position = s.PreviousPosition = at;
+        _settlers.Add(id.Value, s);
+        return s;
+    }
+
+    /// <summary>One who was away died there.</summary>
+    internal void RemoveAway(SettlerId id)
+    {
+        if (_away.Remove(id.Value, out var s) && s.Home is { } home) GetState(home)?.Residents.Remove(id);
     }
 
     // =====================================================================
@@ -1323,6 +1355,8 @@ public sealed class GameWorld
         _roads.Add(id.Value, new Road(id, defId, start, end, OrientedRect.FromSegment(start, end, Defs.Road(defId).Width)));
 
     internal void RestoreSettler(Settler s) => _settlers.Add(s.Id.Value, s);
+
+    internal void RestoreAway(Settler s) => _away.Add(s.Id.Value, s);
 
     internal void RestoreEnemy(Enemy e) => _enemies.Add(e.Id, e);
 

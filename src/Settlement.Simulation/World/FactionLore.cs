@@ -42,7 +42,9 @@ public static class FactionLore
         f.Attitude - DiplomacyRules.Def(w, f).BaseAttitude - f.Deeds.Sum(d => d.Weight);
 
     /// <summary>The player learns how the faction stands now.</summary>
-    public static void Learn(GameWorld w, Faction f) => f.News = new FactionNews
+    public static void Learn(GameWorld w, Faction f) => f.News = Now(w, f);
+
+    internal static FactionNews Now(GameWorld w, Faction f) => new()
     {
         Day = w.Day, Strength = f.Strength, Wealth = f.Wealth, Towns = f.Towns.Select(t => t.Population).ToList(),
     };

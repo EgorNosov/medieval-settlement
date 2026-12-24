@@ -29,53 +29,6 @@ internal static class DiplomacyGuard
     }
 }
 
-/// <summary>Sends goods (or coins) as a gift: attitude grows with their value, wanted goods count double.</summary>
-public sealed record SendGiftCommand(string Faction, string Resource, int Amount) : IGameCommand
-{
-    public void Execute(CommandContext c)
-    {
-        if (DiplomacyGuard.Faction(c, this, Faction) is not { } f) return;
-        if (!DiplomacyGuard.Pay(c, this, Resource, Amount)) return;
-        var w = c.World;
-        var gain = DiplomacyRules.GiftAttitude(w, f, Resource, Amount);
-        FactionLore.Remember(w, f, DeedKind.Gift, gain, Resource, Amount);
-        f.Wealth += DiplomacyRules.Value(w, f, Resource, Amount);
-        w.Log(LogEntry.Diplomacy, $"Подарунок для «{DiplomacyRules.Name(w, f.Id)}»: {w.Defs.Resource(Resource).Name} {Amount} (+{gain:0} до ставлення).");
-        DiplomacyGuard.Changed(c);
-    }
-}
-
-public enum Treaty { TradeAgreement, Alliance }
-
-/// <summary>Proposes a treaty; the faction agrees if it trusts the player enough (and, for an alliance, already trades with them).</summary>
-public sealed record ProposeTreatyCommand(string Faction, Treaty Treaty) : IGameCommand
-{
-    public void Execute(CommandContext c)
-    {
-        if (DiplomacyGuard.Faction(c, this, Faction) is not { } f) return;
-        var d = c.World.Defs.Diplomacy;
-        var ok = f.Stance == Stance.Peace && Treaty switch
-        {
-            Treaty.TradeAgreement => !f.TradeAgreement && f.Attitude >= d.TradeAgreementFrom,
-            _ => f.TradeAgreement && !f.Alliance && f.Attitude >= d.AllianceFrom,
-        };
-        if (!ok) { c.Reject(this, PlacementError.NotAvailable); return; }
-        Sign(c.World, f, Treaty);
-        DiplomacyGuard.Changed(c);
-    }
-
-    internal static void Sign(GameWorld w, Faction f, Treaty treaty)
-    {
-        if (treaty == Treaty.TradeAgreement) f.TradeAgreement = true;
-        else f.Alliance = true;
-        FactionLore.Remember(w, f, treaty == Treaty.TradeAgreement ? DeedKind.TradeAgreement : DeedKind.Alliance, 0);
-        w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id && o.Kind == (treaty == Treaty.TradeAgreement ? OfferKind.TradeAgreement : OfferKind.Alliance));
-        w.Log(LogEntry.Diplomacy, treaty == Treaty.TradeAgreement
-            ? $"Укладено торговий договір: {DiplomacyRules.Name(w, f.Id)}."
-            : $"Укладено союз: {DiplomacyRules.Name(w, f.Id)}.", major: true);
-    }
-}
-
 /// <summary>Breaks a treaty (an alliance goes with the trade agreement it rests on): the faction is offended.</summary>
 public sealed record BreakTreatyCommand(string Faction, Treaty Treaty) : IGameCommand
 {
@@ -100,22 +53,6 @@ public sealed record DeclareWarCommand(string Faction) : IGameCommand
         if (f.Stance == Stance.War) { c.Reject(this, PlacementError.NotAvailable); return; }
         DiplomacyRules.DeclareWar(c.World, f, byPlayer: true);
         c.Events.Publish(new WarDeclared(f.Id, ByPlayer: true));
-        DiplomacyGuard.Changed(c);
-    }
-}
-
-/// <summary>Buys peace with a faction at war for a tribute in coins (more for a stronger enemy).</summary>
-public sealed record ProposePeaceCommand(string Faction) : IGameCommand
-{
-    public void Execute(CommandContext c)
-    {
-        if (DiplomacyGuard.Faction(c, this, Faction) is not { } f) return;
-        if (f.Stance != Stance.War) { c.Reject(this, PlacementError.NotAvailable); return; }
-        var tribute = DiplomacyRules.PeaceTribute(c.World, f);
-        if (tribute > 0 && !DiplomacyGuard.Pay(c, this, c.World.Defs.Trade.Currency, tribute)) return;
-        f.Wealth += tribute;
-        DiplomacyRules.MakePeace(c.World, f);
-        c.Events.Publish(new PeaceMade(f.Id));
         DiplomacyGuard.Changed(c);
     }
 }
@@ -201,11 +138,11 @@ public sealed record AnswerOfferCommand(int Offer, bool Accept) : IGameCommand
                     c.Events.Publish(new PeaceMade(f.Id));
                     break;
                 case OfferKind.TradeAgreement when f.Stance == Stance.Peace:
-                    ProposeTreatyCommand.Sign(w, f, Treaty.TradeAgreement);
+                    EmbassyRules.Sign(w, f, Treaty.TradeAgreement);
                     break;
                 case OfferKind.Alliance when f.Stance == Stance.Peace:
                     f.TradeAgreement = true;
-                    ProposeTreatyCommand.Sign(w, f, Treaty.Alliance);
+                    EmbassyRules.Sign(w, f, Treaty.Alliance);
                     break;
             }
         }

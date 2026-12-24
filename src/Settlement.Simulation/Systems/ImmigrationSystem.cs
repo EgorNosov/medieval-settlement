@@ -33,9 +33,9 @@ public sealed class ImmigrationSystem : ISimulationSystem
 
         var count = Math.Min(rules.MaxPerArrival, freeBeds);
         var food = w.StockValueFor(w.Defs.NeedSettings.FoodNeed);
-        while (count > 0 && food < rules.MinFoodPerSettler * (population + count)) count--;
-        // They also ask whether the food lasts until next year's harvest with them at the table.
-        while (count > 0 && !FoodOutlookRules.AllowsNewcomers(w, count)) count--;
+        while (count > 0 && food < rules.MinFoodPerSettler * (population + w.AwayCount + count)) count--;
+        // They also ask (those away with an embassy will be back at the table) whether the food lasts until next year's harvest with them at the table.
+        while (count > 0 && !FoodOutlookRules.AllowsNewcomers(w, count + w.AwayCount)) count--;
         if (count <= 0) return;
 
         // Arrive at the entrance of the storehouse nearest to the start (the heart of the settlement).

@@ -88,13 +88,13 @@ public sealed class EnemySystem : ISimulationSystem
         var region = w.EnemyNav.RegionOf(e.Position);
         var sight = w.InSight(def.AggroRadius); // fog hides people from them too
         var victim = w.Settlers
-            .Where(s => !s.Sheltered && s.Position.DistanceTo(e.Position) <= sight && w.EnemyNav.RegionOf(s.Position) == region)
+            .Where(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && s.Position.DistanceTo(e.Position) <= sight && w.EnemyNav.RegionOf(s.Position) == region)
             .OrderBy(s => s.Position.DistanceTo(e.Position)).ThenBy(s => s.Id.Value)
             .FirstOrDefault();
         // Predators hunt anyone they can reach, however far.
         if (victim is null && def.Behavior == EnemyBehavior.Predator)
             victim = w.Settlers
-                .Where(s => !s.Sheltered && w.EnemyNav.RegionOf(s.Position) == region)
+                .Where(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && w.EnemyNav.RegionOf(s.Position) == region)
                 .OrderBy(s => s.Position.DistanceTo(e.Position)).ThenBy(s => s.Id.Value)
                 .FirstOrDefault();
         if (victim is not null)

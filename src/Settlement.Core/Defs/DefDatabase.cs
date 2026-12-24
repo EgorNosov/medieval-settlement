@@ -744,6 +744,13 @@ public sealed partial class DefDatabase
         if (m.Margin < 0 || m.Width <= 2 * m.Margin || m.Height <= 2 * m.Margin || m.LeaguesPerDay <= 0 || m.CapitalNear <= 0 || m.CapitalFar < m.CapitalNear
             || m.CapitalFar > 1 || m.TownSpacing <= 0 || m.TownRadius < m.TownSpacing || m.PlayerSpacing < 0 || m.CapitalShare is <= 0 or > 1 || m.PassDistance < 0)
             errors.Add("diplomacy: world map settings out of range");
+        var e = d.Embassy;
+        if (e.MaxPeople < 1 || e.StayHome < 0 || e.MaxCargo < 1 || e.StayDays < 0 || e.SpareDays < 0 || e.GatherDays <= 0 || e.GatherRadius < 1 || e.StormDelay < 0
+            || e.TactLow <= 0 || e.TactHigh < e.TactLow || e.TactAttitude < 0 || e.RansomPerPerson < 0
+            || new[] { e.RobberyPerDay, e.ArmedRobbery, e.StormPerDay, e.MeetingPerDay, e.RobbedShare, e.Wound, e.Haggle, e.HomecomingNeeds }.Any(x => x is < 0 or > 1))
+            errors.Add("diplomacy: embassy settings out of range");
+        if (!resourceIds.Contains(e.Weapon)) errors.Add($"diplomacy: unknown embassy weapon '{e.Weapon}'");
+        if (s.Threats.Enemies.All(x => x.Id != e.RobberCause)) errors.Add($"diplomacy: unknown embassy robberCause '{e.RobberCause}'");
         if (d.PactShare is < 0 or > 1 || d.PactHelpShare is < 0 or > 1 || d.BoldRatio <= 0 || d.CautiousRatio < d.BoldRatio || d.FearRatio < 0 || d.StrengthPerSettler < 0)
             errors.Add("diplomacy: pact shares must be within 0..1 and 0 < boldRatio <= cautiousRatio");
         if (d.UpkeepPerStrength < 0 || d.CoinsPerStrength < 0 || d.SpendPerDay is < 0 or > 1 || d.PoorFactor <= 0 || d.PoorFactor > 1 || d.RichFactor < 1

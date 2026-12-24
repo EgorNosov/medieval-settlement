@@ -32,6 +32,19 @@
     "passDistance": 10                          // armies whose road runs this close cross the local map
   },
 
+  // The player's embassies: up to three settlers walk to a capital with a gift, a proposal or coins for a peace.
+  "embassy": {
+    "maxPeople": 3, "stayHome": 2, "maxCargo": 50,
+    "stayDays": 0.5, "spareDays": 0.5,          // food is taken for the road both ways, the stay and the spare days
+    "gatherDays": 2, "gatherRadius": 4,         // who has not reached the end of the road by then stays at home
+    "weapon": "spears",
+    "robberyPerDay": 0.08, "armedRobbery": 0.25, // armed people are robbed only in this share of attacks
+    "robbedShare": 0.5, "wound": 0.35, "robberCause": "bandit",
+    "stormPerDay": 0.08, "stormDelay": 0.5, "meetingPerDay": 0.12,
+    "tactLow": 0.7, "tactHigh": 1.3, "tactAttitude": 8, "haggle": 0.3, // what a good speaker is worth
+    "ransomPerPerson": 25, "homecomingNeeds": 0.6
+  },
+
   // Weighing strength: nobody starts a war against a side that is too strong together with its friends.
   "pactFrom": 40,               // factions on these terms stand by each other
   "pactShare": 0.5,             // share of a friend's strength that counts

@@ -32,7 +32,7 @@ public static class FactionWords
     public static string Source(FactionReport r) => r.Knowledge switch
     {
         Knowledge.Ally => "Союзники нічого не приховують.",
-        Knowledge.News => r.Age == 0 ? "Свіжі новини від їхніх купців." : $"Новини від їхніх купців, днів тому: {r.Age}.",
+        Knowledge.News => r.Age == 0 ? "Свіжі новини від купців чи посольства." : $"Новини від купців чи посольства, днів тому: {r.Age}.",
         _ => r.Age < 0 ? "Лише чутки: ви ще не торгували з ними." : $"Лише чутки: востаннє торгували {r.Age} дн. тому.",
     };
 
@@ -72,12 +72,40 @@ public static class FactionWords
         return d.Count > 1 && d.Kind is not (DeedKind.Gift or DeedKind.RequestDone) ? $"{text} ×{d.Count}" : text;
     }
 
+    /// <summary>What a speaker is like, by its tact 0..1.</summary>
+    public static string Speaker(double tact) => tact switch { >= 0.75 => "чудово", >= 0.55 => "добре", >= 0.35 => "так собі", _ => "кепсько" };
+
+    public static string Purpose(EmbassyPurpose p) => p switch
+    {
+        EmbassyPurpose.TradeAgreement => "торговий договір",
+        EmbassyPurpose.Alliance => "союз",
+        EmbassyPurpose.Peace => "мир",
+        _ => "подарунок",
+    };
+
+    /// <summary>Where the player's embassy is and what it is about.</summary>
+    public static string Embassy(GameWorld w, Embassy e, double days)
+    {
+        var left = $"{Math.Max(1, (int)Math.Ceiling(e.End - days - 1e-9))} дн.";
+        var where = e.Phase switch
+        {
+            EmbassyPhase.Gathering => "збирається в дорогу",
+            EmbassyPhase.Going => $"у дорозі, буде там через {left}",
+            EmbassyPhase.Staying => "у столиці",
+            EmbassyPhase.Held => $"у полоні, викуп {EmbassyRules.Ransom(w, e)} монет",
+            EmbassyPhase.TurningBack => "повертає додому",
+            _ => $"повертається, буде вдома через {left}",
+        };
+        return $"Ваше посольство ({Purpose(e.Purpose)}) · {DiplomacyRules.Name(w, e.Faction)} · {where}";
+    }
+
     /// <summary>Who is on the road, where to and for how long; how many warriors only as far as the player may know.</summary>
     public static string March(GameWorld w, Journey j, double days)
     {
         var left = $"{WorldMapSketch.DaysLeft(j, days)} дн.";
         var who = DiplomacyRules.Name(w, j.Faction);
         if (j.Kind == PartyKind.Envoy) return $"Посланець до вас · {who} · {left}";
+        if (j.Kind == PartyKind.Caravan) return $"Торговий караван до вас · {who} · {left}";
         var known = w.Diplomacy.Get(j.Faction) is { } f && FactionLore.Report(w, f).Knowledge != Knowledge.Rumour;
         var men = Number(known ? new Estimate(j.Count, j.Count) : FactionLore.Rough(j.Count));
         return j.AgainstPlayer ? $"Військо проти вас · {who} · воїнів {men} · {left}"

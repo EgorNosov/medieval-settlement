@@ -299,6 +299,7 @@ public partial class WorldView : Node2D
         _subscriptions.Add(sim.Events.Subscribe<SettlerSpawned>(e => AddSettler(e.Settler)));
         _subscriptions.Add(sim.Events.Subscribe<SettlerDied>(e => RemoveSettler(e.Id)));
         _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Commands.SettlerRemoved>(e => RemoveSettler(e.Id)));
+        _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Diplomacy.SettlerDeparted>(e => RemoveSettler(e.Id)));
         _subscriptions.Add(sim.Events.Subscribe<CaravanSpawned>(e => AddCaravan(e.Caravan)));
         _subscriptions.Add(sim.Events.Subscribe<CaravanLeft>(e => { if (_caravans.Remove(e.Caravan, out var v)) v.QueueFree(); }));
         _subscriptions.Add(sim.Events.Subscribe<CellChanged>(e => { _terrain.UpdateCell(e.X, e.Y); _water.CellChanged(e.X, e.Y); _flora.CellChanged(e.X, e.Y); CellUpdates++; }));

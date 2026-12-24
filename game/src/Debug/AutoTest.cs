@@ -1325,12 +1325,32 @@ public partial class AutoTest : Node
         await ClickButton($"dip:f:{factions[0].Id}");
         await Frames(5);
 
-        // Gifts of whatever the village has most of, until the faction trusts it enough for a trade agreement.
+        // Factions stage Ф3: gifts and treaties go with the settlement's own people.
         var friend = factions[0];
-        await ClickButton("dip:trade");
-        await Step();
-        if (friend.Attitude < d.TradeAgreementFrom)
-            Check("a treaty without trust is refused", !friend.TradeAgreement && hud.StatusLabel.Text.Contains("Неможливо"), hud.StatusLabel.Text);
+        var day = world.Defs.Calendar.SecondsPerDay * 10;
+        double Now() => _main.Sim.GameSeconds / world.Defs.Calendar.SecondsPerDay;
+        Embassy? Sent(Faction f) => world.Diplomacy.Embassies.FirstOrDefault(e => e.Faction == f.Id);
+        // The long road in a moment, for all trips but the first.
+        async Task<bool> Hurry(Embassy e, EmbassyPhase phase) => await StepUntil(() =>
+        {
+            if (e.Phase is EmbassyPhase.Going or EmbassyPhase.Returning) (e.Rolls, e.End) = (99, Math.Min(e.End, Now() + 0.05));
+            return e.Phase == phase || !world.Diplomacy.Embassies.Contains(e);
+        }, (int)(day * 4)) && e.Phase == phase;
+
+        // The village is hungry after two years of tests: food for the journeys and coins for a ransom and a peace.
+        foreach (var (goods, n) in new[] { ("bread", 90), (world.Defs.Trade.Currency, 160) }) world.Storages().First().Storage.Add(goods, n);
+
+        await ClickButton("dip:embassy");
+        await Frames(5);
+        Check("the embassy page offers people and a gift", hud.Diplomacy.Roster.Count > 0 && hud.Buttons["dip:who0"].IsVisibleInTree() && hud.Buttons["dip:goal:gift"].ButtonPressed
+            && hud.Buttons["dip:goal:alliance"].Disabled && hud.Diplomacy.EmbassyText.Contains("Дорога"), hud.Diplomacy.EmbassyText);
+        if (friend.Attitude < d.TradeAgreementFrom - 15)
+        {
+            await ClickButton("dip:goal:trade");
+            await Frames(3);
+            Check("the page warns of a refusal", hud.Diplomacy.EmbassyText.Contains("відмовлять"), hud.Diplomacy.EmbassyText);
+            await ClickButton("dip:goal:gift");
+        }
         var best = hud.GiftResource;
         for (var i = 0; i < 30; i++)
         {
@@ -1338,22 +1358,48 @@ public partial class AutoTest : Node
             await ClickButton("dip:gift_next");
         }
         for (var i = 0; i < 40 && hud.GiftResource != best; i++) await ClickButton("dip:gift_next");
-        var before = friend.Attitude;
+        await ClickButton("dip:more");
+        await ClickButton("dip:less");
+        if (hud.Diplomacy.Roster.Count > 1) await ClickButton("dip:who1");
+        await Frames(3);
         var stock = world.StockTotal(best!);
-        var expected = DiplomacyRules.GiftAttitude(world, friend, best!, 10);
-        await ClickButton("dip:gift");
-        await Step();
-        Check("gift raises the attitude and leaves the storehouse", Math.Abs(friend.Attitude - before - expected) < 1e-6 && world.StockTotal(best!) == stock - 10,
-            $"{best}: {before:0.0} -> {friend.Attitude:0.0}, stock {stock} -> {world.StockTotal(best!)}");
-        for (var i = 0; i < 12 && friend.Attitude < d.TradeAgreementFrom && world.StockTotal(best!) >= 10; i++)
-        {
-            await ClickButton("dip:gift");
-            await Step();
-        }
-        await ClickButton("dip:trade");
+        var people = world.SettlerCount;
+        await Shot("34_embassy");
+        await ClickButton("dip:send");
         await Step();
         await Frames(15);
-        Check("trade agreement signed", friend.TradeAgreement && hud.Buttons["dip:trade"].Text.Contains("Розірвати"), $"attitude {friend.Attitude:0.0}");
+        var trip = Sent(friend);
+        Check("an embassy sets out with its gift", trip is { Phase: EmbassyPhase.Gathering, Amount: 10 } && trip.People.Count == Math.Min(2, hud.Diplomacy.Roster.Count)
+            && world.StockTotal(best!) <= stock - 10 && hud.Buttons["dip:recall"].IsVisibleInTree(), $"{hud.StatusLabel.Text}; {hud.Diplomacy.EmbassyText}");
+        if (trip is not null)
+        {
+            var gone = await StepUntil(() => trip.Phase == EmbassyPhase.Going, (int)(day * 4));
+            await Step((int)(day * 0.6));
+            await Frames(15);
+            var seat = map.At(WorldMapSketch.Place(world, trip, Now()));
+            Check("its people are off the map and on the map of the world", gone && world.AwayCount == trip.People.Count && world.SettlerCount <= people - trip.People.Count
+                && trip.People.All(id => _main.WorldView.GetSettlerView(new SettlerId(id)) is null) && map._GetTooltip(seat).Contains("Ваше посольство"), map._GetTooltip(seat));
+            await Shot("34a_on_the_road");
+            var before = friend.Deeds.Count(x => x.Kind == DeedKind.Gift);
+            await Hurry(trip, EmbassyPhase.Staying);
+            Check("the gift is given in the capital", friend.Deeds.Count(x => x.Kind == DeedKind.Gift) == before + 1, $"{trip.Phase}");
+            await Hurry(trip, EmbassyPhase.Gathering); // that is, until it is gone from the list
+            Check("the embassy comes home with news", world.AwayCount == 0 && friend.News is not null && trip.People.All(id => _main.WorldView.GetSettlerView(new SettlerId(id)) is not null));
+        }
+        // Trust enough for a treaty, whatever happened meanwhile.
+        FactionLore.Remember(world, friend, DeedKind.Gift, Math.Max(0, d.TradeAgreementFrom + 15 - friend.Attitude), best, 100);
+        await ClickButton("dip:about");
+        await ClickButton("dip:embassy");
+        await Frames(3);
+        await ClickButton("dip:goal:trade");
+        await Frames(3);
+        await ClickButton("dip:send");
+        await Step();
+        if (Sent(friend) is { } envoys) await Hurry(envoys, EmbassyPhase.Staying);
+        await Frames(15);
+        await ClickButton("dip:about");
+        await Frames(5);
+        Check("trade agreement signed", friend.TradeAgreement && hud.Buttons["dip:trade"].IsVisibleInTree(), $"attitude {friend.Attitude:0.0}");
         await Shot("34_diplomacy");
         await ClickButton("dip:memory");
         await Frames(5);
@@ -1370,9 +1416,35 @@ public partial class AutoTest : Node
         var foe = factions[1];
         foe.Strength = Math.Max(foe.Strength, 200); // sure enough of itself to attack whatever we have
         await ClickButton($"dip:f:{foe.Id}");
+        // Our people in its capital: hostages as soon as it is war.
+        await ClickButton("dip:embassy");
+        await Frames(3);
+        for (var i = 0; i < 40 && hud.GiftResource != best; i++) await ClickButton("dip:gift_next");
+        await ClickButton("dip:send");
+        await Step();
+        var hostages = Sent(foe);
+        var there = hostages is not null && await Hurry(hostages, EmbassyPhase.Staying);
+        await ClickButton("dip:about");
         await ClickButton("dip:war");
         await Step();
         await Frames(15);
+        await ClickButton("dip:embassy");
+        await Frames(5);
+        Check("people in the enemy's city are held for a ransom", there && hostages!.Phase == EmbassyPhase.Held && hud.Buttons["dip:ransom"].IsVisibleInTree()
+            && hud.Diplomacy.EmbassyText.Contains("у полоні"), $"{hostages?.Phase}, {hud.StatusLabel.Text}: {hud.Diplomacy.EmbassyText}");
+        await Shot("34d_hostages");
+        if (hostages is not null)
+        {
+            var money = world.StockTotal(world.Defs.Trade.Currency);
+            var ransom = EmbassyRules.Ransom(world, hostages);
+            await ClickButton("dip:ransom");
+            await Step(10);
+            Check("a ransom sets them free, if there are coins for it", hostages.Phase == (money >= ransom ? EmbassyPhase.Returning : EmbassyPhase.Held), $"{money} of {ransom}, {hostages.Phase}");
+            if (hostages.Phase == EmbassyPhase.Held) hostages.Phase = EmbassyPhase.TurningBack;
+            await Hurry(hostages, EmbassyPhase.Gathering);
+        }
+        await ClickButton("dip:about");
+        await Frames(5);
         Check("war declared", foe.Stance == Stance.War && hud.Diplomacy.Text.Contains("ВІЙНА"));
         world.ThreatsEnabled = true;
         var marching = await StepUntil(() => world.Diplomacy.Journeys.Any(j => j.AgainstPlayer), (int)(world.Defs.Calendar.SecondsPerDay * 10 * 4));
@@ -1397,12 +1469,19 @@ public partial class AutoTest : Node
         var coins = world.StockTotal(world.Defs.Trade.Currency);
         await ClickButton("diplomacy");
         await Frames(5);
-        await ClickButton("dip:peace");
-        await Step();
-        if (coins >= tribute)
-            Check("peace bought with a tribute", foe.Stance == Stance.Peace && world.StockTotal(world.Defs.Trade.Currency) == coins - tribute);
+        await ClickButton("dip:about");
+        await ClickButton("dip:embassy"); // a fresh form: peace is all one can ask for in a war
+        await Frames(5);
+        if (hud.Buttons["dip:send"].Disabled)
+            Check("no embassy for peace without the coins", coins < tribute, $"{coins} of {tribute}: {hud.Diplomacy.EmbassyText}");
         else
-            Check("peace without the tribute is refused", foe.Stance == Stance.War && hud.StatusLabel.Text.Contains("Неможливо"), $"{coins} < {tribute}");
+        {
+            await ClickButton("dip:send");
+            await Step();
+            if (Sent(foe) is { } pleaders) await Hurry(pleaders, EmbassyPhase.Staying);
+            Check("peace bought with a tribute", foe.Stance == Stance.Peace && world.StockTotal(world.Defs.Trade.Currency) < coins, $"{coins} of {tribute}, {foe.Stance}");
+        }
+        await ClickButton("dip:about");
 
         // Factions write to the player now and then: answer the first appeal.
         var appeal = await StepUntil(() => world.Diplomacy.Requests.Count + world.Diplomacy.Offers.Count > 0, (int)(world.Defs.Calendar.SecondsPerDay * 10 * 20));

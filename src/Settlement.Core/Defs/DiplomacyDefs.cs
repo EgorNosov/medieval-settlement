@@ -48,6 +48,9 @@ public sealed record DiplomacySettings
     /// <summary>The map of the wider world (factions stage Ф1).</summary>
     public WorldMapSettings World { get; init; } = new();
 
+    /// <summary>The player's own people sent to factions (factions stage Ф3).</summary>
+    public EmbassySettings Embassy { get; init; } = new();
+
     // ----- Weighing strength before a war (factions stage Ф1) -----
     /// <summary>Two factions on at least these terms stand by each other: each counts part of the other's strength as its own.</summary>
     public double PactFrom { get; init; } = 40;
@@ -167,6 +170,43 @@ public sealed record DiplomacySettings
     public double RelationNoisePerDay { get; init; } = 6;
 
     public List<FactionDef> Factions { get; init; } = [];
+}
+
+/// <summary>The player's embassies: who goes, what may befall them, what a good speaker is worth.</summary>
+public sealed record EmbassySettings
+{
+    public int MaxPeople { get; init; } = 3;
+    /// <summary>At least so many settlers stay at home.</summary>
+    public int StayHome { get; init; } = 2;
+    /// <summary>Most units of goods carried as a gift.</summary>
+    public int MaxCargo { get; init; } = 50;
+    /// <summary>Days in the capital; food is taken for the journey, the stay and the spare days.</summary>
+    public double StayDays { get; init; } = 0.5;
+    public double SpareDays { get; init; } = 0.5;
+    /// <summary>Whoever has not reached the end of the road after so many days stays at home; how near counts as there, metres.</summary>
+    public double GatherDays { get; init; } = 2;
+    public double GatherRadius { get; init; } = 4;
+    /// <summary>What each of an armed embassy carries.</summary>
+    public string Weapon { get; init; } = "spears";
+    /// <summary>Chances for each day on the road; an armed embassy is robbed only in this share of attacks.</summary>
+    public double RobberyPerDay { get; init; } = 0.08;
+    public double ArmedRobbery { get; init; } = 0.25;
+    public double StormPerDay { get; init; } = 0.08;
+    public double MeetingPerDay { get; init; } = 0.12;
+    /// <summary>Robbers take this share of the cargo and this much health of one of the people.</summary>
+    public double RobbedShare { get; init; } = 0.5;
+    public double Wound { get; init; } = 0.35;
+    /// <summary>Enemy (threats.json) named as the cause of death.</summary>
+    public string RobberCause { get; init; } = "";
+    public double StormDelay { get; init; } = 0.5;
+    /// <summary>Tact 0..1 (gift of speech and mood): a gift's effect is multiplied by tactLow..tactHigh, the attitude needed for a treaty shifts by ±tactAttitude, a peace gets cheaper by up to haggle.</summary>
+    public double TactLow { get; init; } = 0.7;
+    public double TactHigh { get; init; } = 1.3;
+    public double TactAttitude { get; init; } = 8;
+    public double Haggle { get; init; } = 0.3;
+    public int RansomPerPerson { get; init; } = 25;
+    /// <summary>Needs of those who come home are at least this full.</summary>
+    public double HomecomingNeeds { get; init; } = 0.6;
 }
 
 /// <summary>The map of the wider world; distances in leagues, the player's settlement in the middle.</summary>

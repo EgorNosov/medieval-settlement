@@ -40,6 +40,7 @@ public enum SettlerActivity
     Fighting,
     Marching,
     Garrisoned,
+    Departing,
 }
 
 public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat }
@@ -134,6 +135,8 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public double ImmuneUntilDay { get; set; }
     /// <summary>Hidden in a building from enemies.</summary>
     public bool Hiding { get; set; }
+    /// <summary>The embassy it belongs to: it goes to the edge of the map and leaves (Ф3).</summary>
+    public int? Embassy { get; set; }
     /// <summary>What hurt the settler last (cause of death if health reaches 0).</summary>
     public string? HarmCause { get; set; }
     /// <summary>Enemies cannot reach the settler (hiding or inside a tower).</summary>

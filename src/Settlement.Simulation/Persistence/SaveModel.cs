@@ -63,6 +63,8 @@ public sealed class WorldData
     /// <summary>Ruins (stage R9d); missing in older saves.</summary>
     public List<RuinData> Ruins { get; set; } = [];
     public List<SettlerData> Settlers { get; set; } = [];
+    /// <summary>Settlers away with embassies (format 13); empty in older saves.</summary>
+    public List<SettlerData> Away { get; set; } = [];
 
     public ClimateData Climate { get; set; } = new();
     public ResearchData Research { get; set; } = new();
@@ -232,6 +234,7 @@ public sealed class SettlerData
     public double ImmuneUntilDay { get; set; }
     public bool Hiding { get; set; }
     public string? HarmCause { get; set; }
+    public int? Embassy { get; set; }
 }
 
 public sealed class ClimateData

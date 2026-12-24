@@ -52,9 +52,14 @@ public sealed class CaravanSystem : ISimulationSystem
     private static void TrySpawn(SimContext c)
     {
         var w = c.World;
+        PlanJourney(w);
         var trade = w.Defs.Trade;
-        if (w.Caravans.Count > 0 || !trade.Seasons.Contains(w.Season.Id)) return;
-        if (!WhoComes(w, out var faction)) return;
+        if (w.Caravans.Count > 0) return;
+        // Merchants of a faction set out days ahead and are seen on the world map until they arrive.
+        var journey = w.Diplomacy.Journeys.FirstOrDefault(j => j.Kind == PartyKind.Caravan && j.ArrivesDay <= w.Day);
+        var faction = journey?.Faction;
+        if (journey is null && !WhoComes(w)) return;
+        if (journey is not null) w.Diplomacy.Journeys.Remove(journey);
         var post = w.Buildings
             .Where(b => w.Defs.Building(b.DefId).TradePost && w.IsComplete(b.Id))
             .OrderBy(b => b.Id.Value)
@@ -62,7 +67,7 @@ public sealed class CaravanSystem : ISimulationSystem
         if (post is null || w.AccessPoint(post.Id) is not { } access) return;
 
         // Try once per day, even if no edge can reach the post.
-        w.LastCaravanDay = w.Day;
+        if (journey is null) w.LastCaravanDay = w.Day;
         if ((RoadOf(w, faction, access) ?? FindEntry(w, access)) is not { } entry) return;
         var path = Pathfinder.FindPath(w.Nav, entry, access);
         if (path is null) return;
@@ -79,26 +84,38 @@ public sealed class CaravanSystem : ISimulationSystem
         c.Events.Publish(new CaravanSpawned(caravan));
     }
 
+    /// <summary>Whether a caravan of nobody's merchants is due (a game without factions): every intervalDays.</summary>
+    private static bool WhoComes(GameWorld w) =>
+        !HasFactions(w) && w.Day - w.LastCaravanDay >= w.Defs.Trade.IntervalDays && w.Defs.Trade.Seasons.Contains(w.Season.Id);
+
+    private static bool HasFactions(GameWorld w) => w.Defs.Diplomacy.Enabled && w.Diplomacy.Factions.Count > 0;
+
     /// <summary>
-    /// Whether a caravan is due today and whose it is. Without factions: every intervalDays, nobody's.
-    /// With factions: only factions at peace send merchants; those with a trade agreement come every
-    /// tradeAgreementIntervalDays, the rest every intervalDays; near neighbours come more often than far ones.
+    /// Settles which faction's merchants come next and when: only factions at peace send them; with a trade
+    /// agreement they come tradeAgreementIntervalDays after the last ones, otherwise intervalDays; near neighbours
+    /// more often than far ones. The caravan sets out as many days before as its road is long.
     /// </summary>
-    private static bool WhoComes(GameWorld w, out string? faction)
+    private static void PlanJourney(GameWorld w)
     {
-        faction = null;
-        var since = w.Day - w.LastCaravanDay;
-        if (!w.Defs.Diplomacy.Enabled || w.Diplomacy.Factions.Count == 0) return since >= w.Defs.Trade.IntervalDays;
-        var atPeace = w.Diplomacy.Factions.Where(f => f.Stance == Diplomacy.Stance.Peace).ToList();
+        if (!HasFactions(w) || w.Diplomacy.Journeys.Any(j => j.Kind == PartyKind.Caravan)) return;
+        if (!w.Buildings.Any(b => w.Defs.Building(b.DefId).TradePost && w.IsComplete(b.Id))) return;
+        var atPeace = w.Diplomacy.Factions.Where(f => f.Stance == Stance.Peace).ToList();
+        if (atPeace.Count == 0) return;
         var partners = atPeace.Where(f => f.TradeAgreement).ToList();
-        List<Diplomacy.Faction> pool;
-        if (partners.Count > 0 && since >= w.Defs.Diplomacy.TradeAgreementIntervalDays) pool = partners;
-        else if (atPeace.Count > 0 && since >= w.Defs.Trade.IntervalDays) pool = atPeace;
-        else return false;
-        faction = pool
-            .OrderByDescending(f => (w.Day - f.LastCaravanDay) / (1.0 + WorldMapRules.DaysToPlayer(w, WorldMapRules.NearestToPlayer(w, f))))
-            .ThenBy(f => f.Id, StringComparer.Ordinal).First().Id;
-        return true;
+        var due = w.LastCaravanDay + (partners.Count > 0 ? w.Defs.Diplomacy.TradeAgreementIntervalDays : w.Defs.Trade.IntervalDays);
+        Town TownOf(Faction f) => WorldMapRules.NearestToPlayer(w, f);
+        long Arrival(Faction f) => Math.Max((long)Math.Ceiling(due), w.Day + WorldMapRules.DaysToPlayer(w, TownOf(f)));
+        var who = (partners.Count > 0 ? partners : atPeace)
+            .OrderByDescending(f => (Arrival(f) - f.LastCaravanDay) / (1.0 + WorldMapRules.DaysToPlayer(w, TownOf(f))))
+            .ThenBy(f => f.Id, StringComparer.Ordinal).First();
+        var arrives = Arrival(who);
+        if (!w.Defs.Trade.Seasons.Contains(w.Defs.Seasons[w.Defs.SeasonIndexOfDay(arrives)].Id)) return; // nobody sets out into the winter
+        w.LastCaravanDay = arrives;
+        w.Diplomacy.Journeys.Add(new Journey
+        {
+            Faction = who.Id, Kind = PartyKind.Caravan, From = TownOf(who).Position, To = WorldMapRules.PlayerPlace(w.Defs), ToPlayer = true,
+            StartDay = arrives - WorldMapRules.DaysToPlayer(w, TownOf(who)), ArrivesDay = arrives,
+        });
     }
 
     /// <summary>The end of the road from the faction's town nearest to the settlement, if the post can be reached from there.</summary>

@@ -66,6 +66,7 @@ public static class Snapshot
                 Day = r.Day, Cause = r.Cause, Clearing = CaptureSite(r.Clearing),
             }).ToList(),
             Settlers = w.Settlers.Select(CaptureSettler).ToList(),
+            Away = w.Away.Select(CaptureSettler).ToList(),
             Climate = new ClimateData
             {
                 Season = w.Climate.Season, Weather = w.Climate.Weather, WeatherDay = w.Climate.WeatherDay,
@@ -254,6 +255,7 @@ public static class Snapshot
         ImmuneUntilDay = s.ImmuneUntilDay,
         Hiding = s.Hiding,
         HarmCause = s.HarmCause,
+        Embassy = s.Embassy,
     };
 
     // ----- Restore helpers -----
@@ -359,7 +361,7 @@ public static class Snapshot
             });
         }
 
-        foreach (var x in d.Settlers)
+        foreach (var (x, away) in d.Settlers.Select(x => (x, false)).Concat(d.Away.Select(x => (x, true))))
         {
             var raceDef = w.Defs.Race(x.Race);
             if (x.Needs.Length != w.Defs.Needs.Count) throw new InvalidDataException("The list of needs changed.");
@@ -392,10 +394,12 @@ public static class Snapshot
                 ImmuneUntilDay = x.ImmuneUntilDay,
                 Hiding = x.Hiding,
                 HarmCause = x.HarmCause,
+                Embassy = x.Embassy,
             };
             s.Plan.AddRange(x.Plan);
             s.Reservations.AddRange(x.Reservations);
-            w.RestoreSettler(s);
+            if (away) w.RestoreAway(s);
+            else w.RestoreSettler(s);
         }
 
         w.Climate.Season = d.Climate.Season;

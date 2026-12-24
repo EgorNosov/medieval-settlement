@@ -120,6 +120,11 @@ public static class DiplomacyRules
         w.Diplomacy.Requests.RemoveAll(r => r.Faction == f.Id);
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id);
         w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.Kind == PartyKind.Envoy);
+        w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.Kind == PartyKind.Caravan);
+        foreach (var e in w.Diplomacy.Embassies.Where(e => e.Faction == f.Id && e.Purpose != EmbassyPurpose.Peace))
+            if (e.Phase == EmbassyPhase.Staying) EmbassyRules.Seize(w, e, f);
+            else if (e.Phase is EmbassyPhase.Going or EmbassyPhase.Gathering)
+                w.Log(LogEntry.Diplomacy, $"Ваше посольство ще йде до «{Name(w, f.Id)}»: відкличте його, бо затримають!", bad: true, major: true);
         if (byPlayer)
         {
             // Friends of the victim take offence, its enemies are pleased.
@@ -140,6 +145,7 @@ public static class DiplomacyRules
         f.StanceSince = w.Day;
         FactionLore.Remember(w, f, DeedKind.Peace, Math.Max(0, w.Defs.Diplomacy.PeaceAttitude - f.Attitude));
         w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.AgainstPlayer);
+        foreach (var e in w.Diplomacy.Embassies.Where(e => e.Faction == f.Id && e.Phase == EmbassyPhase.Held)) e.Phase = EmbassyPhase.TurningBack;
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id && o.Kind == OfferKind.Peace);
         w.Log(LogEntry.Diplomacy, $"Укладено мир: {Def(w, f).Name}.", RoadPlace(w, f.Id), major: true);
     }

@@ -67,6 +67,8 @@ public sealed partial class TradePanel : SidePanel
                 CaravanPhase.Trading => "Каравана торгує на пункті.",
                 _ => "Каравана відходить.",
             });
+        else if (w.Diplomacy.Journeys.FirstOrDefault(j => j.Kind == Settlement.Simulation.Diplomacy.PartyKind.Caravan) is { } coming)
+            text.AppendLine($"Наступна каравана: {Names.Faction(w, coming.Faction)}, ≈{Math.Max(0, coming.ArrivesDay - w.Day)} дн.");
         else
         {
             var next = Math.Max(0, w.LastCaravanDay + trade.IntervalDays - w.Day);

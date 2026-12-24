@@ -88,6 +88,10 @@ public sealed class WorldMapSketch
 
     public static Vec2 Place(Journey j, double days) => Along(j.From, j.To, Progress(j, days));
 
+    /// <summary>Where the player's embassy is; it takes the same road there and back.</summary>
+    public static Vec2 Place(Simulation.World.GameWorld w, Embassy e, double days) =>
+        Along(e.Place, Simulation.World.WorldMapRules.PlayerPlace(w.Defs), 1 - Simulation.World.EmbassyRules.Reached(e, days));
+
     /// <summary>Days until they arrive, at least one while they are on the road.</summary>
     public static int DaysLeft(Journey j, double days) => Math.Max(1, (int)Math.Ceiling(j.ArrivesDay - days - 1e-9));
 

@@ -71,6 +71,14 @@ public sealed class SettlerSystem : ISimulationSystem
             if (!PlanUnload(c, s)) Wait(c, s, SettlerActivity.Waiting);
             return;
         }
+        if (s.Embassy is { } embassy && c.World.Diplomacy.Embassies.FirstOrDefault(e => e.Id == embassy) is { } errand)
+        {
+            // To the end of the faction's road; the embassy system takes it from there.
+            var road = c.World.Diplomacy.Get(errand.Faction)!.Home;
+            if (s.Position.DistanceTo(road) > 1) s.Plan.Add(Move(road, SettlerActivity.Departing));
+            else Wait(c, s, SettlerActivity.Departing);
+            return;
+        }
         if (s.Disease is not null && PlanTreatment(c, s)) return;
         if (PlanUrgentNeed(c, s)) return;
 
@@ -586,13 +594,13 @@ public sealed class SettlerSystem : ISimulationSystem
         var w = c.World;
         if (IsHiding(s)) return;
         var alarm = w.InSight(w.Defs.Threats.AlarmRadius);
-        if (w.EnemyCount > 0 && w.Enemies.Any(e => e.Position.DistanceTo(s.Position) <= alarm))
+        if (w.EnemyCount > 0 && w.Enemies.Any(e => e.Position.DistanceTo(s.Position) <= alarm && !EmbassyRules.LetsPass(w, e, s)))
         {
             w.AbortPlan(s);
             PlanHide(c, s);
             return;
         }
-        if ((c.Tick + s.Id.Value) % 10 != 0 || s.HasCargo || s.Disease is not null) return;
+        if ((c.Tick + s.Id.Value) % 10 != 0 || s.HasCargo || s.Disease is not null || s.Embassy is not null) return;
         if (s.Reservations.Any(r => r.Kind == ReservationKind.Firefighting)) return;
         if (FindFire(w, s) is not { } fire) return;
         w.AbortPlan(s);
@@ -678,7 +686,7 @@ public sealed class SettlerSystem : ISimulationSystem
         if (s.Timer > 1e-9) return false;
         // Come out only when no enemy is around any more.
         var clear = w.InSight(w.Defs.Threats.AlarmRadius) * 1.5;
-        if (w.Enemies.Any(e => e.Position.DistanceTo(s.Position) <= clear)) { s.Timer = step.Duration; return false; }
+        if (w.Enemies.Any(e => e.Position.DistanceTo(s.Position) <= clear && !EmbassyRules.LetsPass(w, e, s))) { s.Timer = step.Duration; return false; }
         s.Hiding = false;
         return Advance(s);
     }

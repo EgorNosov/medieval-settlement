@@ -120,29 +120,12 @@ public class DiplomacyTests
     [Fact]
     public void GiftsRaiseAttitudeAndWantedGoodsCountDouble()
     {
-        var f = new EconomyFixture(settlers: 0, wood: 100);
-        f.World.AddToStorages("bread", 40, EconomyFixture.StorePos);
-        var lypova = F(f.World, "lypova");
-        var start = lypova.Attitude;
-        var d = f.World.Defs.Diplomacy;
-
-        f.Sim.Enqueue(new SendGiftCommand("lypova", "wood", 20)); // not wanted
-        f.Sim.StepOnce();
-        var woodGain = f.World.Defs.Resource("wood").Price * 20 / d.GiftValuePerPoint;
-        Assert.Equal(start + woodGain, lypova.Attitude, 6);
-        Assert.Equal(80, f.Stock("wood"));
-
-        var before = lypova.Attitude;
-        f.Sim.Enqueue(new SendGiftCommand("lypova", "bread", 10)); // wanted: double
-        f.Sim.StepOnce();
-        Assert.Equal(before + f.World.Defs.Resource("bread").Price * 10 * 2 / d.GiftValuePerPoint, lypova.Attitude, 6);
-
-        var rejected = new List<CommandRejected>();
-        f.Sim.Events.Subscribe<CommandRejected>(rejected.Add);
-        f.Sim.Enqueue(new SendGiftCommand("lypova", "bread", 999));
-        f.Sim.Enqueue(new SendGiftCommand("nobody", "bread", 1));
-        f.Sim.StepOnce();
-        Assert.Equal([PlacementError.NotEnoughResources, PlacementError.NotFound], rejected.Select(r => r.Reason));
+        var w = new EconomyFixture(settlers: 0).World;
+        var lypova = F(w, "lypova");
+        var d = w.Defs.Diplomacy;
+        Assert.Equal(w.Defs.Resource("wood").Price * 20 / d.GiftValuePerPoint, EmbassyRules.Give(w, lypova, "wood", 20, 1), 6); // not wanted
+        Assert.Equal(w.Defs.Resource("bread").Price * 10 * 2 / d.GiftValuePerPoint, EmbassyRules.Give(w, lypova, "bread", 10, 1), 6); // wanted: double
+        Assert.Equal(w.Defs.Resource("bread").Price * 10 / d.GiftValuePerPoint, EmbassyRules.Give(w, lypova, "bread", 10, 0.5), 6); // clumsily given
     }
 
     [Fact]
@@ -151,21 +134,15 @@ public class DiplomacyTests
         var f = new EconomyFixture(settlers: 0);
         var w = f.World;
         var lisovyky = F(w, "lisovyky");
-        var rejected = new List<CommandRejected>();
-        f.Sim.Events.Subscribe<CommandRejected>(rejected.Add);
 
         lisovyky.Attitude = 5;
-        f.Sim.Enqueue(new ProposeTreatyCommand("lisovyky", Treaty.TradeAgreement));
-        f.Sim.StepOnce();
-        Assert.False(lisovyky.TradeAgreement);
-
+        Assert.False(EmbassyRules.Agrees(w, lisovyky, Treaty.TradeAgreement, 0));
         lisovyky.Attitude = 70;
-        f.Sim.Enqueue(new ProposeTreatyCommand("lisovyky", Treaty.Alliance)); // no trade agreement yet
-        f.Sim.Enqueue(new ProposeTreatyCommand("lisovyky", Treaty.TradeAgreement));
-        f.Sim.Enqueue(new ProposeTreatyCommand("lisovyky", Treaty.Alliance));
-        f.Sim.StepOnce();
-        Assert.True(lisovyky.TradeAgreement && lisovyky.Alliance);
-        Assert.Equal(2, rejected.Count);
+        Assert.False(EmbassyRules.Agrees(w, lisovyky, Treaty.Alliance, 0)); // no trade agreement yet
+        Assert.True(EmbassyRules.Agrees(w, lisovyky, Treaty.TradeAgreement, 0));
+        EmbassyRules.Sign(w, lisovyky, Treaty.TradeAgreement);
+        Assert.True(EmbassyRules.Agrees(w, lisovyky, Treaty.Alliance, 0));
+        EmbassyRules.Sign(w, lisovyky, Treaty.Alliance);
 
         f.Sim.Enqueue(new BreakTreatyCommand("lisovyky", Treaty.TradeAgreement));
         f.Sim.StepOnce();
@@ -267,18 +244,8 @@ public class DiplomacyTests
         Assert.Equal(cBefore + d.WarDeclaredReaction * 0.4, chornogor.Attitude, 6);
         Assert.Equal(lBefore - d.WarDeclaredReaction * 0.1, lisovyky.Attitude, 6);
 
-        var tribute = DiplomacyRules.PeaceTribute(w, lypova);
-        var rejected = new List<CommandRejected>();
-        f.Sim.Events.Subscribe<CommandRejected>(rejected.Add);
-        f.Sim.Enqueue(new ProposePeaceCommand("lypova"));
-        f.Sim.StepOnce();
-        Assert.Equal(PlacementError.NotEnoughResources, Assert.Single(rejected).Reason);
-
-        w.AddToStorages("coins", tribute + 5, EconomyFixture.StorePos);
-        f.Sim.Enqueue(new ProposePeaceCommand("lypova"));
-        f.Sim.StepOnce();
+        DiplomacyRules.MakePeace(w, lypova); // what an embassy brings about: EmbassyTests
         Assert.Equal(Stance.Peace, lypova.Stance);
-        Assert.Equal(5, f.Stock("coins"));
         Assert.Equal(d.PeaceAttitude, lypova.Attitude);
     }
 
@@ -346,7 +313,7 @@ public class DiplomacyTests
 
         var traded = new List<CaravanTraded>();
         f.Sim.Events.Subscribe<CaravanTraded>(traded.Add);
-        f.RunUntil(() => traded.Count > 0, 250);
+        f.RunUntil(() => traded.Count > 0, w.Defs.Calendar.SecondsPerDay * 6);
         var caravan = w.Caravans.Single();
         Assert.Equal("chornogor", caravan.Faction);
         Assert.Equal(w.Defs.Factions.First(x => x.Id == "chornogor").Goods["iron"] - 5, caravan.Goods["iron"]);
@@ -354,7 +321,7 @@ public class DiplomacyTests
         var markup = 1 + (w.Defs.Trade.Markup - 1) * (1 - w.Defs.Diplomacy.TradeAgreementDiscount);
         var cost = Enumerable.Range(0, 5).Sum(i => w.Defs.Resource("iron").Price * markup * Math.Pow(1 + w.Defs.Trade.PriceStep, i));
         Assert.Equal(200 - (int)Math.Ceiling(cost), f.Stock("coins"));
-        Assert.Equal(30 + w.Defs.Diplomacy.TradeVisitAttitude, chornogor.Attitude, 6);
+        Assert.Equal(w.Defs.Diplomacy.TradeVisitAttitude, Assert.Single(chornogor.Deeds, x => x.Kind == DeedKind.Trade).Change, 6);
 
         // At war with everyone: no merchants come.
         DiplomacyRules.DeclareWar(w, chornogor, byPlayer: false);

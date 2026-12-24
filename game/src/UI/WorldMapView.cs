@@ -82,6 +82,9 @@ public sealed partial class WorldMapView : Control
         if (_sketch is null) return "";
         foreach (var j in World.Diplomacy.Journeys)
             if (At(WorldMapSketch.Place(j, Days)).DistanceTo(atPosition) <= TravellerReach) return FactionWords.March(World, j, Days);
+        foreach (var e in World.Diplomacy.Embassies)
+            if (At(WorldMapSketch.Place(World, e, Days)).DistanceTo(atPosition) <= TravellerReach)
+                return FactionWords.Embassy(World, e, Days) + "\n" + string.Join(", ", EmbassyRules.People(World, e).Select(s => s.Name));
         if (TownAt(atPosition) is not { } hit) return At(WorldMapRules.PlayerPlace(World.Defs)).DistanceTo(atPosition) <= TownReach ? "Ваше поселення" : "";
         var (f, i) = hit;
         return $"{f.Towns[i].Name}{(f.Towns[i].Capital ? " (столиця)" : "")} · {DiplomacyRules.Name(World, f.Id)}\n" +
@@ -247,6 +250,14 @@ public sealed partial class WorldMapView : Control
                     DrawColoredPolygon(shield, colour);
                     DrawPolyline(shield, trace, 2, antialiased: true);
                 }
+                else if (j.Kind == PartyKind.Caravan)
+                {
+                    // A covered wagon.
+                    DrawRect(new Rect2(p - new Vector2(8, 1), new Vector2(16, 4)), colour);
+                    DrawColoredPolygon([p + new Vector2(-7, -1), p + new Vector2(-6, -7), p + new Vector2(0, -9), p + new Vector2(6, -7), p + new Vector2(7, -1)], art.Theme.GetColor("font_color", "Button"));
+                    DrawPolyline([p + new Vector2(-7, -1), p + new Vector2(-6, -7), p + new Vector2(0, -9), p + new Vector2(6, -7), p + new Vector2(7, -1)], art.Ink, 1.2f);
+                    foreach (var x in new[] { -5f, 5f }) DrawCircle(p + new Vector2(x, 5), 3, art.Ink);
+                }
                 else
                 {
                     // A sealed letter.
@@ -255,12 +266,27 @@ public sealed partial class WorldMapView : Control
                     DrawRect(letter, colour.Darkened(0.2f), filled: false, width: 2);
                     DrawPolyline([p + new Vector2(-7, -5), p + new Vector2(0, 1), p + new Vector2(7, -5)], art.Ink, 1.2f);
                 }
-                var text = $"{WorldMapSketch.DaysLeft(j, days)} дн.";
+                Caption(p, $"{WorldMapSketch.DaysLeft(j, days)} дн.", trace);
+            }
+            foreach (var e in w.Diplomacy.Embassies)
+            {
+                // The settlement's own people: a pennant.
+                var p = _map.At(WorldMapSketch.Place(w, e, days));
+                var held = e.Phase == EmbassyPhase.Held;
+                if (held) p += new Vector2(12, -8); // beside the town that holds them
+                DrawLine(p + new Vector2(0, 8), p + new Vector2(0, -12), art.Ink, 2);
+                DrawColoredPolygon([p + new Vector2(0, -12), p + new Vector2(14, -8), p + new Vector2(0, -3)], held ? art.Bad : art.Good);
+                DrawPolyline([p + new Vector2(0, -12), p + new Vector2(14, -8), p + new Vector2(0, -3)], art.Ink, 1.2f);
+                if (e.Phase is EmbassyPhase.Going or EmbassyPhase.Returning) Caption(p, $"{Math.Max(1, (int)Math.Ceiling(e.End - days - 1e-9))} дн.", art.Ink);
+            }
+
+            void Caption(Vector2 p, string text, Color ink)
+            {
                 var foot = p + new Vector2(10, 4);
                 if (foot.X + 34 > Size.X) foot.X = p.X - 44;
                 var size = font.GetStringSize(text, fontSize: 12);
                 DrawRect(new Rect2(foot - new Vector2(2, font.GetAscent(12)), size + new Vector2(4, 0)), new Color(UiArt.ToColor(art.Look.Colours.Paper).Lightened(0.25f), 0.9f));
-                DrawString(font, foot, text, fontSize: 12, modulate: trace);
+                DrawString(font, foot, text, fontSize: 12, modulate: ink);
             }
         }
     }

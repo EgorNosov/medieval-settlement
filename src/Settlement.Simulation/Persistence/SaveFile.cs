@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 12;
+    public const int FormatVersion = 13;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -159,6 +159,9 @@ public static class SaveFile
             case 11:
                 // v12 (factions Ф2) adds what factions remember and what is known of them; before that nothing was
                 // recorded, so the attitude of an old game shows as "things long past". War bands now walk for days.
+                break;
+            case 12:
+                // v13 (factions Ф3) adds embassies, the settlers away with them and caravans on the world map: none in older games.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

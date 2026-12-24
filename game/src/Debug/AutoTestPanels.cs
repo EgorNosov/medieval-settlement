@@ -50,6 +50,13 @@ public partial class AutoTest
                 ToPlayer = true, StartDay = world.Day - 1, ArrivesDay = world.Day + 2,
             });
         }
+        // One embassy on the road and one held; the page of embassies is looked over as well.
+        foreach (var (f, phase) in dip.Factions.Take(2).Zip([Settlement.Simulation.Diplomacy.EmbassyPhase.Going, Settlement.Simulation.Diplomacy.EmbassyPhase.Held]))
+            dip.Embassies.Add(new()
+            {
+                Id = dip.NextEmbassyId++, Faction = f.Id, People = world.Settlers.Take(3).Select(s => s.Id.Value).ToList(), Phase = phase,
+                Start = world.Day - 1, End = world.Day + 3, RoadDays = 4, Place = f.Capital.Position,
+            });
         await Frames(5);
         var smithy = world.Buildings.First(b => b.DefId == "smithy").Id;
         var store = world.Storages().First().Building.Id;
@@ -84,6 +91,22 @@ public partial class AutoTest
                         await Shot($"{size.X}_{scale * 100:0}_{key}", look: false);
                         _main.WorldView.Visible = false;
                     }
+                hud.OpenSide("diplomacy");
+                foreach (var f in dip.Factions.Take(3))
+                {
+                    // On the road, held (with the form for a second embassy) and nobody sent: the page in all its shapes.
+                    hud.Diplomacy.Select(f.Id);
+                    await Frames(3);
+                    await ClickButton("dip:embassy");
+                    await Frames(18);
+                    if (!hud.Diplomacy.EmbassyText.Contains(f == dip.Factions[2] ? "Оберіть" : "Ваше посольство")) wrong.Add($"embassy of {f.Id}: {hud.Diplomacy.EmbassyText}");
+                    LookOver($"embassy:{f.Id}", wrong);
+                    _main.WorldView.Visible = true;
+                    await Shot($"{size.X}_{scale * 100:0}_embassy_{f.Id}", look: false);
+                    _main.WorldView.Visible = false;
+                }
+                hud.Diplomacy.Select(dip.Factions[0].Id);
+                await ClickButton("dip:about");
                 hud.OpenSide(null);
                 hud.Pinned.Pin(store, null);
                 foreach (var category in world.Defs.Categories.Where(c => world.Defs.Buildings.Any(b => b.Category == c.Id)))

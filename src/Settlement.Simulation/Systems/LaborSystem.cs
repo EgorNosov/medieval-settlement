@@ -51,7 +51,7 @@ public sealed class LaborSystem : ISimulationSystem
 
         // ----- 2. Builder reserve -----
         var reserve = w.NeedsBuilderReserve() ? w.Defs.Population.MinBuilders : 0;
-        var free = w.Settlers.Count(s => s.Workplace is null && !s.IsSoldier);
+        var free = w.Settlers.Count(s => s is { Workplace: null, IsSoldier: false, Embassy: null });
         for (var i = demand.Count - 1; i >= 0 && free < reserve; i--)
         {
             while (free < reserve && demand[i].State.Workers.Count > 0)
@@ -72,7 +72,7 @@ public sealed class LaborSystem : ISimulationSystem
                 if (assignable > 0)
                 {
                     candidate = w.Settlers
-                        .Where(s => s.Workplace is null && !s.IsSoldier && !s.HasCargo && IsInterruptible(s))
+                        .Where(s => s is { Workplace: null, IsSoldier: false, Embassy: null, HasCargo: false } && IsInterruptible(s))
                         .OrderBy(s => s.Position.DistanceTo(b.Position)).ThenBy(s => s.Id.Value)
                         .FirstOrDefault();
                     if (candidate is not null) assignable--;

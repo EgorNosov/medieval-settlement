@@ -5,6 +5,8 @@ namespace Settlement.Simulation.Diplomacy;
 
 public enum Stance { Peace, War }
 
+public enum Treaty { TradeAgreement, Alliance }
+
 /// <summary>
 /// An independent faction (GDD §9): a settlement beyond the map edge with its own people, wealth and
 /// army, an attitude to the player and relations with the other factions. Plain data: it is saved as is.
@@ -128,6 +130,9 @@ public sealed class DiplomacyState
     public int NextPartyId { get; set; } = 1;
     /// <summary>Factions' people on the roads of the wider world.</summary>
     public List<Journey> Journeys { get; set; } = [];
+    /// <summary>The player's own people on their way to factions and back (Ф3).</summary>
+    public List<Embassy> Embassies { get; set; } = [];
+    public int NextEmbassyId { get; set; } = 1;
     /// <summary>Factions of the game data left out when this game was started.</summary>
     public List<string> Absent { get; set; } = [];
     /// <summary>Last day the daily diplomacy step ran.</summary>

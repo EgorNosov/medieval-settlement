@@ -11,6 +11,8 @@ public enum PartyKind
     Army,
     /// <summary>An ally's warriors coming to help against an attack on the settlement.</summary>
     Reinforcement,
+    /// <summary>Merchants on the roads of the wider world (only a <see cref="Journey"/>; on the local map they are a Trade.Caravan).</summary>
+    Caravan,
 }
 
 public enum PartyPhase { Going, Returning }

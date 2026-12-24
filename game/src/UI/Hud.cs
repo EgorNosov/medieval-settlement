@@ -253,6 +253,7 @@ public partial class Hud : CanvasLayer
             ShowMessage(e.Count > 0 ? $"До зброї! Озброєно мешканців: {e.Count}" : "Відбій: ополченці повернули списи на склад", 4)));
         _subscriptions.Add(sim.Events.Subscribe<ThreatImpossible>(e => ShowMessage($"Подія «{Names.Event(sim.World, e.EventId)}» зараз неможлива", 4)));
         _subscriptions.Add(sim.Events.Subscribe<SettlerRemoved>(_ => _refreshIn = 0));
+        _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Diplomacy.SettlerDeparted>(_ => _refreshIn = 0));
         _subscriptions.Add(sim.Events.Subscribe<DiplomacyChanged>(_ => _refreshIn = 0));
     }
 
