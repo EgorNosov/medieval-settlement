@@ -48,6 +48,7 @@ public sealed class NeedsSystem : ISimulationSystem
             s.Mood = totalWeight > 0 ? mood / totalWeight : 1;
             // Combinations make some homes nicer to live in (stage R5).
             if (s.Home is { } home) s.Mood = Math.Min(1, s.Mood + w.Combos.BonusOf(home).Mood);
+            if (s.Spouse is not null && DealRules.HomeTogether(w, s)) s.Mood = Math.Min(1, s.Mood + defs.Diplomacy.Deals.CoupleMood);
             s.Efficiency = minEfficiency + (1 - minEfficiency) * s.Mood;
             if (s.Disease is { } disease) s.Efficiency *= defs.Disease(disease).WorkSpeed;
 

@@ -74,7 +74,7 @@ public sealed class SettlerSystem : ISimulationSystem
         if (s.Embassy is { } embassy && c.World.Diplomacy.Embassies.FirstOrDefault(e => e.Id == embassy) is { } errand)
         {
             // To the end of the faction's road; the embassy system takes it from there.
-            var road = c.World.Diplomacy.Get(errand.Faction)!.Home;
+            var road = c.World.Diplomacy.Find(errand.Faction)!.Home;
             if (s.Position.DistanceTo(road) > 1) s.Plan.Add(Move(road, SettlerActivity.Departing));
             else Wait(c, s, SettlerActivity.Departing);
             return;
@@ -622,7 +622,7 @@ public sealed class SettlerSystem : ISimulationSystem
         var w = c.World;
         if (IsHiding(s)) return;
         var alarm = w.InSight(w.Defs.Threats.AlarmRadius);
-        if (w.EnemyCount > 0 && w.Enemies.Any(e => e.Position.DistanceTo(s.Position) <= alarm && !EmbassyRules.LetsPass(w, e, s)))
+        if (w.EnemyCount > 0 && w.Enemies.Any(e => Frightens(w, e) && e.Position.DistanceTo(s.Position) <= alarm && !EmbassyRules.LetsPass(w, e, s)))
         {
             w.AbortPlan(s);
             PlanHide(c, s);
@@ -634,6 +634,9 @@ public sealed class SettlerSystem : ISimulationSystem
         w.AbortPlan(s);
         PlanFirefighting(c, s, fire.Fire, fire.FireAccess, fire.Water, fire.WaterAccess);
     }
+
+    /// <summary>A thief sneaks by unnoticed by ordinary people.</summary>
+    private static bool Frightens(GameWorld w, Military.Enemy e) => w.Defs.Enemy(e.DefId).Behavior != EnemyBehavior.Thief;
 
     private static bool IsHiding(Settler s) => s.Plan.Skip(s.StepIndex).Any(p => p.Kind == StepKind.Hide);
 
@@ -689,7 +692,7 @@ public sealed class SettlerSystem : ISimulationSystem
     {
         var w = c.World;
         var alarm = w.InSight(w.Defs.Threats.AlarmRadius);
-        bool Safe(Buildings.Building b) => !w.Enemies.Any(e => e.Position.DistanceTo(b.Position) <= alarm);
+        bool Safe(Buildings.Building b) => !w.Enemies.Any(e => Frightens(w, e) && e.Position.DistanceTo(b.Position) <= alarm);
         var shelters = w.Buildings
             .Where(b => w.IsComplete(b.Id) && (w.BedsOf(b.Id) > 0 || w.GetState(b.Id)!.Storage is not null))
             .Where(b => ReachableAccess(w, s, b.Id) is not null)
@@ -714,7 +717,7 @@ public sealed class SettlerSystem : ISimulationSystem
         if (s.Timer > 1e-9) return false;
         // Come out only when no enemy is around any more.
         var clear = w.InSight(w.Defs.Threats.AlarmRadius) * 1.5;
-        if (w.Enemies.Any(e => e.Position.DistanceTo(s.Position) <= clear && !EmbassyRules.LetsPass(w, e, s))) { s.Timer = step.Duration; return false; }
+        if (w.Enemies.Any(e => Frightens(w, e) && e.Position.DistanceTo(s.Position) <= clear && !EmbassyRules.LetsPass(w, e, s))) { s.Timer = step.Duration; return false; }
         s.Hiding = false;
         return Advance(s);
     }

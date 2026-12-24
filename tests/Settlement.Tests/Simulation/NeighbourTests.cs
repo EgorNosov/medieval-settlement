@@ -152,7 +152,7 @@ public class NeighbourTests
     private static DefDatabase Thieving() => Calm(d => d with { TheftChancePerDay = 1, TheftFromDay = 1, TheftMinPeople = 1, TheftEveryDays = 1 });
 
     [Fact]
-    public void ThievesComeTheDayAfterTheyWereSeenAndTakeALittle()
+    public void AThiefComesByNightAfterAWarningAndTakesALittle()
     {
         var f = Village(Thieving(), coins: 0);
         var w = f.World;
@@ -160,24 +160,92 @@ public class NeighbourTests
         f.RunUntil(() => w.EventLog.Any(e => e.Text.Contains("чужих людей")), Day(w) * 2);
         var day = w.Day;
         Assert.Equal(day + 1, F(f, "kaptur").TheftDay);
-        Assert.DoesNotContain(w.EventLog, e => e.Text.Contains("обікрали"));
-        UntilDay(f, day + 1);
-        f.Run(2);
-        Assert.Contains(w.EventLog, e => e.Text.Contains("обікрали"));
-        Assert.InRange(f.Stock("wood") + f.Stock("bread"), 200, 250); // supper and at most a dozen stolen
+        f.RunUntil(() => w.Raids.Count > 0, Day(w) * 3);
+        Assert.False(w.DayPosition(f.Sim.GameSeconds) is > 0.1 and < 0.9, "it is dark");
+        var thief = Assert.Single(w.Enemies);
+        Assert.InRange(thief.Position.DistanceTo(w.SettlementHeart()), 5, Deals(f).ThiefFrom + 2); // out of the dark, not from the far edge
+        var wealth = F(f, "kaptur").Wealth;
+        // It scares nobody and hurts nobody, although it walks into the middle of the village.
+        while (w.Raids.Count > 0)
+        {
+            f.Sim.StepOnce();
+            Assert.DoesNotContain(w.Settlers, s => s.Hiding);
+        }
+        Assert.Contains(w.EventLog, e => e.Text.Contains("Обікрали склад"));
+        Assert.Equal(5, w.SettlerCount);
+        Assert.All(w.Settlers, s => Assert.Equal(1, s.Health, 6));
+        Assert.True(F(f, "kaptur").Wealth > wealth);
+        Assert.InRange(f.Stock("wood") + f.Stock("bread"), 170, 250);
+        Assert.Equal("thief", thief.DefId);
     }
 
     [Fact]
-    public void GuardsCatchThievesAndTheBrotherhoodWeakens()
+    public void OneIdleSoldierCatchesAThiefWithoutOrders()
     {
-        var f = Village(Calm(d => d with { TheftChancePerDay = 1, TheftFromDay = 1, TheftMinPeople = 1, TheftEveryDays = 1, CatchPerTower = 1, CatchMax = 1 }));
+        var f = Village(Thieving());
         var w = f.World;
-        Assert.Equal(0, DealRules.CatchChance(w));
-        w.AddBuilding("watchtower", new(50, 80), 0, complete: true);
-        Assert.Equal(1, DealRules.CatchChance(w));
-        f.RunUntil(() => w.EventLog.Any(e => e.Text.Contains("спіймала злодія")), Day(w) * 5);
-        Assert.DoesNotContain(w.EventLog, e => e.Text.Contains("обікрали"));
+        Soldiers(f, 1, "militia");
+        f.RunUntil(() => w.EventLog.Any(e => e.Text.Contains("Злодія спіймано")), Day(w) * 6);
+        Assert.DoesNotContain(w.EventLog, e => e.Text.Contains("Обікрали"));
         Assert.Contains(F(f, "kaptur").Deeds, d => d.Kind == DeedKind.ThievesCaught);
+    }
+
+    /// <summary>Trains the first settlers in a barracks at once.</summary>
+    private static void Soldiers(EconomyFixture f, int count, string unit)
+    {
+        var barracks = f.World.AddBuilding("barracks", new(50, 80), 0, complete: true).Id;
+        foreach (var s in f.World.Settlers.Take(count).ToList()) f.World.Enlist(s, unit, f.World.SquadFor(barracks));
+    }
+
+    [Fact]
+    public void ACoupleMovesTogetherAndIsHappier()
+    {
+        var f = Village(settlers: 4);
+        var w = f.World;
+        var (one, two) = (w.AddBuilding("house", new(60, 76), 0, complete: true).Id, w.AddBuilding("house", new(70, 76), 0, complete: true).Id);
+        f.RunUntil(() => w.Settlers.All(s => s.Home is not null), 60);
+        var a = w.Settlers.First(s => s.Home == w.Settlers.First().Home);
+        var b = w.Settlers.FirstOrDefault(s => s.Home != a.Home);
+        if (b is null)
+        {
+            // All in one house: part them by hand.
+            b = w.Settlers.Last();
+            w.GetState(b.Home!.Value)!.Residents.Remove(b.Id);
+            b.Home = b.Home == one ? two : one;
+            w.GetState(b.Home!.Value)!.Residents.Add(b.Id);
+        }
+        Assert.False(DealRules.HomeTogether(w, a));
+        (a.Spouse, b.Spouse) = (b.Id.Value, a.Id.Value);
+        f.RunUntil(() => DealRules.HomeTogether(w, a), Day(w));
+        Assert.True(DealRules.HomeTogether(w, b));
+        foreach (var s in w.Settlers) Assert.Contains(s.Id, w.GetState(s.Home!.Value)!.Residents);
+        foreach (var h in new[] { one, two }) Assert.True(w.GetState(h)!.Residents.Count <= w.BedsOf(h));
+        for (var i = 0; i < a.Needs.Length; i++) a.Needs[i] = 0.5;
+        f.Run(1);
+        Assert.InRange(a.Mood, 0.5 + Deals(f).CoupleMood - 0.02, 0.7);
+    }
+
+    [Theory]
+    [InlineData("weapons")]
+    [InlineData("coins")]
+    public void TheHordeTakesOtherGoodsForTheGrain(string goods)
+    {
+        var f = Village(coins: 200);
+        var w = f.World;
+        w.AddToStorages("weapons", 20, EconomyFixture.StorePos);
+        var r = new DiplomaticRequest { Id = w.Diplomacy.NextId++, Faction = "orda", Kind = RequestKind.Tribute, Resource = "grain", Amount = 40, Until = 9 };
+        w.Diplomacy.Requests.Add(r);
+        var (_, amount) = DealRules.TributeChoices(w, r).Single(x => x.Resource == goods);
+        Assert.Equal(goods == "coins" ? 75 : 8, amount); // 40 × 1.5 × 1.25
+        var had = f.Stock(goods);
+        f.Sim.Enqueue(new AnswerRequestCommand(r.Id, true, "wood"));
+        f.Sim.StepOnce();
+        Assert.Single(w.Diplomacy.Requests); // wood is not wanted
+        f.Sim.Enqueue(new AnswerRequestCommand(r.Id, true, goods));
+        f.Sim.StepOnce();
+        Assert.Equal(had - amount, f.Stock(goods));
+        Assert.Empty(w.Diplomacy.Requests);
+        Assert.True(F(f, "orda").TributeUntil > 0);
     }
 
     [Fact]
@@ -190,9 +258,9 @@ public class NeighbourTests
         f.RunUntil(() => kaptur.TruceUntil > 0, Day(w) * 10);
         Assert.False(DealRules.Prowls(w, kaptur));
         Assert.Equal(PlacementError.NotAvailable, EmbassyRules.Check(w, kaptur, EmbassyPurpose.Truce, w.Settlers.Skip(1).Take(1).ToList(), "coins", Deals(f).TrucePrice, false));
-        var stolen = w.EventLog.Count(e => e.Text.Contains("обікрали"));
+        var stolen = w.EventLog.Count(e => e.Text.Contains("Обікрали"));
         UntilDay(f, w.Day + 4);
-        Assert.Equal(stolen, w.EventLog.Count(e => e.Text.Contains("обікрали")));
+        Assert.Equal(stolen, w.EventLog.Count(e => e.Text.Contains("Обікрали")));
         kaptur.TruceUntil = w.Day - 1;
         Assert.True(DealRules.Prowls(w, kaptur));
     }
@@ -298,7 +366,7 @@ public class NeighbourTests
         f.RunUntil(() => p.Phase == PartyPhase.Staying, Day(w));
         Assert.All(w.Diplomacy.Factions, x => Assert.NotNull(x.News));
         UntilDay(f, w.Day + 3);
-        Assert.DoesNotContain(w.EventLog, e => e.Text.Contains("обікрали"));
+        Assert.DoesNotContain(w.EventLog, e => e.Text.Contains("Обікрали"));
     }
 
     [Fact]

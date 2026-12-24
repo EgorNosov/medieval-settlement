@@ -244,6 +244,7 @@
       { "helmet": "hood", "weapon": "spear" },
       { "helmet": "hood", "over": "vest", "weapon": "club", "shield": "shield" } ],
       "chief": { "name": "Отаман", "helmet": "helmet", "over": "envoy_cloak", "weapon": "sword", "shield": "shield", "color": "#8a1f1a", "size": 1.18 } },
+    "thief": { "race": "human", "appearances": ["masculine", "feminine"], "colors": ["#3c3a44", "#3a3530"], "gear": [ { "helmet": "hood", "weapon": "club" } ] },
     "warrior": { "colors": ["#5a1f3a"], "gear": [
       { "helmet": "helmet", "over": "tabard", "weapon": "spear", "shield": "shield" },
       { "helmet": "helmet", "over": "mail", "weapon": "sword", "shield": "shield" } ] }

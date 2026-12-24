@@ -23,11 +23,15 @@ public sealed partial class DiplomacyPanel : SidePanel
     private Label _head = null!, _body = null!, _terms = null!, _noAppeals = null!;
     private VBoxContainer _reasons = null!;
     private readonly List<(HBoxContainer Row, Label Text)> _appealRows = [];
-    private enum Page { About, Memory, Embassy }
+    private enum Page { About, Memory, Embassy, Campaign }
     private Page _page;
     private HFlowContainer _acts = null!;
     private int _factionIndex;
     private int _giftIndex;
+    /// <summary>With which of the goods a tribute would be paid (request → number in the list of choices).</summary>
+    private readonly Dictionary<int, int> _pay = [];
+    /// <summary>The factions the buttons and the map were made for.</summary>
+    private string _listed = "";
     /// <summary>Requests and offers shown with answer buttons (slot → item).</summary>
     private readonly List<(int Id, bool IsOffer)> _appeals = [];
 
@@ -70,6 +74,7 @@ public sealed partial class DiplomacyPanel : SidePanel
             var row = AddRow(left);
             var text = AddBody(row, wrap: true);
             text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            AddButton(row, $"dip:pay{slot}", "Інше", () => { if (slot < _appeals.Count) _pay[_appeals[slot].Id] = _pay.GetValueOrDefault(_appeals[slot].Id) + 1; Refresh(); }, "Заплатити іншим товаром");
             AddButton(row, $"dip:yes{slot}", "Так", () => Answer(slot, true));
             AddButton(row, $"dip:no{slot}", "Ні", () => Answer(slot, false));
             _appealRows.Add((row, text));
@@ -88,6 +93,7 @@ public sealed partial class DiplomacyPanel : SidePanel
         AddButton(pages, "dip:about", "Відомості", () => ShowPage(Page.About)).ToggleMode = true;
         AddButton(pages, "dip:memory", "Чому так ставляться", () => ShowPage(Page.Memory)).ToggleMode = true;
         AddButton(pages, "dip:embassy", "Посольство", () => ShowPage(Page.Embassy)).ToggleMode = true;
+        AddButton(pages, "dip:campaign", "Похід", () => ShowPage(Page.Campaign)).ToggleMode = true;
 
         var scroll = new FitScroll { SizeFlagsVertical = SizeFlags.ExpandFill, Limit = 70 }; // takes what height is left
         right.AddChild(scroll);
@@ -95,10 +101,13 @@ public sealed partial class DiplomacyPanel : SidePanel
         _body = AddBody(content, wrap: true);
         _reasons = new VBoxContainer();
         content.AddChild(_reasons);
+        _terms = AddBody(content, wrap: true); // scrolls: a small window with large text has no height to spare
         BuildEmbassy(content);
+        BuildCampaign(content);
         scroll.Hold(content);
 
         BuildSendRow(right);
+        BuildMarchRow(right);
         _acts = AddFlow(right, lineGap: 4);
         AddButton(_acts, "dip:trade", "Розірвати договір", () => Send(f => new BreakTreatyCommand(f.Id, Treaty.TradeAgreement)));
         AddButton(_acts, "dip:alliance", "Розірвати союз", () => Send(f => new BreakTreatyCommand(f.Id, Treaty.Alliance)));
@@ -106,7 +115,6 @@ public sealed partial class DiplomacyPanel : SidePanel
         AddButton(_acts, "dip:unprotect", "Відмовитися від захисту", () => Send(f => new EndProtectionCommand(f.Id)));
         AddButton(_acts, "dip:aid", "Попросити допомоги", () => Send(f => new AskAidCommand(f.Id)));
         AddButton(_acts, "dip:war", "Оголосити війну", () => Send(f => new DeclareWarCommand(f.Id)));
-        _terms = AddBody(right, wrap: true);
     }
 
     protected override void Fill(VBoxContainer column) { } // laid out by Build
@@ -117,7 +125,18 @@ public sealed partial class DiplomacyPanel : SidePanel
     {
         _factionIndex = _giftIndex = 0;
         _page = Page.About;
+        _pay.Clear();
         ResetEmbassy();
+        ResetCampaign();
+        ListFactions();
+    }
+
+    private string Listed() => string.Join(",", World.Diplomacy.Factions.Select(f => f.Id));
+
+    /// <summary>A button for every faction there is; again when one has fallen.</summary>
+    private void ListFactions()
+    {
+        _listed = Listed();
         _map.Bind();
         ClearButtons(_list, "dip:f:");
         foreach (var f in World.Diplomacy.Factions)
@@ -141,6 +160,7 @@ public sealed partial class DiplomacyPanel : SidePanel
     {
         _page = page;
         if (page == Page.Embassy) ResetEmbassy();
+        if (page == Page.Campaign) ResetCampaign();
         Refresh();
     }
 
@@ -153,6 +173,7 @@ public sealed partial class DiplomacyPanel : SidePanel
         _giftIndex = 0;
         _factionIndex = i;
         ResetEmbassy();
+        ResetCampaign();
         return true;
     }
 
@@ -181,19 +202,32 @@ public sealed partial class DiplomacyPanel : SidePanel
     {
         if (slot >= _appeals.Count) return;
         var (id, isOffer) = _appeals[slot];
-        Sim.Enqueue(isOffer ? new AnswerOfferCommand(id, accept) : new AnswerRequestCommand(id, accept));
+        Sim.Enqueue(isOffer ? new AnswerOfferCommand(id, accept) : new AnswerRequestCommand(id, accept, accept ? PayWith(id)?.Resource : null));
         RequestRefresh();
     }
+
+    /// <summary>What a demanded tribute is to be paid with; null when it is no such request.</summary>
+    private (string Resource, int Amount)? PayWith(int request) =>
+        World.Diplomacy.Requests.FirstOrDefault(r => r.Id == request) is { Kind: RequestKind.Tribute } r && DealRules.TributeChoices(World, r) is var all
+            ? all[_pay.GetValueOrDefault(r.Id) % all.Count] : null;
 
     public override void Refresh()
     {
         var w = World;
         var d = w.Defs.Diplomacy;
+        if (_listed != Listed())
+        {
+            _factionIndex = 0;
+            ListFactions();
+            ResetEmbassy();
+            ResetCampaign();
+        }
         _map.Choose(Selected?.Id);
         ShowAppeals();
         if (Selected is not { } f)
         {
             _head.Text = "Сусідніх фракцій немає.";
+            foreach (var part in new Control[] { _body, _reasons, _embassy, _sendRow, _campaign, _marchRow, _acts, _terms }) part.Visible = false;
             return;
         }
         foreach (var x in w.Diplomacy.Factions)
@@ -206,6 +240,7 @@ public sealed partial class DiplomacyPanel : SidePanel
         Buttons["dip:about"].SetPressedNoSignal(_page == Page.About);
         Buttons["dip:memory"].SetPressedNoSignal(_page == Page.Memory);
         Buttons["dip:embassy"].SetPressedNoSignal(_page == Page.Embassy);
+        Buttons["dip:campaign"].SetPressedNoSignal(_page == Page.Campaign);
 
         var def = DiplomacyRules.Def(w, f);
         _head.Text = $"{def.Name}: {FactionWords.Attitude(f.Attitude)} ({FactionWords.Signed(Math.Round(f.Attitude))}), " +
@@ -216,13 +251,15 @@ public sealed partial class DiplomacyPanel : SidePanel
         ShowReasons(FactionWords.Reasons(w, f));
 
         _embassy.Visible = _sendRow.Visible = _page == Page.Embassy;
-        _acts.Visible = _terms.Visible = _page != Page.Embassy;
+        _campaign.Visible = _marchRow.Visible = _page == Page.Campaign;
+        _acts.Visible = _terms.Visible = _page is Page.About or Page.Memory;
         _terms.Text = f.Stance == Stance.War
             ? $"Мир коштує близько {DiplomacyRules.PeaceTribute(w, f)} монет; просити його має посольство."
             : $"Договір — від {d.TradeAgreementFrom:0}, союз — від {d.AllianceFrom:0}, допомога союзника — від {d.AidMinAttitude:0}. Дарунки й договори — через посольство.";
         Buttons["dip:trade"].Visible = f.TradeAgreement;
         Buttons["dip:alliance"].Visible = f.Alliance;
         RefreshEmbassy(f);
+        RefreshCampaign(f);
         Buttons["dip:war"].Disabled = f.Stance == Stance.War;
         Buttons["dip:aid"].Visible = f.Alliance;
         Buttons["dip:unprotect"].Visible = f.Protects;
@@ -243,7 +280,7 @@ public sealed partial class DiplomacyPanel : SidePanel
         foreach (var deal in FactionWords.Deals(w, f)) text.AppendLine(deal);
         text.AppendLine(FactionWords.Source(report));
         text.AppendLine($"Населення {FactionWords.Number(report.People)} · військо {FactionWords.Number(report.Strength)} · скарбниця {FactionWords.Number(report.Wealth)}");
-        text.AppendLine("Міста: " + string.Join(", ", f.Towns.Select((t, i) => $"{t.Name}{(t.Capital ? " (столиця)" : "")} {FactionWords.Number(report.Towns[i])}, {WorldMapRules.DaysToPlayer(w, t)} дн. дороги")));
+        text.AppendLine("Міста: " + string.Join(", ", f.Towns.Select((t, i) => $"{t.Name}{(t.Capital ? " (столиця)" : "")} {FactionWords.Number(report.Towns[i])}, {WorldMapRules.DaysToPlayer(w, t)} дн. дороги{(t.TributeUntil >= 0 ? $", данина вам до дня {t.TributeUntil + 1}" : "")}")));
         text.AppendLine("Хоче: " + string.Join(", ", def.Wants.Select(r => w.Defs.Resource(r).Name)));
         text.AppendLine("Стосунки: " + string.Join(", ", f.Relations.Select(kv => $"{Names.Faction(w, kv.Key)} {FactionWords.Signed(Math.Round(kv.Value))}")));
         if (f.AtWarWith is { } foe) text.AppendLine($"Воює з: {Names.Faction(w, foe)}");
@@ -298,7 +335,7 @@ public sealed partial class DiplomacyPanel : SidePanel
         {
             if (_appeals.Count >= AppealSlots) break;
             _appeals.Add((r.Id, false));
-            lines.Add($"{Names.Faction(w, r.Faction)} " + (r.Kind == RequestKind.Tribute ? $"вимагає данину: {w.Defs.Resource(r.Resource!).Name} {r.Amount} (є {w.StockTotal(r.Resource!)}), до дня {r.Until + 1}"
+            lines.Add($"{Names.Faction(w, r.Faction)} " + (PayWith(r.Id) is var (goods, amount) ? $"вимагає данину: {w.Defs.Resource(goods).Name} {amount} (є {w.StockTotal(goods)}), до дня {r.Until + 1}"
                 : r.Kind == RequestKind.Refugees ? $"просить прийняти біженців: {r.Amount} (їжі в запасі на {w.StockValueFor(w.Defs.NeedSettings.FoodNeed) / Math.Max(1, w.SettlerCount) / w.Defs.Needs[w.Defs.NeedIndex(w.Defs.NeedSettings.FoodNeed)].DecayPerDay:0} дн.), до дня {r.Until + 1}"
                 : r.Kind == RequestKind.Goods
                 ? $"просить {w.Defs.Resource(r.Resource!).Name} {r.Amount} (є {w.StockTotal(r.Resource!)}), до дня {r.Until + 1}"
@@ -320,6 +357,7 @@ public sealed partial class DiplomacyPanel : SidePanel
         {
             _appealRows[i].Row.Visible = i < lines.Count;
             if (i < lines.Count) _appealRows[i].Text.Text = lines[i];
+            Buttons[$"dip:pay{i}"].Visible = i < _appeals.Count && !_appeals[i].IsOffer && w.Diplomacy.Requests.FirstOrDefault(r => r.Id == _appeals[i].Id) is { Kind: RequestKind.Tribute } asked && DealRules.TributeChoices(w, asked).Count > 1;
         }
     }
 }

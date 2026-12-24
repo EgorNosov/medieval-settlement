@@ -17,6 +17,8 @@ public sealed record LogEntry(long Day, string EventId, string Text)
     public const string Diplomacy = "diplomacy";
     /// <summary>Factions' parties fighting each other.</summary>
     public const string Battle = "battle";
+    /// <summary>A thief of the brotherhood on the map.</summary>
+    public const string Theft = "theft";
     /// <summary>Beginning of the id of a raid by a faction at war; the faction follows.</summary>
     public const string War = "war_";
 

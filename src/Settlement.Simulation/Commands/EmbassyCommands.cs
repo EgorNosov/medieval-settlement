@@ -52,8 +52,9 @@ public sealed record RecallEmbassyCommand(int Embassy) : IGameCommand
         if (w.Diplomacy.Embassies.FirstOrDefault(e => e.Id == Embassy) is not { } e) { c.Reject(this, PlacementError.NotFound); return; }
         if (e.Phase == EmbassyPhase.Gathering) e.Recalled = true; // the system sends them home
         else if (e.Phase == EmbassyPhase.Going) e.Phase = EmbassyPhase.TurningBack;
+        else if (e is { Phase: EmbassyPhase.Staying, Campaign: true }) CampaignRules.TurnBack(e); // the siege is raised
         else { c.Reject(this, PlacementError.NotAvailable); return; }
-        w.Log(LogEntry.Diplomacy, $"Посольство до «{DiplomacyRules.Name(w, e.Faction)}» відкликано.");
+        w.Log(LogEntry.Diplomacy, e.Campaign ? $"Похід на місто {e.Town} відкликано." : $"Посольство до «{DiplomacyRules.Name(w, e.Faction)}» відкликано.");
         DiplomacyGuard.Changed(c);
     }
 }

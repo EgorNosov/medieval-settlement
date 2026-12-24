@@ -158,6 +158,14 @@ public partial class AutoTest
         await Frames(18);
         await Shot("36p_horde_and_refugees");
         var listed = hud.Diplomacy.AppealsText.Contains("прийняти біженців") && hud.Diplomacy.AppealsText.Contains(world.Defs.Resource(d.Deals.HordeResource).Name);
+        // The horde would take something else for the grain.
+        await ClickButton("dip:pay1");
+        await Frames(18);
+        Check("the horde haggles: other goods for the grain", hud.Diplomacy.AppealsText.Contains(world.Defs.Resource(d.Deals.HordeAccepts[0]).Name) && !hud.Buttons["dip:pay0"].IsVisibleInTree(), hud.Diplomacy.AppealsText);
+        await ClickButton("dip:pay1");
+        await ClickButton("dip:pay1");
+        await ClickButton("dip:pay1");
+        await Frames(18);
         people = world.SettlerCount;
         await ClickButton("dip:yes0");
         await Step();
@@ -294,6 +302,125 @@ public partial class AutoTest
             Check("and unmarked the same way", map.Deposits.Grove.Count == 0, $"{map.Deposits.Grove.Count}");
             await CancelTool();
         }
+        await Campaign(day);
         world.ThreatsEnabled = threats;
+    }
+
+    /// <summary>Stage Ф6: a thief on the map, and soldiers sent with an ally against a town and then against the capital.</summary>
+    private async Task Campaign(int day)
+    {
+        var (hud, sim) = (_main.Hud, _main.Sim);
+        var world = sim.World;
+        var d = world.Defs.Diplomacy;
+        void Fill(string goods, int n)
+        {
+            if (world.StockTotal(goods) >= n) return;
+            foreach (var (_, s) in world.Storages())
+            {
+                foreach (var r in new[] { "grain", "wood", "stone", "berries" }) if (r != goods) s.TakeUnreserved(r, 200);
+                if (n > world.StockTotal(goods)) s.Add(goods, n - world.StockTotal(goods));
+            }
+        }
+        var barracks = world.Buildings.FirstOrDefault(b => b.DefId == "barracks" && world.IsComplete(b.Id));
+        if (barracks is null && FindFreeSpot(world, "barracks", _s) is { } spot)
+        {
+            Fill("wood", 60);
+            Fill("stone", 60);
+            sim.Enqueue(new PlaceBuildingCommand("barracks", spot, 0));
+            await Step();
+            barracks = world.Buildings.LastOrDefault(b => b.DefId == "barracks");
+            await StepUntil(() =>
+            {
+                Fill("wood", 40);
+                Fill("stone", 40);
+                return barracks is not null && world.IsComplete(barracks.Id);
+            }, day * 5);
+        }
+        if (barracks is null || !world.IsComplete(barracks.Id)) { Fail("a barracks for the campaign", Activities(world)); return; }
+        Fill("weapons", 6);
+        for (var i = 0; i < 4; i++) sim.Enqueue(new TrainSoldierCommand(barracks.Id, "infantry"));
+        await Step();
+
+        // A thief at night: the soldiers go for it without an order.
+        world.ThreatsEnabled = true;
+        var brigands = world.Diplomacy.Factions.First(f => DiplomacyRules.Def(world, f).Brigands);
+        (brigands.TruceUntil, brigands.TheftDay) = (-1, Math.Max(1, world.Day));
+        var came = await StepUntil(() => world.Enemies.Any(e => e.DefId == d.Deals.Thief), day * 2);
+        await Frames(3);
+        var thief = world.Enemies.FirstOrDefault(e => e.DefId == d.Deals.Thief);
+        Check("a thief steals up by night and is drawn as a person", came && thief is not null && _main.WorldView.GetEnemyView(thief.Id)?.Person is not null);
+        if (thief is not null)
+        {
+            await StepUntil(() => thief.Position.DistanceTo(_s) < 45 || world.GetEnemy(thief.Id) is null, day);
+            await BringFromUnderPanels(thief.Position);
+            await Frames(3);
+            await Shot("36s_thief");
+        }
+        Check("the soldiers catch it by themselves", await StepUntil(() => world.EventLog.Any(e => e.Text.Contains("Злодія спіймано")), day) , string.Join(" | ", world.EventLog.TakeLast(4).Select(e => e.Text)));
+        world.ThreatsEnabled = false;
+
+        // An ally on bad terms with the enemy is asked along; one on good terms refuses.
+        foreach (var x in world.Diplomacy.Factions) if (x.Stance == Stance.War) DiplomacyRules.MakePeace(world, x);
+        var foe = world.Diplomacy.Get("chornogor")!;
+        var (friend, other) = (world.Diplomacy.Get("brama")!, world.Diplomacy.Get("lypova")!);
+        foreach (var a in new[] { friend, other }) (a.TradeAgreement, a.Alliance, a.Attitude, a.AtWarWith) = (true, true, 80, null);
+        (foe.AtWarWith, friend.Relations[foe.Id], other.Relations[foe.Id]) = (null, -50, 30);
+        Fill("bread", 90);
+        if (!hud.Diplomacy.IsVisibleInTree()) await ClickButton("diplomacy");
+        await Frames(5);
+        await ClickButton($"dip:f:{foe.Id}");
+        await ClickButton("dip:campaign");
+        await Frames(18);
+        Check("no campaign without a war", hud.Diplomacy.CampaignText.Contains("оголосіть війну") && hud.Buttons["dip:march"].Disabled, hud.Diplomacy.CampaignText);
+        await ClickButton("dip:about");
+        await ClickButton("dip:war");
+        await Step();
+        await ClickButton("dip:campaign");
+        await Frames(18);
+        List<Faction> allies = [.. world.Diplomacy.Factions.Where(a => a != foe && a.Alliance)];
+        var (mine, theirs) = (allies.IndexOf(friend), allies.IndexOf(other));
+        await ClickButton($"dip:ally{mine}");
+        await ClickButton("dip:siege_more");
+        await ClickButton("dip:siege_less");
+        await Frames(18);
+        Check("an ally is asked along, a friend of the enemy refuses", hud.Buttons[$"dip:ally{mine}"].ButtonPressed && hud.Buttons[$"dip:ally{theirs}"].Disabled
+            && hud.Diplomacy.CampaignText.Contains("не свариться з ними") && hud.Diplomacy.CampaignText.Contains("проти захисту"), hud.Diplomacy.CampaignText);
+        await Shot("36t_campaign");
+        await ClickButton("dip:taxes");
+        await ClickButton("dip:march");
+        await Step();
+        var march = world.Diplomacy.Embassies.FirstOrDefault(e => e.Campaign);
+        if (march is null) { Fail("the army sets out", $"{hud.StatusLabel.Text}: {hud.Diplomacy.CampaignText}"); return; }
+        await StepUntil(() => march.Phase == EmbassyPhase.Going, day * 2);
+        await Step(300);
+        await Frames(18);
+        Check("the army and the ally are on the road", world.AwayCount == march.People.Count && march.People.Count > 0 && march.Allies.Count == 1 && march.Aim == CampaignAim.Tribute && hud.Diplomacy.CampaignText.Contains("Ваш похід"), hud.Diplomacy.CampaignText);
+        await Shot("36u_on_the_march");
+        var town = foe.Towns.First(t => t.Name == march.Town);
+        await StepUntil(() => !world.Diplomacy.Embassies.Contains(march), day * 12);
+        await Frames(18);
+        Check("the town is taken and pays tribute", world.Diplomacy.Battles is [{ Won: true, Tribute: true }] && town.TributeUntil > 0 && hud.Diplomacy.CampaignText.Contains("Останні битви"), hud.Diplomacy.CampaignText);
+        await Shot("36v_report");
+
+        // The capital, held by very few: the faction is no more.
+        foe.Strength = 3;
+        Fill("bread", 90);
+        foreach (var s in world.Settlers) s.Health = 1;
+        await ClickButton("dip:about");
+        await ClickButton("dip:campaign");
+        await ClickButton($"dip:town{foe.Towns.IndexOf(foe.Capital)}");
+        await Frames(18);
+        await Shot("36w_capital");
+        await ClickButton("dip:march");
+        await Step();
+        await StepUntil(() => world.Diplomacy.Fallen.Count > 0, day * 8);
+        await Frames(18);
+        Check("with its capital the faction falls", world.Diplomacy.Get(foe.Id) is null && !hud.Buttons.ContainsKey($"dip:f:{foe.Id}") && hud.Diplomacy.Selected is not null, $"{world.Diplomacy.Fallen.Count}; {hud.Diplomacy.CampaignText}");
+        await ClickButton("dip:campaign");
+        await Frames(18);
+        await Shot("36x_fallen");
+        await StepUntil(() => world.Diplomacy.Embassies.Count == 0, day * 8);
+        Check("the soldiers come home", world.AwayCount == 0);
+        await ClickButton("diplomacy");
     }
 }

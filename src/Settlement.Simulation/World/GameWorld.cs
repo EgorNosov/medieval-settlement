@@ -753,7 +753,27 @@ public sealed class GameWorld
     /// <summary>One who was away died there.</summary>
     internal void RemoveAway(SettlerId id)
     {
-        if (_away.Remove(id.Value, out var s) && s.Home is { } home) GetState(home)?.Residents.Remove(id);
+        if (!_away.Remove(id.Value, out var s)) return;
+        if (s.Home is { } home) GetState(home)?.Residents.Remove(id);
+        if (s.Soldier is { } soldier && Squads.GetValueOrDefault(soldier.Squad) is { } squad)
+        {
+            squad.Members.Remove(id);
+            if (squad.Members.Count == 0) Squads.Remove(squad.Id);
+        }
+    }
+
+    /// <summary>A soldier leaves the tower and whatever duty they had (they stay in their squad).</summary>
+    internal void StandDown(Settler s)
+    {
+        AbortPlan(s);
+        if (s.Soldier is not { } soldier) return;
+        if (soldier.GarrisonedIn is { } tower)
+        {
+            GetState(tower)?.Garrison.Remove(s.Id);
+            soldier.GarrisonedIn = null;
+            s.Position = s.PreviousPosition = AccessPoint(tower) ?? s.Position;
+        }
+        (soldier.OnDuty, soldier.Target) = (false, null);
     }
 
     // =====================================================================

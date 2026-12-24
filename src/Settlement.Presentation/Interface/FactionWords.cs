@@ -84,6 +84,10 @@ public static class FactionWords
             DeedKind.RefugeesRefused => "ви не прийняли біженців",
             DeedKind.Truce => "ви відкупилися від злодіїв",
             DeedKind.ThievesCaught => "ви спіймали їхнього злодія",
+            DeedKind.FriendFell => $"ви знищили їхніх друзів, «{Faction()}»",
+            DeedKind.FoeFell => $"ви знищили їхніх недругів, «{Faction()}»",
+            DeedKind.FoughtTogether => $"спільна перемога, «{Faction()}»",
+            DeedKind.LostTogether => $"спільна поразка, «{Faction()}»",
             DeedKind.GuestHungry => "їхнього гостя не нагодували",
             _ => "укладено мир",
         };
@@ -112,9 +116,9 @@ public static class FactionWords
         if (def.DemandsTribute) list.Add("Вимагає данину зі слабших.");
         if (def.Merciful) list.Add("Шле лікаря, коли у вас хворіють; просить прийняти біженців.");
         if (def.Horde) list.Add(f.Alliance || f.Kin is not null ? "З друзів і родичів відкупу не беруть." : f.TributeUntil >= w.Day ? $"Відкуп сплачено: мир до дня {f.TributeUntil + 1}, а якщо нападуть інші — прийде підмога."
-            : $"Щоосені вимагає відкуп: {w.Defs.Resource(s.HordeResource).Name}, зараз це було б {DealRules.HordeDemand(w)}. Не платити — чекати загону.");
+            : $"Щоосені вимагає відкуп: {w.Defs.Resource(s.HordeResource).Name}, зараз це було б {DealRules.HordeDemand(w)}; візьме й інше ({string.Join(", ", s.HordeAccepts.Select(r => w.Defs.Resource(r).Name))}). Не платити — чекати загону.");
         if (def.Brigands) list.Add(DealRules.Beaten(w, f) ? "Розбиті: поки що не крадуть і не нападають."
-            : DealRules.Prowls(w, f) ? $"Крадуть зі складів і нападають. Ваша варта спіймає злодія з імовірністю {DealRules.CatchChance(w) * 100:0}%." : "Зараз вас не чіпають.");
+            : DealRules.Prowls(w, f) ? $"Крадуть зі складів і нападають. Злодій приходить уночі сам, повільний і без охоти битися: один солдат упорається, а мури не пустять його до складу." : "Зараз вас не чіпають.");
         if (def.LovesForest) list.Add("Не любить великої вирубки, радіє посадженому лісу.");
         if (def.Specialist is { } guest) list.Add($"У дружбі (від {s.GuestFrom:0}) шле на поміч: {guest.Name} — {guest.Does}. Можна й запросити посольством (від {s.InviteFrom:0}, {s.InvitePrice} монет).");
         return list;
@@ -136,6 +140,7 @@ public static class FactionWords
         EmbassyPurpose.Marriage => "весілля",
         EmbassyPurpose.Invite => "запросити майстра",
         EmbassyPurpose.Truce => "відкуп",
+        EmbassyPurpose.Assault => "похід",
         _ => "подарунок",
     };
 
@@ -143,6 +148,7 @@ public static class FactionWords
     public static string Embassy(GameWorld w, Embassy e, double days)
     {
         var left = $"{Math.Max(1, (int)Math.Ceiling(e.End - days - 1e-9))} дн.";
+        if (e.Campaign) return March(w, e, left);
         var where = e.Phase switch
         {
             EmbassyPhase.Gathering => "збирається в дорогу",
@@ -153,6 +159,48 @@ public static class FactionWords
             _ => $"повертається, буде вдома через {left}",
         };
         return $"Ваше посольство ({Purpose(e.Purpose)}) · {DiplomacyRules.Name(w, e.Faction)} · {where}";
+    }
+
+    private static string March(GameWorld w, Embassy e, string left) => $"Ваш похід на місто {e.Town} · {DiplomacyRules.Name(w, e.Faction)} · " + e.Phase switch
+    {
+        EmbassyPhase.Gathering => "військо збирається",
+        EmbassyPhase.Going => $"у дорозі, буде там через {left}",
+        EmbassyPhase.Staying => $"облога, штурм через {left}",
+        EmbassyPhase.TurningBack => "повертає додому",
+        _ => $"повертається, буде вдома через {left}",
+    } + string.Concat(e.Allies.Select(a => $" · {DiplomacyRules.Name(w, a.Faction)}: воїнів {a.Men - a.Lost}"));
+
+    /// <summary>How a storm would end, by the strength of the attackers and what is known of the defence.</summary>
+    public static string Odds(double ours, Estimate theirs, double luck)
+    {
+        if (ours <= 0) return "—";
+        return ours * (1 - luck) >= theirs.High ? "перемога майже певна" : ours * (1 + luck) < theirs.Low ? "поразка майже певна"
+            : ours >= (theirs.Low + theirs.High) / 2 ? "шанси радше за вас" : "шанси радше проти вас";
+    }
+
+    public static string Refusal(AllyRefusal why) => why switch
+    {
+        AllyRefusal.GoodTerms => "не свариться з ними",
+        AllyRefusal.OtherWar => "воює з іншими",
+        AllyRefusal.NoWarriors => "не має вільних воїнів",
+        AllyRefusal.Afraid => "боїться: замало сил",
+        AllyRefusal.NoAlliance => "немає союзу",
+        _ => "піде з вами",
+    };
+
+    /// <summary>The report of a battle for a town, line by line.</summary>
+    public static string Report(GameWorld w, BattleReport r)
+    {
+        var lines = new List<string>
+        {
+            $"День {r.Day + 1}, {r.Town} ({DiplomacyRules.Name(w, r.Faction)}): " + (r.Fell ? "столицю взято, фракції більше немає" : r.Won ? "місто взято" : "штурм відбито"),
+            $"  Сили: ваші {r.Ours:0}" + (r.Allied > 0 ? $" + союзників {r.Allied:0}" : "") + $" проти {r.Theirs:0}. Солдатів пішло: {r.Sent}.",
+        };
+        lines.Add("  Полягли: " + (r.Dead.Count == 0 ? "ніхто" : string.Join(", ", r.Dead)) + (r.Wounded.Count == 0 ? "." : $". Поранені: {string.Join(", ", r.Wounded)}."));
+        foreach (var a in r.Allies) lines.Add($"  {DiplomacyRules.Name(w, a.Faction)}: воїнів {a.Men}, полягло {a.Lost}.");
+        if (r.Loot.Count > 0) lines.Add("  Здобич: " + string.Join(", ", r.Loot.Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value}")) + ".");
+        if (r.Tribute) lines.Add("  Місто платить данину щосезону.");
+        return string.Join("\n", lines);
     }
 
     /// <summary>Who is on the road, where to and for how long; how many warriors only as far as the player may know.</summary>

@@ -20,7 +20,10 @@ public sealed class DealSystem : ISimulationSystem
     {
         var w = c.World;
         var state = w.Diplomacy;
-        if (!w.Defs.Diplomacy.Enabled || state.Factions.Count == 0 || state.LastDealDay == w.Day) return;
+        if (!w.Defs.Diplomacy.Enabled || state.Factions.Count == 0) return;
+        foreach (var f in state.Factions)
+            if (f.TheftDay > 0 && Night(c, f)) c.Events.Publish(new DiplomacyChanged());
+        if (state.LastDealDay == w.Day) return;
         state.LastDealDay = w.Day;
         if (w.Day == 0) return;
 
@@ -39,6 +42,7 @@ public sealed class DealSystem : ISimulationSystem
         {
             var def = DiplomacyRules.Def(w, f);
             changed |= Kin(w, f);
+            changed |= TownTribute(w, f);
             if (def.Merciful) changed |= SendHealer(w, f) | Refugees(w, f, more.NextDouble(), more.NextInt(w.Defs.Diplomacy.Deals.RefugeesMin, w.Defs.Diplomacy.Deals.RefugeesMax + 1));
             if (def.Horde) changed |= Horde(w, f);
             if (def.Brigands) changed |= Thieves(w, f, more.NextDouble());
@@ -126,6 +130,37 @@ public sealed class DealSystem : ISimulationSystem
         return true;
     }
 
+    /// <summary>Towns the player took pay at the beginning of every season, as long as there is anyone to fear.</summary>
+    private static bool TownTribute(GameWorld w, Faction f)
+    {
+        var s = w.Defs.Diplomacy.Campaign;
+        var changed = false;
+        foreach (var t in f.Towns.Where(t => t.TributeUntil >= 0))
+        {
+            var starts = Enumerable.Range(0, w.Defs.Seasons.Count).Any(i => w.Defs.SeasonStartDay(i) == w.Day % w.Defs.Calendar.DaysPerYear);
+            var over = w.Day > t.TributeUntil;
+            if (!starts && !over) continue;
+            changed = true;
+            if (over)
+            {
+                t.TributeUntil = -1;
+                w.Log(LogEntry.Diplomacy, $"{t.Name} більше не платить вам данини: строк минув.", major: true);
+                continue;
+            }
+            if (!w.Settlers.Concat(w.Away).Any(x => x.IsSoldier))
+            {
+                t.TributeUntil = -1;
+                w.Log(LogEntry.Diplomacy, $"{t.Name} відмовляється платити данину: у вас немає жодного солдата.", bad: true, major: true);
+                continue;
+            }
+            var coins = Math.Min(CampaignRules.TownTribute(w, t), (int)f.Wealth);
+            f.Wealth -= coins;
+            if (coins > 0 && w.AddToStorages(w.Defs.Trade.Currency, coins, w.Map.StartPosition) is > 0 and var lost) w.LogLost(w.Defs.Trade.Currency, lost, w.Map.StartPosition);
+            w.Log(LogEntry.Diplomacy, $"{t.Name} платить данину: {coins} монет.");
+        }
+        return changed;
+    }
+
     /// <summary>A bond of marriage lasts as long as the one who came lives.</summary>
     private static bool Kin(GameWorld w, Faction f)
     {
@@ -182,7 +217,7 @@ public sealed class DealSystem : ISimulationSystem
         return true;
     }
 
-    /// <summary>Strangers are seen by the stores a day before thieves come; soldiers and towers may catch them.</summary>
+    /// <summary>Strangers are seen by the stores a day before thieves come.</summary>
     private static bool Thieves(GameWorld w, Faction f, double draw)
     {
         var s = w.Defs.Diplomacy.Deals;
@@ -196,24 +231,41 @@ public sealed class DealSystem : ISimulationSystem
         {
             if (w.Day < s.TheftFromDay || w.SettlerCount < s.TheftMinPeople || w.Day - f.LastTheftDay < s.TheftEveryDays || draw >= s.TheftChancePerDay) return false;
             f.TheftDay = w.Day + 1;
-            w.Log(LogEntry.Diplomacy, $"Біля складів бачили чужих людей. Уночі можуть прийти злодії ({name}): солдати й вежі їх ловлять.", bad: true, major: true);
+            w.Log(LogEntry.Diplomacy, $"Біля складів бачили чужих людей. Уночі можуть прийти злодії ({name}): тримайте напоготові солдатів.", bad: true, major: true);
             return true;
         }
-        if (w.Day < f.TheftDay) return false;
-        (f.TheftDay, f.LastTheftDay) = (0, w.Day);
-        if (draw < DealRules.CatchChance(w))
+        return false; // the night of the theft: see Night
+    }
+
+    /// <summary>The point of the way from the map's edge to the stores that lies so far before them.</summary>
+    private static Core.Geometry.Vec2 OutOfTheDark(GameWorld w, Core.Geometry.Vec2 edge, double from)
+    {
+        if (Navigation.Pathfinder.FindPath(w.EnemyNav, edge, w.SettlementHeart()) is not { Count: > 0 } way) return edge;
+        way.Insert(0, edge);
+        for (var i = way.Count - 1; i > 0; i--)
         {
-            f.Strength = Math.Max(0, f.Strength - w.Defs.Diplomacy.StrengthPerKill);
-            FactionLore.Remember(w, f, DeedKind.ThievesCaught, 0);
-            w.Log(LogEntry.Diplomacy, $"Варта спіймала злодія біля складу ({name}). Нічого не вкрадено.", major: true);
-            return true;
+            var step = way[i].DistanceTo(way[i - 1]);
+            if (step >= from) return way[i] + (way[i - 1] - way[i]) * (from / step) is var p && w.EnemyNav.IsGround(p) ? p : way[i - 1];
+            from -= step;
         }
-        // From the biggest heap: it is missed the least, and the easiest to carry off.
-        var heap = w.Defs.Resources.Select(r => (r.Id, r.Name, Stock: w.Storages().Sum(x => x.Storage.Available(r.Id)))).OrderByDescending(r => r.Stock).ThenBy(r => r.Id, StringComparer.Ordinal).First();
-        var taken = w.TakeFromStorages(heap.Id, Math.Min(s.TheftMax, (int)Math.Ceiling(heap.Stock * s.TheftShare)), w.Map.StartPosition);
-        if (taken == 0) return false;
-        f.Wealth += (heap.Id == w.Defs.Trade.Currency ? 1 : w.Defs.Resource(heap.Id).Price) * taken;
-        w.Log(LogEntry.Diplomacy, $"Уночі обікрали склад: {heap.Name} {taken} ({name}). Від них можна відкупитися або поставити варту.", bad: true, major: true);
+        return edge;
+    }
+
+    /// <summary>In the dark of the planned day the thief steps onto the map: slow, alone and no fighter, but somebody has to go and catch it.</summary>
+    private static bool Night(SimContext c, Faction f)
+    {
+        var w = c.World;
+        if (f.TheftDay == 0 || w.Day < f.TheftDay || w.DayPosition(c.Tick * c.Dt) is > 0.1 and < 0.9) return false;
+        f.TheftDay = 0;
+        if (!w.ThreatsEnabled || !DealRules.Prowls(w, f) || w.EdgeEntry(w.SettlementHeart()) is not { } edge) return false;
+        f.LastTheftDay = w.Day;
+        var s = w.Defs.Diplomacy.Deals;
+        var entry = OutOfTheDark(w, edge, s.ThiefFrom);
+        var raid = w.StartRaid(LogEntry.Theft, s.Thief, entry, s.Thieves, c.Tick * c.Dt, f.Id);
+        raid.Exit = edge;
+        foreach (var id in raid.Members) c.Events.Publish(new EnemySpawned(w.GetEnemy(id)!));
+        c.Events.Publish(new RaidArrived(raid.Id, raid.EventId, s.Thief, raid.Members.Count));
+        w.Log(LogEntry.Theft, $"Злодій крадеться до складу ({DiplomacyRules.Name(w, f.Id)})! Він повільний: пошліть солдатів або озбройте людей.", new EventPlace(entry, Raid: raid.Id), bad: true, major: true);
         return true;
     }
 

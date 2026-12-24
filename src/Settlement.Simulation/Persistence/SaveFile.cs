@@ -39,7 +39,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 15;
+    public const int FormatVersion = 16;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -169,6 +169,9 @@ public static class SaveFile
             case 14:
                 // v15 (factions Ф5) adds the monastery, the horde and the brotherhood (the loader lets them in at their
                 // starting values, on free ground of the world map), marriages, crafts learnt and groves: none in older games.
+                break;
+            case 15:
+                // v16 (factions Ф6) adds campaigns, towns that pay tribute, fallen factions and reports of battles: none in older games.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

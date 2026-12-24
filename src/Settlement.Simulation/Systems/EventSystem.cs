@@ -59,7 +59,8 @@ public sealed class EventSystem : ISimulationSystem
         if (e.Weather.Count > 0 && !e.Weather.Contains(w.Weather.Id)) return false;
         return e.Kind switch
         {
-            ThreatKind.Raid => !(e.Brigands && w.Diplomacy.Factions.FirstOrDefault(f => DiplomacyRules.Def(w, f).Brigands) is { } gang && !DealRules.Prowls(w, gang)) && w.Buildings.Any() && w.EdgeEntry(Heart(w)) is not null,
+            // With the brotherhood fallen there is nobody left to come.
+            ThreatKind.Raid => !(e.Brigands && w.Diplomacy.Fallen.Any(f => DiplomacyRules.Def(w, f).Brigands)) && !(e.Brigands && w.Diplomacy.Factions.FirstOrDefault(f => DiplomacyRules.Def(w, f).Brigands) is { } gang && !DealRules.Prowls(w, gang)) && w.Buildings.Any() && w.EdgeEntry(Heart(w)) is not null,
             ThreatKind.Disease => w.Settlers.Any(s => s.Disease is null),
             ThreatKind.Fire => FireTargets(w).Any(),
             ThreatKind.Hail => GrowingFields(w).Any(),

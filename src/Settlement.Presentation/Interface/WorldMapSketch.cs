@@ -34,9 +34,10 @@ public sealed class WorldMapSketch
         (Width, Height) = (s.Width, s.Height);
         var seed = w.Seed ^ 0x5DEECE66DUL;
         var me = WorldMapRules.PlayerPlace(w.Defs);
-        var towns = w.Diplomacy.Factions.SelectMany(f => f.Towns.Select(t => (Faction: f.Id, t.Position))).ToList();
+        var known = w.Diplomacy.Factions.Concat(w.Diplomacy.Fallen).ToList(); // ruins stay where they were
+        var towns = known.SelectMany(f => f.Towns.Select(t => (Faction: f.Id, t.Position))).ToList();
         var places = towns.Select(t => t.Position).Append(me).ToList();
-        Roads = w.Diplomacy.Factions.SelectMany(f => f.Towns.Select(t => Road(t.Position, t.Capital ? me : f.Capital.Position))).ToList();
+        Roads = known.SelectMany(f => f.Towns.Select(t => Road(t.Position, t.Capital ? me : f.Capital.Position))).ToList();
 
         // Of some courses the one that keeps farthest from the towns.
         River = Enumerable.Range(0, 24).Select(i => Course(seed, i)).MaxBy(c => c.Min(p => places.Min(q => q.DistanceTo(p))))!;
@@ -91,6 +92,10 @@ public sealed class WorldMapSketch
     /// <summary>Where the player's embassy is; it takes the same road there and back.</summary>
     public static Vec2 Place(Simulation.World.GameWorld w, Embassy e, double days) =>
         Along(e.Place, Simulation.World.WorldMapRules.PlayerPlace(w.Defs), 1 - Simulation.World.EmbassyRules.Reached(e, days));
+
+    /// <summary>Where an ally's warriors are who go along: from their own capital to the town, and back.</summary>
+    public static Vec2? Place(Simulation.World.GameWorld w, Embassy e, AllyForce ally, double days) =>
+        w.Diplomacy.Get(ally.Faction) is { } f ? Along(f.Capital.Position, e.Place, Simulation.World.EmbassyRules.Reached(e, days)) : null;
 
     /// <summary>Days until they arrive, at least one while they are on the road.</summary>
     public static int DaysLeft(Journey j, double days) => Math.Max(1, (int)Math.Ceiling(j.ArrivesDay - days - 1e-9));

@@ -17,7 +17,7 @@ public static class HistoryFilter
     {
         HistoryKind.Trouble => e.Bad || IsWar(e) || defs.Threats.Events.Any(x => x.Id == e.EventId && x.Kind != ThreatKind.Migrants),
         HistoryKind.Building => Chronicle.IsBuilding(e.EventId),
-        HistoryKind.Diplomacy => e.EventId is LogEntry.Diplomacy or LogEntry.Battle || IsWar(e),
+        HistoryKind.Diplomacy => e.EventId is LogEntry.Diplomacy or LogEntry.Battle or LogEntry.Theft || IsWar(e),
         _ => true,
     };
 

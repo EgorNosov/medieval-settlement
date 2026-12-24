@@ -125,7 +125,7 @@ public static class DiplomacyRules
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id);
         w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.Kind == PartyKind.Envoy);
         w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && (j.Kind is PartyKind.Caravan or PartyKind.Guest or PartyKind.Band));
-        foreach (var e in w.Diplomacy.Embassies.Where(e => e.Faction == f.Id && e.Purpose != EmbassyPurpose.Peace))
+        foreach (var e in w.Diplomacy.Embassies.Where(e => e.Faction == f.Id && e.Purpose is not (EmbassyPurpose.Peace or EmbassyPurpose.Assault)))
             if (e.Phase == EmbassyPhase.Staying) EmbassyRules.Seize(w, e, f);
             else if (e.Phase is EmbassyPhase.Going or EmbassyPhase.Gathering)
                 w.Log(LogEntry.Diplomacy, $"Ваше посольство ще йде до «{Name(w, f.Id)}»: відкличте його, бо затримають!", bad: true, major: true);
@@ -143,6 +143,10 @@ public static class DiplomacyRules
             : $"{Def(w, f).Name} оголошує вам війну!", RoadPlace(w, f.Id), bad: true, major: true);
     }
 
+    /// <summary>Two factions' opinion of each other changes; it is the same both ways.</summary>
+    internal static void ChangeRelation(Faction a, Faction b, double by) =>
+        a.Relations[b.Id] = b.Relations[a.Id] = Math.Clamp(a.Relations.GetValueOrDefault(b.Id) + by, MinAttitude, MaxAttitude);
+
     public static void MakePeace(GameWorld w, Faction f)
     {
         f.Stance = Stance.Peace;
@@ -150,12 +154,13 @@ public static class DiplomacyRules
         FactionLore.Remember(w, f, DeedKind.Peace, Math.Max(0, w.Defs.Diplomacy.PeaceAttitude - f.Attitude));
         w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.AgainstPlayer);
         foreach (var e in w.Diplomacy.Embassies.Where(e => e.Faction == f.Id && e.Phase == EmbassyPhase.Held)) e.Phase = EmbassyPhase.TurningBack;
+        foreach (var e in w.Diplomacy.Embassies.Where(e => e.Faction == f.Id && e.Campaign)) CampaignRules.TurnBack(e); // no blow after the peace
         w.Diplomacy.Offers.RemoveAll(o => o.Faction == f.Id && o.Kind == OfferKind.Peace);
         w.Log(LogEntry.Diplomacy, $"Укладено мир: {Def(w, f).Name}.", RoadPlace(w, f.Id), major: true);
     }
 
     /// <summary>Where the faction's road leaves the local map, as the place of an event.</summary>
-    public static EventPlace? RoadPlace(GameWorld w, string faction) => w.Diplomacy.Get(faction) is { } f ? new EventPlace(f.Home) : null;
+    public static EventPlace? RoadPlace(GameWorld w, string faction) => w.Diplomacy.Find(faction) is { } f ? new EventPlace(f.Home) : null;
 
     /// <summary>Journal line for a request handed over by an envoy.</summary>
     public static string RequestText(GameWorld w, DiplomaticRequest r) => r.Kind == RequestKind.Support

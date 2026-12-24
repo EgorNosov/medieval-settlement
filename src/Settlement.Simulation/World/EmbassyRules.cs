@@ -140,8 +140,9 @@ public static class EmbassyRules
     {
         var s = Settings(w);
         if (people.Count < 1 || people.Count > s.MaxPeople || people.Distinct().Count() != people.Count || !people.All(MayGo)
-            || w.SettlerCount - people.Count < s.StayHome || w.Diplomacy.Embassies.Any(e => e.Faction == f.Id && e.Phase != EmbassyPhase.Held))
+            || w.SettlerCount - people.Count < s.StayHome || w.Diplomacy.Embassies.Any(e => e.Faction == f.Id && !e.Campaign && e.Phase != EmbassyPhase.Held))
             return PlacementError.NotAvailable;
+        if (purpose == EmbassyPurpose.Assault) return PlacementError.NotAvailable; // see CampaignRules
         // Peace is all one can speak of in a war, and only then.
         if ((f.Stance == Stance.War) != (purpose == EmbassyPurpose.Peace)) return PlacementError.NotAvailable;
         if (purpose == EmbassyPurpose.TradeAgreement && f.TradeAgreement || purpose == EmbassyPurpose.Alliance && (f.Alliance || !f.TradeAgreement)) return PlacementError.NotAvailable;

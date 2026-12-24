@@ -33,8 +33,8 @@ public static class DealRules
     private const string Invitation = "invite";
 
     public static bool Offers(GameWorld w, Faction f, EmbassyPurpose purpose) =>
-        DealOf(purpose) is not { } deal ? DiplomacyRules.Def(w, f).Trades || purpose is EmbassyPurpose.Gift or EmbassyPurpose.Peace
-        : deal == Invitation ? DiplomacyRules.Def(w, f).Specialist is not null : DiplomacyRules.Def(w, f).Deals.Contains(deal);
+        purpose != EmbassyPurpose.Assault && (DealOf(purpose) is not { } deal ? DiplomacyRules.Def(w, f).Trades || purpose is EmbassyPurpose.Gift or EmbassyPurpose.Peace
+        : deal == Invitation ? DiplomacyRules.Def(w, f).Specialist is not null : DiplomacyRules.Def(w, f).Deals.Contains(deal));
 
     /// <summary>The least attitude the faction deals at.</summary>
     public static double From(GameWorld w, EmbassyPurpose purpose)
@@ -147,6 +147,17 @@ public static class DealRules
     /// <summary>What the horde demands of the harvest: more from a bigger settlement.</summary>
     public static int HordeDemand(GameWorld w) => (int)Math.Round(Settings(w).HordeBase + Settings(w).HordePerSettler * (w.SettlerCount + w.AwayCount));
 
+    /// <summary>What a tribute can be paid with: what was asked for, or (the horde haggles) other goods worth somewhat more.</summary>
+    public static List<(string Resource, int Amount)> TributeChoices(GameWorld w, DiplomaticRequest r)
+    {
+        var list = new List<(string, int)> { (r.Resource!, r.Amount) };
+        if (w.Diplomacy.Get(r.Faction) is not { } f || !DiplomacyRules.Def(w, f).Horde) return list;
+        double Price(string id) => id == w.Defs.Trade.Currency ? 1 : w.Defs.Resource(id).Price;
+        var worth = r.Amount * Price(r.Resource!) * Settings(w).HordeSubstitute;
+        foreach (var id in Settings(w).HordeAccepts.Where(id => id != r.Resource)) list.Add((id, Math.Max(1, (int)Math.Ceiling(worth / Price(id) - 1e-9))));
+        return list;
+    }
+
     /// <summary>A tribute paid: the horde leaves the settlement in peace for a year, and stands by it.</summary>
     internal static void PayTribute(GameWorld w, Faction f)
     {
@@ -182,12 +193,11 @@ public static class DealRules
 
     public static bool Beaten(GameWorld w, Faction f) => f.Strength < DiplomacyRules.PeacetimeStrength(w, f) * Settings(w).BrigandsBeaten;
 
-    /// <summary>Chance that thieves are caught: soldiers and finished towers watch the stores.</summary>
-    public static double CatchChance(GameWorld w) => Math.Min(Settings(w).CatchMax,
-        w.Settlers.Count(s => s.IsSoldier) * Settings(w).CatchPerSoldier
-        + w.Buildings.Count(b => w.IsComplete(b.Id) && w.Defs.Building(b.DefId).Defense is not null) * Settings(w).CatchPerTower);
-
     // ----- Kin (Ф5) -----
+
+    /// <summary>Lives under one roof with its wife or husband.</summary>
+    public static bool HomeTogether(GameWorld w, Settler s) =>
+        s is { Spouse: { } id, Home: { } home } && (w.GetSettler(new SettlerId(id)) ?? w.GetAway(new SettlerId(id)))?.Home == home;
 
     /// <summary>Has a living wife or husband.</summary>
     public static bool Married(GameWorld w, Settler s) => s.Spouse is { } id && (w.GetSettler(new SettlerId(id)) ?? w.GetAway(new SettlerId(id))) is not null;

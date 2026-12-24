@@ -10,6 +10,7 @@ public enum DeedKind
     WarByPlayer, WarByFaction, WarOnFriend, WarOnFoe, Peace,
     LoanRepaid, LoanOverdue, Protection, ProtectionEnded, ProtectedByFoe, TributePaid, TributeRefused, Felling, Planting, GuestHungry,
     Marriage, KinDied, RefugeesTaken, RefugeesRefused, Truce, ThievesCaught,
+    FriendFell, FoeFell, FoughtTogether, LostTogether,
 }
 
 /// <summary>

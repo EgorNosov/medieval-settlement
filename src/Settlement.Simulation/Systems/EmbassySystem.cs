@@ -23,7 +23,7 @@ public sealed class EmbassySystem : ISimulationSystem
         var changed = false;
         foreach (var e in w.Diplomacy.Embassies.ToList())
         {
-            if (w.Diplomacy.Get(e.Faction) is not { } f) continue;
+            if (w.Diplomacy.Find(e.Faction) is not { } f) continue;
             changed |= Step(c, e, f, now);
         }
         if (changed) c.Events.Publish(new DiplomacyChanged());
@@ -44,6 +44,7 @@ public sealed class EmbassySystem : ISimulationSystem
                 return true;
             case EmbassyPhase.Staying:
                 if (now < e.End) return false;
+                if (e.Campaign && f.Towns.FirstOrDefault(t => t.Name == e.Town) is { } town) TownBattle.Fight(c, e, f, town);
                 e.Phase = EmbassyPhase.Returning;
                 (e.Start, e.End, e.Rolls) = (now, now + e.RoadDays, 0);
                 return true;
@@ -91,20 +92,20 @@ public sealed class EmbassySystem : ISimulationSystem
         if (here.Count > 0) return false;
         if (e.People.Count == 0 || e.Recalled)
         {
-            w.Log(LogEntry.Diplomacy, $"Посольство до «{DiplomacyRules.Name(w, f.Id)}» не вирушило.");
+            w.Log(LogEntry.Diplomacy, e.Campaign ? $"Похід на місто {e.Town} не відбувся." : $"Посольство до «{DiplomacyRules.Name(w, f.Id)}» не вирушило.");
             ComeHome(c, e, f, quietly: true);
             return true;
         }
         e.Phase = EmbassyPhase.Going;
         (e.Start, e.End, e.Rolls) = (now, now + e.RoadDays, 0);
-        w.Log(LogEntry.Diplomacy, $"Посольство до «{DiplomacyRules.Name(w, f.Id)}» вирушило, днів дороги: {e.RoadDays}.");
+        w.Log(LogEntry.Diplomacy, e.Campaign ? $"Військо вирушило на місто {e.Town}, днів дороги: {e.RoadDays}." : $"Посольство до «{DiplomacyRules.Name(w, f.Id)}» вирушило, днів дороги: {e.RoadDays}.");
         return true;
     }
 
     /// <summary>Once for every day on the road something may happen; true when something did.</summary>
     private static bool Adventures(SimContext c, Embassy e, Faction f, double now)
     {
-        if (now - e.Start < e.Rolls + 0.5) return false; // around the middle of each day
+        if (e.Campaign || now - e.Start < e.Rolls + 0.5) return false; // nobody robs an army; around the middle of each day
         e.Rolls++;
         var w = c.World;
         var s = w.Defs.Diplomacy.Embassy;
@@ -155,7 +156,7 @@ public sealed class EmbassySystem : ISimulationSystem
             {
                 e.People.Remove(hurt.Id.Value);
                 w.RemoveAway(hurt.Id);
-                c.Events.Publish(new SettlerDied(hurt.Id, hurt.Name, s.RobberCause, w.Diplomacy.Get(e.Faction)!.Home));
+                c.Events.Publish(new SettlerDied(hurt.Id, hurt.Name, s.RobberCause, w.Diplomacy.Find(e.Faction)!.Home));
             }
         }
         w.Log(LogEntry.Diplomacy, text, bad: true, major: true);
@@ -168,6 +169,13 @@ public sealed class EmbassySystem : ISimulationSystem
     {
         var w = c.World;
         var name = DiplomacyRules.Name(w, f.Id);
+        if (e.Campaign)
+        {
+            e.Phase = EmbassyPhase.Staying;
+            (e.Start, e.End) = (now, now + e.SiegeDays + w.Defs.Diplomacy.Campaign.StormDays);
+            w.Log(LogEntry.Diplomacy, e.SiegeDays > 0 ? $"Ваше військо обложило місто {e.Town}: штурм за {e.SiegeDays} дн." : $"Ваше військо йде на штурм: {e.Town}.", major: true);
+            return;
+        }
         if (f.Stance == Stance.War && e.Purpose != EmbassyPurpose.Peace)
         {
             EmbassyRules.Seize(w, e, f);
@@ -327,10 +335,13 @@ public sealed class EmbassySystem : ISimulationSystem
             c.Events.Publish(new SettlerSpawned(s));
             if (e.Betrothed == id && f.Kin is null) Wed(c, f, s);
         }
+        foreach (var (resource, n) in e.Loot)
+            if (w.AddToStorages(resource, n, w.Map.StartPosition) is > 0 and var over) w.LogLost(resource, over, w.Map.StartPosition);
         foreach (var (resource, n) in new[] { (e.Resource, e.Amount), (e.Product, e.Unsold), (w.Defs.Diplomacy.Embassy.Weapon, e.Weapons) })
             if (n > 0 && w.AddToStorages(resource!, n, w.Map.StartPosition) is > 0 and var lost) w.LogLost(resource!, lost, w.Map.StartPosition);
         if (e.News is { } news && (f.News is null || f.News.Day <= news.Day)) f.News = news;
         w.Diplomacy.Embassies.Remove(e);
-        if (!quietly) w.Log(LogEntry.Diplomacy, $"Посольство повернулося: {DiplomacyRules.Name(w, f.Id)}." + (e.News is null ? "" : " Привезло свіжі новини."), new EventPlace(f.Home), major: true);
+        if (!quietly && e.Campaign) w.Log(LogEntry.Diplomacy, $"Військо повернулося з походу на місто {e.Town}: {e.People.Count}.", new EventPlace(f.Home), major: true);
+        else if (!quietly) w.Log(LogEntry.Diplomacy, $"Посольство повернулося: {DiplomacyRules.Name(w, f.Id)}." + (e.News is null ? "" : " Привезло свіжі новини."), new EventPlace(f.Home), major: true);
     }
 }

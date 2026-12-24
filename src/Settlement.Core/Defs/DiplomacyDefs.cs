@@ -53,6 +53,7 @@ public sealed record DiplomacySettings
 
     /// <summary>What each faction does besides (factions stage Ф4): fairs, loans, protection, orders, lessons, guests.</summary>
     public DealSettings Deals { get; init; } = new();
+    public CampaignSettings Campaign { get; init; } = new();
 
     // ----- Weighing strength before a war (factions stage Ф1) -----
     /// <summary>Two factions on at least these terms stand by each other: each counts part of the other's strength as its own.</summary>
@@ -303,6 +304,8 @@ public sealed record DealSettings
     public int MarriagePrice { get; init; } = 40;
     /// <summary>By how much the faction's temper is warmer while its kin lives in the settlement.</summary>
     public double KinAttitude { get; init; } = 20;
+    /// <summary>By how much a couple living under one roof is happier.</summary>
+    public double CoupleMood { get; init; } = 0.08;
 
     // ----- The monastery: a healer in a time of sickness, refugees to take in -----
     public double HealerFrom { get; init; }
@@ -328,6 +331,9 @@ public sealed record DealSettings
     public int HordeBase { get; init; } = 10;
     public double HordePerSettler { get; init; } = 2;
     public string HordeEnemy { get; init; } = "";
+    /// <summary>What the horde takes instead of the grain, and how much more it must be worth.</summary>
+    public List<string> HordeAccepts { get; init; } = [];
+    public double HordeSubstitute { get; init; } = 1.25;
     public int HordeBand { get; init; } = 3;
     /// <summary>One more rider per this many settlers.</summary>
     public int HordeBandPerSettlers { get; init; } = 8;
@@ -337,17 +343,62 @@ public sealed record DealSettings
     public int TheftMinPeople { get; init; } = 8;
     public int TheftEveryDays { get; init; } = 6;
     public double TheftChancePerDay { get; init; } = 0.3;
+    /// <summary>Share of the fullest heap a thief takes, at most what it can carry (its loot).</summary>
     public double TheftShare { get; init; } = 0.1;
-    public int TheftMax { get; init; } = 10;
-    /// <summary>Chance to catch the thieves: for every soldier and every finished tower.</summary>
-    public double CatchPerSoldier { get; init; } = 0.15;
-    public double CatchPerTower { get; init; } = 0.3;
-    public double CatchMax { get; init; } = 0.9;
+    /// <summary>Enemy (threats.json, behavior thief) who comes by night, and how many of them.</summary>
+    public string Thief { get; init; } = "";
+    public int Thieves { get; init; } = 1;
+    /// <summary>They step out of the dark so many metres of the way from the stores (the map's edge is a whole night away).</summary>
+    public double ThiefFrom { get; init; } = 70;
     /// <summary>Below this share of its peacetime strength the brotherhood licks its wounds: no thefts, no raids.</summary>
     public double BrigandsBeaten { get; init; } = 0.4;
     public double TruceFrom { get; init; } = -80;
     public int TrucePrice { get; init; } = 30;
     public int TruceDays { get; init; } = 24;
+}
+
+/// <summary>
+/// The player's campaigns against the towns of a faction at war with them (factions stage Ф6). The fight is
+/// reckoned, not played: strength against strength, with some luck, and told in a report.
+/// </summary>
+public sealed record CampaignSettings
+{
+    /// <summary>Days before the walls the player may choose, and the share of the defence each of them breaks.</summary>
+    public int MaxSiegeDays { get; init; } = 4;
+    public double SiegeWeakens { get; init; } = 0.12;
+    /// <summary>The storm itself takes this part of a day.</summary>
+    public double StormDays { get; init; } = 0.25;
+    /// <summary>The garrison (a town's share of the army by its people; the whole army in the capital) counts for more behind walls.</summary>
+    public double TownWalls { get; init; } = 1.2;
+    public double CapitalWalls { get; init; } = 1.5;
+    /// <summary>Luck: the attackers' strength is multiplied by 1 ± this.</summary>
+    public double Luck { get; init; } = 0.15;
+    /// <summary>Share of the attackers hit: at an even victory (less the greater the odds, by their square) and at a defeat; half of them fall, half are wounded.</summary>
+    public double WonLoss { get; init; } = 0.5;
+    public double LostLoss { get; init; } = 0.8;
+    public double Wound { get; init; } = 0.4;
+    /// <summary>Share of the garrison lost with the town, and when the storm is beaten off.</summary>
+    public double DefendersLost { get; init; } = 0.7;
+    public double DefendersHurt { get; init; } = 0.3;
+    /// <summary>Plunder: share of the town's part of the treasury and of the faction's goods; units of goods a man carries; people the town loses.</summary>
+    public double PlunderShare { get; init; } = 0.6;
+    public double PlunderGoods { get; init; } = 0.5;
+    public int Carry { get; init; } = 25;
+    public double TownLoss { get; init; } = 0.3;
+    /// <summary>Tribute of a taken town at the beginning of every season: coins per person, for so many days, while the player keeps soldiers.</summary>
+    public double TributePerPerson { get; init; } = 0.6;
+    public int TributeDays { get; init; } = 48;
+    /// <summary>An ally comes along against those it is on such terms with (or at war), with this share of its strength, if the odds are at least so good.</summary>
+    public double AllyBelow { get; init; } = -20;
+    public double AllyShare { get; init; } = 0.75;
+    public double AllyDares { get; init; } = 0.6;
+    public double AllyAnger { get; init; } = -15;
+    /// <summary>What the ally thinks of the player after a common victory, and after a defeat.</summary>
+    public double AllyPleased { get; init; } = 8;
+    public double AllySorry { get; init; } = -6;
+    /// <summary>When a capital falls: attitude of the others, times their relation to the fallen (−1..1), turned round.</summary>
+    public double FallReaction { get; init; } = 30;
+    public int ReportsKept { get; init; } = 10;
 }
 
 /// <summary>What a guest of the faction is good at: while it stays, the whole settlement gains.</summary>

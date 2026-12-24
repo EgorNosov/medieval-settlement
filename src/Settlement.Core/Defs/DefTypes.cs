@@ -886,6 +886,8 @@ public enum EnemyBehavior
     Predator,
     /// <summary>Smashes buildings.</summary>
     Monster,
+    /// <summary>Sneaks to the fullest store by night and away with its sack; fights nobody and scares nobody, and walls keep it out.</summary>
+    Thief,
 }
 
 public sealed record EnemyDef : ICombatStats
@@ -911,6 +913,10 @@ public sealed record EnemyDef : ICombatStats
     public double BuildingDamage { get; init; } = 1;
     /// <summary>Leaves after this long on the map; 0 = <see cref="ThreatSettings.MaxStaySeconds"/>.</summary>
     public double MaxStaySeconds { get; init; }
+    /// <summary>Seconds it takes to fill the sack; 0 = <see cref="ThreatSettings.StealTime"/>.</summary>
+    public double StealTime { get; init; }
+    /// <summary>Soldiers notice it from this far (if it is farther than their usual aggro radius), metres.</summary>
+    public double NoticedFrom { get; init; }
     /// <summary>A predator that kills someone carries the prey off and leaves.</summary>
     public bool LeavesAfterKill { get; init; }
 }

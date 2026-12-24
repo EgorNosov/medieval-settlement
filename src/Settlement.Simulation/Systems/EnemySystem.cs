@@ -14,7 +14,8 @@ namespace Settlement.Simulation.Systems;
 /// can reach (hidden settlers and garrisoned soldiers cannot be reached). Otherwise:
 ///   raiders walk to the nearest storage with goods, fill their sacks and run back to the map edge;
 ///   predators hunt the nearest settler they can reach;
-///   monsters smash the nearest building.
+///   monsters smash the nearest building;
+///   thieves sneak to the nearest storage, fill a sack for long and go; they fight and scare nobody.
 /// Walls and closed gates are not walkable for enemies: when the goal is behind them, they attack the
 /// wall or gate that is closest to their way. A raid runs away when its strength falls below the
 /// enemy's <c>fleeBelow</c> share or after <c>maxStaySeconds</c>; enemies that reach the edge leave.
@@ -39,6 +40,7 @@ public sealed class EnemySystem : ISimulationSystem
             {
                 w.Raids.Remove(raid);
                 var escaped = raid.InitialCount - raid.Killed;
+                if (w.Defs.Enemy(raid.Enemy).Behavior == EnemyBehavior.Thief) { TheftOver(c, raid); continue; }
                 var stolen = raid.Stolen.Count == 0 ? "нічого" : string.Join(", ", raid.Stolen.Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value}"));
                 w.Log(raid.EventId, $"Напад відбито: вбито {raid.Killed}, втекло {escaped}, вкрадено: {stolen}.");
                 c.Events.Publish(new RaidEnded(raid.Id, raid.Killed, escaped, raid.Stolen));
@@ -46,6 +48,7 @@ public sealed class EnemySystem : ISimulationSystem
             }
             if (raid.Phase == RaidPhase.Leaving) continue;
             var def = w.Defs.Enemy(raid.Enemy);
+            if (def.Behavior == EnemyBehavior.Thief && raid.StartSeconds + (def.MaxStaySeconds > 0 ? def.MaxStaySeconds : w.Defs.Threats.MaxStaySeconds) >= now) continue; // each goes home by itself
             var strength = alive.Sum(e => e.Hp) / (raid.InitialCount * w.EnemyMaxHp(alive[0]));
             var looted = def.Loot > 0 && alive.All(e => e.LootAmount > 0);
             var maxStay = def.MaxStaySeconds > 0 ? def.MaxStaySeconds : w.Defs.Threats.MaxStaySeconds;
@@ -57,6 +60,24 @@ public sealed class EnemySystem : ISimulationSystem
         }
 
         foreach (var e in w.Enemies.ToList()) Act(c, e);
+    }
+
+    /// <summary>The last thief of a night is caught (what they had went back to the stores) or away.</summary>
+    private static void TheftOver(SimContext c, Raid raid)
+    {
+        var w = c.World;
+        var gang = raid.Faction is { } id ? DiplomacyRules.Name(w, id) : "";
+        if (raid.Stolen.Count > 0 && raid.Faction is { } robbed && w.Diplomacy.Get(robbed) is { } rich)
+            rich.Wealth += raid.Stolen.Sum(kv => kv.Value * (kv.Key == w.Defs.Trade.Currency ? 1 : w.Defs.Resource(kv.Key).Price));
+        if (raid.Stolen.Count > 0)
+            w.Log(LogEntry.Theft, $"Злодій утік. Обікрали склад: {string.Join(", ", raid.Stolen.Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value}"))} ({gang}).", new EventPlace(raid.Exit), bad: true, major: true);
+        else if (raid.Killed > 0)
+        {
+            if (raid.Faction is { } f && w.Diplomacy.Get(f) is { } faction) FactionLore.Remember(w, faction, Diplomacy.DeedKind.ThievesCaught, 0);
+            w.Log(LogEntry.Theft, $"Злодія спіймано, крадене повернуто ({gang}).", major: true);
+        }
+        else w.Log(LogEntry.Theft, $"Злодій пішов ні з чим ({gang}).");
+        c.Events.Publish(new RaidEnded(raid.Id, raid.Killed, raid.InitialCount - raid.Killed, raid.Stolen));
     }
 
     private static void Act(SimContext c, Enemy e)
@@ -87,7 +108,7 @@ public sealed class EnemySystem : ISimulationSystem
         // 1. Fight whoever is close.
         var region = w.EnemyNav.RegionOf(e.Position);
         var sight = w.InSight(def.AggroRadius); // fog hides people from them too
-        var victim = w.Settlers
+        var victim = def.Behavior == EnemyBehavior.Thief ? null : w.Settlers
             .Where(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && s.Position.DistanceTo(e.Position) <= sight && w.EnemyNav.RegionOf(s.Position) == region)
             .OrderBy(s => s.Position.DistanceTo(e.Position)).ThenBy(s => s.Id.Value)
             .FirstOrDefault();
@@ -109,7 +130,7 @@ public sealed class EnemySystem : ISimulationSystem
         // 2. Raiders loot, monsters smash.
         Building? goal = def.Behavior switch
         {
-            EnemyBehavior.Raider => w.Storages()
+            EnemyBehavior.Raider or EnemyBehavior.Thief => w.Storages()
                 .Where(x => x.Storage.Total > 0)
                 .Select(x => x.Building)
                 .OrderBy(b => b.Position.DistanceTo(e.Position)).ThenBy(b => b.Id.Value)
@@ -130,6 +151,7 @@ public sealed class EnemySystem : ISimulationSystem
         var target = goal;
         if (w.EnemyApproach(goal.Id, e.Position) is null)
         {
+            if (def.Behavior == EnemyBehavior.Thief) { e.Leaving = true; return; } // no way in: walls are good against thieves
             // Behind walls: break through the barrier that is closest to the way.
             target = w.Buildings
                 .Where(b => w.Defs.Building(b.DefId) is { Wall: true } or { Gate: true } && w.EnemyApproach(b.Id, e.Position) is not null)
@@ -146,7 +168,7 @@ public sealed class EnemySystem : ISimulationSystem
             return;
         }
 
-        if (target == goal && def.Behavior == EnemyBehavior.Raider) Steal(c, e, def, goal);
+        if (target == goal && def.Behavior is EnemyBehavior.Raider or EnemyBehavior.Thief) Steal(c, e, def, goal);
         else HitBuilding(c, e, def, target);
     }
 
@@ -188,7 +210,7 @@ public sealed class EnemySystem : ISimulationSystem
     {
         var w = c.World;
         e.Stealing += c.Dt;
-        if (e.Stealing < w.Defs.Threats.StealTime) return;
+        if (e.Stealing < (def.StealTime > 0 ? def.StealTime : w.Defs.Threats.StealTime)) return;
         var stock = w.GetState(storage.Id)!.Storage!;
         // The resource the storage holds most of (ties: definition order).
         var best = w.Defs.Resources
@@ -197,7 +219,7 @@ public sealed class EnemySystem : ISimulationSystem
             .OrderByDescending(x => x.Amount)
             .FirstOrDefault();
         if (best.Id is null) { e.Stealing = 0; return; }
-        var taken = stock.TakeUnreserved(best.Id, def.Loot);
+        var taken = stock.TakeUnreserved(best.Id, def.Behavior == EnemyBehavior.Thief ? Math.Min(def.Loot, (int)Math.Ceiling(best.Amount * w.Defs.Diplomacy.Deals.TheftShare)) : def.Loot);
         e.LootResource = best.Id;
         e.LootAmount = taken;
         e.Leaving = true;

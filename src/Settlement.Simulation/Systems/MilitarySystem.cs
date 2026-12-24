@@ -34,7 +34,7 @@ public sealed class MilitarySystem : ISimulationSystem
         foreach (var squad in w.Squads.Values)
         {
             for (var i = 0; i < squad.Members.Count; i++)
-                if (w.GetSettler(squad.Members[i]) is { Soldier: not null } s)
+                if (w.GetSettler(squad.Members[i]) is { Soldier: not null, Embassy: null } s) // whoever leaves on a campaign walks by itself
                     Act(c, s, squad, i);
             // A squad with nothing left to do drops its order (Move becomes Guard on arrival elsewhere).
             if (squad.Order.Kind == OrderKind.Attack && (squad.Order.Enemy is not { } id || w.GetEnemy(id) is null))
@@ -186,8 +186,8 @@ public sealed class MilitarySystem : ISimulationSystem
         var reach = w.InSight(order.Kind == OrderKind.Hold ? unit.Range : w.Defs.Military.AggroRadius);
         var region = w.Nav.RegionOf(s.Position);
         return w.Enemies
-            .Where(e => e.Position.DistanceTo(s.Position) <= reach)
-            .Where(e => order.Kind != OrderKind.Guard || e.Position.DistanceTo(order.Point) <= w.Defs.Military.GuardRadius)
+            .Where(e => e.Position.DistanceTo(s.Position) is var d && (d <= reach || order.Kind != OrderKind.Hold && d <= w.Defs.Enemy(e.DefId).NoticedFrom))
+            .Where(e => order.Kind != OrderKind.Guard || e.Position.DistanceTo(order.Point) <= Math.Max(w.Defs.Military.GuardRadius, w.Defs.Enemy(e.DefId).NoticedFrom))
             // Archers shoot over obstacles; others must be able to walk there.
             .Where(e => unit.Range > w.Defs.Military.MeleeRange || w.Nav.RegionOf(e.Position) == region)
             .OrderBy(e => e.Position.DistanceTo(s.Position)).ThenBy(e => e.Id)

@@ -776,8 +776,8 @@ public sealed partial class DefDatabase
             || deals.ProtectionEveryDays < 1 || deals.ForestDays < 1 || deals.GuestStayDays < 1) errors.Add("diplomacy: counts and days in deals must be at least 1");
         if (deals.LoanInterest < 0 || deals.OverdueInterest < 0 || deals.LearnPrice < 0 || deals.ProtectionPay < 1) errors.Add("diplomacy: prices in deals must not be negative");
         if (deals.HealerEveryDays < 1 || deals.RefugeesEveryDays < 1 || deals.RefugeesMin < 1 || deals.RefugeesMax < deals.RefugeesMin || deals.HordeWarnDays < 1 || deals.HordeAnswerDays < 1
-            || deals.HordeBand < 1 || deals.HordeBase < 1 || deals.TheftEveryDays < 1 || deals.TheftMax < 1 || deals.TruceDays < 1) errors.Add("diplomacy: counts and days in deals must be at least 1");
-        if (new[] { deals.RefugeeNeeds, deals.RefugeeHealth, deals.TheftShare, deals.CatchMax, deals.CatchPerSoldier, deals.CatchPerTower, deals.GuestTeaches, deals.CraftShare, deals.BrigandsBeaten }.Any(x => x is < 0 or > 1)
+            || deals.HordeBand < 1 || deals.HordeBase < 1 || deals.TheftEveryDays < 1 || deals.Thieves < 1 || deals.ThiefFrom <= 0 || deals.TruceDays < 1) errors.Add("diplomacy: counts and days in deals must be at least 1");
+        if (new[] { deals.RefugeeNeeds, deals.RefugeeHealth, deals.TheftShare, deals.CoupleMood, deals.GuestTeaches, deals.CraftShare, deals.BrigandsBeaten }.Any(x => x is < 0 or > 1)
             || deals.RefugeeHealth <= 0) errors.Add("diplomacy: shares in deals must be within 0..1");
         if (deals.InvitePrice < 1 || deals.MarriagePrice < 1 || deals.TrucePrice < 1) errors.Add("diplomacy: prices in deals must be positive");
         if (d.Factions.Any(f => f.Horde))
@@ -786,6 +786,15 @@ public sealed partial class DefDatabase
             if (!resourceIds.Contains(deals.HordeResource)) errors.Add($"diplomacy: unknown deals.hordeResource '{deals.HordeResource}'");
             if (s.Climate.Seasons.All(x => x.Id != deals.HordeSeason)) errors.Add($"diplomacy: unknown deals.hordeSeason '{deals.HordeSeason}'");
         }
+        if (d.Factions.Any(f => f.Brigands) && s.Threats.Enemies.All(e => e.Id != deals.Thief || e.Behavior != EnemyBehavior.Thief))
+            errors.Add($"diplomacy: deals.thief '{deals.Thief}' must be an enemy of behavior thief");
+        foreach (var r in deals.HordeAccepts)
+            if (r != s.Trade.Currency && s.Resources.FirstOrDefault(x => x.Id == r) is not { Price: > 0 }) errors.Add($"diplomacy: deals.hordeAccepts '{r}' must be a resource with a price");
+        if (deals.HordeSubstitute <= 0) errors.Add("diplomacy: deals.hordeSubstitute must be positive");
+        var war = d.Campaign;
+        if (war.MaxSiegeDays < 0 || war.StormDays <= 0 || war.TownWalls <= 0 || war.CapitalWalls <= 0 || war.Carry < 0 || war.TributeDays < 1 || war.TributePerPerson < 0 || war.ReportsKept < 1
+            || new[] { war.SiegeWeakens, war.Luck, war.WonLoss, war.LostLoss, war.Wound, war.DefendersLost, war.DefendersHurt, war.PlunderShare, war.PlunderGoods, war.TownLoss, war.AllyShare }.Any(x => x is < 0 or > 1)
+            || war.SiegeWeakens >= 1 || war.Luck >= 1 || !Attitude(war.AllyBelow)) errors.Add("diplomacy: campaign settings out of range");
         CheckUniqueIds(d.Factions.Select(f => f.Id), "faction", errors);
         var factionIds = d.Factions.Select(f => f.Id).ToHashSet();
         foreach (var f in d.Factions)

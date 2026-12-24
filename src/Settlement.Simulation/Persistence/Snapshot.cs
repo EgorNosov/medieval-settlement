@@ -588,7 +588,7 @@ public static class Snapshot
     {
         if (saved is null) { w.Diplomacy.LastDay = w.Day; return; }
         var state = CopyDiplomacy(saved);
-        foreach (var f in state.Factions)
+        foreach (var f in state.Factions.Concat(state.Fallen))
         {
             if (w.Defs.Factions.All(x => x.Id != f.Id)) throw new KeyNotFoundException($"unknown faction '{f.Id}'");
             f.Relations = new SortedDictionary<string, double>(f.Relations, StringComparer.Ordinal);
@@ -602,15 +602,17 @@ public static class Snapshot
                 f.Home = start.Home;
             }
         }
-        // Factions added to the game data since the save (not those left out of this game) join at their starting values.
+        // Factions added to the game data since the save (not those left out of this game or fallen in it) join at their starting values.
         foreach (var fresh in w.Diplomacy.Factions)
-            if (state.Get(fresh.Id) is null && !state.Absent.Contains(fresh.Id))
+            if (state.Find(fresh.Id) is null && !state.Absent.Contains(fresh.Id))
             {
                 foreach (var old in state.Factions) old.Relations[fresh.Id] = fresh.Relations.GetValueOrDefault(old.Id);
                 WorldMapRules.MakeRoom(w.Defs, fresh, state.Factions.SelectMany(f => f.Towns).Select(t => t.Position).ToList());
                 fresh.Home = w.RoadEnd(fresh.Capital.Position);
                 state.Factions.Add(fresh);
             }
+        foreach (var e in state.Embassies) e.Loot = new SortedDictionary<string, int>(e.Loot, StringComparer.Ordinal);
+        foreach (var b in state.Battles) b.Loot = new SortedDictionary<string, int>(b.Loot, StringComparer.Ordinal);
         w.Diplomacy = state;
     }
 }

@@ -43,7 +43,7 @@ public sealed partial class DiplomacyPanel
     public int EmbassyAmount => _amount;
 
     private Embassy? Current => Selected is { } f
-        ? World.Diplomacy.Embassies.FirstOrDefault(e => e.Faction == f.Id && e.Phase != EmbassyPhase.Held) ?? World.Diplomacy.Embassies.FirstOrDefault(e => e.Faction == f.Id)
+        ? World.Diplomacy.Embassies.FirstOrDefault(e => e.Faction == f.Id && !e.Campaign && e.Phase != EmbassyPhase.Held) ?? World.Diplomacy.Embassies.FirstOrDefault(e => e.Faction == f.Id && !e.Campaign)
         : null;
 
     private void BuildEmbassy(VBoxContainer content)
@@ -170,7 +170,7 @@ public sealed partial class DiplomacyPanel
         var (current, held) = (Current, HeldBy(f));
         // While some are held, others may still go to make peace.
         var form = current is null || current == held;
-        var said = w.Diplomacy.Embassies.Where(e => e.Faction == f.Id)
+        var said = w.Diplomacy.Embassies.Where(e => e.Faction == f.Id && !e.Campaign)
             .Select(e => FactionWords.Embassy(w, e, days) + ": " + string.Join(", ", EmbassyRules.People(w, e).Select(s => s.Name)) + ".").ToList();
         _status.Visible = said.Count > 0;
         _status.Text = string.Join("\n", said);
@@ -250,7 +250,7 @@ public sealed partial class DiplomacyPanel
         var away = EmbassyRules.DaysAway(w, f, _goal);
         var food = EmbassyRules.Provisions(w, people, away);
         lines.Add($"Дорога: {WorldMapRules.DaysToPlayer(w, f.Capital)} дн. в один бік. Їжа: "
-            + (people.Count == 0 ? "—" : food is null ? "бракує!" : string.Join(", ", food.Select(x => $"{w.Defs.Resource(x.Resource).Name} {x.Amount}"))) + ".");
+            + (people.Count == 0 ? "—" : food is null ? "бракує" : string.Join(", ", food.Select(x => $"{w.Defs.Resource(x.Resource).Name} {x.Amount}"))) + ".");
         lines.Add($"Оберіть 1–{settings.MaxPeople} людей. Озброєні ({w.Defs.Resource(settings.Weapon).Name}: є {w.StockTotal(settings.Weapon)}) краще захищені від грабіжників.");
         _plan.Text = string.Join("\n", lines);
         Buttons["dip:armed"].SetPressedNoSignal(_armed);

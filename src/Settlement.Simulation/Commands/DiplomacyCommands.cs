@@ -114,14 +114,14 @@ public sealed record AskAidCommand(string Faction) : IGameCommand
     }
 }
 
-/// <summary>Answers a faction's request: hand over the goods / take its side, or refuse.</summary>
-public sealed record AnswerRequestCommand(int Request, bool Accept) : IGameCommand
+/// <summary>Answers a faction's request: hand over the goods / take its side, or refuse. A tribute may be paid with other goods (<paramref name="Pay"/>) if the faction takes them.</summary>
+public sealed record AnswerRequestCommand(int Request, bool Accept, string? Pay = null) : IGameCommand
 {
     public void Execute(CommandContext c)
     {
         var w = c.World;
         var d = w.Defs.Diplomacy;
-        if (w.Diplomacy.Requests.FirstOrDefault(r => r.Id == Request) is not { } r || w.Diplomacy.Get(r.Faction) is not { } f)
+        if (w.Diplomacy.Requests.FirstOrDefault(r => r.Id == Request) is not { } r || w.Diplomacy.Find(r.Faction) is not { } f)
         {
             c.Reject(this, PlacementError.NotFound);
             return;
@@ -136,9 +136,11 @@ public sealed record AnswerRequestCommand(int Request, bool Accept) : IGameComma
         }
         else if (r.Kind == RequestKind.Tribute)
         {
-            if (!DiplomacyGuard.Pay(c, this, r.Resource!, r.Amount)) return;
-            f.Wealth += r.Amount * (r.Resource == w.Defs.Trade.Currency ? 1 : w.Defs.Resource(r.Resource!).Price);
-            w.Log(LogEntry.Diplomacy, $"Данину сплачено: {name}, {w.Defs.Resource(r.Resource!).Name} {r.Amount}.");
+            var (goods, amount) = DealRules.TributeChoices(w, r).FirstOrDefault(x => x.Resource == (Pay ?? r.Resource));
+            if (goods is null) { c.Reject(this, PlacementError.NotAvailable); return; }
+            if (!DiplomacyGuard.Pay(c, this, goods, amount)) return;
+            f.Wealth += amount * (goods == w.Defs.Trade.Currency ? 1 : w.Defs.Resource(goods).Price);
+            w.Log(LogEntry.Diplomacy, $"Данину сплачено: {name}, {w.Defs.Resource(goods).Name} {amount}.");
             DealRules.PayTribute(w, f);
         }
         else if (r.Kind == RequestKind.Refugees)

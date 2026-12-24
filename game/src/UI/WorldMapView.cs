@@ -85,10 +85,14 @@ public sealed partial class WorldMapView : Control
         foreach (var e in World.Diplomacy.Embassies)
             if (At(WorldMapSketch.Place(World, e, Days)).DistanceTo(atPosition) <= TravellerReach)
                 return FactionWords.Embassy(World, e, Days) + "\n" + string.Join(", ", EmbassyRules.People(World, e).Select(s => s.Name));
+        foreach (var x in World.Diplomacy.Fallen)
+            foreach (var t in x.Towns)
+                if (At(t.Position).DistanceTo(atPosition) <= TownReach) return $"{t.Name} · руїни · {DiplomacyRules.Name(World, x.Id)} (упала в день {x.FallenDay + 1})";
         if (TownAt(atPosition) is not { } hit) return At(WorldMapRules.PlayerPlace(World.Defs)).DistanceTo(atPosition) <= TownReach ? "Ваше поселення" : "";
         var (f, i) = hit;
         return $"{f.Towns[i].Name}{(f.Towns[i].Capital ? " (столиця)" : "")} · {DiplomacyRules.Name(World, f.Id)}\n" +
-               $"Людей: {FactionWords.Number(FactionLore.Report(World, f).Towns[i])} · днів дороги: {WorldMapRules.DaysToPlayer(World, f.Towns[i])}";
+               $"Людей: {FactionWords.Number(FactionLore.Report(World, f).Towns[i])} · днів дороги: {WorldMapRules.DaysToPlayer(World, f.Towns[i])}"
+               + (f.Towns[i].TributeUntil >= 0 ? $"\nПлатить вам данину до дня {f.Towns[i].TributeUntil + 1}" : "");
     }
 
     private (Faction Faction, int Town)? TownAt(Vector2 p)
@@ -126,6 +130,8 @@ public sealed partial class WorldMapView : Control
         var me = WorldMapRules.PlayerPlace(w.Defs);
         foreach (var f in w.Diplomacy.Factions)
             foreach (var t in f.Towns) Town(At(t.Position), t.Capital, FactionColour(f.Id), f.Id == _chosen, k, ink, paper);
+        foreach (var f in w.Diplomacy.Fallen)
+            foreach (var t in f.Towns) Ruin(At(t.Position), t.Capital ? k * 1.4f : k, new Color(ink, 0.7f));
         Home(At(me), k, ink);
 
         var font = GetThemeDefaultFont();
@@ -133,6 +139,7 @@ public sealed partial class WorldMapView : Control
         foreach (var f in w.Diplomacy.Factions.OrderByDescending(f => f.Id == _chosen)) names.Add((f.Capital.Name, 14, f.Capital.Position, 13 * k, f.Id == _chosen));
         foreach (var f in w.Diplomacy.Factions.OrderByDescending(f => f.Id == _chosen))
             names.AddRange(f.Towns.Where(t => !t.Capital).Select(t => (t.Name, 12, t.Position, 8 * k, f.Id == _chosen)));
+        names.AddRange(w.Diplomacy.Fallen.Select(f => (f.Capital.Name, 12, f.Capital.Position, 11 * k, false)));
         var sizes = names.Select(n => font.GetStringSize(n.Text, fontSize: n.Size)).ToList();
         var places = NamePlacer.Place(names.Select((n, i) => new MapName(new Vec2(At(n.At).X, At(n.At).Y), sizes[i].X, sizes[i].Y, n.Gap)).ToList(), Size.X, Size.Y);
         _namesFit = places.All(p => p is not null);
@@ -199,6 +206,15 @@ public sealed partial class WorldMapView : Control
         var flag = new[] { V(0, -12), V(7, -9.5f), V(0, -7) };
         DrawColoredPolygon(flag, colour);
         DrawPolyline(flag, ink, 1);
+    }
+
+    /// <summary>Broken walls where a fallen faction's town stood.</summary>
+    private void Ruin(Vector2 p, float k, Color ink)
+    {
+        Vector2 V(float x, float y) => p + new Vector2(x, y) * k;
+        DrawPolyline([V(-7, 4), V(-7, -4), V(-5, -2), V(-3.5f, -5), V(-3.5f, 0), V(-1, 1), V(-1, 4)], ink, 1.3f, antialiased: true);
+        DrawPolyline([V(2, 4), V(2, 0), V(4, -3), V(4.5f, -1), V(7, -2), V(7, 4)], ink, 1.3f, antialiased: true);
+        DrawLine(V(-9, 4), V(9, 4), ink, 1.3f, antialiased: true);
     }
 
     private void House(Vector2 p, float r, Color colour, Color ink)
@@ -277,6 +293,16 @@ public sealed partial class WorldMapView : Control
                 }
                 Caption(p, $"{WorldMapSketch.DaysLeft(j, days)} дн.", trace);
             }
+            foreach (var e in w.Diplomacy.Embassies.Where(e => e.Phase is EmbassyPhase.Going or EmbassyPhase.Returning))
+                foreach (var a in e.Allies)
+                {
+                    // An ally's warriors go by their own road.
+                    if (WorldMapSketch.Place(w, e, a, days) is not { } at || a.Men <= a.Lost) continue;
+                    var p = _map.At(at);
+                    var shield = new[] { new Vector2(-6, -7), new Vector2(6, -7), new Vector2(6, 1), new Vector2(0, 8), new Vector2(-6, 1), new Vector2(-6, -7) }.Select(v => p + v).ToArray();
+                    DrawColoredPolygon(shield, _map.FactionColour(a.Faction));
+                    DrawPolyline(shield, art.Good, 2, antialiased: true);
+                }
             foreach (var e in w.Diplomacy.Embassies)
             {
                 // The settlement's own people: a pennant.
@@ -286,7 +312,13 @@ public sealed partial class WorldMapView : Control
                 DrawLine(p + new Vector2(0, 8), p + new Vector2(0, -12), art.Ink, 2);
                 DrawColoredPolygon([p + new Vector2(0, -12), p + new Vector2(14, -8), p + new Vector2(0, -3)], held ? art.Bad : art.Good);
                 DrawPolyline([p + new Vector2(0, -12), p + new Vector2(14, -8), p + new Vector2(0, -3)], art.Ink, 1.2f);
-                if (e.Phase is EmbassyPhase.Going or EmbassyPhase.Returning) Caption(p, $"{Math.Max(1, (int)Math.Ceiling(e.End - days - 1e-9))} дн.", art.Ink);
+                if (e.Campaign)
+                {
+                    // Soldiers: crossed swords beside the pennant.
+                    DrawLine(p + new Vector2(-14, 9), p + new Vector2(-2, -1), art.Bad, 2, antialiased: true);
+                    DrawLine(p + new Vector2(-2, 9), p + new Vector2(-14, -1), art.Bad, 2, antialiased: true);
+                }
+                if (e.Phase is EmbassyPhase.Going or EmbassyPhase.Returning || e is { Campaign: true, Phase: EmbassyPhase.Staying }) Caption(p, $"{Math.Max(1, (int)Math.Ceiling(e.End - days - 1e-9))} дн.", art.Ink);
             }
 
             void Caption(Vector2 p, string text, Color ink)

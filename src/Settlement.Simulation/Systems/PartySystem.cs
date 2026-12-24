@@ -72,7 +72,7 @@ public sealed class PartySystem : ISimulationSystem
     {
         var w = c.World;
         var d = w.Defs.Diplomacy;
-        if (d.MaxReinforcement <= 0 || !w.Raids.Any(r => r.Phase == RaidPhase.Attacking && r.Members.Count > 0)) return;
+        if (d.MaxReinforcement <= 0 || !w.Raids.Any(r => r.Phase == RaidPhase.Attacking && r.Members.Count > 0 && w.Defs.Enemy(r.Enemy).Behavior != Core.Defs.EnemyBehavior.Thief)) return;
         foreach (var f in w.Diplomacy.Factions)
         {
             if (!(f.Alliance || f.Protects || f.TributeUntil >= w.Day) || w.Raids.Any(r => r.Faction == f.Id) || f.Stance != Stance.Peace || w.Day - f.LastReinforcementDay < d.ReinforcementCooldownDays) continue;

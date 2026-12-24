@@ -62,7 +62,7 @@
     "guestFrom": 30, "guestChancePerDay": 0.15, "guestEveryDays": 15, "guestStayDays": 4, "guestHungryAttitude": -5,
     "guestTeaches": 0.5, "craftShare": 0.5,     // a well-fed guest teaches somebody (a share of its own worth) or leaves a present
     "inviteFrom": 10, "invitePrice": 25,
-    "marriageFrom": 40, "marriagePrice": 40, "kinAttitude": 20,
+    "marriageFrom": 40, "marriagePrice": 40, "kinAttitude": 20, "coupleMood": 0.08,
     // The monastery.
     "healerFrom": 0, "healerEveryDays": 8,
     "refugeesFromDay": 10, "refugeesEveryDays": 16, "refugeesChancePerDay": 0.1, "refugeesMin": 2, "refugeesMax": 4,
@@ -70,10 +70,23 @@
     // The horde: once a year, when the harvest is in.
     "hordeSeason": "autumn", "hordeResource": "grain", "hordeWarnDays": 8, "hordeAnswerDays": 8, "hordeMinPeople": 12,
     "hordeBase": 10, "hordePerSettler": 2, "hordeEnemy": "warrior", "hordeBand": 2, "hordeBandPerSettlers": 8,
+    "hordeAccepts": [ "horses", "weapons", "coins" ], "hordeSubstitute": 1.25, // worth so much more than the grain
     // The brotherhood: small thefts the player is warned of, until it is paid off or beaten.
-    "theftFromDay": 10, "theftMinPeople": 8, "theftEveryDays": 6, "theftChancePerDay": 0.3, "theftShare": 0.1, "theftMax": 10,
-    "catchPerSoldier": 0.15, "catchPerTower": 0.3, "catchMax": 0.9, "brigandsBeaten": 0.4,
+    "theftFromDay": 10, "theftMinPeople": 8, "theftEveryDays": 6, "theftChancePerDay": 0.3, "theftShare": 0.1,
+    "thief": "thief", "thieves": 1, "thiefFrom": 70, "brigandsBeaten": 0.4,
     "truceFrom": -80, "trucePrice": 30, "truceDays": 24
+  },
+
+  // The player's campaigns on towns of a faction at war with them: reckoned, not played.
+  "campaign": {
+    "maxSiegeDays": 4, "siegeWeakens": 0.12, "stormDays": 0.25, // each day before the walls breaks this share of the defence
+    "townWalls": 1.2, "capitalWalls": 1.5, "luck": 0.15,
+    "wonLoss": 0.5, "lostLoss": 0.8, "wound": 0.4,   // attackers hit: half fall, half are wounded; fewer the better the odds
+    "defendersLost": 0.7, "defendersHurt": 0.3,
+    "plunderShare": 0.6, "plunderGoods": 0.5, "carry": 25, "townLoss": 0.3,
+    "tributePerPerson": 0.6, "tributeDays": 48,      // coins at the beginning of every season, while the player has soldiers
+    "allyBelow": -20, "allyShare": 0.75, "allyDares": 0.6, "allyAnger": -15, "allyPleased": 8, "allySorry": -6,
+    "fallReaction": 30, "reportsKept": 10
   },
 
   // Weighing strength: nobody starts a war against a side that is too strong together with its friends.

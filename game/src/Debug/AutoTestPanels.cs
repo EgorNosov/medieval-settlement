@@ -57,6 +57,18 @@ public partial class AutoTest
                 Id = dip.NextEmbassyId++, Faction = f.Id, People = world.Settlers.Take(3).Select(s => s.Id.Value).ToList(), Phase = phase,
                 Start = world.Day - 1, End = world.Day + 3, RoadDays = 4, Place = f.Capital.Position,
             });
+        // A war with allies at hand and reports of battles: the page of campaigns at its fullest.
+        foreach (var a in dip.Factions.Where(a => a.Id is "lypova" or "brama" or "lisovyky")) (a.TradeAgreement, a.Alliance) = (true, true);
+        var enemy = dip.Factions.First(f => f.Id == "chornogor");
+        enemy.Stance = Settlement.Simulation.Diplomacy.Stance.War;
+        foreach (var won in new[] { true, false, true })
+            dip.Battles.Add(new()
+            {
+                Day = 12, Faction = enemy.Id, Town = enemy.Towns[1].Name, Won = won, Tribute = won, Ours = 42, Allied = 10, Theirs = 31, Sent = 8,
+                Dead = [.. world.Settlers.Take(3).Select(s => s.Name)], Wounded = [.. world.Settlers.Skip(3).Take(4).Select(s => s.Name)],
+                Allies = [new() { Faction = "brama", Men = 3, Lost = 1 }], Loot = new() { ["coins"] = 60, ["tools"] = 8, ["weapons"] = 4 },
+            });
+        dip.Requests[3] = new() { Id = dip.Requests[3].Id, Faction = "orda", Kind = Settlement.Simulation.Diplomacy.RequestKind.Tribute, Resource = "grain", Amount = 40, Until = world.Day + 50 };
         (dip.Factions[0].Loan, dip.Factions[1].Protects) = (new() { Owed = 144, Due = world.Day - 2 }, true);
         await Frames(5);
         var smithy = world.Buildings.First(b => b.DefId == "smithy").Id;
@@ -121,6 +133,17 @@ public partial class AutoTest
                     await ClickButton("dip:about");
                     await Frames(18);
                     LookOver($"about:{f.Id}", wrong);
+                }
+                foreach (var f in new[] { enemy, dip.Factions[0] })
+                {
+                    hud.Diplomacy.Select(f.Id);
+                    await ClickButton("dip:campaign");
+                    await Frames(18);
+                    LookOver($"campaign:{f.Id}", wrong);
+                    if (f != enemy) continue;
+                    _main.WorldView.Visible = true;
+                    await Shot($"{size.X}_{scale * 100:0}_campaign", look: false);
+                    _main.WorldView.Visible = false;
                 }
                 hud.Diplomacy.Select(dip.Factions[1].Id);
                 await ClickButton("dip:about");

@@ -71,6 +71,8 @@ public sealed class Faction
     public long TheftDay { get; set; }
     public long LastTheftDay { get; set; } = -1000;
     public long TruceUntil { get; set; } = -1;
+    /// <summary>Day its capital was taken (only of the <see cref="DiplomacyState.Fallen"/>, Ф6).</summary>
+    public long FallenDay { get; set; }
 }
 
 /// <summary>Coins borrowed from a faction; past its day the debt grows.</summary>
@@ -90,6 +92,8 @@ public sealed class Town
     /// <summary>Leagues from the world map's corner.</summary>
     public Vec2 Position { get; set; }
     public double Population { get; set; }
+    /// <summary>Taken by the player, it pays tribute until this day (Ф6); −1 = it does not.</summary>
+    public long TributeUntil { get; set; } = -1;
 }
 
 /// <summary>
@@ -177,6 +181,14 @@ public sealed class DiplomacyState
     /// <summary>Forest cells felled and planted since the forest folk last counted.</summary>
     public int Felled { get; set; }
     public int Planted { get; set; }
+
+    /// <summary>Factions whose capital the player took: they are no more, but their ruins stay on the map (Ф6).</summary>
+    public List<Faction> Fallen { get; set; } = [];
+    /// <summary>Reports of the player's battles for towns, the oldest first.</summary>
+    public List<BattleReport> Battles { get; set; } = [];
+
+    /// <summary>A faction, living or fallen.</summary>
+    public Faction? Find(string id) => Get(id) ?? Fallen.FirstOrDefault(f => f.Id == id);
 
     public Faction? Get(string id) => Factions.FirstOrDefault(f => f.Id == id);
 }
