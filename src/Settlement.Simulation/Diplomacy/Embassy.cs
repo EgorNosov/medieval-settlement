@@ -11,7 +11,7 @@ namespace Settlement.Simulation.Diplomacy;
 public enum EmbassyPurpose { Gift, TradeAgreement, Alliance, Peace, Fair, Loan, Protection, Order, Learn, Marriage, Invite, Truce, Assault }
 
 /// <summary>What the player wants of a town they take.</summary>
-public enum CampaignAim { Plunder, Tribute }
+public enum CampaignAim { Plunder, Tribute, Spare }
 
 /// <summary>Warriors of an ally who go along on a campaign.</summary>
 public sealed class AllyForce
@@ -104,6 +104,9 @@ public sealed class BattleReport
     /// <summary>The town pays from now on; or the whole faction is no more.</summary>
     public bool Tribute { get; set; }
     public bool Fell { get; set; }
+    /// <summary>The town opened its gates without a fight; or it was taken and nothing was taken from it (Ф8).</summary>
+    public bool Surrendered { get; set; }
+    public bool Spared { get; set; }
 }
 
 /// <summary>A storm of a town is over.</summary>

@@ -3,6 +3,7 @@ using Godot;
 using Settlement.Core.Defs;
 using Settlement.Simulation.Commands;
 using Settlement.Simulation.Trade;
+using Settlement.Simulation.World;
 
 namespace Settlement.Game.UI.Panels;
 
@@ -83,6 +84,7 @@ public sealed partial class TradePanel : SidePanel
                 goods.Count == 0 ? "нічого" : string.Join(", ", goods.Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value}"));
             text.AppendLine($"Остання каравана: продано {List(last.Sold)} (+{last.CoinsEarned}), куплено {List(last.Bought)} (−{last.CoinsSpent})");
         }
+        if (FameRules.PriceFactor(w, null) is > 1.005 and var risk) text.AppendLine($"Через лиху славу купці беруть у середньому на {(risk - 1) * 100:0}% дорожче.");
         text.AppendLine("Товар: наказ · ми продаємо / купуємо за");
         var goods = Goods();
         _index = Math.Clamp(_index, 0, goods.Count - 1);
@@ -96,7 +98,7 @@ public sealed partial class TradePanel : SidePanel
                 _ => "—",
             };
             var sell = r.Price * w.Market.Sell(r.Id);
-            var buy = r.Price * trade.Markup * w.Market.Buy(r.Id);
+            var buy = r.Price * DiplomacyRules.Markup(w, null) * w.Market.Buy(r.Id);
             text.AppendLine($"{(i == _index ? ">" : "  ")} {r.Name} ({w.StockTotal(r.Id)}): {order} · {sell:0.0} / {buy:0.0}");
         }
         _body.Text = text.Tidy();

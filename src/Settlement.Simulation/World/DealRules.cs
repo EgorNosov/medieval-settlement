@@ -55,7 +55,7 @@ public static class DealRules
     }
 
     public static bool Agrees(GameWorld w, Faction f, EmbassyPurpose purpose, double bonus) =>
-        f.Stance == Stance.Peace && Offers(w, f, purpose) && f.Attitude + bonus >= From(w, purpose) && Free(w, f, purpose, w.Day);
+        f.Stance == Stance.Peace && Offers(w, f, purpose) && f.Attitude + bonus + FameRules.TreatyBonus(w, f) >= From(w, purpose) && Free(w, f, purpose, w.Day);
 
     /// <summary>Whether nothing stands in the way of the deal but the attitude, on the day the embassy arrives.</summary>
     public static bool Free(GameWorld w, Faction f, EmbassyPurpose purpose, long day) => purpose switch

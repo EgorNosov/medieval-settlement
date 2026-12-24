@@ -37,6 +37,7 @@ public sealed class DiplomacySystem : ISimulationSystem
 
         var rng = new DeterministicRng(w.Seed ^ (0xA24BAED4963EE407UL * (ulong)(w.Day + 1)) ^ 0xD1F10UL);
         var changed = Expire(w);
+        FameRules.Forget(w);
         Live(w, rng);
         changed |= Travel(c);
         changed |= FactionWars(c, rng);

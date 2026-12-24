@@ -67,7 +67,7 @@ public static class DiplomacyRules
 
     /// <summary>Whether the faction is sure enough of itself to attack another one, or the player (null).</summary>
     public static bool DaresToAttack(GameWorld w, Faction f, Faction? enemy) =>
-        Dares(w, f, Power(w, f, enemy), enemy is null ? PlayerPower(w, f) : Power(w, enemy, f));
+        Dares(w, f, Power(w, f, enemy), enemy is null ? PlayerPower(w, f) * FameRules.Fear(w, f) : Power(w, enemy, f));
 
     /// <summary>
     /// Counts the blow of warriors who reached an enemy town (the one nearest to their own capital):
@@ -101,13 +101,13 @@ public static class DiplomacyRules
     public static double GiftAttitude(GameWorld w, Faction f, string resource, int amount) =>
         Math.Min(w.Defs.Diplomacy.MaxGiftAttitude, Value(w, f, resource, amount) / w.Defs.Diplomacy.GiftValuePerPoint);
 
-    /// <summary>Markup of a faction's merchants: lower with a trade agreement.</summary>
+    /// <summary>Markup of a faction's merchants: lower with a trade agreement, higher for a settlement of ill fame.</summary>
     public static double Markup(GameWorld w, string? faction)
     {
         var markup = w.Defs.Trade.Markup;
         if (faction is not null && w.Diplomacy.Get(faction) is { TradeAgreement: true })
             markup = 1 + (markup - 1) * (1 - w.Defs.Diplomacy.TradeAgreementDiscount);
-        return markup;
+        return markup * FameRules.PriceFactor(w, faction is null ? null : w.Diplomacy.Get(faction));
     }
 
     /// <summary>Puts the player and the faction at war; drops treaties and the faction's requests and offers.</summary>
@@ -116,6 +116,7 @@ public static class DiplomacyRules
         var d = w.Defs.Diplomacy;
         f.Stance = Stance.War;
         f.StanceSince = w.Day;
+        if (byPlayer && (f.TradeAgreement || f.Alliance)) FameRules.Tell(w, TaleKind.TreatyBroken, f);
         f.TradeAgreement = false;
         f.Alliance = false;
         f.Protects = false;

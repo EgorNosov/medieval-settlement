@@ -73,11 +73,11 @@ public static class EmbassyRules
         return left <= 1e-9 ? list : null;
     }
 
-    /// <summary>Whether the attitude (and the treaties there are) allow a treaty, with so much on top for a good speaker.</summary>
+    /// <summary>Whether the attitude (with the treaties there are, and the player's fame) allow a treaty, with so much on top for a good speaker.</summary>
     public static bool Agrees(GameWorld w, Faction f, Treaty treaty, double bonus) => f.Stance == Stance.Peace && treaty switch
     {
-        Treaty.TradeAgreement => !f.TradeAgreement && f.Attitude + bonus >= w.Defs.Diplomacy.TradeAgreementFrom,
-        _ => f.TradeAgreement && !f.Alliance && f.Attitude + bonus >= w.Defs.Diplomacy.AllianceFrom,
+        Treaty.TradeAgreement => !f.TradeAgreement && f.Attitude + bonus + FameRules.TreatyBonus(w, f) >= w.Defs.Diplomacy.TradeAgreementFrom,
+        _ => f.TradeAgreement && !f.Alliance && f.Attitude + bonus + FameRules.TreatyBonus(w, f) >= w.Defs.Diplomacy.AllianceFrom,
     };
 
     /// <summary>Hands over a gift; returns by how much the attitude grew.</summary>

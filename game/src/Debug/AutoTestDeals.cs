@@ -386,6 +386,9 @@ public partial class AutoTest
         Check("an ally is asked along, a friend of the enemy refuses", hud.Buttons[$"dip:ally{mine}"].ButtonPressed && hud.Buttons[$"dip:ally{theirs}"].Disabled
             && hud.Diplomacy.CampaignText.Contains("не свариться з ними") && hud.Diplomacy.CampaignText.Contains("проти захисту"), hud.Diplomacy.CampaignText);
         await Shot("36t_campaign");
+        await ClickButton("dip:spare");
+        await Frames(5);
+        Check("a town may be spared", hud.Buttons["dip:spare"].ButtonPressed && hud.Diplomacy.CampaignText.Contains("добра слава"), hud.Diplomacy.CampaignText);
         await ClickButton("dip:taxes");
         await ClickButton("dip:march");
         await Step();
@@ -402,6 +405,24 @@ public partial class AutoTest
         Check("the town is taken and pays tribute", world.Diplomacy.Battles is [{ Won: true, Tribute: true }] && town.TributeUntil > 0 && hud.Diplomacy.CampaignText.Contains("Останні битви"), hud.Diplomacy.CampaignText);
         await Shot("36v_report");
         Check("the settlement feasts the victory", world.EventLog.Any(e => e.Text.Contains("Поселення святкує")) && hud.SummaryLabel.Text.Contains("(свято)"), hud.SummaryLabel.Text);
+
+        // What people tell: heard at once by whom it was done to, later by the rest.
+        FameCheck();
+        await ClickButton("dip:fame");
+        await Frames(18);
+        Check("the page of fame lists the tales", hud.Diplomacy.Text.Contains("Ваша слава тут") && hud.Diplomacy.ReasonsText.Contains("пограбували") && hud.Diplomacy.ReasonsText.Contains("прийняли біженців"),
+            $"{hud.Diplomacy.Text}\n{hud.Diplomacy.ReasonsText}");
+        await Shot("36va_fame");
+        await ClickButton($"dip:f:{friend.Id}");
+        await Frames(18);
+        Check("a tale still on the road weighs nothing", hud.Diplomacy.ReasonsText.Contains("дійде сюди в день"), hud.Diplomacy.ReasonsText);
+        await ClickButton($"dip:f:{foe.Id}");
+        void FameCheck()
+        {
+            var home = WorldMapRules.PlayerPlace(world.Defs);
+            world.Diplomacy.Tales.Add(new Tale { Day = world.Day, Kind = TaleKind.Plundered, Faction = foe.Id, Town = town.Name, Place = town.Position, Value = d.Fame.Plundered });
+            world.Diplomacy.Tales.Add(new Tale { Day = world.Day, Kind = TaleKind.RefugeesTaken, Faction = "monastyr", Place = home, Value = d.Fame.RefugeesTaken });
+        }
 
         // The capital, held by very few: the faction is no more.
         (foe.Strength, foe.Capital.Population, town.WatchUntil) = (3, 10, world.Day + 10);

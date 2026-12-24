@@ -23,7 +23,7 @@ public sealed partial class DiplomacyPanel : SidePanel
     private Label _head = null!, _body = null!, _terms = null!, _noAppeals = null!;
     private VBoxContainer _reasons = null!;
     private readonly List<(HBoxContainer Row, Label Text)> _appealRows = [];
-    private enum Page { About, Memory, Embassy, Campaign }
+    private enum Page { About, Memory, Fame, Embassy, Campaign }
     private Page _page;
     private HFlowContainer _acts = null!;
     private int _factionIndex;
@@ -89,9 +89,10 @@ public sealed partial class DiplomacyPanel : SidePanel
         AddButton(top, "dip:close", "×", () => CloseRequested?.Invoke(), "Закрити (Esc)");
         _list = AddFlow(right, lineGap: 4);
         _head = AddBody(right, size: 15, wrap: true);
-        var pages = AddRow(right);
+        var pages = AddFlow(right, lineGap: 4);
         AddButton(pages, "dip:about", "Відомості", () => ShowPage(Page.About)).ToggleMode = true;
-        AddButton(pages, "dip:memory", "Чому так ставляться", () => ShowPage(Page.Memory)).ToggleMode = true;
+        AddButton(pages, "dip:memory", "Ставлення", () => ShowPage(Page.Memory), "Чому вони так до вас ставляться").ToggleMode = true;
+        AddButton(pages, "dip:fame", "Слава", () => ShowPage(Page.Fame), "Що про вас розповідають на дорогах").ToggleMode = true;
         AddButton(pages, "dip:embassy", "Посольство", () => ShowPage(Page.Embassy)).ToggleMode = true;
         AddButton(pages, "dip:campaign", "Похід", () => ShowPage(Page.Campaign)).ToggleMode = true;
 
@@ -239,23 +240,24 @@ public sealed partial class DiplomacyPanel : SidePanel
         }
         Buttons["dip:about"].SetPressedNoSignal(_page == Page.About);
         Buttons["dip:memory"].SetPressedNoSignal(_page == Page.Memory);
+        Buttons["dip:fame"].SetPressedNoSignal(_page == Page.Fame);
         Buttons["dip:embassy"].SetPressedNoSignal(_page == Page.Embassy);
         Buttons["dip:campaign"].SetPressedNoSignal(_page == Page.Campaign);
 
         var def = DiplomacyRules.Def(w, f);
         _head.Text = $"{def.Name}: {FactionWords.Attitude(f.Attitude)} ({FactionWords.Signed(Math.Round(f.Attitude))}), " +
                      (f.Stance == Stance.War ? $"ВІЙНА з дня {f.StanceSince + 1}" : "мир");
-        _body.Visible = _page == Page.About;
-        _reasons.Visible = _page == Page.Memory;
-        _body.Text = About(w, f);
-        ShowReasons(FactionWords.Reasons(w, f));
+        _body.Visible = _page is Page.About or Page.Fame;
+        _reasons.Visible = _page is Page.Memory or Page.Fame;
+        _body.Text = _page == Page.Fame ? FactionWords.FameText(w, f) : About(w, f);
+        ShowReasons(_page == Page.Fame ? FactionWords.Tales(w, f) : FactionWords.Reasons(w, f));
 
         _embassy.Visible = _sendRow.Visible = _page == Page.Embassy;
         _campaign.Visible = _marchRow.Visible = _page == Page.Campaign;
         _acts.Visible = _terms.Visible = _page is Page.About or Page.Memory;
         _terms.Text = f.Stance == Stance.War
             ? $"Мир коштує близько {DiplomacyRules.PeaceTribute(w, f)} монет; просити його має посольство."
-            : $"Договір — від {d.TradeAgreementFrom:0}, союз — від {d.AllianceFrom:0}, допомога союзника — від {d.AidMinAttitude:0}. Дарунки й договори — через посольство.";
+            : $"Договір — від {d.TradeAgreementFrom - FameRules.TreatyBonus(w, f):0}, союз — від {d.AllianceFrom - FameRules.TreatyBonus(w, f):0}, допомога союзника — від {d.AidMinAttitude:0}. Дарунки й договори — через посольство.";
         Buttons["dip:trade"].Visible = f.TradeAgreement;
         Buttons["dip:alliance"].Visible = f.Alliance;
         RefreshEmbassy(f);
@@ -278,6 +280,7 @@ public sealed partial class DiplomacyPanel : SidePanel
         text.AppendLine(def.Description);
         text.AppendLine("Договори: " + (f.Alliance ? "торговий договір, союз" : f.TradeAgreement ? "торговий договір" : "немає"));
         foreach (var deal in FactionWords.Deals(w, f)) text.AppendLine(deal);
+        if (w.Diplomacy.Tales.Count > 0) text.AppendLine($"Ваша слава тут: {FactionWords.Fame(FameRules.Of(w, f))} ({FactionWords.Signed(Math.Round(FameRules.Of(w, f)))})");
         text.AppendLine(FactionWords.Source(report));
         text.AppendLine($"Населення {FactionWords.Number(report.People)} · військо {FactionWords.Number(report.Strength)} · скарбниця {FactionWords.Number(report.Wealth)}");
         text.AppendLine("Міста: " + string.Join(", ", f.Towns.Select((t, i) => $"{t.Name}{(t.Capital ? " (столиця)" : "")} {FactionWords.Number(report.Towns[i])}, {WorldMapRules.DaysToPlayer(w, t)} дн. дороги{(t.TributeUntil >= 0 ? $", данина вам до дня {t.TributeUntil + 1}" : "")}")));

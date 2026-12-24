@@ -85,7 +85,11 @@ public sealed class DealSystem : ISimulationSystem
         if (late <= 0) return late == 0;
         loan.Owed *= 1 + s.OverdueInterest;
         FactionLore.Remember(w, f, DeedKind.LoanOverdue, s.OverdueAttitude);
-        if (late == 1) w.Log(LogEntry.Diplomacy, $"Борг прострочено: {name} гнівається, і щодня він росте.", bad: true, major: true);
+        if (late == 1)
+        {
+            FameRules.Tell(w, TaleKind.LoanOverdue, f);
+            w.Log(LogEntry.Diplomacy, $"Борг прострочено: {name} гнівається, і щодня він росте.", bad: true, major: true);
+        }
         if (late == s.NoCaravansAfter)
         {
             w.Diplomacy.Journeys.RemoveAll(j => j.Faction == f.Id && j.Kind == PartyKind.Caravan);

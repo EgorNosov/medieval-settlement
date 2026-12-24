@@ -29,12 +29,13 @@ internal static class TownBattle
         var allied = e.Allies.Sum(a => a.Men) * d.StrengthPerWarrior;
         var defence = CampaignRules.Defence(w, f, town, e.SiegeDays);
         var ratio = (own + allied) * (1 + (rng.NextDouble() * 2 - 1) * s.Luck) / Math.Max(1, defence);
+        var surrendered = FameRules.Surrenders(w, f, town, e.Aim, own + allied, defence);
         var report = new BattleReport
         {
-            Day = w.Day, Faction = f.Id, Town = town.Name, Won = ratio >= 1, Ours = own, Allied = allied, Theirs = defence, Sent = people.Count, Allies = e.Allies,
+            Day = w.Day, Faction = f.Id, Town = town.Name, Won = surrendered || ratio >= 1, Surrendered = surrendered, Ours = own, Allied = allied, Theirs = defence, Sent = people.Count, Allies = e.Allies,
         };
 
-        var hit = report.Won ? s.WonLoss / (ratio * ratio) : s.LostLoss;
+        var hit = surrendered ? 0 : report.Won ? s.WonLoss / (ratio * ratio) : s.LostLoss;
         foreach (var x in people)
         {
             var draw = rng.NextDouble();
@@ -52,7 +53,7 @@ internal static class TownBattle
             w.RemoveAway(x.Id);
             c.Events.Publish(new SettlerDied(x.Id, x.Name, d.WarEnemy, f.Home));
         }
-        foreach (var a in e.Allies)
+        foreach (var a in surrendered ? [] : e.Allies)
         {
             a.Lost = (int)Math.Round(a.Men * hit / 2, MidpointRounding.AwayFromZero);
             if (w.Diplomacy.Get(a.Faction) is not { } ally) continue;
@@ -60,7 +61,7 @@ internal static class TownBattle
             FactionLore.Remember(w, ally, report.Won ? DeedKind.FoughtTogether : DeedKind.LostTogether, report.Won ? s.AllyPleased : s.AllySorry, f.Id);
         }
         var garrison = f.Strength * CampaignRules.Garrison(f, town);
-        f.Strength = Math.Max(0, f.Strength - garrison * (report.Won ? s.DefendersLost : s.DefendersHurt * Math.Min(1, ratio)));
+        if (!surrendered) f.Strength = Math.Max(0, f.Strength - garrison * (report.Won ? s.DefendersLost : s.DefendersHurt * Math.Min(1, ratio)));
 
         w.Diplomacy.Battles.Add(report);
         while (w.Diplomacy.Battles.Count > s.ReportsKept) w.Diplomacy.Battles.RemoveAt(0);
@@ -80,14 +81,15 @@ internal static class TownBattle
         var w = c.World;
         var s = w.Defs.Diplomacy.Campaign;
         var coins = w.Defs.Trade.Currency;
-        (report.Fell, report.Tribute) = (town.Capital, !town.Capital && e.Aim == CampaignAim.Tribute);
+        report.Spared = e.Aim == CampaignAim.Spare;
+        (report.Fell, report.Tribute) = (town.Capital && !report.Spared, !town.Capital && e.Aim == CampaignAim.Tribute);
         if (report.Tribute)
         {
             town.TributeUntil = w.Day + s.TributeDays;
             Carry(coins, Math.Min(CampaignRules.TownTribute(w, town), (int)f.Wealth));
             f.Wealth -= e.Loot.GetValueOrDefault(coins);
         }
-        else
+        else if (!report.Spared)
         {
             // A capital holds the whole treasury; the allies take their part of everything.
             var share = town.Capital ? 1 : CampaignRules.Share(f, town);
@@ -103,16 +105,30 @@ internal static class TownBattle
             }
             town.Population *= 1 - s.TownLoss;
             town.WatchUntil = w.Day + s.WatchDays;
+            FameRules.Tell(w, town.Capital ? TaleKind.CapitalRazed : TaleKind.Plundered, f, town);
         }
         report.Loot = new SortedDictionary<string, int>(e.Loot, StringComparer.Ordinal);
-        w.Log(LogEntry.Battle, $"Перемога! {town.Name} взято ({DiplomacyRules.Name(w, f.Id)})." + losses
-            + (report.Tribute ? $" Місто платитиме данину: {CampaignRules.TownTribute(w, town)} монет щосезону."
+        w.Log(LogEntry.Battle, (report.Surrendered ? $"{town.Name} відчиняє браму без бою: вас бояться ({DiplomacyRules.Name(w, f.Id)})." : $"Перемога! {town.Name} взято ({DiplomacyRules.Name(w, f.Id)})." + losses)
+            + (report.Spared ? " Місто пощаджено: про це говоритимуть."
+                : report.Tribute ? $" Місто платитиме данину: {CampaignRules.TownTribute(w, town)} монет щосезону."
                 : e.Loot.Count > 0 ? $" Здобич: {string.Join(", ", e.Loot.Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value}"))}." : ""), major: true);
         if (report.Fell)
         {
             var deals = w.Defs.Diplomacy.Deals;
             CampaignRules.Fall(w, f, rng.NextInt(deals.RefugeesMin, deals.RefugeesMax + 1));
             c.Events.Publish(new FactionFell(f.Id));
+        }
+
+        else if (report.Spared)
+        {
+            // A lord whose capital was given back to him fights no more.
+            if (town.Capital)
+            {
+                DiplomacyRules.MakePeace(w, f);
+                c.Events.Publish(new PeaceMade(f.Id));
+            }
+            FactionLore.Remember(w, f, DeedKind.Spared, w.Defs.Diplomacy.Fame.SparedAttitude);
+            FameRules.Tell(w, town.Capital ? TaleKind.CapitalSpared : TaleKind.TownSpared, f, town);
         }
 
         void Carry(string resource, int n)

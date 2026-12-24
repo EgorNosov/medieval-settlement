@@ -61,6 +61,7 @@ public sealed partial class DiplomacyPanel
         _aims = AddFlow(_campaign, lineGap: 4);
         AddButton(_aims, "dip:plunder", "Пограбувати", () => SetAim(CampaignAim.Plunder), "Монети й товари один раз; місто бідніє й меншає").ToggleMode = true;
         AddButton(_aims, "dip:taxes", "Данина щосезону", () => SetAim(CampaignAim.Tribute), "Менше зараз, але місто платитиме щосезону, доки у вас є солдати").ToggleMode = true;
+        AddButton(_aims, "dip:spare", "Пощадити", () => SetAim(CampaignAim.Spare), "Без здобичі, зате добра слава, і місто не мститься; фракція, чию столицю пощадили, укладе мир").ToggleMode = true;
         _warPlan = AddBody(_warForm, wrap: true);
         _reports = AddBody(_campaign, wrap: true);
 
@@ -98,8 +99,8 @@ public sealed partial class DiplomacyPanel
 
     private Town? Goal(Faction f) => f.Towns.ElementAtOrDefault(_town);
 
-    /// <summary>A capital is plundered: with it the faction ends, and there is nobody left to pay.</summary>
-    private CampaignAim Aim(Town t) => t.Capital ? CampaignAim.Plunder : _aim;
+    /// <summary>With its capital plundered the faction ends, and there is nobody left to pay.</summary>
+    private CampaignAim Aim(Town t) => t.Capital && _aim == CampaignAim.Tribute ? CampaignAim.Plunder : _aim;
 
     private void SetAim(CampaignAim aim)
     {
@@ -138,8 +139,10 @@ public sealed partial class DiplomacyPanel
         Buttons["dip:march"].Visible = marching is null;
         Buttons["dip:withdraw"].Visible = active;
         var town = marching is null ? Goal(f) : f.Towns.FirstOrDefault(t => t.Name == marching.Town);
-        _aims.Visible = war && town is { Capital: false } && (marching is null || active);
-        var aim = marching?.Aim ?? _aim;
+        _aims.Visible = war && town is not null && (marching is null || active);
+        var aim = marching?.Aim ?? (town is null ? _aim : Aim(town));
+        Buttons["dip:taxes"].Visible = town is { Capital: false };
+        Buttons["dip:spare"].SetPressedNoSignal(aim == CampaignAim.Spare);
         Buttons["dip:plunder"].SetPressedNoSignal(aim == CampaignAim.Plunder);
         Buttons["dip:taxes"].SetPressedNoSignal(aim == CampaignAim.Tribute);
         Buttons["dip:taxes"].Disabled = marching is null && town?.TributeUntil >= 0;
@@ -183,8 +186,10 @@ public sealed partial class DiplomacyPanel
         var food = EmbassyRules.Provisions(w, people, CampaignRules.DaysAway(w, town, _siegeDays));
         _warPlan.Text = $"Ваші сили {ours:0} проти захисту {FactionWords.Number(theirs)}: {FactionWords.Odds(ours, theirs, s.Luck)}.\n"
             + (CampaignRules.KeepsWatch(w, town) ? $"Місто насторожі після грабунку: захист +{s.TownWatch * 100:0}% до дня {town.WatchUntil + 1}.\n" : "")
-            + (town.Capital ? "Тут боронитиметься все військо. Якщо столиця впаде, фракція зникне.\n"
-                : _aim == CampaignAim.Tribute ? $"Данина: {CampaignRules.TownTribute(w, town)} монет щосезону, {s.TributeDays} дн.\n" : "")
+            + (town.Capital ? "Тут боронитиметься все військо. " + (aim == CampaignAim.Spare ? "Пощадите столицю — фракція лишиться й укладе мир.\n" : "Якщо столиця впаде, фракція зникне.\n")
+                : FameRules.Surrenders(w, f, town, aim, ours, theirs.High) ? $"Вас бояться: місто радше здасться без бою. Данина: {CampaignRules.TownTribute(w, town)} монет щосезону, {s.TributeDays} дн.\n"
+                : aim == CampaignAim.Spare ? "Здобичі не буде, зате піде добра слава.\n"
+                : aim == CampaignAim.Tribute ? $"Данина: {CampaignRules.TownTribute(w, town)} монет щосезону, {s.TributeDays} дн.\n" : "")
             + $"Дорога: {WorldMapRules.DaysToPlayer(w, town)} дн. в один бік. Їжа: "
             + (people.Count == 0 ? "—" : food is null ? "бракує" : string.Join(", ", food.Select(x => $"{w.Defs.Resource(x.Resource).Name} {x.Amount}"))) + ".";
         var ready = CampaignRules.Check(w, f, town, people, _siegeDays, Aim(town));

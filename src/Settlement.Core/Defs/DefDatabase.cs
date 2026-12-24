@@ -795,6 +795,10 @@ public sealed partial class DefDatabase
         if (war.MaxSiegeDays < 0 || war.StormDays <= 0 || war.TownWalls <= 0 || war.CapitalWalls <= 0 || war.Carry < 0 || war.TownMilitia < 0 || war.TownWatch < 0 || war.WatchDays < 0 || war.RevengeDays < 1 || war.RevengeMax < 0 || war.FeastDays < 0 || war.TributeDays < 1 || war.TributePerPerson < 0 || war.ReportsKept < 1
             || new[] { war.SiegeWeakens, war.Luck, war.WonLoss, war.LostLoss, war.Wound, war.DefendersLost, war.DefendersHurt, war.PlunderShare, war.PlunderGoods, war.TownLoss, war.AllyShare, war.RevengeShare, war.FeastMood }.Any(x => x is < 0 or > 1)
             || war.SiegeWeakens >= 1 || war.Luck >= 1 || !Attitude(war.AllyBelow)) errors.Add("diplomacy: campaign settings out of range");
+        var fame = d.Fame;
+        if (fame.Days < 1 || fame.TreatyShare < 0 || fame.PriceShare < 0 || fame.FearShare < 0 || fame.ArrivalFrom <= 0 || fame.ArrivalBonus < 0 || fame.SurrenderFrom <= 0 || fame.SurrenderRatio < 1 || fame.BrigandShare < 0
+            || new[] { fame.TreatyBroken, fame.LoanOverdue, fame.Plundered, fame.CapitalRazed }.Any(x => x is > 0 or < -100)
+            || new[] { fame.LoanRepaid, fame.RefugeesTaken, fame.TownSpared, fame.CapitalSpared, fame.SparedAttitude }.Any(x => x is < 0 or > 100)) errors.Add("diplomacy: fame settings out of range");
         CheckUniqueIds(d.Factions.Select(f => f.Id), "faction", errors);
         var factionIds = d.Factions.Select(f => f.Id).ToHashSet();
         foreach (var f in d.Factions)

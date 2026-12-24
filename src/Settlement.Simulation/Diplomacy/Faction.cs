@@ -192,6 +192,8 @@ public sealed class DiplomacyState
     public List<BattleReport> Battles { get; set; } = [];
     /// <summary>The settlement feasts a victory until this moment, in game days (Ф7).</summary>
     public double FeastUntil { get; set; }
+    /// <summary>What people tell of the settlement, the oldest first (Ф8).</summary>
+    public List<Tale> Tales { get; set; } = [];
 
     /// <summary>A faction, living or fallen.</summary>
     public Faction? Find(string id) => Get(id) ?? Fallen.FirstOrDefault(f => f.Id == id);

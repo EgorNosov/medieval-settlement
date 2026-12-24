@@ -93,6 +93,19 @@
     "feastMood": 0.1, "feastDays": 1                 // soldiers home from a victory
   },
 
+  // Fame, -100..100: tales of the player's deeds go by the roads from town to town and fade.
+  "fame": {
+    "days": 96,                                      // a tale is forgotten after two years
+    "treatyBroken": -20, "loanOverdue": -10, "plundered": -15, "capitalRazed": -30,
+    "loanRepaid": 8, "refugeesTaken": 12, "townSpared": 15, "capitalSpared": 30,
+    "brigandShare": 0.5,                             // harm done to brigands is praised: half the blame, turned round
+    "sparedAttitude": 25,                            // what the spared themselves think of it
+    "treatyShare": 0.2,                              // fame 50 = treaties and deals at 10 less attitude
+    "priceShare": 0.005, "fearShare": 0.005,         // ill fame 50: merchants ask +25%, the settlement seems 25% stronger
+    "arrivalFrom": 20, "arrivalBonus": 1,            // so many more (or fewer) newcomers at once
+    "surrenderFrom": 25, "surrenderRatio": 1.5       // ill fame: a town pays tribute to a much stronger army without a fight
+  },
+
   // Weighing strength: nobody starts a war against a side that is too strong together with its friends.
   "pactFrom": 40,               // factions on these terms stand by each other
   "pactShare": 0.5,             // share of a friend's strength that counts

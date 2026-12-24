@@ -48,6 +48,61 @@ public static class FactionWords
         return list;
     }
 
+    // ----- Fame (factions stage Ф8) -----
+
+    public static string Fame(double fame) => fame switch
+    {
+        <= -50 => "розбійницька",
+        <= -10 => "лиха",
+        < 10 => "непевна",
+        < 50 => "добра",
+        _ => "люди слова",
+    };
+
+    /// <summary>What the faction has heard, what it makes of it, and what is said on the roads.</summary>
+    public static string FameText(GameWorld w, Faction f)
+    {
+        var s = w.Defs.Diplomacy.Fame;
+        var (heard, roads) = (FameRules.Of(w, f), FameRules.OnTheRoads(w));
+        var lines = new List<string>
+        {
+            $"Ваша слава тут: {Fame(heard)} ({Signed(Math.Round(heard))}). На дорогах загалом: {Fame(roads)} ({Signed(Math.Round(roads))}).",
+        };
+        var bonus = FameRules.TreatyBonus(w, f);
+        if (Math.Abs(bonus) >= 0.5) lines.Add(bonus > 0 ? $"Договори й угоди з ними легші: треба на {bonus:0.#} менше ставлення." : $"Договори й угоди з ними важчі: треба на {-bonus:0.#} більше ставлення.");
+        if (FameRules.PriceFactor(w, f) is > 1.005 and var price) lines.Add($"Їхні купці беруть на {(price - 1) * 100:0}% дорожче.");
+        if (FameRules.Fear(w, f) is > 1.005 and var fear) lines.Add($"Вас бояться: здаєтеся сильнішими на {(fear - 1) * 100:0}%.");
+        if (heard <= -s.SurrenderFrom) lines.Add($"Мале місто сплатить данину без бою, якщо військо сильніше за захист у {s.SurrenderRatio.ToString("0.#", CultureInfo.InvariantCulture)} раза.");
+        if (FameRules.Newcomers(w) is not 0 and var more) lines.Add(more > 0 ? $"Переселенців приходить більше: +{more} за раз." : $"Переселенців приходить менше: −{-more} за раз.");
+        lines.Add(w.Diplomacy.Tales.Count > 0 ? "Що розповідають (і що з того важить тут):"
+            : "Про вас іще нічого не розповідають. Добру славу дають прийняті біженці, вчасно повернутий борг і пощаджене місто, лиху — розірваний договір, прострочений борг і грабунок.");
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>The tales, the newest first, with what each weighs for this faction; one still on the road weighs nothing.</summary>
+    public static List<AttitudeReason> Tales(GameWorld w, Faction f)
+    {
+        var heard = FameRules.Heard(w, f);
+        return [.. w.Diplomacy.Tales.AsEnumerable().Reverse().Select(t => new AttitudeReason($"День {t.Day + 1}: {Tale(w, t)}"
+            + (FameRules.Reaches(w, t, f) is var day && day > w.Day ? $" — дійде сюди в день {day + 1}" : ""), heard.Contains(t) ? FameRules.Now(w, t) : 0))];
+    }
+
+    public static string Tale(GameWorld w, Tale t)
+    {
+        var who = DiplomacyRules.Name(w, t.Faction);
+        return t.Kind switch
+        {
+            TaleKind.TreatyBroken => $"розірвали договір, «{who}»",
+            TaleKind.LoanOverdue => $"не повернули борг вчасно, «{who}»",
+            TaleKind.LoanRepaid => $"чесно повернули борг, «{who}»",
+            TaleKind.RefugeesTaken => $"прийняли біженців, «{who}»",
+            TaleKind.Plundered => $"пограбували {t.Town}, «{who}»",
+            TaleKind.CapitalRazed => $"знищили столицю {t.Town}, «{who}»",
+            TaleKind.TownSpared => $"пощадили {t.Town}, «{who}»",
+            _ => $"пощадили столицю {t.Town}, «{who}»",
+        };
+    }
+
     public static string Deed(GameWorld w, Deed d)
     {
         string Faction() => d.Subject is null ? "" : DiplomacyRules.Name(w, d.Subject);
@@ -88,6 +143,7 @@ public static class FactionWords
             DeedKind.FoeFell => $"ви знищили їхніх недругів, «{Faction()}»",
             DeedKind.FoughtTogether => $"спільна перемога, «{Faction()}»",
             DeedKind.LostTogether => $"спільна поразка, «{Faction()}»",
+            DeedKind.Spared => "ви пощадили їхнє місто",
             DeedKind.GuestHungry => "їхнього гостя не нагодували",
             _ => "укладено мир",
         };
@@ -193,12 +249,13 @@ public static class FactionWords
     {
         var lines = new List<string>
         {
-            $"День {r.Day + 1}, {r.Town} ({DiplomacyRules.Name(w, r.Faction)}): " + (r.Fell ? "столицю взято, фракції більше немає" : r.Won ? "місто взято" : "штурм відбито"),
+            $"День {r.Day + 1}, {r.Town} ({DiplomacyRules.Name(w, r.Faction)}): " + (r.Fell ? "столицю взято, фракції більше немає" : r.Surrendered ? "місто здалося без бою" : r.Won ? "місто взято" : "штурм відбито"),
             $"  Сили: ваші {r.Ours:0}" + (r.Allied > 0 ? $" + союзників {r.Allied:0}" : "") + $" проти {r.Theirs:0}. Солдатів пішло: {r.Sent}.",
         };
         lines.Add("  Полягли: " + (r.Dead.Count == 0 ? "ніхто" : string.Join(", ", r.Dead)) + (r.Wounded.Count == 0 ? "." : $". Поранені: {string.Join(", ", r.Wounded)}."));
         foreach (var a in r.Allies) lines.Add($"  {DiplomacyRules.Name(w, a.Faction)}: воїнів {a.Men}, полягло {a.Lost}.");
         if (r.Loot.Count > 0) lines.Add("  Здобич: " + string.Join(", ", r.Loot.Select(kv => $"{w.Defs.Resource(kv.Key).Name} {kv.Value}")) + ".");
+        if (r.Spared) lines.Add("  Місто пощаджено.");
         if (r.Tribute) lines.Add("  Місто платить данину щосезону.");
         return string.Join("\n", lines);
     }

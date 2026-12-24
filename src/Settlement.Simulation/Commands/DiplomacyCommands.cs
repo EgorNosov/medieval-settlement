@@ -41,6 +41,7 @@ public sealed record BreakTreatyCommand(string Faction, Treaty Treaty) : IGameCo
         f.Alliance = false;
         if (Treaty == Treaty.TradeAgreement) f.TradeAgreement = false;
         FactionLore.Remember(c.World, f, DeedKind.TreatyBroken, c.World.Defs.Diplomacy.BreakTreatyAttitude);
+        FameRules.Tell(c.World, TaleKind.TreatyBroken, f);
         c.World.Log(LogEntry.Diplomacy, $"Ви розірвали {(Treaty == Treaty.TradeAgreement ? "торговий договір" : "союз")}: {DiplomacyRules.Name(c.World, f.Id)}.", major: true);
         DiplomacyGuard.Changed(c);
     }
@@ -60,6 +61,7 @@ public sealed record RepayLoanCommand(string Faction) : IGameCommand
         f.Wealth += owed;
         f.Loan = null;
         FactionLore.Remember(w, f, DeedKind.LoanRepaid, late ? 0 : w.Defs.Diplomacy.Deals.LoanRepaidAttitude);
+        if (!late) FameRules.Tell(w, TaleKind.LoanRepaid, f);
         w.Log(LogEntry.Diplomacy, $"Борг повернуто: {DiplomacyRules.Name(w, f.Id)}, {owed} монет.", major: true);
         DiplomacyGuard.Changed(c);
     }
@@ -156,6 +158,7 @@ public sealed record AnswerRequestCommand(int Request, bool Accept, string? Pay 
             }
             w.Stats.Arrived(r.Amount);
             FactionLore.Remember(w, f, DeedKind.RefugeesTaken, d.Deals.RefugeesTakenAttitude);
+            FameRules.Tell(w, TaleKind.RefugeesTaken, f);
             w.Log(LogEntry.Diplomacy, $"Біженців прийнято, людей: {r.Amount}. {name} дякує вам.", DiplomacyRules.RoadPlace(w, f.Id), major: true);
         }
         else if (r.Kind == RequestKind.Goods)

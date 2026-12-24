@@ -55,6 +55,9 @@ public sealed record DiplomacySettings
     public DealSettings Deals { get; init; } = new();
     public CampaignSettings Campaign { get; init; } = new();
 
+    /// <summary>What people tell of the settlement (factions stage Ф8).</summary>
+    public FameSettings Fame { get; init; } = new();
+
     // ----- Weighing strength before a war (factions stage Ф1) -----
     /// <summary>Two factions on at least these terms stand by each other: each counts part of the other's strength as its own.</summary>
     public double PactFrom { get; init; } = 40;
@@ -411,6 +414,36 @@ public sealed record CampaignSettings
     /// <summary>When soldiers come home from a victory the settlement feasts: everybody's mood, for so long.</summary>
     public double FeastMood { get; init; } = 0.1;
     public double FeastDays { get; init; } = 1;
+}
+
+/// <summary>The settlement's fame, −100..100: what its deeds add to it, and what it brings.</summary>
+public sealed record FameSettings
+{
+    /// <summary>A tale fades evenly and is forgotten after so many days.</summary>
+    public int Days { get; init; } = 96;
+    public double TreatyBroken { get; init; } = -20;
+    public double LoanOverdue { get; init; } = -10;
+    public double LoanRepaid { get; init; } = 8;
+    public double RefugeesTaken { get; init; } = 12;
+    public double Plundered { get; init; } = -15;
+    public double CapitalRazed { get; init; } = -30;
+    public double TownSpared { get; init; } = 15;
+    public double CapitalSpared { get; init; } = 30;
+    /// <summary>Harm done to brigands is praised: this share of the blame, turned round.</summary>
+    public double BrigandShare { get; init; } = 0.5;
+    /// <summary>What a spared faction itself thinks of the player.</summary>
+    public double SparedAttitude { get; init; } = 25;
+    /// <summary>Attitude needed for treaties and deals is lowered by this share of the fame.</summary>
+    public double TreatyShare { get; init; } = 0.2;
+    /// <summary>For every point of ill fame merchants ask this much more, and the settlement seems this much stronger.</summary>
+    public double PriceShare { get; init; } = 0.005;
+    public double FearShare { get; init; } = 0.005;
+    /// <summary>From this fame (good or ill) so many more or fewer newcomers come at once.</summary>
+    public double ArrivalFrom { get; init; } = 20;
+    public int ArrivalBonus { get; init; } = 1;
+    /// <summary>With such ill fame a town pays tribute without a fight to an army so many times stronger than its defence.</summary>
+    public double SurrenderFrom { get; init; } = 25;
+    public double SurrenderRatio { get; init; } = 1.5;
 }
 
 /// <summary>What a guest of the faction is good at: while it stays, the whole settlement gains.</summary>

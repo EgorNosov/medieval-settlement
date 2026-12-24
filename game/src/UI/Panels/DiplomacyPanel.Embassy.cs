@@ -224,8 +224,8 @@ public sealed partial class DiplomacyPanel
         else if (DealRules.DealOf(_goal) is not null)
         {
             var bonus = EmbassyRules.TreatyBonus(w, tact);
-            lines.Add((f.Attitude + bonus >= DealRules.From(w, _goal) ? "Мабуть, погодяться" : "Мабуть, відмовлять") +
-                      $": треба ставлення {DealRules.From(w, _goal):0}, зараз {f.Attitude:0}, промовець {FactionWords.Signed(bonus)}.");
+            lines.Add((f.Attitude + bonus + FameRules.TreatyBonus(w, f) >= DealRules.From(w, _goal) ? "Мабуть, погодяться" : "Мабуть, відмовлять") +
+                      $": треба ставлення {DealRules.From(w, _goal):0}, зараз {f.Attitude:0}, промовець {FactionWords.Signed(bonus)}{Fame()}.");
             var s = w.Defs.Diplomacy.Deals;
             lines.Add(_goal switch
             {
@@ -245,7 +245,7 @@ public sealed partial class DiplomacyPanel
             var treaty = _goal == EmbassyPurpose.TradeAgreement ? Treaty.TradeAgreement : Treaty.Alliance;
             var needed = treaty == Treaty.TradeAgreement ? w.Defs.Diplomacy.TradeAgreementFrom : w.Defs.Diplomacy.AllianceFrom;
             lines.Add((EmbassyRules.Agrees(w, f, treaty, EmbassyRules.TreatyBonus(w, tact) + gain) ? "Мабуть, погодяться" : "Мабуть, відмовлять") +
-                      $": треба ставлення {needed:0}, буде близько {f.Attitude + gain:0}, промовець {FactionWords.Signed(EmbassyRules.TreatyBonus(w, tact))}.");
+                      $": треба ставлення {needed:0}, буде близько {f.Attitude + gain:0}, промовець {FactionWords.Signed(EmbassyRules.TreatyBonus(w, tact))}{Fame()}.");
         }
         var away = EmbassyRules.DaysAway(w, f, _goal);
         var food = EmbassyRules.Provisions(w, people, away);
@@ -253,6 +253,8 @@ public sealed partial class DiplomacyPanel
             + (people.Count == 0 ? "—" : food is null ? "бракує" : string.Join(", ", food.Select(x => $"{w.Defs.Resource(x.Resource).Name} {x.Amount}"))) + ".");
         lines.Add($"Оберіть 1–{settings.MaxPeople} людей. Озброєні ({w.Defs.Resource(settings.Weapon).Name}: є {w.StockTotal(settings.Weapon)}) краще захищені від грабіжників.");
         _plan.Text = string.Join("\n", lines);
+
+        string Fame() => FameRules.TreatyBonus(w, f) is var fame && Math.Abs(fame) >= 0.5 ? $", слава {FactionWords.Signed(fame)}" : "";
         Buttons["dip:armed"].SetPressedNoSignal(_armed);
         Buttons["dip:armed"].Text = _armed ? "Зброя: так" : "Зброя: ні";
         var why = EmbassyRules.Check(w, f, _goal, people, resource, amount, _armed, Craft, _wanted);

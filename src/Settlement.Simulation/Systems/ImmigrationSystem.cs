@@ -31,7 +31,7 @@ public sealed class ImmigrationSystem : ISimulationSystem
         var mood = population == 0 ? 1 : w.Settlers.Average(s => s.Mood);
         if (mood < rules.MinMood) return;
 
-        var count = Math.Min(rules.MaxPerArrival, freeBeds);
+        var count = Math.Min(Math.Max(1, rules.MaxPerArrival + FameRules.Newcomers(w)), freeBeds); // fame goes ahead of the settlement
         var food = w.StockValueFor(w.Defs.NeedSettings.FoodNeed);
         while (count > 0 && food < rules.MinFoodPerSettler * (population + w.AwayCount + count)) count--;
         // They also ask (those away with an embassy will be back at the table) whether the food lasts until next year's harvest with them at the table.
