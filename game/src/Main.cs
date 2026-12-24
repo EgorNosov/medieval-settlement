@@ -65,10 +65,13 @@ public partial class Main : Node2D
             _defs = DefDatabase.LoadFromDirectory(DataPaths.DefsDirectory());
             Visuals = VisualCatalog.LoadFromDirectory(DataPaths.VisualsDirectory(), _defs);
             // People are painted on a worker thread while the menu is up; the first map waits for it.
-            View.PeopleSprites.Start(Settlement.Presentation.People.PeopleLook.LoadFromFile(
-                System.IO.Path.Combine(DataPaths.VisualsDirectory(), Settlement.Presentation.People.PeopleLook.FileName), _defs));
-            View.BeastSprites.Start(Settlement.Presentation.Beasts.BeastLooks.LoadFromFile(
-                System.IO.Path.Combine(DataPaths.VisualsDirectory(), Settlement.Presentation.Beasts.BeastLooks.FileName), _defs));
+            var visuals = DataPaths.VisualsDirectory();
+            var people = Settlement.Presentation.People.PeopleLook.LoadFromFile(System.IO.Path.Combine(visuals, Settlement.Presentation.People.PeopleLook.FileName), _defs);
+            var beasts = Settlement.Presentation.Beasts.BeastLooks.LoadFromFile(System.IO.Path.Combine(visuals, Settlement.Presentation.Beasts.BeastLooks.FileName), _defs);
+            if (Settlement.Presentation.People.EnemyLooks.Undrawn(_defs, people, beasts) is { Count: > 0 } undrawn)
+                throw new System.IO.InvalidDataException($"No look in people.json or beasts.json for enemies: {string.Join(", ", undrawn)}");
+            View.PeopleSprites.Start(people);
+            View.BeastSprites.Start(beasts);
         }
         catch (Exception ex) when (ex is DefValidationException or System.IO.InvalidDataException or System.Text.Json.JsonException)
         {

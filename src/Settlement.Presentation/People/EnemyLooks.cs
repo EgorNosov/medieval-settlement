@@ -45,6 +45,10 @@ public static class EnemyLooks
         return PersonLooks.For(look, race, kind.Appearances[e.Id / kind.Gear.Count % kind.Appearances.Count], w.Seed, Key(e.Id), gear, colour);
     }
 
+    /// <summary>Enemies of threats.json that neither people.json nor beasts.json draws (there must be none).</summary>
+    public static IReadOnlyList<string> Undrawn(DefDatabase defs, PeopleLook people, Beasts.BeastLooks beasts) =>
+        [.. defs.Threats.Enemies.Select(e => e.Id).Where(id => people.Enemy(id) is null && beasts.Beast(id) is null)];
+
     /// <summary>The first of the band leads it (the band keeps the list of all who came, so it is the same after a death or loading).</summary>
     public static bool IsChief(GameWorld w, Enemy e) => w.Raids.FirstOrDefault(r => r.Id == e.Raid)?.Members is [var first, ..] && first == e.Id;
 

@@ -1,10 +1,12 @@
 {
-  // How enemies that are beasts are drawn (stage В2), by enemy id of threats.json; looks only.
+  // How enemies that are beasts and monsters are drawn (stages В2, В3), by enemy id of threats.json; looks only.
   // Lengths in metres at true scale (drawn bigger by figureScale of people.json, like people).
   "spriteScale": 4,
   "supersample": 3,
   "beasts": {
     "wolf": {
+      "shape": "quadruped",   // or "giant": two legs, two arms; length = width of the shoulders
+      "eyesGlow": true,       // seen in the dark
       "height": 0.95,         // at the shoulder
       "length": 0.82,         // from shoulders to hips
       "girth": 0.235,         // half the thickness of the chest
@@ -16,7 +18,7 @@
       // A pose: legs = swing forward in degrees (front left, front right, hind left, hind right), bend = the
       // lower leg folded back; pitch = nose up; head = up from its rest; jaw 0..1; tail = up from hanging;
       // bob = height added and reach = body moved forward (shares of the height).
-      // stride = metres per cycle of a moving animation, fps = speed of the others. "bite" is timed by the
+      // stride = metres per cycle of a moving animation, fps = speed of the others. "strike" is timed by the
       // simulation: ready, strike (the moment of the damage), recover.
       "animations": {
         "idle": { "fps": 1.2, "frames": [
@@ -38,10 +40,35 @@
           { "legs": [ 58, 50, -48, -54 ], "bend": [ 0, 0, 20, 25 ], "pitch": 1, "head": -2, "tail": 42, "bob": 0.11 },
           { "legs": [ 26, 12, -18, -6 ], "bend": [ 0, 0, 55, 50 ], "pitch": -6, "head": 2, "tail": 38, "bob": 0.04 },
           { "legs": [ -14, -24, 22, 32 ], "bend": [ 0, 5, 35, 25 ], "pitch": -8, "head": 4, "tail": 36 } ] },
-        "bite": { "frames": [
+        "strike": { "frames": [
           { "legs": [ 12, 6, 14, 8 ], "bend": [ 25, 20, 10, 10 ], "pitch": -7, "head": -14, "jaw": 0.35, "tail": 30, "bob": -0.08, "reach": -0.1 },
           { "legs": [ 44, 34, -28, -34 ], "bend": [ 10, 20, 0, 0 ], "pitch": 12, "head": 6, "jaw": 1, "tail": 46, "bob": 0.05, "reach": 0.3 },
           { "legs": [ 16, 8, -8, -14 ], "bend": [ 5, 5, 0, 0 ], "pitch": -3, "head": -24, "jaw": 0, "tail": 36, "reach": 0.14 } ] }
+      }
+    },
+    "troll": {
+      "shape": "giant",
+      "weapons": [ "tree", "rock" ],   // each troll carries one of them (looks only)
+      "height": 3.1, "length": 1.55, "girth": 0.5, "radius": 0.95, "sizeJitter": 0.05,
+      "fur": "#a8a096", "back": "#6c7050", "belly": "#c4b8a4", "nose": "#b58a72", "eyes": "#ffb03a", "mouth": "#6a2a26",
+      "coats": [ "#ffffff", "#f0e4d4", "#dfe8f2" ],
+      // legs = left arm, right arm, left leg, right leg; bend = elbows and knees; grip = where the weapon points
+      // (0 = down, 90 = ahead, 180 = up, more = over the shoulder).
+      "animations": {
+        "idle": { "fps": 0.8, "frames": [
+          { "legs": [ 8, 18, 0, 4 ], "bend": [ 15, 118, 4, 4 ], "grip": 212 },
+          { "legs": [ 5, 16, 0, 4 ], "bend": [ 18, 120, 4, 4 ], "grip": 215, "pitch": 3, "head": 8 } ] },
+        "walk": { "stride": 2.9, "frames": [
+          { "legs": [ -22, 20, 28, -24 ], "bend": [ 10, 118, 4, 12 ], "grip": 212, "pitch": -3 },
+          { "legs": [ -12, 18, 14, -12 ], "bend": [ 14, 118, 2, 42 ], "grip": 214, "bob": 0.012 },
+          { "legs": [ 10, 15, -6, 16 ], "bend": [ 18, 120, 0, 38 ], "grip": 216, "bob": 0.016 },
+          { "legs": [ 30, 12, -24, 28 ], "bend": [ 24, 120, 12, 4 ], "grip": 212, "pitch": -3 },
+          { "legs": [ 18, 15, -12, 14 ], "bend": [ 20, 120, 42, 2 ], "grip": 214, "bob": 0.012 },
+          { "legs": [ -4, 18, 16, -6 ], "bend": [ 14, 118, 38, 0 ], "grip": 216, "bob": 0.016 } ] },
+        "strike": { "frames": [
+          { "legs": [ 50, 165, 14, -14 ], "bend": [ 40, 20, 8, 4 ], "grip": 218, "pitch": 14, "head": 12, "jaw": 0.4 },
+          { "legs": [ 35, 52, 26, -26 ], "bend": [ 25, 6, 14, 6 ], "grip": 66, "pitch": -26, "head": -4, "jaw": 1, "bob": -0.03, "reach": 0.05 },
+          { "legs": [ 20, 34, 16, -16 ], "bend": [ 25, 30, 14, 8 ], "grip": 78, "pitch": -14, "head": -8, "jaw": 0.2, "bob": -0.02 } ] }
       }
     }
   }

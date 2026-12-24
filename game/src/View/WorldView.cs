@@ -749,6 +749,7 @@ public partial class WorldView : Node2D
 
     private void SyncEnemies(GameWorld world, double alpha)
     {
+        var eyes = Mathf.Snapped((float)_atmosphere.Light.Glow, 0.1f);
         foreach (var e in world.Enemies)
         {
             var def = world.Defs.Enemy(e.DefId);
@@ -756,8 +757,7 @@ public partial class WorldView : Node2D
             {
                 view = EnemyLooks.For(PeopleSprites.Look, world, e) is { } person
                     ? EnemyView.Create(person, EnemyLooks.NameOf(PeopleSprites.Look, world, e))
-                    : BeastSprites.Looks.For(world, e) is { } beast ? EnemyView.Create(beast, def.Name)
-                    : EnemyView.Create(Units.ParseColour(def.Color), def.Label, def.Name, def.Hp);
+                    : EnemyView.Create(BeastSprites.Looks.For(world, e)!, def.Name); // every enemy has a look: checked at start
                 view.Name = "Enemy" + e.Id;
                 _enemyLayer.AddChild(view);
                 _enemies[e.Id] = view;
@@ -767,7 +767,7 @@ public partial class WorldView : Node2D
             view.Position = Units.ToScreen(ground);
             PoseEnemy(world, e, def, view, ground, alpha);
             view.HpShare = (float)(e.Hp / _sim.World.EnemyMaxHp(e));
-            view.Loot = e.LootResource is { } loot && e.LootAmount > 0 ? _resourceColours.GetValueOrDefault(loot, Colors.White) : null;
+            view.EyeGlow = eyes;
         }
         if (_enemies.Count == world.EnemyCount) return;
         _gone.Clear();
@@ -792,10 +792,10 @@ public partial class WorldView : Node2D
         var gameTime = (_sim!.Clock.CurrentTick + alpha) * _sim.Clock.TickDuration;
         if (view.Beast is { } beast)
         {
-            var name = Settlement.Presentation.Beasts.BeastLooks.Action(e);
+            var name = Settlement.Presentation.Beasts.BeastLooks.Action(beast.Look, e);
             var index = beast.Look.AnimationIndex(name);
             var steps = beast.Look.Animations[index];
-            view.SetBeastPose(index, name == "bite"
+            view.SetBeastPose(index, name == "strike"
                     ? EnemyLooks.StrikeFrame(steps.Frames.Count, e.Cooldown, def.Cooldown)
                     : PersonAnimator.Frame(steps.Frames.Count, steps.Stride, steps.Fps, moving, view.Walked, gameTime, beast.Phase),
                 Settlement.Presentation.Beasts.BeastLooks.FacingOf(towards, view.BeastFacing));

@@ -1818,6 +1818,7 @@ public partial class AutoTest : Node
         CheckConditionsMatch("the night");
         await CheckWinterSave();
         await CheckTrend(_main.Sim.World);
+        await CheckNightThreats(_main.Sim.World);
 
         // ---------- Load from the main menu ----------
         await TapKey(Key.Escape);
@@ -3602,6 +3603,43 @@ public partial class AutoTest : Node
         await Frames(1);
         Input.ParseInputEvent(new InputEventMouseButton { Position = screen, GlobalPosition = screen, ButtonIndex = button, Pressed = false });
         await Frames(3);
+    }
+
+    /// <summary>By night: a pack whose eyes shine, and a troll with a tree or a rock (stages В2, В3). The last thing in this game: they stay in it.</summary>
+    private async Task CheckNightThreats(GameWorld world)
+    {
+        var view = _main.WorldView;
+        var hud = _main.Hud;
+        await CancelTool();
+        if (!hud.CreativePanel.Visible) await ClickButton("creative");
+        for (var i = 0; i < 6 && world.Creative.TimeOfDay != Settlement.Core.Defs.DayPhase.Night; i++)
+        {
+            await ClickButton("cr:time");
+            await Step();
+        }
+        await TapKey(Key.F9);
+        await ClickButton("event:wolves");
+        await ClickButton("event:troll");
+        await TapKey(Key.F9);
+        await Step(12);
+        await ClickButton("creative");
+        await Frames(3);
+        var wolves = world.Enemies.Where(e => e.DefId == "wolf").Select(e => view.GetEnemyView(e.Id)).ToList();
+        Check("wolves' eyes shine by night", wolves.Count > 0 && wolves.All(v => v is { EyeGlow: > 0.8f }), string.Join(", ", wolves.Select(v => v?.EyeGlow)));
+        var troll = world.Enemies.FirstOrDefault(e => e.DefId == "troll");
+        var drawn = troll is null ? null : view.GetEnemyView(troll.Id);
+        Check("the troll is drawn as a giant with a weapon", drawn is { Beast.Look: { Shape: Settlement.Presentation.Beasts.BeastShape.Giant, Weapons.Count: > 1 }, BeastAction: "walk", EyeGlow: 0 }
+            && wolves.All(v => drawn.FigureHeight > v!.FigureHeight * 2), $"{drawn?.BeastAction} {drawn?.FigureHeight}");
+        if (troll is null || drawn is null) return;
+        _main.Camera.CenterOn(drawn.Position);
+        await Frames(3);
+        await ClickWorld(Units.ToWorld(drawn.Position - new Vector2(0, drawn.FigureHeight * 0.6f)));
+        await Frames(15);
+        Check("a click on the troll's chest selects it", _main.Tools.SelectedEnemy == troll.Id && hud.InfoTitle.Text == "Троль", $"{_main.Tools.SelectedEnemy} {hud.InfoTitle.Text}");
+        await Shot("33a_night_troll");
+        await CancelTool();
+        if (world.Enemies.FirstOrDefault(e => e.DefId == "wolf") is { } wolf) _main.Camera.CenterOn(Units.ToScreen(wolf.Position));
+        await Shot("33b_night_wolves");
     }
 
     /// <summary>Bandits are drawn as people: weapons, facing, pose and a click on the figure (stage В1).</summary>

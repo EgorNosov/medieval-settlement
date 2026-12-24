@@ -30,10 +30,25 @@ public static class BeastSprites
 
     public static void Draw(CanvasItem item, Vector2 foot, BeastFigure beast, int anim, int frame, int facing)
     {
-        var r = Atlas.Sprite(beast.Look, anim, frame, facing);
+        var r = Atlas.Sprite(beast.Look, beast.Variant, anim, frame, facing);
         if (r.IsEmpty) return;
         var s = (float)ScaleOf(beast) / Looks.SpriteScale;
         item.DrawTextureRectRegion(_texture, new Rect2(foot.X - (float)r.AnchorX * s, foot.Y - (float)r.AnchorY * s, r.Width * s, r.Height * s),
             new Rect2(r.X, r.Y, r.Width, r.Height), PeopleSprites.ToColor(beast.Coat));
+    }
+
+    /// <summary>Eyes shining in the dark (<paramref name="glow"/> 0..1): not dimmed by the scene light, and big enough to be seen from afar.</summary>
+    public static void DrawEyes(CanvasItem item, BeastFigure beast, int anim, int frame, int facing, float glow)
+    {
+        var s = (float)ScaleOf(beast) / Looks.SpriteScale;
+        var a = PeopleSprites.Ambient;
+        var e = PeopleSprites.ToColor(beast.Look.Eyes);
+        var colour = new Color(e.R / Mathf.Max(a.R, 0.05f), e.G / Mathf.Max(a.G, 0.05f), e.B / Mathf.Max(a.B, 0.05f));
+        foreach (var eye in Atlas.Eyes(beast.Look, beast.Variant, anim, frame, facing))
+        {
+            var at = new Vector2((float)eye.X, (float)eye.Y) * s;
+            item.DrawCircle(at, 1.6f, colour with { A = 0.22f * glow });
+            item.DrawCircle(at, 0.7f, colour with { A = glow });
+        }
     }
 }

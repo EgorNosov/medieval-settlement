@@ -998,9 +998,28 @@ public partial class Showcase : Node
         }
         for (var f = 0; f < 8; f++) Wolf("idle", f == 0 ? 3 : 0, f, f, 0);
         for (var f = 0; f < 6; f++) Wolf("run", f, 7, f, 1);
-        for (var f = 0; f < 3; f++) Wolf("bite", f, 0, f, 2);
+        for (var f = 0; f < 3; f++) Wolf("strike", f, 0, f, 2);
         for (var f = 0; f < 4; f++) Wolf("walk", f, 3, f + 4, 2);
         await Shot("people_wolves", At(4, 1, 2.2, 3.4), 4f, magnify: 2);
+        foreach (var one in pack) one.QueueFree();
+        pack.Clear();
+
+        // The troll (stage В3) with either weapon, and a person beside him for size.
+        var troll = BeastSprites.Looks.Beast("troll")!;
+        void Troll(string anim, int frame, int facing, int variant, int col, int row)
+        {
+            var one = EnemyView.Create(Settlement.Presentation.Beasts.BeastLooks.Figure(troll, seed, pack.Count) with { Variant = variant }, "");
+            one.Position = Units.ToScreen(At(col, row, 4.2, 6.5));
+            one.SetBeastPose(troll.AnimationIndex(anim), frame, facing);
+            pack.Add(one);
+            gallery.AddChild(one);
+        }
+        for (var f = 0; f < 5; f++) Troll("idle", 0, f, f % 2, f + 2, 0);
+        for (var f = 0; f < 6; f += 2) Troll("walk", f, 7, 0, 2 + f / 2, 1);
+        for (var f = 0; f < 3; f++) Troll("strike", f, 0, 0, 2 + f, 2);
+        for (var f = 0; f < 2; f++) Troll("strike", f, 2, 1, 5 + f, 2);
+        gallery.Add(new(PeopleSprites.Person("human", appearances[0], seed, 42), "idle", 0, Facing.SouthEast, At(5, 1, 4.2, 6.5)));
+        await Shot("people_troll", At(4, 1, 4.2, 6.5), 4f, magnify: 2);
         foreach (var one in pack) one.QueueFree();
         gallery.QueueFree();
         _main.WorldView.Flora.SetLayersVisible(true, true, true);
