@@ -303,4 +303,30 @@ public class ThreatTests
         Assert.Equal(full / 2, state.Hp, 9);
         Assert.NotNull(state.Repair);
     }
+
+    /// <summary>It used to turn back halfway: the slow way from the edge of the map ate all the time of its visit.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(18)]
+    public void TrollReachesTheSettlementAndLeavesInTime(ulong seed)
+    {
+        var sim = new Settlement.Simulation.Engine.GameSimulation(TestData.Defs, seed, creative: true);
+        var w = sim.World;
+        sim.Enqueue(new SetThreatsCommand(true));
+        sim.Enqueue(new TriggerEventCommand("troll"));
+        for (var i = 0; i < 100 && w.EnemyCount == 0; i++) sim.StepOnce();
+        var troll = Assert.Single(w.Enemies);
+        var def = w.Defs.Enemy("troll");
+        double Nearest() => w.Buildings.Where(b => !w.Defs.Building(b.DefId).Walkable).Select(b => w.DistanceToBuilding(b, troll.Position)).DefaultIfEmpty(0).Min();
+
+        var ticks = 0;
+        while (Nearest() > def.AggroRadius && !troll.Leaving && ticks++ < 6000) sim.StepOnce();
+        Assert.False(troll.Leaving, $"turned back {Nearest():0} m away");
+        Assert.True(Nearest() <= def.AggroRadius);
+
+        // Among the houses it stays no longer than its data allows.
+        for (ticks = 0; !troll.Leaving && w.GetEnemy(troll.Id) is not null && ticks < 6000; ticks++) sim.StepOnce();
+        Assert.InRange(ticks * sim.Clock.TickDuration, 0, def.MaxStaySeconds * 1.5);
+    }
 }

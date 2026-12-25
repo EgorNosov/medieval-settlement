@@ -80,12 +80,34 @@ public class SettlementYearTests(ITestOutputHelper output)
     /// <summary>
     /// Stage 5 balance: the same village with random threats on (raids, fever, fire, hail) and no
     /// army. The only player action is rebuilding what enemies or fire destroyed. Threats must
-    /// hurt, but the village must not fall.
+    /// hurt, but the village must not fall. One year is one throw of the dice (anything from one death
+    /// to seventeen), so the limits are for the usual one of many.
     /// </summary>
     [Fact]
     public void VillageSurvivesAYearOfThreatsWhenThePlayerRebuilds()
     {
-        var f = new SettlementFixture(settlers: 24, houses: 8, StartStock);
+        var years = new (int Raids, List<string> Deaths, int Destroyed, int People, double Food)[14];
+        Parallel.For(0, years.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => years[i] = YearOfThreats((ulong)i + 1));
+        for (var i = 0; i < years.Length; i++)
+            output.WriteLine($"seed {i + 1}: {years[i].Raids} raids, {years[i].Destroyed} destroyed, {years[i].People} people, {years[i].Deaths.Count} deaths: {string.Join(", ", years[i].Deaths)}");
+
+        Assert.All(years, y => Assert.True(y.Raids >= 3, $"threats should come: {y.Raids} raids"));
+        Assert.All(years, y => Assert.True(y.Deaths.Count > 0 || y.Destroyed > 0, "threats should hurt"));
+        Assert.All(years, y => Assert.True(y.People >= 15, $"population {y.People}"));
+        Assert.All(years, y => Assert.True(y.Food > 0, "food stock must not run out"));
+        Assert.True(Middle(y => y.Deaths.Count) <= 8, $"usual deaths {Middle(y => y.Deaths.Count)}");
+        Assert.True(Middle(y => y.People) >= 20, $"usual population {Middle(y => y.People)}");
+
+        double Middle(Func<(int Raids, List<string> Deaths, int Destroyed, int People, double Food), int> of)
+        {
+            var sorted = years.Select(of).Order().ToList();
+            return (sorted[(sorted.Count - 1) / 2] + sorted[sorted.Count / 2]) / 2.0;
+        }
+    }
+
+    private static (int Raids, List<string> Deaths, int Destroyed, int People, double Food) YearOfThreats(ulong seed)
+    {
+        var f = new SettlementFixture(settlers: 24, houses: 8, StartStock, seed: seed);
         var w = f.World;
         w.ThreatsEnabled = true;
         var places = w.Buildings.ToDictionary(b => b.Id, b => (b.Position, b.Rotation));
@@ -98,16 +120,8 @@ public class SettlementYearTests(ITestOutputHelper output)
             destroyed++;
             if (places.TryGetValue(e.Id, out var at)) f.Sim.Enqueue(new PlaceBuildingCommand(e.DefId, at.Position, at.Rotation));
         });
-
         f.RunDays(w.Defs.Calendar.DaysPerYear, () => { });
-        foreach (var e in w.EventLog) output.WriteLine($"day {e.Day}: {e.Text}");
-        output.WriteLine(string.Join("\n", deaths));
-        var raids = w.EventLog.Count(e => w.Defs.Threats.Events.Any(d => d.Id == e.EventId && d.Kind == ThreatKind.Raid));
-        Assert.True(raids >= 3, $"threats should come: {raids} raids");
-        Assert.True(deaths.Count > 0 || destroyed > 0, "threats should hurt");
-        Assert.True(deaths.Count <= 8, $"{deaths.Count} deaths: " + string.Join(", ", deaths));
-        Assert.True(w.SettlerCount >= 20, $"population {w.SettlerCount}");
-        Assert.True(w.StockValueFor("food") > 0, "food stock must not run out");
+        return (w.EventLog.Count(e => w.Defs.Threats.Events.Any(d => d.Id == e.EventId && d.Kind == ThreatKind.Raid)), deaths, destroyed, w.SettlerCount, w.StockValueFor("food"));
     }
 
     [Fact]

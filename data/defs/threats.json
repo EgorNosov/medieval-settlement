@@ -11,7 +11,8 @@
   // behavior: raider (steals from storages, runs with loot), predator (hunts settlers), monster (smashes buildings),
   // thief (comes by night, steals quietly, fights and scares nobody; soldiers see it from "noticedFrom" metres, walls keep it out).
   // leavesAfterKill: the enemy carries its prey off and leaves after killing a settler.
-  // maxStaySeconds: this enemy's own time limit on the map (0 or missing = the common one above).
+  // maxStaySeconds: this enemy's own time limit on the map (0 or missing = the common one above);
+  //   a monster's way to the houses is not counted.
   "enemies": [
     { "id": "bandit", "name": "Бандит", "color": "#7a2a2a", "label": "Б", "hp": 70, "attack": 9, "defense": 2, "range": 1.5,
       "cooldown": 1.3, "speed": 1.0, "behavior": "raider", "aggroRadius": 12, "loot": 15, "fleeBelow": 0.4, "buildingDamage": 0.6 },
@@ -24,8 +25,8 @@
       "cooldown": 2.0, "speed": 0.7, "behavior": "thief", "aggroRadius": 1, "loot": 10, "fleeBelow": 0, "buildingDamage": 0,
       "stealTime": 12, "noticedFrom": 60 },
     { "id": "troll", "name": "Троль", "color": "#4f6b3a", "label": "Т", "hp": 400, "attack": 25, "defense": 6, "range": 2.0,
-      "cooldown": 2.0, "speed": 0.7, "behavior": "monster", "aggroRadius": 15, "loot": 0, "fleeBelow": 0, "buildingDamage": 0.4,
-      "maxStaySeconds": 150 }
+      "cooldown": 2.0, "speed": 0.7, "behavior": "monster", "aggroRadius": 15, "loot": 0, "fleeBelow": 0, "buildingDamage": 0.18,
+      "maxStaySeconds": 60 }
   ],
   "diseases": [
     { "id": "fever", "name": "Лихоманка", "durationDays": 4, "healthLossPerDay": 0.12, "spreadChancePerDay": 0.3,

@@ -976,7 +976,7 @@ public sealed record EnemyDef : ICombatStats
     public double FleeBelow { get; init; }
     /// <summary>Multiplier of the attack against buildings.</summary>
     public double BuildingDamage { get; init; } = 1;
-    /// <summary>Leaves after this long on the map; 0 = <see cref="ThreatSettings.MaxStaySeconds"/>.</summary>
+    /// <summary>Leaves after this long on the map (a monster: among the houses, the way there is not counted); 0 = <see cref="ThreatSettings.MaxStaySeconds"/>.</summary>
     public double MaxStaySeconds { get; init; }
     /// <summary>Seconds it takes to fill the sack; 0 = <see cref="ThreatSettings.StealTime"/>.</summary>
     public double StealTime { get; init; }

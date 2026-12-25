@@ -167,7 +167,15 @@ public sealed class EnemySystem : ISimulationSystem
         if (w.DistanceToBuilding(target, e.Position) > def.Range + 0.5)
         {
             e.Stealing = 0;
-            if (w.EnemyApproach(target.Id, e.Position) is { } approach) MoveTo(c, e, def, approach);
+            if (w.EnemyApproach(target.Id, e.Position) is { } approach)
+            {
+                var from = e.Position;
+                MoveTo(c, e, def, approach);
+                // A slow monster stays among the houses as long as its data says: the way there is not counted,
+                // or it would turn back halfway (a stuck one still leaves in time).
+                if (def.Behavior == EnemyBehavior.Monster && e.Position != from && w.DistanceToBuilding(target, from) > def.AggroRadius)
+                    raid.StartSeconds += c.Dt;
+            }
             return;
         }
 

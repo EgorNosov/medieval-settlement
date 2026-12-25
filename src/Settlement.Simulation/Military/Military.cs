@@ -56,7 +56,7 @@ public sealed class Raid(int id, string eventId, string enemy, Vec2 exit, double
     public string Enemy { get; } = enemy;
     /// <summary>Where they came from and where they run to.</summary>
     public Vec2 Exit { get; set; } = exit;
-    public double StartSeconds { get; } = startSeconds;
+    public double StartSeconds { get; internal set; } = startSeconds;
     public List<int> Members { get; } = [];
     public RaidPhase Phase { get; set; } = RaidPhase.Attacking;
     public int Killed { get; set; }

@@ -27,7 +27,7 @@ internal static class TestData
     public static GameWorld FlatWorld(int cells = 50) => FlatWorld(Defs, cells);
 
     /// <summary>The same flat map with other definitions (see <see cref="With"/>).</summary>
-    public static GameWorld FlatWorld(DefDatabase defs, int cells = 50)
+    public static GameWorld FlatWorld(DefDatabase defs, int cells = 50, ulong seed = 1)
     {
         var map = new TerrainMap(cells, cells, defs.WorldGen.CellSize);
         var grass = defs.TerrainIndexOf("grass");
@@ -35,7 +35,7 @@ internal static class TestData
         for (var x = 0; x < cells; x++)
             map.SetTerrain(x, y, grass);
         // Random events off: tests that need threats trigger them explicitly.
-        return new GameWorld(defs, map, seed: 1) { ThreatsEnabled = false };
+        return new GameWorld(defs, map, seed) { ThreatsEnabled = false };
     }
 
     /// <summary>The shipped definitions with a change (e.g. a deterministic spread chance).</summary>
