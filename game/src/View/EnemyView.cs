@@ -88,6 +88,33 @@ public partial class EnemyView : Node2D
         set { if (_beast is not { Look.EyesGlow: true } || Mathf.IsEqualApprox(_eyes, value, 0.01f)) return; _eyes = value; QueueRedraw(); }
     }
 
+    private bool _far;
+    /// <summary>Seen from afar: no health bar (the marks on the map tell who is there); the selected one keeps it.</summary>
+    public bool Far
+    {
+        get => _far;
+        set { if (_far == value) return; _far = value; QueueRedraw(); }
+    }
+
+    /// <summary>The bare shape for the silhouette of a hidden enemy.</summary>
+    public void DrawShape(CanvasItem item, Vector2 foot)
+    {
+        if (_person is { } person) { if (_layerCount > 0) PeopleSprites.Draw(item, foot, person, _layers.AsSpan(0, 1), 1); }
+        else if (_beast is { } beast && _beastAnim >= 0) BeastSprites.Draw(item, foot, beast, _beastAnim, _frame, BeastFacing);
+    }
+
+    /// <summary>The whole figure, for a mark on the map.</summary>
+    public void DrawFigure(CanvasItem item, Vector2 foot)
+    {
+        if (_person is { } person) PeopleSprites.Draw(item, foot, person, _layers.AsSpan(0, _layerCount), 1);
+        else DrawShape(item, foot);
+    }
+
+    /// <summary>The body it leaves when killed; null = it was never drawn.</summary>
+    public FallenView? Fallen(double now) =>
+        _person is { } person ? _layerCount == 0 ? null : FallenView.Create(Position, now, _facing is Facing.SouthEast or Facing.NorthEast, person, _layers.AsSpan(0, _layerCount))
+        : _beast is { } beast && _beastAnim >= 0 ? FallenView.Create(Position, now, BeastFacing is 0 or 1 or 7, beast, _beastAnim, _frame, BeastFacing) : null;
+
     public bool Selected
     {
         get => _selected;
@@ -133,7 +160,7 @@ public partial class EnemyView : Node2D
     {
         var r = _radius;
         var font = ThemeDB.FallbackFont;
-        if (_hp < 0.999f)
+        if (_hp < 0.999f && (!_far || _selected))
         {
             var bar = new Rect2(-r, 3, 2 * r, 3);
             m.DrawRect(bar, new Color(0, 0, 0, 0.7f));

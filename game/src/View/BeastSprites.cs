@@ -28,13 +28,13 @@ public static class BeastSprites
     /// <summary>Beasts are drawn bigger than life by as much as people are.</summary>
     public static double ScaleOf(BeastFigure beast) => PeopleSprites.Look.FigureScale * beast.Size;
 
-    public static void Draw(CanvasItem item, Vector2 foot, BeastFigure beast, int anim, int frame, int facing)
+    public static void Draw(CanvasItem item, Vector2 foot, BeastFigure beast, int anim, int frame, int facing, float alpha = 1)
     {
         var r = Atlas.Sprite(beast.Look, beast.Variant, anim, frame, facing);
         if (r.IsEmpty) return;
         var s = (float)ScaleOf(beast) / Looks.SpriteScale;
         item.DrawTextureRectRegion(_texture, new Rect2(foot.X - (float)r.AnchorX * s, foot.Y - (float)r.AnchorY * s, r.Width * s, r.Height * s),
-            new Rect2(r.X, r.Y, r.Width, r.Height), PeopleSprites.ToColor(beast.Coat));
+            new Rect2(r.X, r.Y, r.Width, r.Height), PeopleSprites.ToColor(beast.Coat) with { A = alpha });
     }
 
     /// <summary>Eyes shining in the dark (<paramref name="glow"/> 0..1): not dimmed by the scene light, and big enough to be seen from afar.</summary>

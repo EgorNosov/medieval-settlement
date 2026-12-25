@@ -1020,6 +1020,33 @@ public partial class Showcase : Node
         for (var f = 0; f < 2; f++) Troll("strike", f, 2, 1, 5 + f, 2);
         gallery.Add(new(PeopleSprites.Person("human", appearances[0], seed, 42), "idle", 0, Facing.SouthEast, At(5, 1, 4.2, 6.5)));
         await Shot("people_troll", At(4, 1, 4.2, 6.5), 4f, magnify: 2);
+        // The fallen at four moments (stage В4): a wolf of the pack, the troll, a bandit.
+        foreach (var one in pack) one.Visible = false;
+        gallery.Clear();
+        var bodies = new List<FallenView>();
+        void Body(EnemyView one, int col, int row)
+        {
+            one.Position = Units.ToScreen(At(col, row, 3, 4.5));
+            var body = one.Fallen(-(col * 0.25))!;
+            gallery.AddChild(body);
+            body.Advance(0);
+            bodies.Add(body);
+            one.QueueFree();
+        }
+        for (var i = 0; i < 4; i++)
+        {
+            var dying = EnemyView.Create(Settlement.Presentation.Beasts.BeastLooks.Figure(wolf, seed, i), "");
+            dying.SetBeastPose(wolf.AnimationIndex("strike"), 0, 0);
+            Body(dying, i, 0);
+            var giant = EnemyView.Create(Settlement.Presentation.Beasts.BeastLooks.Figure(troll, seed, 0), "");
+            giant.SetBeastPose(troll.AnimationIndex("idle"), 0, 1);
+            Body(giant, i, 2);
+            var man = EnemyView.Create(PeopleSprites.Person("human", bandits.Appearances[0], seed, 4000, bandits.Gear[0], PeopleSprites.ToColor(bandits.Colours[0])), "");
+            man.SetPose(new PersonAction(look.AnimationIndex("fight"), null, null, false), 0, Facing.SouthEast, false);
+            Body(man, i, 1);
+        }
+        await Shot("people_fallen", At(2, 1, 3, 4.5), 4f, magnify: 2);
+        foreach (var body in bodies) body.QueueFree();
         foreach (var one in pack) one.QueueFree();
         gallery.QueueFree();
         _main.WorldView.Flora.SetLayersVisible(true, true, true);

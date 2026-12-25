@@ -1139,6 +1139,15 @@ public partial class AutoTest : Node
         var killed = 0;
         using (sim.Events.Subscribe<EnemyKilled>(_ => killed++))
         {
+            // Right after the first of them is killed: the rest may flee for long.
+            for (var i = 0; i < 2000 && killed == 0 && world.EnemyCount > 0; i++) await Step(10);
+            await Step(12);
+            Check("the killed fall and lie for a while", view.Fallen.Any(f => f.Beast is not null && f.Pose.Height < 1), $"{view.Fallen.Count} bodies, killed {killed}");
+            if (view.Fallen.LastOrDefault(f => f.Beast is not null) is { } body)
+            {
+                cam.CenterOn(body.Position);
+                await Shot("21c_fallen");
+            }
             var over = await StepUntil(() => world.EnemyCount == 0, 20000);
             Check("raid ends", over && view.EnemyViewCount == 0, $"{world.EnemyCount} left");
         }
@@ -3764,6 +3773,34 @@ public partial class AutoTest : Node
         await CancelTool();
         if (world.Enemies.FirstOrDefault(e => e.DefId == "wolf") is { } wolf) _main.Camera.CenterOn(Units.ToScreen(wolf.Position));
         await Shot("33b_night_wolves");
+
+        // From afar: who they are and how many of each.
+        var cam = _main.Camera;
+        var zoom = cam.Zoom;
+        cam.Zoom = new Vector2(cam.MinZoom, cam.MinZoom);
+        await Frames(4);
+        var marks = view.FarMarks.Enemies;
+        Check("from afar the marks tell the kinds of enemies", marks.Sum(m => m.Count) == world.EnemyCount
+            && marks.SelectMany(m => m.Kinds).Where(k => k.Kind == "wolf").Sum(k => k.Count) == wolves.Count && marks.Any(m => m.Kinds.Any(k => k.Kind == "troll")),
+            string.Join("; ", marks.Select(m => string.Join(", ", m.Kinds))));
+        await Shot("33c_far_enemies");
+        cam.Zoom = zoom;
+        // An enemy behind a house shows as a reddish shape over it (the test puts a wolf there).
+        var hidden = false;
+        if (world.Enemies.FirstOrDefault(e => e.DefId == "wolf") is { } lurker)
+            foreach (var b in world.Buildings.Where(b => world.GetState(b.Id)?.Site is null).Take(12).ToList())
+            {
+                for (var d = 1.5; d < 5 && !hidden; d += 0.5)
+                {
+                    lurker.Position = lurker.PreviousPosition = b.Position - new Vec2(d, d);
+                    await Step();
+                    hidden = view.GetEnemyView(lurker.Id) is { } lv && view.XRay.Foes.Contains(lv);
+                }
+                if (hidden) break;
+            }
+        Check("an enemy behind a building shows as a silhouette", hidden);
+        cam.CenterOn(Units.ToScreen(world.GetEnemy(world.Enemies.First(e => e.DefId == "wolf").Id)!.Position));
+        await Shot("33d_enemy_silhouette");
     }
 
     /// <summary>Bandits are drawn as people: weapons, facing, pose and a click on the figure (stage В1).</summary>

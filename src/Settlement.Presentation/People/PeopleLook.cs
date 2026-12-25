@@ -179,6 +179,8 @@ public sealed class PeopleLook
     /// It scales every race alike, so their proportions stay; the atlas keeps its resolution.
     /// </summary>
     public double FigureScale { get; private init; } = 1;
+    /// <summary>How the killed fall (people, beasts and monsters alike).</summary>
+    public FallSettings Fall { get; private init; } = new();
 
     /// <summary>Drawn height of a person in metres (build, own jitter, figure scale).</summary>
     public double HeightOf(PersonLook p) => p.Race.Build(p.Appearance).Height * p.HeightScale * FigureScale;
@@ -431,6 +433,7 @@ public sealed class PeopleLook
         if (scale is < 1 or > 8) errors.Add($"{FileName}: spriteScale must be 1..8");
         if (ss is < 1 or > 4) errors.Add($"{FileName}: supersample must be 1..4");
         var figureScale = file.FigureScale ?? 1;
+        if (file.Fall is { } fall && (fall.Fall <= 0 || fall.Lie < 0 || fall.Fade <= 0)) errors.Add($"{FileName}: fall: seconds must be positive");
         if (figureScale is < 0.5 or > 3) errors.Add($"{FileName}: figureScale must be 0.5..3");
         var settlementColour = Colour(file.SettlementColor, $"{FileName}: settlementColor", "#3a5a9a");
         var winter = WinterWear.None;
@@ -449,6 +452,7 @@ public sealed class PeopleLook
         {
             SettlementColour = settlementColour,
             FigureScale = figureScale,
+            Fall = file.Fall ?? new FallSettings(),
             Winter = winter,
             _enemies = enemies,
         };
@@ -493,6 +497,7 @@ public sealed class PeopleLook
         public int? SpriteScale { get; set; }
         public int? Supersample { get; set; }
         public double? FigureScale { get; set; }
+        public FallSettings? Fall { get; set; }
         public WinterData? Winter { get; set; }
         public Dictionary<string, RaceData>? Races { get; set; }
         public Dictionary<string, SetData>? AnimationSets { get; set; }

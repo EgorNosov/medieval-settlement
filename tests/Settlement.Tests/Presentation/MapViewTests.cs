@@ -1,3 +1,4 @@
+using Settlement.Presentation.People;
 using Settlement.Core.Geometry;
 using Settlement.Presentation.Interface;
 using Settlement.Simulation.Buildings;
@@ -110,6 +111,27 @@ public class MapViewTests
         var groups = MarkClusters.Of([new(0, 0), new(100, 0), new(10, 0), new(104, 0), new(20, 0)], 30);
         Assert.Equal([(new Vec2(10, 0), 3), (new Vec2(102, 0), 2)], groups);
         Assert.Empty(MarkClusters.Of([], 30));
+    }
+
+    [Fact]
+    public void NearEnemiesGatherWithACountOfEachKind()
+    {
+        var marks = MarkClusters.OfKinds([(new(0, 0), "wolf"), (new(20, 0), "troll"), (new(10, 0), "wolf"), (new(100, 0), "wolf")], 30);
+        Assert.Equal([new KindMark(new Vec2(10, 0), [("wolf", 2), ("troll", 1)]), new KindMark(new Vec2(100, 0), [("wolf", 1)])], marks);
+        Assert.Equal(4, marks.Sum(m => m.Count));
+        Assert.Empty(MarkClusters.OfKinds([], 30));
+    }
+
+    [Fact]
+    public void TheKilledTipOverLieAndFade()
+    {
+        var fall = new FallSettings(1, 10, 2);
+        Assert.Equal(new FallPose(0, 1, 1), fall.At(0, true));
+        Assert.InRange(fall.At(0.5, true).Angle, 1, 45); // slow at first
+        Assert.Equal(new FallPose(86, 1, 1), fall.At(5, true));
+        Assert.Equal(new FallPose(14, 0.5, 1), fall.At(5, false)); // a beast sinks on its side
+        Assert.Equal(0.5, fall.At(12, true).Alpha, 6);
+        Assert.Equal(0, fall.At(fall.Total, true).Alpha, 6);
     }
 
     [Fact]

@@ -73,6 +73,16 @@ public partial class PartyView : Node2D
         set { if (_selected == value) return; _selected = value; QueueRedraw(); }
     }
 
+    public bool Fighting => _fighting;
+
+    /// <summary>The body of member <paramref name="i"/>, who has just been killed.</summary>
+    public FallenView? Fallen(int i, double now)
+    {
+        if (_anim < 0 || i >= _people.Count || i >= _count) return null;
+        var n = PersonDrawList.Build(PeopleSprites.Atlas, PeopleSprites.Look, _people[i], new PersonAction(_anim, null, null, false), 0, _facing, _layers);
+        return FallenView.Create(Position + Slot(i), now, _facing is Facing.SouthEast or Facing.NorthEast, _people[i], _layers.AsSpan(0, n));
+    }
+
     private Vector2 Slot(int i)
     {
         var spread = 2f * Units.PixelsPerMetre;

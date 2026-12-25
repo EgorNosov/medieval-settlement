@@ -21,6 +21,7 @@
   "spriteScale": 3,
   "supersample": 2,
   "figureScale": 1.3,
+  "fall": { "fall": 0.6, "lie": 12, "fade": 4 },   // the killed (beasts too): seconds of game time falling, lying, fading
 
   // Winter clothes (stage R7, looks only): this share of civilians put on the "over" gear (a
   // hooded cloak, in place of what they wear over their clothes and on the head) once the cold

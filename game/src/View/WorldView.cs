@@ -220,6 +220,7 @@ public partial class WorldView : Node2D
         AddChild(_atmosphere);
         _farMarks = Marks.Unshaded(new FarMarksView { Name = "FarMarks", ZIndex = 4, VisibilityLayer = Marks.Layer });
         AddChild(_farMarks);
+        _farMarks.PictureOf = kind => _sim?.World.Enemies.FirstOrDefault(e => e.DefId == kind) is { } e ? _enemies.GetValueOrDefault(e.Id) : null;
         _flora.ShadowsToggled += () => _terrain.SetPlantShadows(_flora.ShadowTexture, _flora.ShadowsEnabled);
     }
 
@@ -234,6 +235,9 @@ public partial class WorldView : Node2D
         _caravans.Clear();
         foreach (var v in _enemies.Values) v.QueueFree();
         _enemies.Clear();
+        _killed.Clear();
+        foreach (var v in _fallen) v.QueueFree();
+        _fallen.Clear();
         _selectedEnemy = null;
         foreach (var v in _parties.Values) v.QueueFree();
         _parties.Clear();
@@ -297,7 +301,14 @@ public partial class WorldView : Node2D
         _subscriptions.Add(sim.Events.Subscribe<RoadPlaced>(e => { _roadIds.Add(e.Road.Id.Value); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<RoadRemoved>(e => { _roadIds.Remove(e.Id.Value); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<SettlerSpawned>(e => AddSettler(e.Settler)));
-        _subscriptions.Add(sim.Events.Subscribe<SettlerDied>(e => RemoveSettler(e.Id)));
+        _subscriptions.Add(sim.Events.Subscribe<SettlerDied>(e =>
+        {
+            // Those who died out of doors fall where they stood; far from home or under a roof nobody sees it.
+            if (_settlers.TryGetValue(e.Id, out var v) && v.Visible && v.Presence > 0.5 && v.LayerCount > 0)
+                AddFallen(FallenView.Create(v.Position, GameTime, v.Facing is Facing.SouthEast or Facing.NorthEast, v.Person, v.Layers));
+            RemoveSettler(e.Id);
+        }));
+        _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Military.EnemyKilled>(e => _killed.Add(e.Enemy)));
         _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Commands.SettlerRemoved>(e => RemoveSettler(e.Id)));
         _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Diplomacy.SettlerDeparted>(e => RemoveSettler(e.Id)));
         _subscriptions.Add(sim.Events.Subscribe<CaravanSpawned>(e => AddCaravan(e.Caravan)));
@@ -362,6 +373,12 @@ public partial class WorldView : Node2D
 
         SyncEnemies(world, alpha);
         SyncParties(world, alpha);
+        for (var i = _fallen.Count - 1; i >= 0; i--)
+        {
+            if (_fallen[i].Advance((_sim.Clock.CurrentTick + alpha) * _sim.Clock.TickDuration)) continue;
+            _fallen[i].QueueFree();
+            _fallen.RemoveAt(i);
+        }
 
         // Windmill sails turn with game time and the wind: still on pause, faster when the game runs faster.
         var gameTime = (_sim.Clock.CurrentTick + _sim.Clock.Alpha) * _sim.Clock.TickDuration;
@@ -425,8 +442,9 @@ public partial class WorldView : Node2D
             }
         }
 
-        _farMarks.Show(_warningsAt, Far ? [.. world.Enemies.Select(e => Units.Iso.Project(e.Position))] : [], zoomNow, _visuals.Interface.ClusterPixels);
+        _farMarks.Show(_warningsAt, Far ? [.. world.Enemies.Select(e => (Units.Iso.Project(e.Position), e.DefId))] : [], zoomNow, _visuals.Interface.ClusterPixels);
         foreach (var party in _parties.Values) party.Far = Far;
+        foreach (var enemy in _enemies.Values) enemy.Far = Far;
         // From afar: which way each faction's road leads, at the map's edge, and how many days it takes.
         _farMarks.ShowNames(Far ? [.. world.Diplomacy.Factions.Select(f => (Units.Iso.Project(f.Home),
             $"{f.Capital.Name} · {WorldMapRules.DaysToPlayer(world, f.Capital)} дн.", Units.ParseColour(world.Defs.Factions.First(d => d.Id == f.Id).Color).Lightened(0.35f)))] : [], zoomNow);
@@ -694,6 +712,8 @@ public partial class WorldView : Node2D
             view.SetPose(anim, PersonAnimator.Frame(animLook, moving, view.Walked, gameTime, 0),
                 PersonAnimator.FacingOf(p.Position - p.PreviousPosition, view.Facing));
             var max = Settlement.Simulation.World.PartyRules.MaxHp(world, p.Faction) * Math.Max(1, p.Members.Count);
+            if (view.Fighting)
+                for (var i = p.Members.Count; i < view.Count; i++) AddFallen(view.Fallen(i, GameTime));
             view.Show(Units.PartyCaption(world, p), p.Members.Count, (float)(p.Members.Sum(m => m.Hp) / max), p.Fighting is not null);
         }
         if (_parties.Count == parties.Count) return;
@@ -703,6 +723,8 @@ public partial class WorldView : Node2D
         foreach (var id in _goneParties)
         {
             _parties.Remove(id, out var view);
+            if (view!.Fighting)
+                for (var i = 0; i < view.Count; i++) AddFallen(view.Fallen(i, GameTime));
             view!.QueueFree();
             if (_selectedParty == id) _selectedParty = null;
         }
@@ -728,6 +750,21 @@ public partial class WorldView : Node2D
             if (i > 0) return person;
             return envoy ? person with { Weapon = look.Prop(look.EnvoyProp) } : person with { Weapon = look.Prop(look.BannerProp), Shield = null };
         };
+    }
+
+    /// <summary>Enemies killed since the last frame (the others that are gone have left).</summary>
+    private readonly HashSet<int> _killed = [];
+    private readonly List<FallenView> _fallen = [];
+    /// <summary>Bodies lying on the map (stage В4).</summary>
+    public IReadOnlyList<FallenView> Fallen => _fallen;
+
+    private double GameTime => _sim.Clock.CurrentTick * _sim.Clock.TickDuration;
+
+    private void AddFallen(FallenView? body)
+    {
+        if (body is null) return;
+        _enemyLayer.AddChild(body);
+        _fallen.Add(body);
     }
 
     private void SyncEnemies(GameWorld world, double alpha)
@@ -759,9 +796,11 @@ public partial class WorldView : Node2D
         foreach (var id in _gone)
         {
             _enemies.Remove(id, out var view);
+            if (_killed.Contains(id)) AddFallen(view!.Fallen(GameTime));
             view!.QueueFree();
             if (_selectedEnemy == id) _selectedEnemy = null;
         }
+        _killed.Clear();
     }
 
     /// <summary>The figure of an enemy in the pose of what it does, facing the way it goes or what it fights.</summary>
@@ -1084,7 +1123,7 @@ public partial class WorldView : Node2D
             FindHiddenPeople();
             HiddenPeopleMs += System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
         }
-        if (_xray.Count > 0) _xray.RedrawFigures();
+        if (_xray.Count + _xray.Foes.Count > 0) _xray.RedrawFigures();
         PeopleSyncMs += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 
@@ -1182,10 +1221,16 @@ public partial class WorldView : Node2D
         }
         foreach (var v in _settlers.Values)
         {
-            if (!v.Visible || v.Alpha < 0.5f) continue;
-            var foot = v.Position;
-            var height = v.FigureHeight;
-            var half = Units.ToPixels(PeopleSprites.Look.RadiusOf(v.Person)) * 0.8f;
+            if (!v.Visible || v.Alpha < 0.5f || !Hidden(v.Position, v.FigureHeight, Units.ToPixels(PeopleSprites.Look.RadiusOf(v.Person)) * 0.8f)) continue;
+            _hiddenPeople.Add(v);
+            _xray.Add(v, _coverHulls, _coverPlants);
+        }
+        foreach (var v in _enemies.Values)
+            if (Hidden(v.Position, v.FigureHeight, v.HalfWidth * 0.62f)) _xray.Add(v, _coverHulls, _coverPlants);
+        _xray.End();
+
+        bool Hidden(Vector2 foot, float height, float half)
+        {
             var footV = new Vec2(foot.X, foot.Y);
 
             // What may cover the figure: buildings sorted after it, and plants whose band is.
@@ -1198,15 +1243,13 @@ public partial class WorldView : Node2D
             _flora.StandingCovering(new Rect2(foot.X - half, foot.Y - height, 2 * half, height), _plantScratch);
             foreach (var p in _plantScratch)
                 if (FloraView.SortY(p) > foot.Y && _flora.ShowsNow(p)) _coverPlants.Add(p);
-            if (_coverBuildings.Count == 0 && _coverPlants.Count == 0) continue;
+            if (_coverBuildings.Count == 0 && _coverPlants.Count == 0) return false;
             var covered = FigureCover.Count(footV, half, height, Covered);
-            if (covered < FigureCover.Needed) continue;
-            _hiddenPeople.Add(v);
+            if (covered < FigureCover.Needed) return false;
             _coverHulls.Clear();
             foreach (var b in _coverBuildings) _coverHulls.Add(b.Silhouette);
-            _xray.Add(v, _coverHulls, _coverPlants);
+            return true;
         }
-        _xray.End();
 
         bool Covered(Vec2 at)
         {

@@ -42,6 +42,14 @@ public static class MapFilters
     private static FilterValue Share(double good, double shown) => new(Math.Clamp(good, 0, 1), $"{Math.Clamp(shown, 0, 1) * 100:0}%");
 }
 
+/// <summary>One mark for several things near each other: how many of each kind.</summary>
+public sealed record KindMark(Vec2 At, IReadOnlyList<(string Kind, int Count)> Kinds)
+{
+    public int Count => Kinds.Sum(k => k.Count);
+    public bool Equals(KindMark? other) => other is not null && At == other.At && Kinds.SequenceEqual(other.Kinds);
+    public override int GetHashCode() => HashCode.Combine(At, Kinds.Count);
+}
+
 /// <summary>Marks that would lie on each other from afar, gathered (stage R12d).</summary>
 public static class MarkClusters
 {
@@ -59,6 +67,26 @@ public static class MarkClusters
             else groups[at] = (groups[at].First, groups[at].Sum + p, groups[at].Count + 1);
         }
         return [.. groups.Select(g => (g.Sum * (1.0 / g.Count), g.Count))];
+    }
+
+    /// <summary>The same for points of several kinds: a group tells how many there are of each, in the order they came.</summary>
+    public static List<KindMark> OfKinds(IReadOnlyList<(Vec2 At, string Kind)> points, double radius)
+    {
+        var groups = new List<(Vec2 First, Vec2 Sum, int Count, List<(string Kind, int Count)> Kinds)>();
+        foreach (var (at, kind) in points)
+        {
+            var i = groups.FindIndex(g => g.First.DistanceTo(at) <= radius);
+            if (i < 0) groups.Add((at, at, 1, [(kind, 1)]));
+            else
+            {
+                var g = groups[i];
+                var k = g.Kinds.FindIndex(x => x.Kind == kind);
+                if (k < 0) g.Kinds.Add((kind, 1));
+                else g.Kinds[k] = (kind, g.Kinds[k].Count + 1);
+                groups[i] = g with { Sum = g.Sum + at, Count = g.Count + 1 };
+            }
+        }
+        return [.. groups.Select(g => new KindMark(g.Sum * (1.0 / g.Count), g.Kinds))];
     }
 }
 

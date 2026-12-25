@@ -83,6 +83,24 @@ void fragment() {
         }
     }
 
+    /// <summary>The hidden enemies' figures, reddish.</summary>
+    private sealed partial class FoeGhosts : Node2D
+    {
+        public readonly List<EnemyView> Foes = new();
+
+        public override void _Draw()
+        {
+            foreach (var v in Foes)
+                if (IsInstanceValid(v) && v.Visible) v.DrawShape(this, v.Position);
+        }
+    }
+
+    private static readonly Color FoeColour = new(1f, 0.32f, 0.22f, 0.55f);
+
+    private readonly FoeGhosts _foes = new();
+    /// <summary>Enemies hidden behind buildings or trees (stage В4).</summary>
+    public IReadOnlyList<EnemyView> Foes => _foes.Foes;
+
     private readonly Mask _mask = new();
     private readonly Ghosts _ghosts = new();
     private readonly List<bool> _byPlants = new();
@@ -101,7 +119,12 @@ void fragment() {
     {
         AddChild(_mask);
         _mask.AddChild(_ghosts);
-        _ghosts.Material = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
+        _mask.AddChild(_foes);
+        var shader = new Shader { Code = ShaderCode };
+        _ghosts.Material = new ShaderMaterial { Shader = shader };
+        var foes = new ShaderMaterial { Shader = shader };
+        foes.SetShaderParameter("silhouette", FoeColour);
+        _foes.Material = foes;
     }
 
     public void Bind(FloraView flora) => _mask.Flora = flora;
@@ -110,6 +133,7 @@ void fragment() {
     public void Begin()
     {
         _ghosts.People.Clear();
+        _foes.Foes.Clear();
         _byPlants.Clear();
         _mask.Buildings.Clear();
         _mask.BuildingSet.Clear();
@@ -124,6 +148,18 @@ void fragment() {
         _ghosts.People.Add(view);
         _byPlants.Add(plants.Count > 0);
         if (plants.Count > 0) ByPlants++;
+        Cover(buildings, plants);
+    }
+
+    /// <summary>Adds a hidden enemy and what covers it.</summary>
+    public void Add(EnemyView view, IReadOnlyList<IReadOnlyList<Vec2>> buildings, IReadOnlyList<FloraInstance> plants)
+    {
+        _foes.Foes.Add(view);
+        Cover(buildings, plants);
+    }
+
+    private void Cover(IReadOnlyList<IReadOnlyList<Vec2>> buildings, IReadOnlyList<FloraInstance> plants)
+    {
         foreach (var b in buildings)
             if (_mask.BuildingSet.Add(b)) _mask.Buildings.Add(b);
         foreach (var p in plants)
@@ -133,9 +169,10 @@ void fragment() {
     /// <summary>Ends the list: the mask and the figures are drawn again.</summary>
     public void End()
     {
-        _mask.Visible = _ghosts.People.Count > 0;
+        _mask.Visible = _ghosts.People.Count + _foes.Foes.Count > 0;
         _mask.QueueRedraw();
         _ghosts.QueueRedraw();
+        _foes.QueueRedraw();
     }
 
     /// <summary>Forgets everybody (a new map).</summary>
@@ -146,5 +183,9 @@ void fragment() {
     }
 
     /// <summary>Redraws the figures (they move every frame; the mask changes once per tick).</summary>
-    public void RedrawFigures() => _ghosts.QueueRedraw();
+    public void RedrawFigures()
+    {
+        _ghosts.QueueRedraw();
+        _foes.QueueRedraw();
+    }
 }
