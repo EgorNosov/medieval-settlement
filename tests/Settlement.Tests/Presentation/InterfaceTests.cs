@@ -35,11 +35,20 @@ public class InterfaceTests
     public void EveryPictureOfTheMenuIsThere()
     {
         var menu = Catalog.Interface.Menu;
-        Assert.True(menu.Pictures.Count > 1);
+        Assert.All(menu.Seasons, s => Assert.True(s.Pictures.Count > 1));
         Assert.NotEmpty(menu.Smoke);
-        foreach (var name in menu.Pictures)
+        foreach (var name in menu.Seasons.SelectMany(s => s.Pictures))
             Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "game", "menu", name + ".webp")), name);
     }
+
+    [Theory]
+    [InlineData(1, "winter")]
+    [InlineData(4, "spring")]
+    [InlineData(7, "summer")]
+    [InlineData(10, "autumn")]
+    [InlineData(12, "winter")]
+    public void MenuFollowsTheMonth(int month, string season) =>
+        Assert.All(Catalog.Interface.Menu.PicturesOf(month), p => Assert.StartsWith(season, p));
 
     [Fact]
     public void MenuPicturesTurnOneIntoAnotherAndGoRound()
@@ -56,6 +65,7 @@ public class InterfaceTests
 
     [Theory]
     [InlineData("\"turn\": 0")]
+    [InlineData("\"seasons\": [{ \"months\": [1, 2], \"pictures\": [\"a\"] }]")]
     [InlineData("\"shade\": 2")]
     [InlineData("\"focus\": [0.5]")]
     [InlineData("\"smoke\": [[0.5, 1.5]]")]

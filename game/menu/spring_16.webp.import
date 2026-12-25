@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dywdkm37mxlcq"
-path="res://.godot/imported/village_21.webp-94404e20963dd13418c32d81d9720b68.ctex"
+uid="uid://40gy52i428hc"
+path="res://.godot/imported/spring_16.webp-56e15d05e29ece948ef00c8fecb91b98.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://menu/village_21.webp"
-dest_files=["res://.godot/imported/village_21.webp-94404e20963dd13418c32d81d9720b68.ctex"]
+source_file="res://menu/spring_16.webp"
+dest_files=["res://.godot/imported/spring_16.webp-56e15d05e29ece948ef00c8fecb91b98.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

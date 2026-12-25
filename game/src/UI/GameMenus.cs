@@ -22,6 +22,7 @@ public partial class GameMenus : CanvasLayer
     public MenuBackdrop Backdrop { get; private set; } = null!;
     /// <summary>The player wants to see the log of the session that broke off.</summary>
     public event Action? LogRequested;
+    private string? _latest;
     private ColorRect _shade = null!;
     private VBoxContainer _crash = null!;
     private Control _crashed = null!;
@@ -89,6 +90,7 @@ public partial class GameMenus : CanvasLayer
         Backdrop = new MenuBackdrop { Name = "Backdrop" };
         _root.AddChild(Backdrop);
         Backdrop.SetLook(Art.Look.Menu, Smoke);
+        Backdrop.ShowMonth(DateTime.Now.Month);
         _shade = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore };
         _shade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _root.AddChild(_shade);
@@ -101,6 +103,13 @@ public partial class GameMenus : CanvasLayer
         main.AddChild(title);
         main.AddChild(new Label { Text = "Симулятор середньовічного поселення", HorizontalAlignment = HorizontalAlignment.Center });
         main.AddChild(new HSeparator());
+        // Slots first, so that a save that cannot be read leaves the player at the list with the reason.
+        AddButton(main, "menu:continue", "Продовжити", () =>
+        {
+            if (_latest is not { } slot) return;
+            Show(Screen.Load);
+            LoadRequested?.Invoke(slot);
+        });
         var seedRow = new HBoxContainer();
         main.AddChild(seedRow);
         seedRow.AddChild(new Label { Text = "Seed карти:" });
@@ -118,8 +127,11 @@ public partial class GameMenus : CanvasLayer
         AddButton(main, "menu:new", "Нова гра", () => NewGameRequested?.Invoke(ParseSeed(), false, ChosenRace, ChosenDifficulty, Factions.Chosen));
         AddButton(main, "menu:creative", "Творчість (вільне будівництво)", () => NewGameRequested?.Invoke(ParseSeed(), true, ChosenRace, ChosenDifficulty, Factions.Chosen));
         AddButton(main, "menu:load", "Завантажити", () => Show(Screen.Load));
-        AddButton(main, "menu:settings", "Налаштування", () => Show(Screen.Settings));
-        AddButton(main, "menu:quit", "Вихід", () => GetTree().Quit());
+        var last = new HBoxContainer();
+        main.AddChild(last);
+        AddButton(last, "menu:settings", "Налаштування", () => Show(Screen.Settings));
+        AddButton(last, "menu:quit", "Вихід", () => GetTree().Quit());
+        foreach (var key in new[] { "menu:settings", "menu:quit" }) Buttons[key].SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         Version = new Label { Name = "Version", Text = $"Версія {ProjectSettings.GetSetting("application/config/version")}", HorizontalAlignment = HorizontalAlignment.Center };
         Version.AddThemeFontSizeOverride("font_size", 13);
         main.AddChild(Version);
@@ -236,8 +248,19 @@ public partial class GameMenus : CanvasLayer
         _slots.Visible = screen is Screen.Save or Screen.Load;
         _settings.Visible = screen == Screen.Settings;
         if (screen is Screen.Save or Screen.Load) FillSlots(screen == Screen.Save);
+        if (screen == Screen.Main) OfferLatest();
         if (screen == Screen.Settings) _settingsScreen.Open(_settingsScreen.Page);
         if (screen != Screen.Save && screen != Screen.Load) _note.Text = "";
+    }
+
+    /// <summary>"Continue" says which game it opens, and is not there while nothing is saved.</summary>
+    private void OfferLatest()
+    {
+        var latest = SaveStore.Latest(_listSlots());
+        _latest = latest?.Slot;
+        var button = Buttons["menu:continue"];
+        button.Visible = latest is not null;
+        if (latest?.Header is { } h) button.Text = $"Продовжити: {(h.Creative ? "творчість, " : "")}{_dayText(h.Day)}, мешканців {h.Population}";
     }
 
     public void ShowNote(string text) => _note.Text = text;

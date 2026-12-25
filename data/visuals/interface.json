@@ -23,9 +23,15 @@
     "clusterPixels": 60,     // marks nearer than this on the screen become one with a number
     "alarmSeconds": 20       // the camera turns to a raid or a fire by itself (a setting) at most this often
   },
-  // The village behind the main menu: pictures from game/menu (taken by the game: --film --scenes=menu), one after another.
+  // The village behind the main menu: pictures from game/menu (taken by the game: --film --scenes=menu_winter),
+  // one after another. Which season it is there follows the calendar of the computer.
   "menu": {
-    "pictures": ["village_16", "village_17", "village_18", "village_19", "village_21", "village_02", "village_04", "village_06"],
+    "seasons": [
+      { "months": [12, 1, 2], "pictures": ["winter_16", "winter_17", "winter_18", "winter_21", "winter_02", "winter_03", "winter_04", "winter_06"] },
+      { "months": [3, 4, 5], "pictures": ["spring_16", "spring_17", "spring_18", "spring_19", "spring_21", "spring_02", "spring_04", "spring_06"] },
+      { "months": [6, 7, 8], "pictures": ["summer_16", "summer_17", "summer_18", "summer_19", "summer_21", "summer_01", "summer_02", "summer_05"] },
+      { "months": [9, 10, 11], "pictures": ["autumn_16", "autumn_17", "autumn_18", "autumn_19", "autumn_21", "autumn_02", "autumn_04", "autumn_06"] }
+    ],
     "hold": 5,               // real seconds a picture stands
     "turn": 9,               // real seconds it takes to become the next one
     "sway": 0.05,            // the view comes nearer by this part and goes back ...

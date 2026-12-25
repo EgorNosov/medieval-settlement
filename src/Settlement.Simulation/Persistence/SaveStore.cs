@@ -40,6 +40,11 @@ public sealed class SaveStore
         return slots;
     }
 
+    /// <summary>The game saved last, by hand or by itself: what "continue" goes on with. Null when nothing can be read.
+    /// The time in the headers is "yyyy-MM-dd HH:mm", so it sorts as text; within a minute the later day of the game wins.</summary>
+    public static SlotInfo? Latest(IEnumerable<SlotInfo> slots) => slots.Where(s => s.Header is not null)
+        .OrderByDescending(s => s.Header!.SavedAt, StringComparer.Ordinal).ThenByDescending(s => s.Header!.Tick).FirstOrDefault();
+
     public SlotInfo Info(string slot, bool auto)
     {
         var path = PathOf(slot);

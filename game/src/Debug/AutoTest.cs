@@ -100,7 +100,20 @@ public partial class AutoTest : Node
         // The village behind the menu: evening comes picture by picture, and it covers the window.
         var backdrop = _main.Menus.Backdrop;
         var look = _main.Visuals.Interface.Menu;
-        Check("a village stands behind the main menu", backdrop.IsVisibleInTree() && backdrop.Pictures == look.Pictures.Count && backdrop.Pictures > 1, $"{backdrop.Pictures} of {look.Pictures.Count}");
+        var today = backdrop.Month;
+        Check("a village stands behind the main menu", backdrop.IsVisibleInTree() && backdrop.Pictures == look.PicturesOf(today).Count && backdrop.Pictures > 1, $"{backdrop.Pictures} of {look.PicturesOf(today).Count}, month {today}");
+        // Each season has its own look; the checks below are made in autumn, whatever the date is.
+        var seasonLight = new List<float>();
+        foreach (var month in new[] { 1, 4, 7, 10 })
+        {
+            backdrop.ShowMonth(month);
+            await Frames(3);
+            seasonLight.Add(MenuLight());
+            await Shot($"00a_menu_month_{month:00}");
+            Check($"the menu has all its pictures in month {month}", backdrop.Pictures == look.PicturesOf(month).Count && backdrop.Pictures > 1, $"{backdrop.Pictures}");
+        }
+        Check("the menu is white with snow in winter", seasonLight[0] > seasonLight.Skip(1).Max() + 0.05f, string.Join(" ", seasonLight.Select(l => l.ToString("0.00"))));
+        Check("\"continue\" is offered only when something is saved", _main.Menus.Buttons["menu:continue"].Visible == (SaveStore.Latest(_main.Saves.List()) is not null));
         backdrop.ShowAt(0);
         await Frames(3);
         var menuBefore = MenuLight();
@@ -121,6 +134,7 @@ public partial class AutoTest : Node
         Check("the notice after a crash offers the log", _main.Menus.Buttons["crash:folder"].IsVisibleInTree() && !_main.Menus.Buttons["menu:new"].IsVisibleInTree());
         await ClickButton("crash:close");
         Check("the notice leads on to the main menu", _main.Menus.Current == GameMenus.Screen.Main);
+        backdrop.ShowMonth(today);
         var raceTexts = new HashSet<string>();
         for (var i = 0; i < _main.Defs.Races.Count; i++)
         {
@@ -2019,6 +2033,16 @@ public partial class AutoTest : Node
         await CheckNightThreats(_main.Sim.World);
 
         // ---------- Load from the main menu ----------
+        await TapKey(Key.Escape);
+        await ClickButton("game:mainmenu");
+        var latest = SaveStore.Latest(_main.Saves.List());
+        Check("the main menu offers to go on with the last save", latest is not null && menus.Buttons["menu:continue"].IsVisibleInTree()
+            && menus.Buttons["menu:continue"].Text.Contains($"мешканців {latest.Header!.Population}"), menus.Buttons["menu:continue"].Text);
+        await Shot("32_continue");
+        await ClickButton("menu:continue");
+        await Frames(3);
+        Check("\"continue\" opens the last save at once", !menus.IsOpen && latest is not null && _main.Sim.Clock.CurrentTick == latest.Header!.Tick && _main.Sim.Clock.IsPaused,
+            $"{latest?.Slot}: {_main.Sim.Clock.CurrentTick}");
         await TapKey(Key.Escape);
         await ClickButton("game:mainmenu");
         await ClickButton("menu:load");

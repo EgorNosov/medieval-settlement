@@ -120,11 +120,13 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
         if (new[] { show.Seconds, show.NewsSeconds, show.Smooth, show.OverviewZoom, show.BuildingZoom, show.PersonZoom, show.NewsZoom }.Any(v => v <= 0))
             errors.Add($"{FileName}: show needs positive numbers");
         var (md, none) = (file.Menu ?? new MenuData(), MenuLook.None);
-        var menu = new MenuLook(md.Pictures ?? none.Pictures, md.Hold ?? none.Hold, md.Turn ?? none.Turn, md.Sway ?? none.Sway, md.SwaySeconds ?? none.SwaySeconds,
+        var menu = new MenuLook([.. (md.Seasons ?? []).Select(x => new MenuSeason(x.Months ?? [], x.Pictures ?? []))], md.Hold ?? none.Hold, md.Turn ?? none.Turn, md.Sway ?? none.Sway, md.SwaySeconds ?? none.SwaySeconds,
             md.Focus is [var fx, _] ? fx : none.FocusX, md.Focus is [_, var fy] ? fy : none.FocusY, md.Shade ?? none.Shade, md.SmokeHeight ?? none.SmokeHeight,
             [.. (md.Smoke ?? []).Where(p => p.Length == 2).Select(p => new PicturePoint(p[0], p[1]))]);
         if (menu.Hold < 0 || menu.Turn <= 0 || menu.SwaySeconds <= 0 || menu.Sway is < 0 or > 0.5 || menu.Shade is < 0 or > 1 || menu.SmokeHeight is <= 0 or > 1)
             errors.Add($"{FileName}: menu needs hold >= 0, turn and swaySeconds > 0, sway 0..0.5, shade 0..1, smokeHeight up to 1");
+        if (menu.Seasons.Count > 0 && !menu.Seasons.SelectMany(x => x.Months).Order().SequenceEqual(Enumerable.Range(1, 12)) || menu.Seasons.Any(x => x.Pictures.Count == 0))
+            errors.Add($"{FileName}: menu seasons need pictures, and each month 1..12 in one of them");
         if (md.Focus is { Length: not 2 } || (md.Smoke ?? []).Any(p => p.Length != 2) || menu.Smoke.Append(new PicturePoint(menu.FocusX, menu.FocusY)).Any(p => p.X is < 0 or > 1 || p.Y is < 0 or > 1))
             errors.Add($"{FileName}: menu focus and smoke are [x, y] within 0..1");
         var lands = new Dictionary<string, Landmark>(StringComparer.Ordinal);
@@ -154,9 +156,15 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
         public Dictionary<string, string>? Lands { get; set; }
     }
 
+    private sealed class MenuSeasonData
+    {
+        public int[]? Months { get; set; }
+        public string[]? Pictures { get; set; }
+    }
+
     private sealed class MenuData
     {
-        public string[]? Pictures { get; set; }
+        public MenuSeasonData[]? Seasons { get; set; }
         public double? Hold { get; set; }
         public double? Turn { get; set; }
         public double? Sway { get; set; }

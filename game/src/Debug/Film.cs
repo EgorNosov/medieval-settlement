@@ -81,7 +81,8 @@ public partial class Film : Node
             {
                 ["title"] = Title, ["build"] = Build, ["work"] = Work, ["rooms"] = Rooms, ["day"] = Day, ["seasons"] = Seasons,
                 ["weather"] = Weather, ["fire"] = Fire, ["war"] = War, ["neighbours"] = Neighbours, ["panels"] = Panels,
-                ["year"] = Year, ["show"] = Show, ["site"] = Site, ["menu"] = Menu,
+                ["year"] = Year, ["show"] = Show, ["site"] = Site, ["menu_spring"] = () => Menu("spring", 2500), ["menu_summer"] = () => Menu("summer", 9000),
+            ["menu_autumn"] = () => Menu("autumn", 3000), ["menu_winter"] = () => Menu("winter", 3000),
             };
             _main.Camera.MaxZoom = 7; // nearer than in the game: people are small on a film
             await Frames(5);

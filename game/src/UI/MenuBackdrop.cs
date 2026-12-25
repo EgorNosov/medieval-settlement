@@ -9,7 +9,7 @@ namespace Settlement.Game.UI;
 
 /// <summary>
 /// The village behind the main menu: pictures of one place taken by the game itself from the
-/// afternoon to the morning (Debug/FilmSite), which turn slowly into one another, with smoke over
+/// afternoon to the morning (Debug/FilmSite) at the present season, which turn slowly into one another, with smoke over
 /// the chimneys. Pictures and not a running game, so the menu is there at once.
 /// </summary>
 public partial class MenuBackdrop : Control
@@ -25,6 +25,7 @@ public partial class MenuBackdrop : Control
     /// <summary>The picture shown now, or the one being left (for the automated test).</summary>
     public int Current { get; private set; }
     public int Pictures => _pictures.Count;
+    public int Month { get; private set; }
     /// <summary>How far the next picture has come through, 0..1.</summary>
     public float Turning => _over.Modulate.A;
 
@@ -48,7 +49,16 @@ public partial class MenuBackdrop : Control
     public void SetLook(MenuLook look, SmokeLook smoke)
     {
         _look = look;
-        foreach (var name in look.Pictures)
+        _place.AddChild(_smoke = new MenuSmoke(look, smoke) { Name = "Smoke" });
+    }
+
+    /// <summary>The village as it is in a month of the year, 1..12; only its pictures are kept.</summary>
+    public void ShowMonth(int month)
+    {
+        Month = month;
+        _pictures.Clear();
+        _light.Clear();
+        foreach (var name in _look.PicturesOf(month))
             if (GD.Load<Texture2D>($"res://menu/{name}.webp") is { } picture)
             {
                 _pictures.Add(picture);
@@ -56,8 +66,8 @@ public partial class MenuBackdrop : Control
             }
             else GD.PushWarning($"No picture {name} for the main menu");
         if (_pictures.Count == 0) return;
-        _place.AddChild(_smoke = new MenuSmoke(look, smoke) { Name = "Smoke" });
         Turn(0);
+        ShowAt(0);
     }
 
     /// <summary>Goes on in the evening's course; stands still while hidden.</summary>

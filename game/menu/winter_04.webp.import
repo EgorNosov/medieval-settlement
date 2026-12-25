@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cwebpj2mjdqvw"
-path="res://.godot/imported/village_04.webp-b2cf19340df61d88ec67f58179568fc8.ctex"
+uid="uid://cn5wnfu00s3d4"
+path="res://.godot/imported/winter_04.webp-ef4d331c8aaf263b9b581f3cdf67e4c7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://menu/village_04.webp"
-dest_files=["res://.godot/imported/village_04.webp-b2cf19340df61d88ec67f58179568fc8.ctex"]
+source_file="res://menu/winter_04.webp"
+dest_files=["res://.godot/imported/winter_04.webp-ef4d331c8aaf263b9b581f3cdf67e4c7.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

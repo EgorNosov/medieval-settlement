@@ -39,17 +39,17 @@ public partial class Film
     }
 
     /// <summary>The same village from the afternoon to the morning, really lived through: behind the main menu.</summary>
-    private async Task Menu()
+    private async Task Menu(string season, int ticks)
     {
         await Village("summer", 200);
-        Season("autumn");
-        await Live(3000);
+        Season(season);
+        await Live(ticks);
         await Hour(16);
         var perHour = World.Defs.Calendar.SecondsPerDay * _main.Sim.Clock.TicksPerSecond / 24.0;
         for (var hour = 16; hour < 33; hour++)
         {
             LightHomes(hour is >= 18 and < 31 ? hour < 23 ? 1.0 : 0.35 : 0);
-            await SiteShot($"menu_{hour % 24:00}");
+            await SiteShot($"{season}_{hour % 24:00}");
             for (var i = 0; i < perHour; i++) _main.Sim.StepOnce();
         }
         // Where the smoke of the menu rises: parts of the picture's width and height.

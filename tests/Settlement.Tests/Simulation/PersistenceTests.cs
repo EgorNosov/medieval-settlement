@@ -131,6 +131,17 @@ public class PersistenceTests
     }
 
     [Fact]
+    public void ContinueTakesTheGameSavedLast()
+    {
+        static SlotInfo Slot(string name, string at, long tick = 0) => new(name, name.StartsWith("auto"), new SaveHeader { SavedAt = at, Tick = tick }, null);
+        SlotInfo empty = new("slot3", false, null, null), broken = new("slot4", false, null, "broken");
+        Assert.Null(SaveStore.Latest([empty, broken]));
+        Assert.Equal("auto1", SaveStore.Latest([Slot("slot1", "2026-09-30 23:59", 900), empty, broken, Slot("auto1", "2026-10-01 08:05", 5), Slot("auto2", "2026-10-01 07:59", 7)])!.Slot);
+        Assert.Equal("slot2", SaveStore.Latest([Slot("slot1", "2026-10-01 08:05", 5), Slot("slot2", "2026-10-01 08:05", 6)])!.Slot); // the same minute
+        Assert.Equal("slot2", SaveStore.Latest([Slot("slot1", ""), Slot("slot2", "2026-10-01 08:05")])!.Slot); // files of no known time come last
+    }
+
+    [Fact]
     public void SlotsAndRotatingAutosaves()
     {
         var dir = Path.Combine(Path.GetTempPath(), "msave-test-" + Environment.ProcessId + "-" + Environment.CurrentManagedThreadId);
