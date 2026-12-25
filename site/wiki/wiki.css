@@ -1,0 +1,57 @@
+/* The wiki: a wooden shelf of pages on the left, the parchment beside it. */
+.wiki { display: grid; grid-template-columns: 15rem minmax(0, 60rem); justify-content: center; gap: 0 var(--gap); padding: clamp(.6rem, 2vw, 1.6rem); }
+.wiki header { position: sticky; top: 1rem; align-self: start; }
+.home { display: block; font: 400 1.5rem/1.3 "Ruslan Display", Alegreya, serif; color: var(--wood-text); text-decoration: none; }
+.wiki nav { display: grid; margin-top: 1rem; }
+.wiki nav a { color: var(--wood-text); text-decoration: none; padding: .35rem .8rem; border-left: 4px solid var(--wood); }
+.wiki nav a:hover { color: var(--accent); }
+.wiki nav a[aria-current] { color: var(--accent); border-color: var(--accent); font-weight: 700; }
+.wiki h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); }
+.wiki h2 { font-size: clamp(1.6rem, 4vw, 2.1rem); margin-top: 2.6rem; }
+.wiki h2, .entry { scroll-margin-top: 1rem; }
+.lead { font-size: 1.3rem; }
+.wiki li { max-width: 62ch; margin-top: .4rem; }
+.wiki ul, .wiki ol { padding-left: 1.3rem; }
+
+.entry { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0 1.4rem; padding: 1.3rem 0; border-bottom: 1px solid rgb(53 37 26 / .28); }
+.entry.plain { grid-template-columns: minmax(0, 1fr); }
+.entry:target h3 { text-decoration: underline; text-decoration-thickness: 3px; text-decoration-color: var(--accent); }
+.entry p { margin-top: 0; }
+.entry dl { font-size: 1.1rem; line-height: 1.4; grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr); }
+.pic img { width: 96px; margin: 0 auto; }
+.pic .goods-pic { width: 64px; }
+.pic .folk-pic { width: auto; max-height: 11rem; }
+.good { white-space: nowrap; }
+.goods .good:not(:last-child) { margin-right: .8rem; }
+.good img { display: inline-block; width: 24px; height: 24px; margin-right: .3rem; vertical-align: -.3rem; }
+.jump a { margin-right: 1rem; }
+.flag::before { content: ""; display: inline-block; width: .8em; height: .95em; margin-right: .5em; vertical-align: -.1em; background: var(--flag); clip-path: polygon(0 0, 100% 0, 100% 65%, 50% 100%, 0 65%); }
+
+.scroll { overflow-x: auto; margin-top: 1rem; }
+table { border-collapse: collapse; font-size: 1.08rem; line-height: 1.35; }
+th, td { text-align: left; vertical-align: top; padding: .45rem 1.1rem .45rem 0; border-bottom: 1px solid rgb(53 37 26 / .28); }
+thead th { color: var(--faint); font-weight: 400; vertical-align: bottom; }
+th small { display: block; font-weight: 400; color: var(--faint); }
+
+.find { margin-top: 1.4rem; }
+.find label { display: block; font-weight: 700; }
+.find input { width: min(26rem, 100%); margin-top: .3rem; font: inherit; color: var(--ink); background: #f3e8ca; border: 2px solid var(--wood); padding: .45rem .7rem; }
+.find input::placeholder { color: var(--faint); opacity: 1; }
+.find p { min-height: 1.5em; margin: .3rem 0 0; color: var(--faint); }
+.wiki .all { list-style: none; padding: 0; margin: .4rem 0 0; columns: 15rem; column-gap: 1.6rem; }
+.wiki .all li { margin: 0; padding: .15rem 0; break-inside: avoid; }
+.all span { color: var(--faint); font-size: 1rem; }
+
+@media (max-width: 60rem) {
+  .wiki { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+  .wiki header { position: static; }
+  .wiki nav { display: flex; flex-wrap: wrap; gap: .1rem .2rem; margin-top: .5rem; }
+  .wiki nav a { border-left: 0; border-bottom: 3px solid transparent; padding: .35rem .5rem; }
+}
+@media (max-width: 34rem) {
+  .entry { grid-template-columns: minmax(0, 1fr); }
+  .entry .pic img { margin: 0 0 .5rem; }
+  .pic .folk-pic { max-height: 8rem; }
+  .entry dl { grid-template-columns: 6.5rem minmax(0, 1fr); gap: .3rem .8rem; }
+  .wiki .all { columns: 1; }
+}

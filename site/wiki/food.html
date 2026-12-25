@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Їжа й поля — вікі Medieval Settlement</title>
+<meta name="description" content="Більшість сіл гине не від мечів, а від того, що навесні забули порахувати зерно.">
+<meta name="theme-color" content="#2b1c12">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<!-- Made by tools/Settlement.Pictures from data/defs: change the texts there, not here. -->
+<a class="skip" href="#content">До змісту</a>
+<div class="wiki">
+  <header>
+    <a class="home" href="../index.html">Medieval Settlement</a>
+    <nav aria-label="Сторінки вікі">
+      <a href="index.html">Вікі</a>
+      <a href="first-year.html">Перший рік</a>
+      <a href="food.html" aria-current="page">Їжа й поля</a>
+      <a href="people.html">Люди</a>
+      <a href="buildings.html">Будівлі</a>
+      <a href="goods.html">Товари й ремесла</a>
+      <a href="weather.html">Пори року й погода</a>
+      <a href="threats.html">Напасті й військо</a>
+      <a href="neighbours.html">Сусіди</a>
+    </nav>
+  </header>
+  <main class="sheet" id="content">
+<h1>Їжа й поля</h1>
+<p class="lead">Більшість сіл гине не від мечів, а від того, що навесні забули порахувати зерно.</p>
+<h2>Скільки їдять</h2>
+<p>Одній людині на день вистачить чогось одного: <span class="good"><img src="../img/goods/berries.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#berries">Ягоди</a> 2</span> або <span class="good"><img src="../img/goods/dried_berries.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#dried_berries">Сушені ягоди</a> 1,67</span> або <span class="good"><img src="../img/goods/bread.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#bread">Хліб</a> 1</span>. Зерно й борошно сирими не їдять.</p>
+<p>З повного поля пшениці виходить 86,4 зерна, а з нього 172,8 хліба. Але повний урожай — рідкість: погода, пізній посів і виснажена земля забирають своє. Рахуйте, що <strong>одне поле годує 2 людини на рік</strong>. Гра рахує так само обережно.</p>
+
+<h2>Голод</h2>
+<p>Голодні працюють на 70 % звичайної швидкості й слабнуть на 20 % здоров'я за день. Тобто від першого голодного дня до смерті десь 5 днів, у кожного по-своєму. Без води все стається швидше: здоров'я падає на 50 % за день.</p>
+<p>Якщо голод уже почався, посіяне не врятує. Ставте збирачів ягід, купуйте зерно в каравану, просіть допомоги в союзника.</p>
+
+<h2 id="crops">Що сіють</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Культури"><table><thead><tr><th scope="col"></th><th scope="col">Росте</th><th scope="col">З повного поля</th><th scope="col">Насіння на поле</th><th scope="col">Виснажує землю</th><th scope="col">Сіють</th></tr></thead><tbody>
+<tr><th scope="row">Пшениця</th><td>від 10 днів</td><td><span class="good"><img src="../img/goods/grain.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#grain">Зерно</a> 86,4</span></td><td>5</td><td>на 15 %</td><td>весна, літо</td></tr>
+<tr><th scope="row">Льон</th><td>від 8 днів</td><td><span class="good"><img src="../img/goods/flax.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#flax">Льон</a> 43,2</span></td><td>не треба</td><td>на 10 %</td><td>весна, літо</td></tr>
+</tbody></table></div>
+
+<p>Насіння беруть із того самого зерна, що й на хліб. Мірошник залишає його сам, доки ви не натиснете «З'їсти насіння». Без насіння поле вродить лише 40 % звичайного.</p>
+
+<h2>Земля втомлюється</h2>
+<p>Кожні жнива забирають у землі силу. Якщо сіяти по черзі різне, то вдвічі менше. Поле без посіву відпочиває, а з кнопкою «Під пар» відновлюється в 2 рази швидше. Гірше за 40 % земля не стає ніколи.</p>
+<p>Родючість залежить і від місця: рівнина — 100 %, пагорби — 35 %, пісок — 30 %. Волога земля після дощу родить краще.</p>
+
+<h2 id="spoil">Що псується</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Псування"><table><thead><tr><th scope="col"></th><th scope="col">За день на складі</th><th scope="col">За день у льоху</th></tr></thead><tbody>
+<tr><th scope="row"><a href="goods.html#berries">Ягоди</a></th><td>6 %</td><td>2,1 %</td></tr>
+<tr><th scope="row"><a href="goods.html#bread">Хліб</a></th><td>2,5 %</td><td>0,9 %</td></tr>
+<tr><th scope="row"><a href="goods.html#flour">Борошно</a></th><td>1 %</td><td>0,4 %</td></tr>
+<tr><th scope="row"><a href="goods.html#grain">Зерно</a></th><td>0,3 %</td><td>0,1 %</td></tr>
+<tr><th scope="row"><a href="goods.html#dried_berries">Сушені ягоди</a></th><td>0,2 %</td><td>0,1 %</td></tr>
+</tbody></table></div>
+
+<p>Так навесні. Інакше влітку +40 %, восени −20 %, взимку −70 %. Тому зерно зберігайте зерном, а печіть потроху; ягоди, яких забагато, <a href="buildings.html#drying_shed">сушіть</a>.</p>
+  </main>
+</div>
+</body>
+</html>

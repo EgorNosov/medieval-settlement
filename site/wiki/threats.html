@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Напасті й військо — вікі Medieval Settlement</title>
+<meta name="description" content="Гра попереджає про ворога, щойно його помітять. Далі все залежить від того, що ви збудували раніше.">
+<meta name="theme-color" content="#2b1c12">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<!-- Made by tools/Settlement.Pictures from data/defs: change the texts there, not here. -->
+<a class="skip" href="#content">До змісту</a>
+<div class="wiki">
+  <header>
+    <a class="home" href="../index.html">Medieval Settlement</a>
+    <nav aria-label="Сторінки вікі">
+      <a href="index.html">Вікі</a>
+      <a href="first-year.html">Перший рік</a>
+      <a href="food.html">Їжа й поля</a>
+      <a href="people.html">Люди</a>
+      <a href="buildings.html">Будівлі</a>
+      <a href="goods.html">Товари й ремесла</a>
+      <a href="weather.html">Пори року й погода</a>
+      <a href="threats.html" aria-current="page">Напасті й військо</a>
+      <a href="neighbours.html">Сусіди</a>
+    </nav>
+  </header>
+  <main class="sheet" id="content">
+<h1>Напасті й військо</h1>
+<p class="lead">Гра попереджає про ворога, щойно його помітять. Далі все залежить від того, що ви збудували раніше.</p>
+<h2 id="enemies">Хто приходить</h2>
+<article class="entry" id="bandit">
+<div class="pic"><img src="../img/people/enemy_bandit.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Бандит</h3>
+<p>Йде до складу, набиває мішок і тікає. Перший у ватазі — отаман, його видно за плащем. Поранений бандит кидається навтьоки.</p><dl><dt>Коли</dt><dd>з 14-го дня; у селі від 10 людей; весна, літо, осінь</dd><dt>Скільки</dt><dd>3 і ще по одному на кожні 8 людей</dd><dt>Здоров'я</dt><dd>70</dd><dt>Удар</dt><dd>9</dd><dt>Захист</dt><dd>2</dd><dt>Швидкість</dt><dd>як у людини</dd><dt>Забирає</dt><dd>до 15 одиниць</dd></dl>
+</div>
+</article>
+<article class="entry" id="warrior">
+<div class="pic"><img src="../img/people/enemy_warrior.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Воїн</h3>
+<p>Приходить, коли ви воюєте з кимось із сусідів або не заплатили орді. Сильніший за бандита й більше виносить.</p><dl><dt>Здоров'я</dt><dd>90</dd><dt>Удар</dt><dd>11</dd><dt>Захист</dt><dd>3</dd><dt>Швидкість</dt><dd>як у людини</dd><dt>Забирає</dt><dd>до 20 одиниць</dd></dl>
+</div>
+</article>
+<article class="entry" id="wolf">
+<div class="pic"><img src="../img/people/enemy_wolf.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Вовк</h3>
+<p>Полює на людей, що ходять поодинці. Уполювавши когось, іде геть. Гурту боїться.</p><dl><dt>Коли</dt><dd>з 10-го дня; осінь, зима</dd><dt>Скільки</dt><dd>3 і ще по одному на кожні 15 людей</dd><dt>Здоров'я</dt><dd>40</dd><dt>Удар</dt><dd>7</dd><dt>Захист</dt><dd>0</dd><dt>Швидкість</dt><dd>+40 %</dd></dl>
+</div>
+</article>
+<article class="entry" id="thief">
+<div class="pic"><img src="../img/people/enemy_thief.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Злодій</h3>
+<p>Приходить уночі й нікого не чіпає. Солдат без наказу помітить його здалеку, а суцільний мур узагалі не пустить до складу.</p><dl><dt>Здоров'я</dt><dd>20</dd><dt>Удар</dt><dd>1</dd><dt>Захист</dt><dd>0</dd><dt>Швидкість</dt><dd>−30 %</dd><dt>Забирає</dt><dd>до 10 одиниць</dd></dl>
+</div>
+</article>
+<article class="entry" id="troll">
+<div class="pic"><img src="../img/people/enemy_troll.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Троль</h3>
+<p>Трощить будівлі. Самотужки з ним не впорається ніхто; вежа з лучниками й загін разом — так. Довго не лишається.</p><dl><dt>Коли</dt><dd>з 30-го дня; у селі від 20 людей</dd><dt>Скільки</dt><dd>1</dd><dt>Здоров'я</dt><dd>400</dd><dt>Удар</dt><dd>25</dd><dt>Захист</dt><dd>6</dd><dt>Швидкість</dt><dd>−30 %</dd></dl>
+</div>
+</article>
+
+
+<h2 id="events">Інші біди й радощі</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Події"><table><thead><tr><th scope="col"></th><th scope="col">Коли</th></tr></thead><tbody>
+<tr><th scope="row">Переселенці</th><td>з 6-го дня</td></tr>
+<tr><th scope="row">Пошесть</th><td>з 8-го дня; у селі від 6 людей; осінь, зима, весна</td></tr>
+<tr><th scope="row">Блискавка</th><td>з 4-го дня; погода: гроза</td></tr>
+<tr><th scope="row">Градобій</th><td>з 4-го дня; весна, літо; погода: гроза, буря, дощ</td></tr>
+</tbody></table></div>
+
+<p>Після кожної події є щонайменше 2 дні спокою. Напади сусідів і крадіжки йдуть своїм ладом.</p>
+
+<h2 id="defence">Як не втратити людей</h2>
+<ul>
+<li><a href="buildings.html#belfry">Дзвіниця</a> посеред села. Поки люди помітять ворога самі, він уже за 25 м від них.</li>
+<li><a href="buildings.html#watchtower">Сторожова вежа</a> біля складу, бо туди йдуть грабіжники. Порожня лише заспокоює хати, стріляють солдати на ній.</li>
+<li>Списи на складі. «До зброї!» перетворює здорових мешканців на ополчення, «Відбій» повертає їх до роботи.</li>
+<li>Мур із воротами навколо складу зупиняє злодія. Але незамкнене коло не зупинить нікого.</li>
+<li>Зі зграєю вовків упораються 3 людини гуртом. Не відправляйте одного збирача на край лісу.</li>
+</ul>
+
+
+<h2 id="soldiers">Ваші солдати</h2>
+<article class="entry" id="militia">
+<div class="pic"><img src="../img/people/unit_militia.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Ополченець</h3>
+<p>Найдешевший солдат: приходить у тому, що має.</p><dl><dt>Озброєння</dt><dd>не треба</dd><dt>Звідки</dt><dd><a href="buildings.html#barracks">Казарма</a></dd><dt>Здоров'я</dt><dd>60</dd><dt>Удар</dt><dd>6</dd><dt>Захист</dt><dd>1</dd></dl>
+</div>
+</article>
+<article class="entry" id="infantry">
+<div class="pic"><img src="../img/people/unit_infantry.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Піхотинець</h3>
+<p>Основа загону. Тримає удар і б'є сильніше за бандита.</p><dl><dt>Озброєння</dt><dd><span class="goods"><span class="good"><img src="../img/goods/weapons.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#weapons">Зброя</a> 1</span></span></dd><dt>Звідки</dt><dd><a href="buildings.html#barracks">Казарма</a></dd><dt>Здоров'я</dt><dd>100</dd><dt>Удар</dt><dd>12</dd><dt>Захист</dt><dd>4</dd></dl>
+</div>
+</article>
+<article class="entry" id="archer">
+<div class="pic"><img src="../img/people/unit_archer.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Лучник</h3>
+<p>Стріляє здалеку. Найкраще йому на вежі або за спинами піхоти.</p><dl><dt>Озброєння</dt><dd><span class="goods"><span class="good"><img src="../img/goods/bows.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#bows">Луки</a> 1</span></span></dd><dt>Звідки</dt><dd><a href="buildings.html#barracks">Казарма</a></dd><dt>Здоров'я</dt><dd>70</dd><dt>Удар</dt><dd>9</dd><dt>Захист</dt><dd>1</dd><dt>Дальність</dt><dd>22 м</dd></dl>
+</div>
+</article>
+<article class="entry" id="heavy_infantry">
+<div class="pic"><img src="../img/people/unit_heavy_infantry.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Важкий піхотинець</h3>
+<p>Повільний, зате вистоїть там, де інші ляжуть.</p><dl><dt>Озброєння</dt><dd><span class="goods"><span class="good"><img src="../img/goods/weapons.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#weapons">Зброя</a> 1</span> <span class="good"><img src="../img/goods/armor.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#armor">Обладунки</a> 1</span></span></dd><dt>Звідки</dt><dd><a href="buildings.html#barracks">Казарма</a></dd><dt>Технологія</dt><dd><a href="buildings.html#techs">Ремісничі цехи</a></dd><dt>Здоров'я</dt><dd>150</dd><dt>Удар</dt><dd>14</dd><dt>Захист</dt><dd>9</dd><dt>Швидкість</dt><dd>−20 %</dd></dl>
+</div>
+</article>
+<article class="entry" id="levy">
+<div class="pic"><img src="../img/people/unit_levy.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Селянин зі списом</h3>
+<p>Звичайний мешканець зі списом. Поки він на чатах, його робота стоїть.</p><dl><dt>Озброєння</dt><dd><span class="goods"><span class="good"><img src="../img/goods/spears.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#spears">Списи</a> 1</span></span></dd><dt>Звідки</dt><dd>наказ «До зброї!»</dd><dt>Здоров'я</dt><dd>50</dd><dt>Удар</dt><dd>7</dd><dt>Захист</dt><dd>1</dd></dl>
+</div>
+</article>
+<article class="entry" id="cavalry">
+<div class="pic"><img src="../img/people/unit_cavalry.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Вершник</h3>
+<p>Найшвидший у війську: наздожене грабіжника з мішком. Коня гра поки не малює.</p><dl><dt>Озброєння</dt><dd><span class="goods"><span class="good"><img src="../img/goods/weapons.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#weapons">Зброя</a> 1</span> <span class="good"><img src="../img/goods/horses.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#horses">Коні</a> 1</span></span></dd><dt>Звідки</dt><dd><a href="buildings.html#barracks">Казарма</a></dd><dt>Здоров'я</dt><dd>120</dd><dt>Удар</dt><dd>13</dd><dt>Захист</dt><dd>3</dd><dt>Швидкість</dt><dd>+80 %</dd></dl>
+</div>
+</article>
+
+<p>Шкода від удару — це удар нападника мінус захист того, кого б'ють. Тому бандитові важко пробити важкого піхотинця, а тролеві ні. Під деревами удар слабший на 25 %. Звичайний мешканець має 40 здоров'я й відбивається з силою 3.</p>
+  </main>
+</div>
+</body>
+</html>

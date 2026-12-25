@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пори року й погода — вікі Medieval Settlement</title>
+<meta name="description" content="Погода приходить фронтами й тримається днями. Надворі все видно раніше, ніж стане пізно.">
+<meta name="theme-color" content="#2b1c12">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<!-- Made by tools/Settlement.Pictures from data/defs: change the texts there, not here. -->
+<a class="skip" href="#content">До змісту</a>
+<div class="wiki">
+  <header>
+    <a class="home" href="../index.html">Medieval Settlement</a>
+    <nav aria-label="Сторінки вікі">
+      <a href="index.html">Вікі</a>
+      <a href="first-year.html">Перший рік</a>
+      <a href="food.html">Їжа й поля</a>
+      <a href="people.html">Люди</a>
+      <a href="buildings.html">Будівлі</a>
+      <a href="goods.html">Товари й ремесла</a>
+      <a href="weather.html" aria-current="page">Пори року й погода</a>
+      <a href="threats.html">Напасті й військо</a>
+      <a href="neighbours.html">Сусіди</a>
+    </nav>
+  </header>
+  <main class="sheet" id="content">
+<h1>Пори року й погода</h1>
+<p class="lead">Погода приходить фронтами й тримається днями. Надворі все видно раніше, ніж стане пізно.</p>
+<h2 id="seasons">Пори року</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Пори року"><table><thead><tr><th scope="col"></th><th scope="col">Днів</th><th scope="col">Посіви ростуть</th><th scope="col">Дров на людину за день</th><th scope="col">Їжа псується</th><th scope="col">Будівлі старіють</th></tr></thead><tbody>
+<tr><th scope="row">Весна</th><td>12</td><td>100 %</td><td>0,6</td><td>100 %</td><td>100 %</td></tr>
+<tr><th scope="row">Літо</th><td>12</td><td>120 %</td><td>0,18</td><td>140 %</td><td>90 %</td></tr>
+<tr><th scope="row">Осінь</th><td>12</td><td>60 %</td><td>0,78</td><td>80 %</td><td>110 %</td></tr>
+<tr><th scope="row">Зима</th><td>12</td><td>ні, гинуть</td><td>1,2</td><td>30 %</td><td>120 %</td></tr>
+</tbody></table></div>
+
+<p>Узимку поля гинуть, а ягоди не збирають. Що не прибрали восени, те втрачено.</p>
+
+<h2 id="weather">Погода</h2>
+<article class="entry plain" id="clear">
+<div>
+<h3>Ясно</h3>
+<p>Нічого не заважає.</p>
+<dl><dt>Шанс прийти</dt><dd>весна 42 %, літо 45 %, осінь 32 %, зима 28 %</dd></dl>
+</div>
+</article>
+<article class="entry plain" id="rain">
+<div>
+<h3>Дощ</h3>
+<p>Поля ростуть швидше, пожежі гаснуть, а ходити важче.</p>
+<dl><dt>Шанс прийти</dt><dd>весна 32 %, літо 16 %, осінь 32 %, зима 5 %</dd><dt>Посіви ростуть</dt><dd>+20 %</dd><dt>Ходьба</dt><dd>−10 %</dd><dt>Потреби</dt><dd>тепло +10 %</dd></dl>
+</div>
+</article>
+<article class="entry plain" id="heat">
+<div>
+<h3>Спека</h3>
+<p>Посіви в'януть, усі хочуть пити. Після спеки часто гримить гроза.</p>
+<dl><dt>Шанс прийти</dt><dd>весна 5 %, літо 20 %</dd><dt>Посіви ростуть</dt><dd>−40 %</dd><dt>Потреби</dt><dd>вода +60 %</dd></dl>
+</div>
+</article>
+<article class="entry plain" id="storm">
+<div>
+<h3>Буря</h3>
+<p>Валить старі будівлі й б'є посіви. Лагодьте дахи заздалегідь.</p>
+<dl><dt>Шанс прийти</dt><dd>весна 4 %, літо 6 %, осінь 12 %, зима 4 %</dd><dt>Посіви ростуть</dt><dd>−20 %</dd><dt>Посіви гинуть</dt><dd>5 % на день</dd><dt>Ходьба</dt><dd>−30 %</dd><dt>Потреби</dt><dd>тепло +20 %</dd><dt>Шкодить будівлям</dt><dd>5 % міцності на день, старим більше</dd></dl>
+</div>
+</article>
+<article class="entry plain" id="thunder">
+<div>
+<h3>Гроза</h3>
+<p>Блискавка може підпалити будівлю. Тримайте колодязь поруч із хатами.</p>
+<dl><dt>Шанс прийти</dt><dd>весна 4 %, літо 10 %, осінь 3 %</dd><dt>Посіви ростуть</dt><dd>+10 %</dd><dt>Посіви гинуть</dt><dd>2 % на день</dd><dt>Ходьба</dt><dd>−15 %</dd><dt>Потреби</dt><dd>тепло +10 %</dd></dl>
+</div>
+</article>
+<article class="entry plain" id="fog">
+<div>
+<h3>Туман</h3>
+<p>Ворога помічають куди пізніше. Розходиться зранку.</p>
+<dl><dt>Шанс прийти</dt><dd>весна 8 %, осінь 12 %, зима 4 %</dd><dt>Потреби</dt><dd>тепло +5 %</dd><dt>Видно</dt><dd>на 45 % звичайного</dd></dl>
+</div>
+</article>
+<article class="entry plain" id="snow">
+<div>
+<h3>Сніг</h3>
+<p>Засипає все довкола. Поза дорогами ходити дедалі важче.</p>
+<dl><dt>Шанс прийти</dt><dd>осінь 5 %, зима 28 %</dd><dt>Ходьба</dt><dd>−25 %</dd><dt>Потреби</dt><dd>тепло +15 %</dd><dt>Видно</dt><dd>на 80 % звичайного</dd></dl>
+</div>
+</article>
+<article class="entry plain" id="blizzard">
+<div>
+<h3>Завірюха</h3>
+<p>Найгірше, що буває взимку: іти майже неможливо, дрова тануть.</p>
+<dl><dt>Шанс прийти</dt><dd>зима 7 %</dd><dt>Ходьба</dt><dd>−45 %</dd><dt>Потреби</dt><dd>тепло +40 %</dd><dt>Видно</dt><dd>на 40 % звичайного</dd><dt>Шкодить будівлям</dt><dd>2,5 % міцності на день, старим більше</dd></dl>
+</div>
+</article>
+<article class="entry plain" id="frost">
+<div>
+<h3>Мороз</h3>
+<p>Б'є посіви, які не встигли зібрати. Озера вкриваються льодом.</p>
+<dl><dt>Шанс прийти</dt><dd>весна 10 %, осінь 10 %, зима 28 %</dd><dt>Посіви гинуть</dt><dd>10 % на день</dd><dt>Потреби</dt><dd>тепло +30 %</dd></dl>
+</div>
+</article>
+
+<p>Це за найсильнішої погоди. Легкий дощ чи слабкий мороз діють м'якше.</p>
+
+<h2 id="ground">Сніг і лід</h2>
+<p>Глибокий сніг робить шлях поза дорогою на 35 % довшим, на дорогах його протоптують. Тож прокладіть дорогу хоча б до лісу й складу. Міцний лід на озері тримає людей, тонкий вони обходять; річка не замерзає ніколи.</p>
+
+<h2 id="fire">Пожежа</h2>
+<p>Блискавка підпалює будівлю, вогонь перекидається на сусідні, найохочіше за вітром. Гасити біжать до 6 людей, якщо колодязь не далі як за 80 м. Дощ допомагає, а згорілий склад забирає з собою все, що в ньому було. Не горять лише <a href="buildings.html#well">колодязь</a>, <a href="buildings.html#stone_wall">кам'яна стіна</a>, <a href="buildings.html#cemetery">цвинтар</a>.</p>
+  </main>
+</div>
+</body>
+</html>

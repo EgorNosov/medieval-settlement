@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Товари й ремесла — вікі Medieval Settlement</title>
+<meta name="description" content="Від колоди до обладунку: звідки все береться і на що йде.">
+<meta name="theme-color" content="#2b1c12">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<!-- Made by tools/Settlement.Pictures from data/defs: change the texts there, not here. -->
+<a class="skip" href="#content">До змісту</a>
+<div class="wiki">
+  <header>
+    <a class="home" href="../index.html">Medieval Settlement</a>
+    <nav aria-label="Сторінки вікі">
+      <a href="index.html">Вікі</a>
+      <a href="first-year.html">Перший рік</a>
+      <a href="food.html">Їжа й поля</a>
+      <a href="people.html">Люди</a>
+      <a href="buildings.html">Будівлі</a>
+      <a href="goods.html" aria-current="page">Товари й ремесла</a>
+      <a href="weather.html">Пори року й погода</a>
+      <a href="threats.html">Напасті й військо</a>
+      <a href="neighbours.html">Сусіди</a>
+    </nav>
+  </header>
+  <main class="sheet" id="content">
+<h1>Товари й ремесла</h1>
+<p class="lead">Від колоди до обладунку: звідки все береться і на що йде.</p>
+<p class="jump"><a href="#group-building">Будівельні</a> <a href="#group-food">Продовольчі</a> <a href="#group-materials">Матеріали</a> <a href="#group-household">Господарські</a> <a href="#group-money">Гроші</a> <a href="#trade">Торгівля</a></p>
+<h2 id="group-building">Будівельні</h2>
+<article class="entry" id="wood">
+<div class="pic"><img src="../img/goods/wood.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Дерево</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#woodcutter">Хатина лісоруба</a></dd><dt>Навіщо</dt><dd><a href="buildings.html#woodshed">Дровітня</a>, <a href="buildings.html#smelter">Плавильня</a>, <a href="buildings.html#smithy">Кузня</a>, <a href="buildings.html#weaponsmith">Зброярня</a>, <a href="buildings.html#spearmaker">Майстерня списів</a>, <a href="buildings.html#bowyer">Лучна майстерня</a>, будівництво</dd><dt>Ціна</dt><dd>1 монета</dd></dl>
+</div>
+</article>
+<article class="entry" id="stone">
+<div class="pic"><img src="../img/goods/stone.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Камінь</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#quarry">Каменоломня</a></dd><dt>Навіщо</dt><dd>будівництво</dd><dt>Ціна</dt><dd>1,5 монети</dd></dl>
+</div>
+</article>
+<h2 id="group-food">Продовольчі</h2>
+<article class="entry" id="berries">
+<div class="pic"><img src="../img/goods/berries.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Ягоди</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#gatherer">Хатина збирача</a></dd><dt>Навіщо</dt><dd>їжа +25 %, <a href="buildings.html#drying_shed">Сушарня</a></dd><dt>Псується</dt><dd>6 % на день</dd><dt>Ціна</dt><dd>1 монета</dd></dl>
+</div>
+</article>
+<article class="entry" id="dried_berries">
+<div class="pic"><img src="../img/goods/dried_berries.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Сушені ягоди</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#drying_shed">Сушарня</a>: <span class="goods"><span class="good"><img src="../img/goods/berries.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#berries">Ягоди</a> 5</span> <span class="good"><img src="../img/goods/firewood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#firewood">Дрова</a> 1</span></span> → <span class="good"><img src="../img/goods/dried_berries.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#dried_berries">Сушені ягоди</a> 4</span></dd><dt>Навіщо</dt><dd>їжа +30 %</dd><dt>Псується</dt><dd>0,2 % на день</dd><dt>Ціна</dt><dd>2 монети</dd></dl>
+</div>
+</article>
+<article class="entry" id="grain">
+<div class="pic"><img src="../img/goods/grain.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Зерно</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#farm">Ферма</a></dd><dt>Навіщо</dt><dd><a href="buildings.html#mill">Млин</a>, <a href="buildings.html#stable">Стайня</a></dd><dt>Псується</dt><dd>0,3 % на день</dd><dt>Ціна</dt><dd>1,5 монети</dd></dl>
+</div>
+</article>
+<article class="entry" id="flour">
+<div class="pic"><img src="../img/goods/flour.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Борошно</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#mill">Млин</a>: <span class="goods"><span class="good"><img src="../img/goods/grain.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#grain">Зерно</a> 2</span></span> → <span class="good"><img src="../img/goods/flour.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#flour">Борошно</a> 2</span></dd><dt>Навіщо</dt><dd><a href="buildings.html#bakery">Пекарня</a></dd><dt>Псується</dt><dd>1 % на день</dd><dt>Ціна</dt><dd>2,5 монети</dd></dl>
+</div>
+</article>
+<article class="entry" id="bread">
+<div class="pic"><img src="../img/goods/bread.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Хліб</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#bakery">Пекарня</a>: <span class="goods"><span class="good"><img src="../img/goods/flour.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#flour">Борошно</a> 1</span></span> → <span class="good"><img src="../img/goods/bread.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#bread">Хліб</a> 2</span></dd><dt>Навіщо</dt><dd>їжа +50 %</dd><dt>Псується</dt><dd>2,5 % на день</dd><dt>Ціна</dt><dd>3 монети</dd></dl>
+</div>
+</article>
+<h2 id="group-materials">Матеріали</h2>
+<article class="entry" id="flax">
+<div class="pic"><img src="../img/goods/flax.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Льон</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#farm">Ферма</a></dd><dt>Навіщо</dt><dd><a href="buildings.html#tailor">Кравецька</a></dd><dt>Ціна</dt><dd>1,5 монети</dd></dl>
+</div>
+</article>
+<article class="entry" id="iron_ore">
+<div class="pic"><img src="../img/goods/iron_ore.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Залізна руда</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#mine">Рудня</a></dd><dt>Навіщо</dt><dd><a href="buildings.html#smelter">Плавильня</a></dd><dt>Ціна</dt><dd>2 монети</dd></dl>
+</div>
+</article>
+<article class="entry" id="iron">
+<div class="pic"><img src="../img/goods/iron.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Залізо</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#smelter">Плавильня</a>: <span class="goods"><span class="good"><img src="../img/goods/iron_ore.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron_ore">Залізна руда</a> 2</span> <span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 1</span></span> → <span class="good"><img src="../img/goods/iron.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron">Залізо</a> 1</span></dd><dt>Навіщо</dt><dd><a href="buildings.html#smithy">Кузня</a>, <a href="buildings.html#weaponsmith">Зброярня</a>, <a href="buildings.html#armorer">Обладунковий цех</a>, будівництво</dd><dt>Ціна</dt><dd>6 монет</dd></dl>
+</div>
+</article>
+<h2 id="group-household">Господарські</h2>
+<article class="entry" id="firewood">
+<div class="pic"><img src="../img/goods/firewood.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Дрова</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#woodshed">Дровітня</a>: <span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 1</span></span> → <span class="good"><img src="../img/goods/firewood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#firewood">Дрова</a> 2</span></dd><dt>Навіщо</dt><dd>тепло +50 %, <a href="buildings.html#drying_shed">Сушарня</a></dd><dt>Ціна</dt><dd>1,5 монети</dd></dl>
+</div>
+</article>
+<article class="entry" id="clothes">
+<div class="pic"><img src="../img/goods/clothes.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Одяг</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#tailor">Кравецька</a>: <span class="goods"><span class="good"><img src="../img/goods/flax.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#flax">Льон</a> 2</span></span> → <span class="good"><img src="../img/goods/clothes.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#clothes">Одяг</a> 1</span></dd><dt>Навіщо</dt><dd>одяг +100 %</dd><dt>Ціна</dt><dd>8 монет</dd></dl>
+</div>
+</article>
+<article class="entry" id="tools">
+<div class="pic"><img src="../img/goods/tools.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Інструменти</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#smithy">Кузня</a>: <span class="goods"><span class="good"><img src="../img/goods/iron.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron">Залізо</a> 1</span> <span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 1</span></span> → <span class="good"><img src="../img/goods/tools.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#tools">Інструменти</a> 1</span></dd><dt>Навіщо</dt><dd>будівництво, робота +50 %</dd><dt>Ціна</dt><dd>12 монет</dd></dl>
+</div>
+</article>
+<article class="entry" id="weapons">
+<div class="pic"><img src="../img/goods/weapons.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Зброя</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#weaponsmith">Зброярня</a>: <span class="goods"><span class="good"><img src="../img/goods/iron.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron">Залізо</a> 1</span> <span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 1</span></span> → <span class="good"><img src="../img/goods/weapons.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#weapons">Зброя</a> 1</span></dd><dt>Навіщо</dt><dd><a href="threats.html#infantry">Піхотинець</a>, <a href="threats.html#heavy_infantry">Важкий піхотинець</a>, <a href="threats.html#cavalry">Вершник</a></dd><dt>Ціна</dt><dd>10 монет</dd></dl>
+</div>
+</article>
+<article class="entry" id="bows">
+<div class="pic"><img src="../img/goods/bows.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Луки</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#bowyer">Лучна майстерня</a>: <span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 2</span></span> → <span class="good"><img src="../img/goods/bows.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#bows">Луки</a> 1</span></dd><dt>Навіщо</dt><dd><a href="threats.html#archer">Лучник</a></dd><dt>Ціна</dt><dd>6 монет</dd></dl>
+</div>
+</article>
+<article class="entry" id="armor">
+<div class="pic"><img src="../img/goods/armor.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Обладунки</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#armorer">Обладунковий цех</a>: <span class="goods"><span class="good"><img src="../img/goods/iron.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron">Залізо</a> 2</span></span> → <span class="good"><img src="../img/goods/armor.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#armor">Обладунки</a> 1</span></dd><dt>Навіщо</dt><dd><a href="threats.html#heavy_infantry">Важкий піхотинець</a></dd><dt>Ціна</dt><dd>16 монет</dd></dl>
+</div>
+</article>
+<article class="entry" id="spears">
+<div class="pic"><img src="../img/goods/spears.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Списи</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#spearmaker">Майстерня списів</a>: <span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 1</span></span> → <span class="good"><img src="../img/goods/spears.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#spears">Списи</a> 2</span></dd><dt>Навіщо</dt><dd><a href="threats.html#levy">Селянин зі списом</a></dd><dt>Ціна</dt><dd>3 монети</dd></dl>
+</div>
+</article>
+<article class="entry" id="horses">
+<div class="pic"><img src="../img/goods/horses.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Коні</h3>
+<dl><dt>Звідки</dt><dd><a href="buildings.html#stable">Стайня</a>: <span class="goods"><span class="good"><img src="../img/goods/grain.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#grain">Зерно</a> 6</span></span> → <span class="good"><img src="../img/goods/horses.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#horses">Коні</a> 1</span></dd><dt>Навіщо</dt><dd><a href="threats.html#cavalry">Вершник</a></dd><dt>Ціна</dt><dd>20 монет</dd></dl>
+</div>
+</article>
+<h2 id="group-money">Гроші</h2>
+<article class="entry" id="coins">
+<div class="pic"><img src="../img/goods/coins.png" alt="" loading="lazy" class="goods-pic"></div>
+<div>
+<h3>Монети</h3>
+<dl><dt>Звідки</dt><dd>торгівля</dd><dt>Навіщо</dt><dd>торгівля й дипломатія</dd></dl>
+</div>
+</article>
+
+<h2 id="trade">Торгівля</h2>
+<p>Каравани приходять до <a href="buildings.html#trading_post">торгового пункту</a>, пори: весна, літо, осінь. Зазвичай раз на 4 дні. Узимку дороги порожні, тож закупіться восени.</p>
+<p>Продаєте ви за ціною з цієї сторінки, купуєте на 50 % дорожче. Кожна продана одиниця збиває ціну на 2 %, кожна куплена піднімає; за кілька днів ціни повертаються. За один раз караван забере до 60 одиниць. Договір із сусідом зменшує націнку й приводить його купців частіше.</p>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Будівлі — вікі Medieval Settlement</title>
+<meta name="description" content="Матеріали носять зі складу, будують люди. Що далі від складу, то довше.">
+<meta name="theme-color" content="#2b1c12">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<!-- Made by tools/Settlement.Pictures from data/defs: change the texts there, not here. -->
+<a class="skip" href="#content">До змісту</a>
+<div class="wiki">
+  <header>
+    <a class="home" href="../index.html">Medieval Settlement</a>
+    <nav aria-label="Сторінки вікі">
+      <a href="index.html">Вікі</a>
+      <a href="first-year.html">Перший рік</a>
+      <a href="food.html">Їжа й поля</a>
+      <a href="people.html">Люди</a>
+      <a href="buildings.html" aria-current="page">Будівлі</a>
+      <a href="goods.html">Товари й ремесла</a>
+      <a href="weather.html">Пори року й погода</a>
+      <a href="threats.html">Напасті й військо</a>
+      <a href="neighbours.html">Сусіди</a>
+    </nav>
+  </header>
+  <main class="sheet" id="content">
+<h1>Будівлі</h1>
+<p class="lead">Матеріали носять зі складу, будують люди. Що далі від складу, то довше.</p>
+<p class="jump"><a href="#group-residential">Житлові</a> <a href="#group-utility">Господарські</a> <a href="#group-production">Виробничі</a> <a href="#group-agricultural">Сільські</a> <a href="#group-storage">Складські</a> <a href="#group-trade">Торговельні</a> <a href="#group-public">Громадські</a> <a href="#group-military">Військові</a> <a href="#group-defensive">Оборонні</a> <a href="#combos">Сусідство</a> <a href="#wear">Старіння</a> <a href="#techs">Технології</a></p>
+<h2 id="group-residential">Житлові</h2>
+<article class="entry" id="house">
+<div class="pic"><img src="../img/house.png" alt="" loading="lazy"></div>
+<div>
+<h3>Хата</h3>
+<p>Тут живуть, гріються біля вогню й відпочивають. Немає вільних ліжок — не прийде жоден новачок.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 20</span></span></dd><dt>Розмір</dt><dd>6 × 5 м</dd><dt>Ліжок</dt><dd>4</dd><dt>Покращення</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 10</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 20</span></span> → ліжок 8; технологія <a href="buildings.html#techs">Мурування</a></dd><dt>Добре поруч</dt><dd><a href="buildings.html#well">Колодязь</a>, <a href="buildings.html#healer">Хата травниці</a></dd></dl>
+</div>
+</article>
+<h2 id="group-utility">Господарські</h2>
+<article class="entry" id="school">
+<div class="pic"><img src="../img/school.png" alt="" loading="lazy"></div>
+<div>
+<h3>Школа</h3>
+<p>Дає очки досліджень для технологій.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 30</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 20</span></span></dd><dt>Розмір</dt><dd>7 × 6 м</dd><dt>Робітників</dt><dd>2</dd></dl>
+</div>
+</article>
+<h2 id="group-production">Виробничі</h2>
+<article class="entry" id="woodcutter">
+<div class="pic"><img src="../img/woodcutter.png" alt="" loading="lazy"></div>
+<div>
+<h3>Хатина лісоруба</h3>
+<p>Рубає ліс довкола. Може й садити: увімкніть «Садити ліс» або позначте гай, і дерево не скінчиться.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 15</span></span></dd><dt>Розмір</dt><dd>6 × 6 м</dd><dt>Робітників</dt><dd>2</dd><dt>Добуває</dt><dd><a href="goods.html#wood">Дерево</a> у межах 30 м</dd><dt>Добре поруч</dt><dd><a href="buildings.html#woodshed">Дровітня</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="quarry">
+<div class="pic"><img src="../img/quarry.png" alt="" loading="lazy"></div>
+<div>
+<h3>Каменоломня</h3>
+<p>Ламає камінь на пагорбах поблизу. Поклади скінченні.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 20</span></span></dd><dt>Розмір</dt><dd>7 × 6 м</dd><dt>Робітників</dt><dd>2</dd><dt>Добуває</dt><dd><a href="goods.html#stone">Камінь</a> у межах 30 м</dd><dt>Добре поруч</dt><dd><a href="buildings.html#storehouse">Склад</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="mine">
+<div class="pic"><img src="../img/mine.png" alt="" loading="lazy"></div>
+<div>
+<h3>Рудня</h3>
+<p>Добуває залізну руду. Без інструментів сюди не йдуть.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 25</span></span></dd><dt>Розмір</dt><dd>6 × 6 м</dd><dt>Робітників</dt><dd>2</dd><dt>Потрібні</dt><dd><a href="goods.html#tools">Інструменти</a></dd><dt>Добуває</dt><dd><a href="goods.html#iron_ore">Залізна руда</a> у межах 40 м</dd><dt>Добре поруч</dt><dd><a href="buildings.html#smelter">Плавильня</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="woodshed">
+<div class="pic"><img src="../img/woodshed.png" alt="" loading="lazy"></div>
+<div>
+<h3>Дровітня</h3>
+<p>Коле дерево на дрова. Без дров узимку люди мерзнуть у власних хатах.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 15</span></span></dd><dt>Розмір</dt><dd>5 × 4 м</dd><dt>Робітників</dt><dd>2</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 1</span></span> → <span class="goods"><span class="good"><img src="../img/goods/firewood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#firewood">Дрова</a> 2</span></span></dd><dt>Добре поруч</dt><dd><a href="buildings.html#woodcutter">Хатина лісоруба</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="mill">
+<div class="pic"><img src="../img/mill.png" alt="" loading="lazy"></div>
+<div>
+<h3>Млин</h3>
+<p>Меле зерно на борошно. Зерно на весняний посів мірошник лишає сам.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 25</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 10</span></span></dd><dt>Розмір</dt><dd>6 × 6 м</dd><dt>Робітників</dt><dd>2</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/grain.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#grain">Зерно</a> 2</span></span> → <span class="goods"><span class="good"><img src="../img/goods/flour.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#flour">Борошно</a> 2</span></span></dd><dt>Покращення</dt><dd><span class="goods"><span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 20</span> <span class="good"><img src="../img/goods/iron.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron">Залізо</a> 5</span></span> → робота +50 %; технологія <a href="buildings.html#techs">Ремісничі цехи</a></dd><dt>Добре поруч</dt><dd><a href="buildings.html#farm">Ферма</a>, <a href="buildings.html#bakery">Пекарня</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="bakery">
+<div class="pic"><img src="../img/bakery.png" alt="" loading="lazy"></div>
+<div>
+<h3>Пекарня</h3>
+<p>Пече хліб, найситнішу їжу. Скільки напекти, рахує сама, щоб хліб не черствів на полицях.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 20</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 15</span></span></dd><dt>Розмір</dt><dd>6 × 5 м</dd><dt>Робітників</dt><dd>2</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/flour.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#flour">Борошно</a> 1</span></span> → <span class="goods"><span class="good"><img src="../img/goods/bread.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#bread">Хліб</a> 2</span></span></dd><dt>Покращення</dt><dd><span class="goods"><span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 20</span> <span class="good"><img src="../img/goods/iron.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron">Залізо</a> 5</span></span> → робота +50 %; технологія <a href="buildings.html#techs">Ремісничі цехи</a></dd><dt>Добре поруч</dt><dd><a href="buildings.html#mill">Млин</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="tailor">
+<div class="pic"><img src="../img/tailor.png" alt="" loading="lazy"></div>
+<div>
+<h3>Кравецька</h3>
+<p>Шиє одяг із льону.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 20</span></span></dd><dt>Розмір</dt><dd>5 × 5 м</dd><dt>Робітників</dt><dd>1</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/flax.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#flax">Льон</a> 2</span></span> → <span class="goods"><span class="good"><img src="../img/goods/clothes.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#clothes">Одяг</a> 1</span></span></dd></dl>
+</div>
+</article>
+<article class="entry" id="smelter">
+<div class="pic"><img src="../img/smelter.png" alt="" loading="lazy"></div>
+<div>
+<h3>Плавильня</h3>
+<p>Виплавляє залізо з руди. На жар іде дерево.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 10</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 30</span></span></dd><dt>Розмір</dt><dd>6 × 6 м</dd><dt>Робітників</dt><dd>1</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/iron_ore.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron_ore">Залізна руда</a> 2</span> <span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 1</span></span> → <span class="goods"><span class="good"><img src="../img/goods/iron.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron">Залізо</a> 1</span></span></dd><dt>Добре поруч</dt><dd><a href="buildings.html#mine">Рудня</a>, <a href="buildings.html#smithy">Кузня</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="smithy">
+<div class="pic"><img src="../img/smithy.png" alt="" loading="lazy"></div>
+<div>
+<h3>Кузня</h3>
+<p>Кує інструменти, з якими всі працюють швидше. Самому ковалю теж потрібен інструмент.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 15</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 20</span></span></dd><dt>Розмір</dt><dd>6 × 5 м</dd><dt>Робітників</dt><dd>1</dd><dt>Потрібні</dt><dd><a href="goods.html#tools">Інструменти</a></dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/iron.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron">Залізо</a> 1</span> <span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 1</span></span> → <span class="goods"><span class="good"><img src="../img/goods/tools.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#tools">Інструменти</a> 1</span></span></dd><dt>Добре поруч</dt><dd><a href="buildings.html#smelter">Плавильня</a>, <a href="buildings.html#weaponsmith">Зброярня</a></dd></dl>
+</div>
+</article>
+<h2 id="group-agricultural">Сільські</h2>
+<article class="entry" id="farm">
+<div class="pic"><img src="../img/farm.png" alt="" loading="lazy"></div>
+<div>
+<h3>Ферма</h3>
+<p>Сіє й збирає поля навколо себе. Скільки сіяти, рахує сама за тим, чи вистачить їжі до наступного врожаю.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 25</span></span></dd><dt>Розмір</dt><dd>10 × 8 м</dd><dt>Робітників</dt><dd>3</dd><dt>Поля</dt><dd>у межах 40 м</dd><dt>Покращення</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 20</span> <span class="good"><img src="../img/goods/tools.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#tools">Інструменти</a> 4</span></span> → робітників 5, робота +25 %; технологія <a href="buildings.html#techs">Сівозміна</a></dd><dt>Добре поруч</dt><dd><a href="buildings.html#field">Поле</a>, <a href="buildings.html#mill">Млин</a>, <a href="buildings.html#stable">Стайня</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="field">
+<div class="pic"><img src="../img/field.png" alt="" loading="lazy"></div>
+<div>
+<h3>Поле</h3>
+<p>Росте пшениця або льон. Перед тим як ставити, гляньте на родючість землі: вона різна.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 4</span></span></dd><dt>Розмір</dt><dd>12 × 12 м</dd><dt>Добре поруч</dt><dd><a href="buildings.html#farm">Ферма</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="drying_shed">
+<div class="pic"><img src="../img/drying_shed.png" alt="" loading="lazy"></div>
+<div>
+<h3>Сушарня</h3>
+<p>Сушить ягоди на зиму: свіжі псуються швидко, а сушені майже ні.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 18</span></span></dd><dt>Розмір</dt><dd>5 × 4 м</dd><dt>Робітників</dt><dd>1</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/berries.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#berries">Ягоди</a> 5</span> <span class="good"><img src="../img/goods/firewood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#firewood">Дрова</a> 1</span></span> → <span class="goods"><span class="good"><img src="../img/goods/dried_berries.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#dried_berries">Сушені ягоди</a> 4</span></span></dd></dl>
+</div>
+</article>
+<article class="entry" id="gatherer">
+<div class="pic"><img src="../img/gatherer.png" alt="" loading="lazy"></div>
+<div>
+<h3>Хатина збирача</h3>
+<p>Збирає ягоди. Рятує в перший рік, поки поля ще не дали врожаю. Узимку стоїть без діла.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 12</span></span></dd><dt>Розмір</dt><dd>5 × 5 м</dd><dt>Робітників</dt><dd>2</dd><dt>Добуває</dt><dd><a href="goods.html#berries">Ягоди</a> у межах 35 м</dd></dl>
+</div>
+</article>
+<h2 id="group-storage">Складські</h2>
+<article class="entry" id="storehouse">
+<div class="pic"><img src="../img/storehouse.png" alt="" loading="lazy"></div>
+<div>
+<h3>Склад</h3>
+<p>Серце села: звідси беруть усе й сюди все несуть. Коли він повний, урожай лишається просто неба.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 30</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 10</span></span></dd><dt>Розмір</dt><dd>10 × 7 м</dd><dt>Вміщує</dt><dd>400</dd><dt>Покращення</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 20</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 40</span></span> → місць 750; технологія <a href="buildings.html#techs">Мурування</a></dd><dt>Добре поруч</dt><dd><a href="buildings.html#quarry">Каменоломня</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="cellar">
+<div class="pic"><img src="../img/cellar.png" alt="" loading="lazy"></div>
+<div>
+<h3>Льох</h3>
+<p>Прохолодний сховок лише для їжі. Те, що швидко псується, люди несуть сюди в першу чергу.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 10</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 20</span></span></dd><dt>Розмір</dt><dd>6 × 5 м</dd><dt>Вміщує</dt><dd>150, лише їжу</dd><dt>Їжа псується</dt><dd>−65 %</dd></dl>
+</div>
+</article>
+<h2 id="group-trade">Торговельні</h2>
+<article class="entry" id="trading_post">
+<div class="pic"><img src="../img/trading_post.png" alt="" loading="lazy"></div>
+<div>
+<h3>Торговий пункт</h3>
+<p>Місце, куди приходять каравани. Ви лише вказуєте, що продавати й чого докупити.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 40</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 20</span></span></dd><dt>Технологія</dt><dd><a href="buildings.html#techs">Торгівля</a></dd><dt>Розмір</dt><dd>9 × 7 м</dd></dl>
+</div>
+</article>
+<h2 id="group-public">Громадські</h2>
+<article class="entry" id="well">
+<div class="pic"><img src="../img/well.png" alt="" loading="lazy"></div>
+<div>
+<h3>Колодязь</h3>
+<p>Вода потрібна щодня, а в пожежу з колодязя носять відра. Стоїть далеко — люди весь день ходять по воду.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 15</span></span></dd><dt>Розмір</dt><dd>3 × 3 м</dd><dt>Горить</dt><dd>ні</dd><dt>Добре поруч</dt><dd><a href="buildings.html#house">Хата</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="tavern">
+<div class="pic"><img src="../img/tavern.png" alt="" loading="lazy"></div>
+<div>
+<h3>Таверна</h3>
+<p>Тут відпочивають після роботи. Веселі люди працюють швидше.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 35</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 10</span></span></dd><dt>Розмір</dt><dd>8 × 6 м</dd></dl>
+</div>
+</article>
+<article class="entry" id="healer">
+<div class="pic"><img src="../img/healer.png" alt="" loading="lazy"></div>
+<div>
+<h3>Хата травниці</h3>
+<p>Травниця перев'язує рани й лікує хворих. Без неї рана може загноїтися.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 25</span></span></dd><dt>Розмір</dt><dd>6 × 5 м</dd><dt>Робітників</dt><dd>1</dd><dt>Добре поруч</dt><dd><a href="buildings.html#house">Хата</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="cemetery">
+<div class="pic"><img src="../img/cemetery.png" alt="" loading="lazy"></div>
+<div>
+<h3>Цвинтар</h3>
+<p>Тут ховають загиблих. Поки тіло лежить непоховане, сумує все село.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 10</span></span></dd><dt>Розмір</dt><dd>12 × 10 м</dd><dt>Могил</dt><dd>20</dd><dt>Горить</dt><dd>ні</dd></dl>
+</div>
+</article>
+<h2 id="group-military">Військові</h2>
+<article class="entry" id="barracks">
+<div class="pic"><img src="../img/barracks.png" alt="" loading="lazy"></div>
+<div>
+<h3>Казарма</h3>
+<p>Тут мешканці стають солдатами. Спорядження беруть зі складу.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 40</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 20</span></span></dd><dt>Розмір</dt><dd>10 × 8 м</dd><dt>Міцність</dt><dd>300</dd></dl>
+</div>
+</article>
+<article class="entry" id="weaponsmith">
+<div class="pic"><img src="../img/weaponsmith.png" alt="" loading="lazy"></div>
+<div>
+<h3>Зброярня</h3>
+<p>Кує зброю для піхоти й вершників.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 25</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 15</span></span></dd><dt>Розмір</dt><dd>6 × 5 м</dd><dt>Робітників</dt><dd>2</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/iron.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron">Залізо</a> 1</span> <span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 1</span></span> → <span class="goods"><span class="good"><img src="../img/goods/weapons.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#weapons">Зброя</a> 1</span></span></dd><dt>Добре поруч</dt><dd><a href="buildings.html#smithy">Кузня</a></dd></dl>
+</div>
+</article>
+<article class="entry" id="bowyer">
+<div class="pic"><img src="../img/bowyer.png" alt="" loading="lazy"></div>
+<div>
+<h3>Лучна майстерня</h3>
+<p>Робить луки для лучників.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 25</span></span></dd><dt>Розмір</dt><dd>6 × 5 м</dd><dt>Робітників</dt><dd>2</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 2</span></span> → <span class="goods"><span class="good"><img src="../img/goods/bows.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#bows">Луки</a> 1</span></span></dd></dl>
+</div>
+</article>
+<article class="entry" id="armorer">
+<div class="pic"><img src="../img/armorer.png" alt="" loading="lazy"></div>
+<div>
+<h3>Обладунковий цех</h3>
+<p>Кує обладунки для важкої піхоти.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 20</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 25</span></span></dd><dt>Технологія</dt><dd><a href="buildings.html#techs">Ремісничі цехи</a></dd><dt>Розмір</dt><dd>6 × 5 м</dd><dt>Робітників</dt><dd>2</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/iron.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#iron">Залізо</a> 2</span></span> → <span class="goods"><span class="good"><img src="../img/goods/armor.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#armor">Обладунки</a> 1</span></span></dd></dl>
+</div>
+</article>
+<article class="entry" id="spearmaker">
+<div class="pic"><img src="../img/spearmaker.png" alt="" loading="lazy"></div>
+<div>
+<h3>Майстерня списів</h3>
+<p>Робить дешеві списи: ними озброюють усе село за наказом «До зброї!» і послів у дорогу.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 15</span></span></dd><dt>Розмір</dt><dd>5 × 4 м</dd><dt>Робітників</dt><dd>1</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 1</span></span> → <span class="goods"><span class="good"><img src="../img/goods/spears.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#spears">Списи</a> 2</span></span></dd></dl>
+</div>
+</article>
+<article class="entry" id="stable">
+<div class="pic"><img src="../img/stable.png" alt="" loading="lazy"></div>
+<div>
+<h3>Стайня</h3>
+<p>Вирощує коней на зерні. Потрібні вершникам.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 30</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 10</span></span></dd><dt>Розмір</dt><dd>8 × 6 м</dd><dt>Робітників</dt><dd>1</dd><dt>Робить</dt><dd><span class="goods"><span class="good"><img src="../img/goods/grain.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#grain">Зерно</a> 6</span></span> → <span class="goods"><span class="good"><img src="../img/goods/horses.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#horses">Коні</a> 1</span></span></dd><dt>Добре поруч</dt><dd><a href="buildings.html#farm">Ферма</a></dd></dl>
+</div>
+</article>
+<h2 id="group-defensive">Оборонні</h2>
+<article class="entry" id="watchtower">
+<div class="pic"><img src="../img/watchtower.png" alt="" loading="lazy"></div>
+<div>
+<h3>Сторожова вежа</h3>
+<p>Хати поблизу почуваються безпечно. Поставте туди солдатів, і вони стрілятимуть у ворогів згори.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 20</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 20</span></span></dd><dt>Розмір</dt><dd>4 × 4 м</dd><dt>Заспокоює</dt><dd>хати в межах 45 м</dd><dt>Солдатів на вежі</dt><dd>3, стріляють на 30 м</dd><dt>Міцність</dt><dd>300</dd></dl>
+</div>
+</article>
+<article class="entry" id="belfry">
+<div class="pic"><img src="../img/belfry.png" alt="" loading="lazy"></div>
+<div>
+<h3>Дзвіниця</h3>
+<p>Б'є на сполох, щойно ворог поблизу, і всі, хто чує, біжать додому.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 15</span> <span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 5</span></span></dd><dt>Розмір</dt><dd>3 × 3 м</dd><dt>Чує ворога</dt><dd>за 80 м, скликає людей у межах 70 м</dd></dl>
+</div>
+</article>
+<article class="entry" id="palisade">
+<div class="pic"><img src="../img/palisade.png" alt="" loading="lazy"></div>
+<div>
+<h3>Частокіл</h3>
+<p>Дешева огорожа. Ворог мусить обходити її або ламати.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 2</span></span></dd><dt>Розмір</dt><dd>2 × 2 м</dd><dt>Міцність</dt><dd>150</dd></dl>
+</div>
+</article>
+<article class="entry" id="stone_wall">
+<div class="pic"><img src="../img/stone_wall.png" alt="" loading="lazy"></div>
+<div>
+<h3>Кам'яна стіна</h3>
+<p>Міцна стіна, яка до того ж не горить.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/stone.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#stone">Камінь</a> 3</span></span></dd><dt>Технологія</dt><dd><a href="buildings.html#techs">Мурування</a></dd><dt>Розмір</dt><dd>2 × 2 м</dd><dt>Міцність</dt><dd>500</dd><dt>Горить</dt><dd>ні</dd></dl>
+</div>
+</article>
+<article class="entry" id="gate">
+<div class="pic"><img src="../img/gate.png" alt="" loading="lazy"></div>
+<div>
+<h3>Ворота</h3>
+<p>Свої проходять, чужі ні. Без воріт мур замкне й вас.</p><dl><dt>Коштує</dt><dd><span class="goods"><span class="good"><img src="../img/goods/wood.png" alt="" width="24" height="24" loading="lazy"><a href="goods.html#wood">Дерево</a> 6</span></span></dd><dt>Розмір</dt><dd>2 × 2 м</dd><dt>Міцність</dt><dd>250</dd></dl>
+</div>
+</article>
+
+<h2 id="combos">Хто з ким дружить</h2>
+<p>Деякі будівлі працюють краще поруч. Відстань міряють між стінами, а пошкоджена чи недобудована не рахується.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Сусідство будівель"><table><thead><tr><th scope="col"></th><th scope="col">Хто</th><th scope="col">Не далі</th><th scope="col">Що дає</th></tr></thead><tbody>
+<tr><th scope="row">Лісовий двір</th><td><a href="buildings.html#woodcutter">Хатина лісоруба</a> і <a href="buildings.html#woodshed">Дровітня</a></td><td>6 м</td><td>Дровітня: робота +10 %; Хатина лісоруба: +1 за ходку</td></tr>
+<tr><th scope="row">Хутір</th><td><a href="buildings.html#farm">Ферма</a> і <a href="buildings.html#field">Поле</a></td><td>4 м</td><td>Ферма: робота +8 %</td></tr>
+<tr><th scope="row">Хлібний шлях</th><td><a href="buildings.html#farm">Ферма</a> і <a href="buildings.html#mill">Млин</a></td><td>8 м</td><td>Млин: робота +10 %</td></tr>
+<tr><th scope="row">Пекарський ряд</th><td><a href="buildings.html#mill">Млин</a> і <a href="buildings.html#bakery">Пекарня</a></td><td>6 м</td><td>Пекарня: робота +10 %</td></tr>
+<tr><th scope="row">Кам'яний двір</th><td><a href="buildings.html#quarry">Каменоломня</a> і <a href="buildings.html#storehouse">Склад</a></td><td>8 м</td><td>Каменоломня: +1 за ходку</td></tr>
+<tr><th scope="row">Рудний шлях</th><td><a href="buildings.html#mine">Рудня</a> і <a href="buildings.html#smelter">Плавильня</a></td><td>6 м</td><td>Плавильня: робота +10 %</td></tr>
+<tr><th scope="row">Ковальський ряд</th><td><a href="buildings.html#smelter">Плавильня</a> і <a href="buildings.html#smithy">Кузня</a></td><td>6 м</td><td>Кузня: робота +10 %</td></tr>
+<tr><th scope="row">Збройний двір</th><td><a href="buildings.html#smithy">Кузня</a> і <a href="buildings.html#weaponsmith">Зброярня</a></td><td>6 м</td><td>обидві: робота +5 %</td></tr>
+<tr><th scope="row">Кінний двір</th><td><a href="buildings.html#stable">Стайня</a> і <a href="buildings.html#farm">Ферма</a></td><td>8 м</td><td>Стайня: робота +10 %</td></tr>
+<tr><th scope="row">Вулиця біля криниці</th><td><a href="buildings.html#house">Хата</a> і <a href="buildings.html#well">Колодязь</a></td><td>8 м</td><td>Хата: настрій +3 %</td></tr>
+<tr><th scope="row">Тиха вулиця</th><td><a href="buildings.html#house">Хата</a> і <a href="buildings.html#healer">Хата травниці</a></td><td>10 м</td><td>Хата: настрій +2 %</td></tr>
+</tbody></table></div>
+
+
+<h2 id="wear">Старіння й ремонт</h2>
+<p>Будівля зношується за 96 днів, себто за 2 роки, трохи швидше або повільніше. На півдорозі її вже треба лагодити, і люди беруться до цього самі, якщо є матеріали. Ремонт дешевий, до 30 % вартості. Занедбана врешті розвалиться.</p>
+<p>Пошкоджена працює на 15 % повільніше. Згоріла чи розвалена лишає руїну: її можна розчистити або відбудувати за 50 % ціни. Якщо знести цілу будівлю самому, повернеться 50 % матеріалів.</p>
+
+<h2 id="techs">Технології</h2>
+<p>Їх відкриває <a href="buildings.html#school">Школа</a>: виберіть технологію, і вчителі назбирають очки.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Технології"><table><thead><tr><th scope="col"></th><th scope="col">Очок</th><th scope="col">Спершу треба</th><th scope="col">Що дає</th></tr></thead><tbody>
+<tr><th scope="row">Мурування</th><td>100</td><td>нічого</td><td><a href="buildings.html#stone_wall">Кам'яна стіна</a>, <a href="buildings.html#house">Хата</a> 2 рівня, <a href="buildings.html#storehouse">Склад</a> 2 рівня</td></tr>
+<tr><th scope="row">Торгівля</th><td>120</td><td>нічого</td><td><a href="buildings.html#trading_post">Торговий пункт</a></td></tr>
+<tr><th scope="row">Сівозміна</th><td>150</td><td>нічого</td><td><a href="buildings.html#farm">Ферма</a> 2 рівня</td></tr>
+<tr><th scope="row">Ремісничі цехи</th><td>200</td><td><a href="buildings.html#techs">Мурування</a></td><td><a href="buildings.html#armorer">Обладунковий цех</a>, <a href="buildings.html#mill">Млин</a> 2 рівня, <a href="buildings.html#bakery">Пекарня</a> 2 рівня, <a href="threats.html#heavy_infantry">Важкий піхотинець</a></td></tr>
+</tbody></table></div>
+
+  </main>
+</div>
+</body>
+</html>

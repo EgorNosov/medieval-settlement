@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Люди — вікі Medieval Settlement</title>
+<meta name="description" content="Ви не керуєте кожним. Люди самі знаходять роботу, самі голоднішають і самі вирішують, куди тікати.">
+<meta name="theme-color" content="#2b1c12">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<!-- Made by tools/Settlement.Pictures from data/defs: change the texts there, not here. -->
+<a class="skip" href="#content">До змісту</a>
+<div class="wiki">
+  <header>
+    <a class="home" href="../index.html">Medieval Settlement</a>
+    <nav aria-label="Сторінки вікі">
+      <a href="index.html">Вікі</a>
+      <a href="first-year.html">Перший рік</a>
+      <a href="food.html">Їжа й поля</a>
+      <a href="people.html" aria-current="page">Люди</a>
+      <a href="buildings.html">Будівлі</a>
+      <a href="goods.html">Товари й ремесла</a>
+      <a href="weather.html">Пори року й погода</a>
+      <a href="threats.html">Напасті й військо</a>
+      <a href="neighbours.html">Сусіди</a>
+    </nav>
+  </header>
+  <main class="sheet" id="content">
+<h1>Люди</h1>
+<p class="lead">Ви не керуєте кожним. Люди самі знаходять роботу, самі голоднішають і самі вирішують, куди тікати.</p>
+<h2 id="needs">Чого вони хочуть</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Потреби"><table><thead><tr><th scope="col"></th><th scope="col">Як задовольнити</th><th scope="col">Чого варта для настрою</th></tr></thead><tbody>
+<tr><th scope="row">Їжа <small>без цього гинуть</small></th><td>Їдять на складі, спершу те, що швидше зіпсується.</td><td>23 %</td></tr>
+<tr><th scope="row">Вода <small>без цього гинуть</small></th><td>Ходять до колодязя.</td><td>23 %</td></tr>
+<tr><th scope="row">Житло</th><td>Потрібне ліжко в хаті.</td><td>15 %</td></tr>
+<tr><th scope="row">Тепло</th><td>Дрова носять додому. Без хати не зігрітися.</td><td>15 %</td></tr>
+<tr><th scope="row">Одяг</th><td>Одяг зношується, і по новий ідуть на склад.</td><td>8 %</td></tr>
+<tr><th scope="row">Безпека</th><td>Хата має стояти поблизу сторожової вежі.</td><td>8 %</td></tr>
+<tr><th scope="row">Дозвілля</th><td>Ходять до таверни.</td><td>8 %</td></tr>
+</tbody></table></div>
+
+<p>З потреб складається настрій. Щасливі працюють на повну, а зовсім нещасні лише на 50 %. Інструмент у руках додає ще 50 % швидкості.</p>
+
+<h2 id="races">Хто живе у вашому світі</h2>
+<article class="entry" id="human">
+<div class="pic"><img src="../img/people/race_human.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Люди</h3>
+<p>Без особливих переваг і вад: усього потроху. Ними гра починається, якщо не вибрати інших.</p><dl></dl>
+</div>
+</article>
+<article class="entry" id="dwarf">
+<div class="pic"><img src="../img/people/race_dwarf.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Гноми</h3>
+<p>Повільні, витривалі, вправні в копальнях і кузнях; погані хлібороби; мерзнуть рідше. Ставте їх до каменю й заліза, а хліб купуйте.</p><dl><dt>Ходять</dt><dd>−15 %</dd><dt>Краще</dt><dd><a href="buildings.html#quarry">Каменоломня</a> +30 %, <a href="buildings.html#mine">Рудня</a> +30 %, <a href="buildings.html#smelter">Плавильня</a> +25 %, <a href="buildings.html#smithy">Кузня</a> +25 %, <a href="buildings.html#weaponsmith">Зброярня</a> +25 %, <a href="buildings.html#armorer">Обладунковий цех</a> +25 %, будівництво +15 %</dd><dt>Гірше</dt><dd>сільські будівлі −20 %</dd><dt>Потреби</dt><dd>тепло −40 %, їжа +10 %</dd><dt>Витривалість</dt><dd>+25 %</dd><dt>Удар</dt><dd>+10 %</dd></dl>
+</div>
+</article>
+<article class="entry" id="forestfolk">
+<div class="pic"><img src="../img/people/race_forestfolk.png" alt="" loading="lazy" class="folk-pic"></div>
+<div>
+<h3>Лісовики</h3>
+<p>Швидкі й легкі, найкращі збирачі, лісоруби й лучники; не люблять каменю й металу. Перший рік на ягодах їм дається легше, ніж іншим.</p><dl><dt>Ходять</dt><dd>+15 %</dd><dt>Краще</dt><dd><a href="buildings.html#gatherer">Хатина збирача</a> +35 %, <a href="buildings.html#woodcutter">Хатина лісоруба</a> +25 %, <a href="buildings.html#bowyer">Лучна майстерня</a> +30 %, сільські будівлі +10 %</dd><dt>Гірше</dt><dd><a href="buildings.html#quarry">Каменоломня</a> −25 %, <a href="buildings.html#mine">Рудня</a> −25 %, <a href="buildings.html#smelter">Плавильня</a> −20 %, <a href="buildings.html#smithy">Кузня</a> −20 %</dd><dt>Потреби</dt><dd>їжа −15 %, дозвілля +20 %</dd><dt>Витривалість</dt><dd>−10 %</dd><dt>Удар</dt><dd>+5 %</dd></dl>
+</div>
+</article>
+
+<p>Расу засновників вибирають перед новою грою. Згодом можуть прийти й інші: дружні сусіди відпускають до вас своїх.</p>
+
+<h2 id="wounds">Рани</h2>
+<p>Після сильного удару людина не працює, а лежить удома. Сама рана гоїться 6 днів, перев'язана — 3 дні. Неперев'язана може загноїтися: шанс 10 % на день, і тоді здоров'я тане на 15 % щодня. Тяжкопораненого до травниці донесе сусід.</p>
+<p>Глибока рана лишає слід назавжди: шрам або кульгавість. Кульгавий ходить на 20 % повільніше.</p>
+
+<h2 id="fever">Лихоманка</h2>
+<p>Приходить навесні, восени, взимку. Триває 4 дні, забирає 12 % здоров'я на день і переходить на тих, хто поруч. Хворі працюють на 50 % звичайного. Хто перехворів, 12 днів не заразиться знову. Лікує <a href="buildings.html#healer">хата травниці</a>.</p>
+
+<h2 id="death">Коли хтось помирає</h2>
+<p>Тіло несуть на цвинтар. Поки воно лежить непоховане, настрій у всіх падає. Чоловік чи дружина сумує 6 днів, сусіди по хаті 3 дні; похорон скорочує жалобу до одного дня.</p>
+  </main>
+</div>
+</body>
+</html>

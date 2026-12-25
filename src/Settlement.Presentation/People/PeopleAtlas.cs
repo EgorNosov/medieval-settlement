@@ -109,7 +109,8 @@ public sealed class PeopleAtlas
         return set;
     }
 
-    public static PeopleAtlas Paint(PeopleLook look, IsoProjection iso, SunLight? sun = null)
+    /// <param name="only">Just this animation from these sides (large portraits outside the game); null = all.</param>
+    public static PeopleAtlas Paint(PeopleLook look, IsoProjection iso, SunLight? sun = null, (string Animation, Facing[] Facings)? only = null)
     {
         sun ??= SunLight.Default;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -118,7 +119,7 @@ public sealed class PeopleAtlas
         var jobs = new List<(RaceLook Race, Appearance Appearance, Facing Facing)>();
         foreach (var race in look.Races)
             foreach (var a in AppearanceTypes.All)
-                foreach (var f in Enum.GetValues<Facing>())
+                foreach (var f in only?.Facings ?? Enum.GetValues<Facing>())
                     jobs.Add((race, a, f));
 
         var results = new List<((int, int, int, int, int) Key, PaintedSprite Sprite)>[jobs.Count];
@@ -126,7 +127,7 @@ public sealed class PeopleAtlas
         Parallel.For(0, jobs.Count, j =>
         {
             var (race, appearance, facing) = jobs[j];
-            (results[j], shifts[j]) = PaintJob(look, iso, sun, race, appearance, facing, propsByRace[race.Index], gearAnims);
+            (results[j], shifts[j]) = PaintJob(look, iso, sun, race, appearance, facing, propsByRace[race.Index], gearAnims, only?.Animation);
         });
 
         var all = results.SelectMany(r => r).Where(r => !r.Sprite.IsEmpty).ToList();
@@ -158,7 +159,7 @@ public sealed class PeopleAtlas
 
     private static (List<((int, int, int, int, int), PaintedSprite)>, List<((int, int, int, int), Vec2)>) PaintJob(
         PeopleLook look, IsoProjection iso, SunLight sun, RaceLook race, Appearance appearance, Facing facing,
-        Dictionary<int, SortedSet<int>> propsByAnim, IReadOnlySet<string> gearAnims)
+        Dictionary<int, SortedSet<int>> propsByAnim, IReadOnlySet<string> gearAnims, string? only)
     {
         var build = race.Build(appearance);
         var b = BuildIndex(race, appearance);
@@ -192,6 +193,7 @@ public sealed class PeopleAtlas
 
         for (var a = 0; a < look.AnimationNames.Count; a++)
         {
+            if (only is not null && look.AnimationNames[a] != only) continue;
             var anim = look.Animation(race, look.AnimationNames[a]);
             var props = propsByAnim.GetValueOrDefault(a);
             var gear = gearAnims.Contains(look.AnimationNames[a]);

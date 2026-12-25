@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вікі гри Medieval Settlement</title>
+<meta name="description" content="Усе про гру: що скільки коштує, хто на кого нападає і чому люди голодують поруч із повним складом. Усі числа — для звичайної складності.">
+<meta name="theme-color" content="#2b1c12">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="wiki.css">
+<script src="wiki.js" defer></script>
+</head>
+<body>
+<!-- Made by tools/Settlement.Pictures from data/defs: change the texts there, not here. -->
+<a class="skip" href="#content">До змісту</a>
+<div class="wiki">
+  <header>
+    <a class="home" href="../index.html">Medieval Settlement</a>
+    <nav aria-label="Сторінки вікі">
+      <a href="index.html" aria-current="page">Вікі</a>
+      <a href="first-year.html">Перший рік</a>
+      <a href="food.html">Їжа й поля</a>
+      <a href="people.html">Люди</a>
+      <a href="buildings.html">Будівлі</a>
+      <a href="goods.html">Товари й ремесла</a>
+      <a href="weather.html">Пори року й погода</a>
+      <a href="threats.html">Напасті й військо</a>
+      <a href="neighbours.html">Сусіди</a>
+    </nav>
+  </header>
+  <main class="sheet" id="content">
+<h1>Вікі</h1>
+<p class="lead">Усе про гру: що скільки коштує, хто на кого нападає і чому люди голодують поруч із повним складом. Усі числа — для звичайної складності.</p>
+<p>Уперше в грі? Прочитайте <a href="first-year.html">«Перший рік»</a>: там по кроках, що будувати до зими. Якщо люди голодують, вам на сторінку <a href="food.html">«Їжа й поля»</a>.</p>
+<div class="find">
+<label for="find">Що шукаєте?</label>
+<input id="find" type="search" autocomplete="off" placeholder="хліб, вовк, казарма">
+<p id="found" aria-live="polite"></p>
+<ul class="all">
+<li><a href="threats.html#bandit">Бандит</a> <span>ворог</span></li>
+<li><a href="neighbours.html#chornogor">Баронство Чорногор</a> <span>сусід</span></li>
+<li><a href="goods.html#flour">Борошно</a> <span>товар</span></li>
+<li><a href="neighbours.html#kaptur">Братство Чорного Каптура</a> <span>сусід</span></li>
+<li><a href="threats.html#heavy_infantry">Важкий піхотинець</a> <span>солдат</span></li>
+<li><a href="threats.html#cavalry">Вершник</a> <span>солдат</span></li>
+<li><a href="neighbours.html#lypova">Вільне місто Ліпова</a> <span>сусід</span></li>
+<li><a href="threats.html#wolf">Вовк</a> <span>ворог</span></li>
+<li><a href="threats.html#warrior">Воїн</a> <span>ворог</span></li>
+<li><a href="buildings.html#gate">Ворота</a> <span>будівля</span></li>
+<li><a href="people.html#dwarf">Гноми</a> <span>раса</span></li>
+<li><a href="goods.html#wood">Дерево</a> <span>товар</span></li>
+<li><a href="buildings.html#belfry">Дзвіниця</a> <span>будівля</span></li>
+<li><a href="goods.html#firewood">Дрова</a> <span>товар</span></li>
+<li><a href="buildings.html#woodshed">Дровітня</a> <span>будівля</span></li>
+<li><a href="goods.html#iron_ore">Залізна руда</a> <span>товар</span></li>
+<li><a href="goods.html#iron">Залізо</a> <span>товар</span></li>
+<li><a href="goods.html#weapons">Зброя</a> <span>товар</span></li>
+<li><a href="buildings.html#weaponsmith">Зброярня</a> <span>будівля</span></li>
+<li><a href="goods.html#grain">Зерно</a> <span>товар</span></li>
+<li><a href="threats.html#thief">Злодій</a> <span>ворог</span></li>
+<li><a href="goods.html#tools">Інструменти</a> <span>товар</span></li>
+<li><a href="buildings.html#barracks">Казарма</a> <span>будівля</span></li>
+<li><a href="buildings.html#stone_wall">Кам'яна стіна</a> <span>будівля</span></li>
+<li><a href="buildings.html#quarry">Каменоломня</a> <span>будівля</span></li>
+<li><a href="goods.html#stone">Камінь</a> <span>товар</span></li>
+<li><a href="neighbours.html#brama">Клан Залізної Брами</a> <span>сусід</span></li>
+<li><a href="buildings.html#well">Колодязь</a> <span>будівля</span></li>
+<li><a href="goods.html#horses">Коні</a> <span>товар</span></li>
+<li><a href="buildings.html#tailor">Кравецька</a> <span>будівля</span></li>
+<li><a href="buildings.html#smithy">Кузня</a> <span>будівля</span></li>
+<li><a href="people.html#forestfolk">Лісовики</a> <span>раса</span></li>
+<li><a href="neighbours.html#lisovyky">Лісові общини</a> <span>сусід</span></li>
+<li><a href="goods.html#bows">Луки</a> <span>товар</span></li>
+<li><a href="buildings.html#bowyer">Лучна майстерня</a> <span>будівля</span></li>
+<li><a href="threats.html#archer">Лучник</a> <span>солдат</span></li>
+<li><a href="goods.html#flax">Льон</a> <span>товар</span></li>
+<li><a href="buildings.html#cellar">Льох</a> <span>будівля</span></li>
+<li><a href="people.html#human">Люди</a> <span>раса</span></li>
+<li><a href="buildings.html#spearmaker">Майстерня списів</a> <span>будівля</span></li>
+<li><a href="buildings.html#mill">Млин</a> <span>будівля</span></li>
+<li><a href="neighbours.html#monastyr">Монастир Святого Джерела</a> <span>сусід</span></li>
+<li><a href="goods.html#coins">Монети</a> <span>товар</span></li>
+<li><a href="goods.html#armor">Обладунки</a> <span>товар</span></li>
+<li><a href="buildings.html#armorer">Обладунковий цех</a> <span>будівля</span></li>
+<li><a href="goods.html#clothes">Одяг</a> <span>товар</span></li>
+<li><a href="threats.html#militia">Ополченець</a> <span>солдат</span></li>
+<li><a href="buildings.html#bakery">Пекарня</a> <span>будівля</span></li>
+<li><a href="threats.html#infantry">Піхотинець</a> <span>солдат</span></li>
+<li><a href="buildings.html#smelter">Плавильня</a> <span>будівля</span></li>
+<li><a href="buildings.html#field">Поле</a> <span>будівля</span></li>
+<li><a href="buildings.html#mine">Рудня</a> <span>будівля</span></li>
+<li><a href="threats.html#levy">Селянин зі списом</a> <span>солдат</span></li>
+<li><a href="buildings.html#storehouse">Склад</a> <span>будівля</span></li>
+<li><a href="goods.html#spears">Списи</a> <span>товар</span></li>
+<li><a href="buildings.html#stable">Стайня</a> <span>будівля</span></li>
+<li><a href="neighbours.html#orda">Степова орда</a> <span>сусід</span></li>
+<li><a href="buildings.html#watchtower">Сторожова вежа</a> <span>будівля</span></li>
+<li><a href="buildings.html#drying_shed">Сушарня</a> <span>будівля</span></li>
+<li><a href="goods.html#dried_berries">Сушені ягоди</a> <span>товар</span></li>
+<li><a href="buildings.html#tavern">Таверна</a> <span>будівля</span></li>
+<li><a href="buildings.html#trading_post">Торговий пункт</a> <span>будівля</span></li>
+<li><a href="threats.html#troll">Троль</a> <span>ворог</span></li>
+<li><a href="buildings.html#farm">Ферма</a> <span>будівля</span></li>
+<li><a href="buildings.html#house">Хата</a> <span>будівля</span></li>
+<li><a href="buildings.html#healer">Хата травниці</a> <span>будівля</span></li>
+<li><a href="buildings.html#gatherer">Хатина збирача</a> <span>будівля</span></li>
+<li><a href="buildings.html#woodcutter">Хатина лісоруба</a> <span>будівля</span></li>
+<li><a href="goods.html#bread">Хліб</a> <span>товар</span></li>
+<li><a href="buildings.html#cemetery">Цвинтар</a> <span>будівля</span></li>
+<li><a href="buildings.html#palisade">Частокіл</a> <span>будівля</span></li>
+<li><a href="buildings.html#school">Школа</a> <span>будівля</span></li>
+<li><a href="goods.html#berries">Ягоди</a> <span>товар</span></li>
+</ul>
+</div>
+<h2>Чи знали ви</h2>
+<ul>
+<li>Рік у грі триває 48 днів, а доба — 5 хвилин на звичайній швидкості.</li>
+<li>Вовки не наважуються напасти, коли поруч тримаються 3 людини чи більше. Восени й узимку ті, хто працює в лісі, самі чекають одне одного, щоб іти гуртом.</li>
+<li>На 9-й день осені все село йде на цвинтар згадати померлих. Кому є кого згадувати, тому потім кілька днів легше на душі.</li>
+<li>Кульгавий залишиться кульгавим. Після глибокої рани це стається з кожним другим, а якщо рану перев'язала травниця — лише з 15 %.</li>
+<li>Сусіди дають вашому селу прізвисько за вчинками: «Гостинні», «Чесні», «Клятволамці», «Грабіжники».</li>
+<li>Чутка про вас іде дорогами від міста до міста й забувається за 96 днів. Кобзар, якого нагодували, нагадає всім про найкраще.</li>
+<li>Замерзле озеро — це коротша дорога. Але коли починає танути, люди самі його обходять.</li>
+<li>Слабша фракція знає, що вона слабша, і не піде на вас війною, якщо за вами стоять сильні друзі.</li>
+<li>Пожежа за вітром перекидається далі. Хати, що стоять із навітряного боку від палаючої, у більшій безпеці.</li>
+<li>Вашого мешканця можна одружити з кимось із дружньої фракції. Поки молоді живуть у вас, та фракція війни не оголосить.</li>
+</ul>
+
+  </main>
+</div>
+</body>
+</html>
