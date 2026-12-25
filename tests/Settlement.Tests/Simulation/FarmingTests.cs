@@ -37,8 +37,9 @@ public class FarmingTests
         f.Sim.Events.Subscribe<CropRipe>(ripe.Add);
         f.RunUntil(() => ripe.Count > 0, f.World.Defs.Calendar.SecondsPerDay);
         var harvest = ripe[0].Amount;
-        Assert.InRange(harvest, 1, 69); // 144 m² × 48 / 100 m² × fertility 1 × health ≤ 1
-        try { f.RunUntil(() => f.Stock("grain") >= harvest, 600); }
+        Assert.InRange(harvest, 1, 86); // 144 m² × 60 / 100 m² × fertility 1 × health ≤ 1
+        // The next sowing takes its seed out of it (stage С1).
+        try { f.RunUntil(() => f.Stock("grain") + f.World.Stats.TotalConsumed("grain") >= harvest, 600); }
         catch (Exception)
         {
             var st = f.World.GetState(farm)!;
@@ -77,8 +78,8 @@ public class FarmingTests
         Assert.Equal(sand, Field(f, poor).Fertility, 3);
 
         var crop = f.World.Defs.Crop("grain");
-        Assert.Equal(69, Field(f, rich).ExpectedYield(crop.YieldPer100M2));
-        Assert.True(Field(f, poor).ExpectedYield(crop.YieldPer100M2) < 24);
+        Assert.Equal(86, Field(f, rich).ExpectedYield(crop.YieldPer100M2));
+        Assert.True(Field(f, poor).ExpectedYield(crop.YieldPer100M2) < 30);
 
         // The map's soil layer scales it further.
         var world = TestData.FlatWorld(20);

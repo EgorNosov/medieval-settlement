@@ -895,7 +895,31 @@ public partial class AutoTest : Node
         await ClickButton("crop_next");
         await Step();
         Check("crop button changes the next crop", world.GetState(field.Id)!.Field!.Crop == "flax", world.GetState(field.Id)!.Field!.Crop);
+        // Stage С1: the soil, the seed, a field left fallow, how food keeps.
+        Check("field panel shows the strength of the soil", hud.InfoText.Contains("Сила ґрунту"), hud.InfoText);
+        await ClickButton("field_rest");
+        await Step();
+        await Frames(15);
+        Check("a field can be left fallow", world.GetState(field.Id)!.Field!.Resting && hud.Buttons["field_rest"].ButtonPressed, hud.InfoText);
         await Shot("16_field_panel");
+        await ClickButton("field_rest");
+        await Step();
+        Check("and sown again", !world.GetState(field.Id)!.Field!.Resting);
+        await ClickButton("res:bread");
+        await Frames(15);
+        Check("a resource tells how fast it goes bad", hud.ResourcePanel.Visible && hud.ResourcePanel.Text.Contains("Псується") && !hud.Buttons["eat_seed"].Visible, hud.ResourcePanel.Text);
+        await ClickButton("res:grain");
+        await Frames(15);
+        Check("the grain tells about the seed", hud.ResourcePanel.Text.Contains("посів") && hud.Buttons["eat_seed"].IsVisibleInTree(), hud.ResourcePanel.Text);
+        await ClickButton("eat_seed");
+        await Step();
+        await Frames(15);
+        Check("the seed may be eaten", world.EatSeed && hud.ResourcePanel.Text.Contains("дозволено"), hud.ResourcePanel.Text);
+        await Shot("16c_grain_seed");
+        await ClickButton("eat_seed");
+        await Step();
+        Check("or kept again", !world.EatSeed);
+        await ClickButton("res:grain");
 
         // ---- Research: a school unlocks the trading post ----
         await ClickButton("cat:trade");

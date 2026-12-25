@@ -1,6 +1,11 @@
 {
   // Resource categories from GDD §5.1. Only resources that the implemented stages use are listed.
   // needs: what one unit restores when eaten/used (needs range 0..1, see needs.json).
+  // spoilPerDay: share of the stock that goes bad per day in a storehouse (× climate.json season "spoil"
+  //   × the store's spoilFactor in buildings.json); left out = it keeps.
+  // storing.quickSpoil: from this share on goods go to a cellar first and are eaten first;
+  // storing.tellShare: a day's loss is told when it is at least this share of a day's food.
+  "storing": { "quickSpoil": 0.02, "tellShare": 0.15 },
   // price: base trade value in coins (see trade.json); 0 = merchants do not trade it.
   "categories": [
     { "id": "building",  "name": "Будівельні" },
@@ -13,10 +18,11 @@
   "resources": [
     { "id": "wood",     "name": "Дерево",      "category": "building",  "color": "#a0703c", "price": 1 },
     { "id": "stone",    "name": "Камінь",      "category": "building",  "color": "#a8a8a8", "price": 1.5 },
-    { "id": "berries",  "name": "Ягоди",       "category": "food",      "color": "#b03a5b", "price": 1, "needs": { "food": 0.25 } },
-    { "id": "grain",    "name": "Зерно",       "category": "food",      "color": "#d8b65a", "price": 1.5 },
-    { "id": "flour",    "name": "Борошно",     "category": "food",      "color": "#ece3cf", "price": 2.5 },
-    { "id": "bread",    "name": "Хліб",        "category": "food",      "color": "#c48a3f", "price": 3, "needs": { "food": 0.5 } },
+    { "id": "berries",  "name": "Ягоди",       "category": "food",      "color": "#b03a5b", "price": 1, "needs": { "food": 0.25 }, "spoilPerDay": 0.06 },
+    { "id": "dried_berries", "name": "Сушені ягоди", "category": "food", "color": "#7a2f42", "price": 2, "needs": { "food": 0.3 }, "spoilPerDay": 0.002 },
+    { "id": "grain",    "name": "Зерно",       "category": "food",      "color": "#d8b65a", "price": 1.5, "spoilPerDay": 0.003 },
+    { "id": "flour",    "name": "Борошно",     "category": "food",      "color": "#ece3cf", "price": 2.5, "spoilPerDay": 0.01 },
+    { "id": "bread",    "name": "Хліб",        "category": "food",      "color": "#c48a3f", "price": 3, "needs": { "food": 0.5 }, "spoilPerDay": 0.025 },
     { "id": "firewood", "name": "Дрова",       "category": "household", "color": "#7a5230", "price": 1.5, "needs": { "warmth": 0.5 }, "burnDays": 0.5 },
     { "id": "flax",     "name": "Льон",        "category": "materials", "color": "#8fa7c9", "price": 1.5 },
     { "id": "clothes",  "name": "Одяг",        "category": "household", "color": "#5f7fb3", "price": 8, "needs": { "clothing": 1.0 } },

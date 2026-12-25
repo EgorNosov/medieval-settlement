@@ -489,6 +489,9 @@
     "berries": { "size": [0.48, 0.4], "solids": [
       { "at": [0, 0, 0], "size": [0.32, 0.32, 0.24], "top": 1.2, "round": true, "material": "hay" },
       { "at": [0, 0, 0.24], "size": [0.34, 0.34, 0.07], "top": 0.7, "round": true, "material": "cloth_red" } ] },
+    "dried_berries": { "size": [0.48, 0.4], "solids": [
+      { "at": [0, 0, 0], "size": [0.38, 0.3, 0.2], "top": 0.8, "material": "sack" },
+      { "at": [0, 0, 0.2], "size": [0.3, 0.24, 0.06], "top": 0.6, "round": true, "material": "cloth_red" } ] },
     "grain": { "size": [0.48, 0.4], "solids": [
       { "at": [0, 0, 0], "size": [0.4, 0.32, 0.36], "top": 0.7, "material": "sack" },
       { "at": [0, 0, 0.36], "size": [0.13, 0.12, 0.08], "material": "cloth_ochre" } ] },
@@ -595,6 +598,14 @@
       { "item": "pallet", "at": "rows", "count": 4, "goods": "storage" },
       { "item": "counter", "at": "near", "level": 2 },
       { "item": "barrel", "at": "near", "count": 2 } ] },
+    "cellar": { "floor": "floor_stone", "furniture": [
+      { "item": "rack", "count": 2, "goods": "storage" },
+      { "item": "pallet", "at": "rows", "count": 2, "goods": "storage" },
+      { "item": "barrel", "at": "near", "count": 2 } ] },
+    "drying_shed": { "floor": "floor_earth", "furniture": [
+      { "item": "low_pallet", "at": "near", "goods": "input" },
+      { "item": "goods_shelf", "goods": "output" },
+      { "item": "stool", "at": "near" } ] },
     "woodcutter": { "floor": "floor_earth", "furniture": [
       { "item": "workbench" },
       { "item": "sawhorse", "at": "centre" },

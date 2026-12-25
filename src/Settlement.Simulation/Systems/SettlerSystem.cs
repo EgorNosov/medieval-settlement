@@ -95,7 +95,7 @@ public sealed class SettlerSystem : ISimulationSystem
     private static bool PlanUnload(SimContext c, Settler s)
     {
         var w = c.World;
-        foreach (var (b, storage) in w.StoragesByDistance(s.Position))
+        foreach (var (b, storage) in w.StoragesFor(s.CargoResource!, s.Position))
         {
             if (w.RoomFor(storage, s.CargoResource!) < s.CargoAmount) continue;
             if (ReachableAccess(w, s, b.Id) is not { } access) continue;
@@ -137,10 +137,11 @@ public sealed class SettlerSystem : ISimulationSystem
 
         foreach (var (b, storage) in w.StoragesByDistance(s.Position))
         {
-            // The most satisfying resource this storage has.
+            // What goes bad first is eaten first; of what keeps, the most satisfying.
             ResourceDef? best = null;
             foreach (var r in w.Defs.Resources)
-                if (r.Needs.TryGetValue(need.Id, out var v) && storage.Available(r.Id) > 0 && (best is null || v > best.Needs[need.Id]))
+                if (r.Needs.TryGetValue(need.Id, out var v) && storage.Available(r.Id) > 0
+                    && (best is null || (SpoilRules.Haste(w, r.Id), v).CompareTo((SpoilRules.Haste(w, best.Id), best.Needs[need.Id])) > 0))
                     best = r;
             if (best is null) continue;
             if (ReachableAccess(w, s, b.Id) is not { } access) continue;
@@ -348,7 +349,7 @@ public sealed class SettlerSystem : ISimulationSystem
             foreach (var b in fields)
             {
                 var field = w.GetState(b.Id)!.Field!;
-                if (field.Stage != FieldStage.Fallow || ReachableAccess(w, s, b.Id) is null) continue;
+                if (field.Stage != FieldStage.Fallow || field.Resting || ReachableAccess(w, s, b.Id) is null) continue;
                 var crop = w.Defs.Crop(field.Crop);
                 if (!crop.SowSeasons.Contains(season)) continue;
                 // Stock limit: no new sowing of a crop the settlement already holds enough of.
@@ -363,7 +364,7 @@ public sealed class SettlerSystem : ISimulationSystem
                 target = b;
                 work = new TaskStep(StepKind.Sow)
                 {
-                    Building = b.Id, Resource = crop.Id, Duration = crop.SowWork * field.AreaM2 / 100,
+                    Building = b.Id, Resource = crop.Id, Duration = crop.SowWork * field.AreaM2 / 100, Amount = SoilRules.SeedFor(w.Defs, crop, field.AreaM2),
                     Activity = SettlerActivity.Sowing,
                 };
                 break;
@@ -379,8 +380,23 @@ public sealed class SettlerSystem : ISimulationSystem
         state.Status = WorkStatus.Ok;
         w.GetState(target.Id)!.Field!.Claimed = true;
         s.Reservations.Add(new Reservation(ReservationKind.FieldWork) { Building = target.Id });
+        if (work is { Kind: StepKind.Sow, Amount: > 0 }) FetchSeed(w, s, target, w.Defs.Crop(work.Resource!).Resource, work.Amount);
         s.Plan.Add(Move(w.AccessPoint(target.Id)!.Value, SettlerActivity.GoingToWork));
         s.Plan.Add(work);
+    }
+
+    /// <summary>The sower fetches the seed on the way (stage С1): all of it from the nearest store that has it, else what the fullest one has.</summary>
+    private static void FetchSeed(GameWorld w, Settler s, Building field, string resource, int amount)
+    {
+        var stores = w.StoragesByDistance(field.Position)
+            .Select(x => (x.Building, x.Storage, Amount: Math.Min(amount, x.Storage.Available(resource)), Access: ReachableAccess(w, s, x.Building.Id)))
+            .Where(x => x.Amount > 0 && x.Access is not null).OrderByDescending(x => x.Amount).ToList(); // stable: the nearest of equals
+        if (stores.Count == 0) return;
+        var (store, storage, take, access) = stores[0];
+        storage.ReserveOut(resource, take);
+        s.Reservations.Add(new Reservation(ReservationKind.StorageOut) { Building = store.Id, Resource = resource, Amount = take });
+        s.Plan.Add(Move(access!.Value, SettlerActivity.Sowing));
+        s.Plan.Add(new TaskStep(StepKind.PickUp) { Building = store.Id, Resource = resource, Amount = take, Activity = SettlerActivity.Sowing });
     }
 
     /// <summary>A research cycle at the school for the selected technology.</summary>
@@ -452,7 +468,7 @@ public sealed class SettlerSystem : ISimulationSystem
         var amount = Math.Min(output.Available(resource), w.CarryCapacityOf(building.Id));
         if (amount <= 0) return false;
 
-        foreach (var (store, storage) in w.StoragesByDistance(building.Position))
+        foreach (var (store, storage) in w.StoragesFor(resource, building.Position))
         {
             if (w.RoomFor(storage, resource) < amount || ReachableAccess(w, s, store.Id) is not { } storeAccess) continue;
             output.ReserveOut(resource, amount);
@@ -487,6 +503,8 @@ public sealed class SettlerSystem : ISimulationSystem
         foreach (var (res, need, have) in candidates)
         {
             var wanted = Math.Min(Math.Min(Target(res, need) - have, w.CarryCapacityOf(building.Id)), input.FreeSpace);
+            // Grain for the next sowing stays in the stores (stage С1).
+            if (SoilRules.SeedKept(w, res) is > 0 and var seed) wanted = Math.Min(wanted, w.Storages().Sum(x => x.Storage.Available(res)) - seed);
             if (wanted <= 0) continue;
             foreach (var (store, storage) in w.StoragesByDistance(building.Position))
             {
@@ -1102,6 +1120,9 @@ public sealed class SettlerSystem : ISimulationSystem
         return Advance(s);
     }
 
+    /// <summary>EventId of a field sown with too little seed.</summary>
+    public const string PoorSeed = "poor_seed";
+
     private static bool ExecuteSow(SimContext c, Settler s, TaskStep step)
     {
         var w = c.World;
@@ -1115,6 +1136,18 @@ public sealed class SettlerSystem : ISimulationSystem
         field.Growing = step.Resource;
         field.Growth = 0;
         field.Health = 1;
+        if (step.Amount > 0)
+        {
+            var seed = s.HasCargo ? Math.Min(s.CargoAmount, step.Amount) : 0;
+            field.Sown = SoilRules.YieldOfSeed(w.Defs.Soil, (double)seed / step.Amount);
+            if (seed > 0)
+            {
+                w.Stats.Consumed(s.CargoResource!, seed);
+                DropCargo(s, seed);
+            }
+            if (seed < step.Amount)
+                w.Log(PoorSeed, $"Бракує насіння: поле засіяно абияк, урожай буде {field.Sown * 100:0}%", new Threats.EventPlace(w.GetBuilding(id)!.Position, id), bad: true, join: true);
+        }
         Consume(w, s, ReservationKind.FieldWork, id, null);
         return Advance(s);
     }
@@ -1130,7 +1163,13 @@ public sealed class SettlerSystem : ISimulationSystem
 
         var taken = Math.Min(step.Amount, field.Remaining);
         field.Remaining -= taken;
-        if (field.Remaining <= 0) field.Clear();
+        if (field.Remaining <= 0)
+        {
+            var reaped = w.Defs.Crop(field.Growing!);
+            field.Soil = SoilRules.AfterHarvest(w.Defs.Soil, field.Soil, reaped, field.LastCrop);
+            field.LastCrop = reaped.Id;
+            field.Clear();
+        }
         if (taken > 0)
         {
             s.CargoResource = step.Resource;

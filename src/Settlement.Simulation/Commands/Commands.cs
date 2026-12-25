@@ -249,6 +249,24 @@ public sealed record SetFieldCropCommand(BuildingId Id, string CropId) : IGameCo
     }
 }
 
+/// <summary>Lets a field lie fallow: it is not sown and its soil recovers faster (stage С1). What grows on it is still reaped.</summary>
+public sealed record SetFieldRestCommand(BuildingId Id, bool Rest) : IGameCommand
+{
+    public void Execute(CommandContext c)
+    {
+        if (c.World.GetState(Id) is not { } state) { c.Reject(this, PlacementError.NotFound); return; }
+        if (state.Field is not { } field) { c.Reject(this, PlacementError.NotAvailable); return; }
+        field.Resting = Rest;
+        c.Events.Publish(new BuildingSettingsChanged(Id));
+    }
+}
+
+/// <summary>Lets the workshops use up the grain kept for sowing, or keeps it again (stage С1).</summary>
+public sealed record SetEatSeedCommand(bool Eat) : IGameCommand
+{
+    public void Execute(CommandContext c) => c.World.EatSeed = Eat;
+}
+
 /// <summary>Selects the technology schools work on (null = none). Progress of others is kept.</summary>
 public sealed record SetResearchCommand(string? TechId) : IGameCommand
 {

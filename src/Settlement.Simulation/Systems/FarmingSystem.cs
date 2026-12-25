@@ -1,10 +1,12 @@
 using Settlement.Simulation.Farming;
+using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Systems;
 
 /// <summary>
 /// Grows sown fields by season and weather, and damages crops (frost, storms, winter). A crop whose
 /// health reaches zero is lost, ripe or not — so a harvest left in the field rots in winter.
+/// The soil of a field without a crop regains its strength (stage С1).
 /// Sowing and reaping are done by farmers (<see cref="SettlerSystem"/>).
 /// </summary>
 public sealed class FarmingSystem : ISimulationSystem
@@ -20,7 +22,12 @@ public sealed class FarmingSystem : ISimulationSystem
 
         foreach (var b in w.Buildings)
         {
-            if (w.GetState(b.Id)?.Field is not { } field || field.Stage == FieldStage.Fallow) continue;
+            if (w.GetState(b.Id)?.Field is not { } field) continue;
+            if (field.Stage == FieldStage.Fallow)
+            {
+                field.Soil = SoilRules.AfterRest(w.Defs.Soil, field.Soil, days, field.Resting);
+                continue;
+            }
             var crop = w.Defs.Crop(field.Growing!);
 
             if (damage > 0)

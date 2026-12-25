@@ -9,6 +9,10 @@ public sealed class Stockpile(int capacity)
     private readonly SortedDictionary<string, int> _amounts = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, int> _reservedOut = new(StringComparer.Ordinal);
 
+    private readonly SortedDictionary<string, double> _spoiling = new(StringComparer.Ordinal);
+
+    /// <summary>Takes food only (a cellar, stage С1); see <see cref="World.GameWorld.StoragesFor"/>.</summary>
+    public bool FoodOnly { get; init; }
     public int Capacity { get; private set; } = capacity;
     public int Total { get; private set; }
     /// <summary>Space promised to settlers who are on their way with goods.</summary>
@@ -20,9 +24,28 @@ public sealed class Stockpile(int capacity)
     /// <summary>Reserved outgoing units by resource (saves).</summary>
     internal IReadOnlyDictionary<string, int> ReservedOut => _reservedOut;
 
-    /// <summary>Restores contents and claims from a save.</summary>
-    internal void Restore(IReadOnlyDictionary<string, int> amounts, IReadOnlyDictionary<string, int> reservedOut, int reservedIn)
+    /// <summary>What has gone bad by resource but is not a whole unit yet (saves).</summary>
+    internal IReadOnlyDictionary<string, double> Spoiling => _spoiling;
+
+    /// <summary>
+    /// A share of a resource goes bad; returns the whole units lost. Units promised to somebody on
+    /// the way are spared, and spoil next time if they are still here.
+    /// </summary>
+    public int Spoil(string resource, double share)
     {
+        var amount = Amount(resource);
+        if (amount <= 0) { _spoiling.Remove(resource); return 0; }
+        var bad = Math.Min(amount, _spoiling.GetValueOrDefault(resource) + amount * share);
+        var lost = TakeUnreserved(resource, (int)Math.Floor(bad + 1e-9));
+        _spoiling[resource] = Math.Max(0, bad - lost);
+        return lost;
+    }
+
+    /// <summary>Restores contents and claims from a save.</summary>
+    internal void Restore(IReadOnlyDictionary<string, int> amounts, IReadOnlyDictionary<string, int> reservedOut, int reservedIn, IReadOnlyDictionary<string, double> spoiling)
+    {
+        _spoiling.Clear();
+        foreach (var (k, v) in spoiling) _spoiling[k] = v is >= 0 and < int.MaxValue ? v : throw new InvalidDataException("Spoilage out of range.");
         _amounts.Clear();
         _reservedOut.Clear();
         foreach (var (k, v) in amounts) _amounts[k] = v;

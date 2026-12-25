@@ -14,7 +14,7 @@ public class FoodOutlookTests
 {
     private static readonly Vec2 FarmPos = new(70, 40);
 
-    private static EconomyFixture Village(int settlers = 4) => new(settlers, wood: 0, stone: 0, forest: false);
+    private static EconomyFixture Village(int settlers = 4) => new(settlers, wood: 0, stone: 0, forest: false, defs: TestData.Lossless); // spoilage and seed: StoringTests
 
     private static BuildingId Build(EconomyFixture f, string def, Vec2 at) => f.World.AddBuilding(def, at, 0, complete: true).Id;
 
@@ -300,7 +300,7 @@ public class FoodOutlookTests
     [Fact]
     public void TheTopBarSaysWhatIsMissingAndWhatHelps()
     {
-        var f = new EconomyFixture(settlers: 4);
+        var f = new EconomyFixture(settlers: 4, defs: TestData.Lossless);
         var o = FoodOutlookRules.Of(f.World);
         Assert.True(o.Missing > 0);
         Assert.Contains($"бракує {o.MissingGrain} зерна", FoodWatch.Short(f.World, o));

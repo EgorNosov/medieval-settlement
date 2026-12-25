@@ -186,6 +186,8 @@ public sealed class ScriptedPlayer(GameSimulation sim, PlayStyle style)
         if (hasFarm && day >= 8 && !_w.Buildings.Any(b => _w.GetState(b.Id)?.Field?.Crop == "flax")
             && _w.Buildings.LastOrDefault(b => b.DefId == "field") is { } f && _w.GetState(f.Id)?.Field?.Stage == FieldStage.Fallow)
             sim.Enqueue(new SetFieldCropCommand(f.Id, "flax"));
+        // Bread and berries go bad (stage С1): a player who watches the food digs a cellar once there is stone to spare.
+        if (style.WatchFood && day >= 10 && Count("cellar") == 0) Place("cellar", _start + new Vec2(-10, -6), 4);
         if (day >= 10 && Count("tavern") == 0) Place("tavern", _start + new Vec2(0, -20));
         if (day >= 12 && _w.SettlerCount >= 14 && Count("woodcutter") < 2) PlaceAtDeposit("woodcutter", "wood");
         if (day >= 14 && _w.SettlerCount >= 16 && Count("bakery") < 2) Place("bakery", _start + new Vec2(-22, -4));

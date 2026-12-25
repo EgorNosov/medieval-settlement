@@ -8,6 +8,8 @@ public sealed record DayRecord
     public long Day { get; init; }
     public IReadOnlyDictionary<string, int> Produced { get; init; } = new SortedDictionary<string, int>();
     public IReadOnlyDictionary<string, int> Consumed { get; init; } = new SortedDictionary<string, int>();
+    /// <summary>What went bad in the stores (stage С1).</summary>
+    public IReadOnlyDictionary<string, int> Spoiled { get; init; } = new SortedDictionary<string, int>();
     public int Population { get; init; }
     public int Arrivals { get; init; }
     public int Deaths { get; init; }
@@ -30,10 +32,13 @@ public sealed class EconomyStats
     private readonly SortedDictionary<string, int> _consumed = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, int> _producedTotal = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, int> _consumedTotal = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, int> _spoiled = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, int> _spoiledTotal = new(StringComparer.Ordinal);
     private readonly List<DayRecord> _history = [];
 
     public IReadOnlyDictionary<string, int> ProducedToday => _produced;
     public IReadOnlyDictionary<string, int> ConsumedToday => _consumed;
+    public IReadOnlyDictionary<string, int> SpoiledToday => _spoiled;
     public int ArrivalsToday { get; private set; }
     public int DeathsToday { get; private set; }
     public int TotalArrivals { get; private set; }
@@ -55,10 +60,24 @@ public sealed class EconomyStats
         _consumedTotal[resource] = _consumedTotal.GetValueOrDefault(resource) + amount;
     }
 
+    public void Spoiled(string resource, int amount)
+    {
+        if (amount <= 0) return;
+        _spoiled[resource] = _spoiled.GetValueOrDefault(resource) + amount;
+        _spoiledTotal[resource] = _spoiledTotal.GetValueOrDefault(resource) + amount;
+    }
+
     /// <summary>All-time totals since the game started.</summary>
     // ----- Saves -----
     internal IReadOnlyDictionary<string, int> ProducedTotals => _producedTotal;
     internal IReadOnlyDictionary<string, int> ConsumedTotals => _consumedTotal;
+    internal IReadOnlyDictionary<string, int> SpoiledTotals => _spoiledTotal;
+
+    internal void RestoreSpoiled(IReadOnlyDictionary<string, int> today, IReadOnlyDictionary<string, int> total)
+    {
+        foreach (var (k, v) in today) _spoiled[k] = v;
+        foreach (var (k, v) in total) _spoiledTotal[k] = v;
+    }
 
     internal void Restore(IReadOnlyDictionary<string, int> producedToday, IReadOnlyDictionary<string, int> consumedToday,
         IReadOnlyDictionary<string, int> producedTotal, IReadOnlyDictionary<string, int> consumedTotal,
@@ -85,6 +104,8 @@ public sealed class EconomyStats
     public int TotalProduced(string resource) => _producedTotal.GetValueOrDefault(resource);
     public int TotalConsumed(string resource) => _consumedTotal.GetValueOrDefault(resource);
 
+    public int TotalSpoiled(string resource) => _spoiledTotal.GetValueOrDefault(resource);
+
     public void Arrived(int n) { ArrivalsToday += n; TotalArrivals += n; }
     public void Died() { DeathsToday++; TotalDeaths++; }
 
@@ -96,6 +117,7 @@ public sealed class EconomyStats
             Day = day,
             Produced = new SortedDictionary<string, int>(_produced, StringComparer.Ordinal),
             Consumed = new SortedDictionary<string, int>(_consumed, StringComparer.Ordinal),
+            Spoiled = new SortedDictionary<string, int>(_spoiled, StringComparer.Ordinal),
             Population = population,
             Arrivals = ArrivalsToday,
             Deaths = DeathsToday,
@@ -108,6 +130,7 @@ public sealed class EconomyStats
         if (_history.Count > keepDays) _history.RemoveRange(0, _history.Count - keepDays);
         _produced.Clear();
         _consumed.Clear();
+        _spoiled.Clear();
         ArrivalsToday = 0;
         DeathsToday = 0;
         return record;

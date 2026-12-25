@@ -312,7 +312,7 @@ public sealed class CaravanSystem : ISimulationSystem
     private static int Put(GameWorld w, Vec2 near, string resource, int amount)
     {
         var put = 0;
-        foreach (var (_, storage) in w.StoragesByDistance(near))
+        foreach (var (_, storage) in w.StoragesFor(resource, near))
         {
             if (put >= amount) break;
             put += storage.Add(resource, amount - put);

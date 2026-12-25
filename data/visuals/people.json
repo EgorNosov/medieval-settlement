@@ -220,7 +220,7 @@
   // What a person carries for each resource.
   "cargo": {
     "default": "sack",
-    "wood": "log", "stone": "stone", "berries": "basket", "grain": "sack", "flour": "flour_sack", "bread": "bread",
+    "wood": "log", "stone": "stone", "berries": "basket", "dried_berries": "sack", "grain": "sack", "flour": "flour_sack", "bread": "bread",
     "firewood": "firewood", "flax": "flax", "clothes": "cloth_bundle", "iron_ore": "ore", "iron": "iron",
     "tools": "crate", "weapons": "crate", "bows": "crate", "armor": "crate", "spears": "crate", "coins": "coins"
   },

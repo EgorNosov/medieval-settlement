@@ -1,6 +1,7 @@
 using Settlement.Core.Defs;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Farming;
+using Settlement.Simulation.Resources;
 
 namespace Settlement.Simulation.World;
 
@@ -19,8 +20,10 @@ namespace Settlement.Simulation.World;
 /// <param name="SownIn">Days until the harvest of a field sown now is in the stores; null = too late to sow.</param>
 /// <param name="PerField">Food one harvest of an average field gives.</param>
 /// <param name="PerGrain">Food one unit of the main food crop gives.</param>
+/// <param name="Spoiled">Food that goes bad in the stores until then (stage С1).</param>
+/// <param name="NextSeed">Food that has to be left for sowing after the winter.</param>
 public sealed record FoodOutlook(double UsePerDay, double Stored, double Coming, double Gathered, int HarvestIn, double Lowest,
-    int? RunsOutIn, int SowDaysLeft, int? SownIn, double PerField, double PerGrain)
+    int? RunsOutIn, int SowDaysLeft, int? SownIn, double PerField, double PerGrain, double Spoiled = 0, double NextSeed = 0)
 {
     public double Missing => Math.Max(0, -Lowest);
     /// <summary>The food that is missing in units of the main food crop.</summary>
@@ -39,7 +42,8 @@ public static class FoodOutlookRules
     /// <summary>The outlook if the people were <paramref name="extraPeople"/> more.</summary>
     /// <param name="sowMore">Count on the fallow and reaped fields being sown again while the season allows.</param>
     /// <param name="fillBeds">Count a person for every bed in the settlement, as if they had come already.</param>
-    public static FoodOutlook Of(GameWorld w, int extraPeople = 0, bool sowMore = true, bool fillBeds = false)
+    /// <param name="afterSowing">Look only at the time when a field sown now is ripe: hunger before that is no reason to sow more.</param>
+    public static FoodOutlook Of(GameWorld w, int extraPeople = 0, bool sowMore = true, bool fillBeds = false, bool afterSowing = false)
     {
         var defs = w.Defs;
         var need = defs.NeedSettings.FoodNeed;
@@ -48,16 +52,28 @@ public static class FoodOutlookRules
         if (fillBeds) people += Math.Max(0, w.Buildings.Where(b => w.IsComplete(b.Id)).Sum(b => w.BedsOf(b.Id)) - w.SettlerCount);
         var use = people * decay;
 
-        var stored = 0.0;
+        // Two larders (stage С1): what spoils quickly is eaten first, the rest lies until it is needed.
+        double fresh = 0, lasting = 0, freshLoss = 0, lastingLoss = 0;
         foreach (var r in defs.Resources)
-            if (defs.FoodWorth(r.Id) is > 0 and var worth) stored += worth * Everywhere(w, r.Id);
+        {
+            if (defs.FoodWorth(r.Id) is not (> 0 and var worth)) continue;
+            var food = worth * Everywhere(w, r.Id);
+            var loss = worth * r.SpoilPerDay * w.Storages().Sum(x => x.Storage.Amount(r.Id) * defs.Building(x.Building.DefId).SpoilFactor);
+            if (SpoilRules.IsQuick(w, r.Id)) { fresh += food; freshLoss += loss; }
+            else { lasting += food; lastingLoss += loss; }
+        }
+        var stored = fresh + lasting;
+        var freshRate = fresh > 0 ? freshLoss / fresh : 0;
 
         var main = MainCrop(defs);
-        var harvestIn = main is null ? defs.Calendar.DaysPerYear : NextYearsHarvest(w, main);
+        var (harvestIn, nextSowing) = main is null ? (defs.Calendar.DaysPerYear, 0) : NextYearsHarvest(w, main);
+        // The harvests to come lie in the stores as the main crop does.
+        var lastingRate = Math.Max(lasting > 0 ? lastingLoss / lasting : 0, main is null ? 0 : defs.Resource(main.Resource).SpoilPerDay * SpoilRules.BestPlace(w));
         var delay = defs.NeedSettings.Outlook.HarvestDelayDays;
         var arrivals = new double[harvestIn + 1];
+        var gatheredOn = new double[harvestIn + 1];
 
-        double coming = 0, fieldFood = 0;
+        double coming = 0, fieldFood = 0, nextSeed = 0;
         var foodFields = 0;
         foreach (var b in w.Buildings)
         {
@@ -66,9 +82,10 @@ public static class FoodOutlookRules
             if (defs.FoodWorth(next.Resource) is > 0 and var foodPer)
             {
                 foodFields++;
-                fieldFood += foodPer * w.YieldPer100M2(next) * field.AreaM2 / 100 * field.Fertility;
+                fieldFood += foodPer * w.YieldPer100M2(next) * field.AreaM2 / 100 * field.Fertility * field.Soil;
+                if (nextSowing > 0 && !field.Resting && IsTended(w, b)) nextSeed += foodPer * SoilRules.SeedFor(defs, next, field.AreaM2);
             }
-            var tended = sowMore && IsTended(w, b);
+            var tended = sowMore && !field.Resting && IsTended(w, b);
             if (field.Stage == FieldStage.Fallow && !tended) continue;
             coming += Harvests(w, field, tended, arrivals, delay);
         }
@@ -84,24 +101,40 @@ public static class FoodOutlookRules
                 var got = Math.Min(rest, perDay);
                 rest -= got;
                 gathered += got;
-                arrivals[i + 1] += got;
+                gatheredOn[i + 1] += got;
             }
         }
 
-        var stock = stored + arrivals[0];
-        var lowest = stock;
+        // No more seed than for the fields that feed everybody for a year.
+        if (main is not null) nextSeed = Math.Min(nextSeed, defs.FoodWorth(main.Resource) * SoilRules.SeedForAYear(w, main, use));
+        if (nextSeed > 0) arrivals[nextSowing] -= nextSeed;
+        var sownIn = main is not null && CanSowIn(w, main, 0) && RipensAfter(w, main, 0, 0) is { } ripens ? ripens + delay : (int?)null;
+        var from = afterSowing ? sownIn ?? 0 : 0;
+        lasting += arrivals[0];
+        var lowest = from > 0 ? double.MaxValue : fresh + lasting;
+        var spoiled = 0.0;
         int? runsOut = null;
         for (var i = 1; i <= harvestIn; i++)
         {
-            stock += arrivals[i] - use * SeasonIn(w, i - 1).NeedDecay.GetValueOrDefault(need, 1);
+            var season = SeasonIn(w, i - 1);
+            var gone = (Fresh: fresh * Math.Min(1, freshRate * season.Spoil), Lasting: Math.Max(0, lasting) * Math.Min(1, lastingRate * season.Spoil));
+            spoiled += gone.Fresh + gone.Lasting;
+            fresh += gatheredOn[i] - gone.Fresh;
+            lasting += arrivals[i] - gone.Lasting;
+            var eaten = use * season.NeedDecay.GetValueOrDefault(need, 1);
+            var fromFresh = Math.Min(fresh, eaten);
+            fresh -= fromFresh;
+            lasting -= eaten - fromFresh;
+            if (i < from) { lasting = Math.Max(0, lasting); continue; }
+            var stock = fresh + lasting;
             lowest = Math.Min(lowest, stock);
             if (stock < 0) runsOut ??= i;
         }
         var perField = foodFields > 0 ? fieldFood / foodFields
             : main is null ? 0 : defs.FoodWorth(main.Resource) * w.YieldPer100M2(main) * defs.Building(FieldDef(defs)).Width * defs.Building(FieldDef(defs)).Depth / 100 * 0.7;
         return new FoodOutlook(use, stored, coming, gathered, harvestIn, lowest, runsOut, main is null ? 0 : SowDaysLeft(w, main),
-            main is not null && CanSowIn(w, main, 0) && RipensAfter(w, main, 0, 0) is { } ripens ? ripens + delay : null, perField,
-            main is null ? 0 : defs.FoodWorth(main.Resource));
+            sownIn, perField,
+            main is null ? 0 : defs.FoodWorth(main.Resource), spoiled, nextSeed);
     }
 
     /// <summary>
@@ -123,7 +156,7 @@ public static class FoodOutlookRules
     /// </summary>
     public static bool HasEnoughSown(GameWorld w)
     {
-        var o = Of(w, sowMore: false, fillBeds: true);
+        var o = Of(w, sowMore: false, fillBeds: true, afterSowing: true);
         return o.Lowest >= o.UsePerDay * w.Defs.NeedSettings.Outlook.ReserveDays;
     }
 
@@ -148,7 +181,7 @@ public static class FoodOutlookRules
         foreach (var b in w.Buildings)
         {
             if (w.Defs.Building(b.DefId).StorageCapacity <= 0) continue;
-            var storage = w.GetState(b.Id)?.Storage ?? new Resources.Stockpile(GameWorld.StorageCapacityOf(w.Defs.Building(b.DefId), 1));
+            var storage = w.GetState(b.Id)?.Storage ?? new Stockpile(GameWorld.StorageCapacityOf(w.Defs.Building(b.DefId), 1)) { FoodOnly = w.Defs.Building(b.DefId).FoodOnly };
             room += Math.Max(0, w.RoomFor(storage, main.Resource));
         }
         var need = w.Defs.NeedSettings.FoodNeed;
@@ -202,8 +235,8 @@ public static class FoodOutlookRules
         return null;
     }
 
-    /// <summary>Days until the first harvest sown after the coming (or present) winter is in the stores.</summary>
-    private static int NextYearsHarvest(GameWorld w, CropDef crop)
+    /// <summary>Days until the first harvest sown after the coming (or present) winter is in the stores, and until its sowing (0 = there is no winter).</summary>
+    private static (int Harvest, int Sowing) NextYearsHarvest(GameWorld w, CropDef crop)
     {
         var year = w.Defs.Calendar.DaysPerYear;
         var day = 0;
@@ -211,7 +244,7 @@ public static class FoodOutlookRules
         while (day < 2 * year && (IsDead(SeasonIn(w, day)) || !CanSowIn(w, crop, day))) day++;
         // A year without a winter: what is sown today counts as the next harvest.
         if (day >= 2 * year) day = 0;
-        return (RipensAfter(w, crop, day, 0) ?? day + (int)Math.Ceiling(crop.GrowDays)) + w.Defs.NeedSettings.Outlook.HarvestDelayDays;
+        return ((RipensAfter(w, crop, day, 0) ?? day + (int)Math.Ceiling(crop.GrowDays)) + w.Defs.NeedSettings.Outlook.HarvestDelayDays, day);
     }
 
     private static bool IsTended(GameWorld w, Building field) =>
@@ -223,21 +256,32 @@ public static class FoodOutlookRules
         var defs = w.Defs;
         var total = 0.0;
         var day = 0;
+        var (soil, last) = (field.Soil, field.LastCrop);
         if (field.Stage != FieldStage.Fallow)
         {
             var crop = defs.Crop(field.Growing!);
             var amount = field.Stage == FieldStage.Ripe ? field.Remaining : field.ExpectedYield(w.YieldPer100M2(crop));
             if ((field.Stage == FieldStage.Ripe ? 0 : RipensAfter(w, crop, 0, field.Growth)) is not { } ripe) return 0;
             total += Bring(crop, amount, ripe);
+            (soil, last) = (SoilRules.AfterHarvest(defs.Soil, soil, crop, last), crop.Id);
             day = ripe + delay; // reaped, then sown again
         }
         if (!sowMore) return total;
         var next = defs.Crop(field.Crop);
         while (day < arrivals.Length)
         {
-            if (!CanSowIn(w, next, day)) { if (IsDead(SeasonIn(w, day))) break; day++; continue; }
+            if (!CanSowIn(w, next, day))
+            {
+                if (IsDead(SeasonIn(w, day))) break;
+                soil = SoilRules.AfterRest(defs.Soil, soil, 1, false);
+                day++;
+                continue;
+            }
             if (RipensAfter(w, next, day, 0) is not { } ripe) break;
-            total += Bring(next, (int)Math.Round(w.YieldPer100M2(next) * field.AreaM2 / 100 * field.Fertility), ripe);
+            var seed = defs.FoodWorth(next.Resource) * SoilRules.SeedFor(defs, next, field.AreaM2);
+            arrivals[day] -= seed;
+            total += Bring(next, (int)Math.Round(w.YieldPer100M2(next) * field.AreaM2 / 100 * field.Fertility * soil), ripe) - seed;
+            (soil, last) = (SoilRules.AfterHarvest(defs.Soil, soil, next, last), next.Id);
             day = ripe + delay; // reaped, then sown again
         }
         return total;

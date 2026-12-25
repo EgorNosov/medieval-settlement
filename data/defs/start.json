@@ -6,5 +6,5 @@
     { "id": "storehouse", "offsetX": 0,   "offsetY": 0,  "rotation": 0 },
     { "id": "well",       "offsetX": -16, "offsetY": -2, "rotation": 0 }
   ],
-  "resources": { "wood": 80, "stone": 40, "berries": 40, "bread": 20, "firewood": 20, "clothes": 8, "tools": 6, "spears": 4, "coins": 30 }
+  "resources": { "wood": 80, "stone": 40, "berries": 40, "grain": 40, "bread": 20, "firewood": 20, "clothes": 8, "tools": 6, "spears": 4, "coins": 30 }
 }

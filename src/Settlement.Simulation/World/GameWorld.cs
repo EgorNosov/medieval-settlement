@@ -356,6 +356,7 @@ public sealed class GameWorld
     /// </summary>
     public int RoomFor(Stockpile storage, string resource)
     {
+        if (storage.FoodOnly && Defs.FoodWorth(resource) <= 0) return 0;
         if (!Defs.IsRaw(resource)) return storage.FreeSpace;
         var share = Defs.FoodWorth(resource) > 0 ? Defs.Population.FinishedGoodsShare : Defs.Population.FoodAndGoodsShare;
         return storage.FreeSpace - (int)Math.Ceiling(storage.Capacity * share);
@@ -366,6 +367,22 @@ public sealed class GameWorld
     /// <summary>Storages ordered by straight-line distance (then id) from a point.</summary>
     public IEnumerable<(Building Building, Stockpile Storage)> StoragesByDistance(Vec2 from) =>
         Storages().OrderBy(x => x.Building.Position.DistanceTo(from)).ThenBy(x => x.Building.Id.Value);
+
+    /// <summary>
+    /// Storages that take a resource, in the order in which it is brought to them (stage С1): what
+    /// spoils quickly goes to the coolest store first, everything else leaves the cellars for it.
+    /// </summary>
+    public IEnumerable<(Building Building, Stockpile Storage)> StoragesFor(string resource, Vec2 from)
+    {
+        var food = Defs.FoodWorth(resource) > 0;
+        var quick = SpoilRules.IsQuick(this, resource);
+        return Storages().Where(x => food || !x.Storage.FoodOnly)
+            .OrderBy(x => quick ? Defs.Building(x.Building.DefId).SpoilFactor : x.Storage.FoodOnly ? 1 : 0)
+            .ThenBy(x => x.Building.Position.DistanceTo(from)).ThenBy(x => x.Building.Id.Value);
+    }
+
+    /// <summary>The player lets the workshops use up the grain kept for sowing (stage С1).</summary>
+    public bool EatSeed { get; internal set; }
 
     public IEnumerable<(Building Building, ConstructionSite Site)> ConstructionSites()
     {
@@ -588,7 +605,7 @@ public sealed class GameWorld
     private void Finish(BuildingDef def, BuildingState state, Building building)
     {
         state.Site = null;
-        if (def.StorageCapacity > 0) state.Storage = new Stockpile(StorageCapacityOf(def, state.Level));
+        if (def.StorageCapacity > 0) state.Storage = new Stockpile(StorageCapacityOf(def, state.Level)) { FoodOnly = def.FoodOnly };
         if (def.Field)
         {
             state.Field = new FieldState
@@ -678,7 +695,7 @@ public sealed class GameWorld
     /// <summary>Puts goods into storages nearest to <paramref name="near"/>; returns what did not fit.</summary>
     internal int AddToStorages(string resource, int amount, Vec2 near)
     {
-        foreach (var (_, storage) in StoragesByDistance(near))
+        foreach (var (_, storage) in StoragesFor(resource, near))
         {
             if (amount <= 0) break;
             amount -= storage.Add(resource, amount);
@@ -791,9 +808,22 @@ public sealed class GameWorld
     /// <summary>The building's stock limit is set and the settlement already holds that much of every product.</summary>
     public bool IsStockLimitReached(BuildingId id)
     {
-        if (GetBuilding(id) is not { } b || GetState(id)?.StockLimit is not { } limit) return false;
+        if (GetBuilding(id) is not { } b) return false;
         var products = ProductsOf(Defs.Building(b.DefId)).ToList();
-        return products.Count > 0 && products.All(res => StockTotal(res) >= limit);
+        return products.Count > 0 && products.All(res => (AutoLimitOf(id, res) ?? GetState(id)!.StockLimit) is { } limit && StockTotal(res) >= limit);
+    }
+
+    /// <summary>
+    /// How much of a food a workshop that reckons for itself makes (stage С1): so many days of what
+    /// the people eat, more in the seasons in which food keeps, at least two loads. Null = it goes by the player's stock limit.
+    /// </summary>
+    public int? AutoLimitOf(BuildingId id, string resource)
+    {
+        if (GetBuilding(id) is not { } b || GetState(id) is not { AutoLimit: true } || Defs.Building(b.DefId).AutoDays is not (> 0 and var days)) return null;
+        var need = Defs.NeedSettings.FoodNeed;
+        if (!Defs.Resource(resource).Needs.TryGetValue(need, out var worth)) return null;
+        var use = Settlers.Sum(s => RaceNeedFactor(s.RaceId, need)) * Defs.Needs[Defs.NeedIndex(need)].DecayPerDay;
+        return Math.Max(2 * Defs.Population.CarryCapacity, (int)Math.Ceiling(use * days / Math.Clamp(Season.Spoil, 0.4, 1) / worth));
     }
 
     // ----- Research -----

@@ -45,6 +45,7 @@ public sealed class WorldData
     public long Day { get; set; }
     public long LastArrivalDay { get; set; }
     public bool Famine { get; set; }
+    public bool EatSeed { get; set; }
     public bool ThreatsEnabled { get; set; }
     public CreativeData Creative { get; set; } = new();
     public int NextBuildingId { get; set; }
@@ -126,6 +127,7 @@ public sealed class StockData
     public SortedDictionary<string, int> Amounts { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, int> ReservedOut { get; set; } = new(StringComparer.Ordinal);
     public int ReservedIn { get; set; }
+    public SortedDictionary<string, double> Spoiling { get; set; } = new(StringComparer.Ordinal);
 }
 
 public sealed class FieldData
@@ -139,6 +141,10 @@ public sealed class FieldData
     public bool Claimed { get; set; }
     public double Fertility { get; set; }
     public double AreaM2 { get; set; }
+    public double Soil { get; set; } = 1;
+    public string? LastCrop { get; set; }
+    public double Sown { get; set; } = 1;
+    public bool Resting { get; set; }
 }
 
 public sealed class BuildingData
@@ -296,6 +302,8 @@ public sealed class StatsData
     public SortedDictionary<string, int> ConsumedToday { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, int> ProducedTotal { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, int> ConsumedTotal { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> SpoiledToday { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> SpoiledTotal { get; set; } = new(StringComparer.Ordinal);
     public int ArrivalsToday { get; set; }
     public int DeathsToday { get; set; }
     public int TotalArrivals { get; set; }
@@ -308,6 +316,7 @@ public sealed class DayData
     public long Day { get; set; }
     public SortedDictionary<string, int> Produced { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, int> Consumed { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> Spoiled { get; set; } = new(StringComparer.Ordinal);
     public int Population { get; set; }
     public int Arrivals { get; set; }
     public int Deaths { get; set; }
@@ -322,6 +331,7 @@ public sealed class DayData
         Day = r.Day,
         Produced = new(r.Produced.ToDictionary(), StringComparer.Ordinal),
         Consumed = new(r.Consumed.ToDictionary(), StringComparer.Ordinal),
+        Spoiled = new(r.Spoiled.ToDictionary(), StringComparer.Ordinal),
         Population = r.Population,
         Arrivals = r.Arrivals,
         Deaths = r.Deaths,
@@ -336,6 +346,7 @@ public sealed class DayData
         Day = Day,
         Produced = new SortedDictionary<string, int>(Produced, StringComparer.Ordinal),
         Consumed = new SortedDictionary<string, int>(Consumed, StringComparer.Ordinal),
+        Spoiled = new SortedDictionary<string, int>(Spoiled, StringComparer.Ordinal),
         Population = Population,
         Arrivals = Arrivals,
         Deaths = Deaths,

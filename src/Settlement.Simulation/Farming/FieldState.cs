@@ -33,8 +33,17 @@ public sealed class FieldState
     public double Fertility { get; init; }
     public double AreaM2 { get; init; }
 
-    /// <summary>Harvest if the crop ripened now: area × fertility × crop health.</summary>
-    public int ExpectedYield(double yieldPer100M2) => (int)Math.Round(yieldPer100M2 * AreaM2 / 100 * Fertility * Health);
+    /// <summary>Strength of the soil 0..1 (stage С1): harvests take from it, days without a crop give it back.</summary>
+    public double Soil { get; set; } = 1;
+    /// <summary>The crop reaped last; the next one of another kind tires the soil less.</summary>
+    public string? LastCrop { get; set; }
+    /// <summary>Share of the full harvest by the seed that was sown.</summary>
+    public double Sown { get; set; } = 1;
+    /// <summary>The player lets it lie fallow: it is not sown and recovers faster.</summary>
+    public bool Resting { get; set; }
+
+    /// <summary>Harvest if the crop ripened now: area × fertility × strength of the soil × seed × crop health.</summary>
+    public int ExpectedYield(double yieldPer100M2) => (int)Math.Round(yieldPer100M2 * AreaM2 / 100 * Fertility * Soil * Sown * Health);
 
     /// <summary>Back to fallow (harvested or lost).</summary>
     public void Clear()
@@ -43,6 +52,7 @@ public sealed class FieldState
         Growing = null;
         Growth = 0;
         Health = 1;
+        Sown = 1;
         Remaining = 0;
     }
 }

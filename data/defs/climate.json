@@ -7,11 +7,12 @@
   // snow / ice: change per day of the snow cover and of the ice on still water (0..1 of full),
   // added to the day's weather's own; what they do to walking is in "ground" below.
   // wear: how fast buildings wear in the season (stage R9, condition.json; 1 = normal).
+  // spoil: how fast food goes bad (1 = as resources.json says).
   "seasons": [
     { "id": "spring", "name": "Весна", "days": 12, "growth": 1.0, "snow": -0.25, "ice": -0.3, "daylight": 0.58, "wear": 1.0, "needDecay": { "warmth": 1.0 } },
-    { "id": "summer", "name": "Літо",  "days": 12, "growth": 1.2, "snow": -1, "ice": -1, "daylight": 0.68, "wear": 0.9, "needDecay": { "warmth": 0.3, "water": 1.3 } },
-    { "id": "autumn", "name": "Осінь", "days": 12, "growth": 0.6, "snow": -0.3, "ice": -0.12, "daylight": 0.55, "wear": 1.1, "needDecay": { "warmth": 1.3 } },
-    { "id": "winter", "name": "Зима",  "days": 12, "growth": 0.0, "cropDamage": 1.0, "snow": -0.02, "ice": 0.06, "daylight": 0.48, "wear": 1.2,
+    { "id": "summer", "name": "Літо",  "days": 12, "growth": 1.2, "spoil": 1.4, "snow": -1, "ice": -1, "daylight": 0.68, "wear": 0.9, "needDecay": { "warmth": 0.3, "water": 1.3 } },
+    { "id": "autumn", "name": "Осінь", "days": 12, "growth": 0.6, "spoil": 0.8, "snow": -0.3, "ice": -0.12, "daylight": 0.55, "wear": 1.1, "needDecay": { "warmth": 1.3 } },
+    { "id": "winter", "name": "Зима",  "days": 12, "growth": 0.0, "cropDamage": 1.0, "spoil": 0.3, "snow": -0.02, "ice": 0.06, "daylight": 0.48, "wear": 1.2,
       "needDecay": { "warmth": 2.0 }, "blockedHarvest": [ "berries" ] }
   ],
   // Weather comes in fronts (stage R10). Each morning the weather holds with the chance "persist";

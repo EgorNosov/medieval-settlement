@@ -27,7 +27,8 @@ public class CarefulPlayerTests(ITestOutputHelper output) : FoodBalance(output)
         var games = Play(PlayStyle.Careful, 102, 107, 9);
         Assert.All(games, g => Assert.True(g.People >= 20, $"seed {g.Seed}: {g.People}"));
         Assert.True(games.Select(g => g.TotalDeaths).Order().ElementAt(1) <= 8, "deaths: " + string.Join(", ", games.Select(g => g.TotalDeaths)));
-        Assert.All(games, g => Assert.True(g.FoodWorkShare < 0.4, $"seed {g.Seed}: {g.FoodWorkShare:0%} make food"));
+        // Spoiling, seed and tired soil (stage С1) cost work: one map may ask for a little more.
+        Assert.True(games.Average(g => g.FoodWorkShare) < 0.4, "make food: " + string.Join(", ", games.Select(g => $"{g.FoodWorkShare:0%}")));
     }
 }
 

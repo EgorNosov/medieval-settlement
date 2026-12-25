@@ -30,6 +30,8 @@ public static class FoodWatch
         text.AppendLine(Line("на складах і в майстернях, разом із зерном", o.Stored));
         if (o.Coming > 0) text.AppendLine(Line("дасть поле цього року", o.Coming));
         if (o.Gathered > 0) text.AppendLine(Line("зберуть у лісі", o.Gathered));
+        if (o.Spoiled >= o.UsePerDay) text.AppendLine(Line("зіпсується в коморах", o.Spoiled));
+        if (o.NextSeed > 0) text.AppendLine(Line("треба лишити на весняний посів", o.NextSeed));
         if (o.Missing <= 0) text.AppendLine("Цього вистачить.");
         else
         {

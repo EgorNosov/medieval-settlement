@@ -103,6 +103,12 @@ public sealed partial class SelectionPanel : HudPanel
         plant.ToggleMode = true;
         Buttons["replant"].Visible = false;
         AddButton(actionRow, "crop_next", "Інша культура", NextCrop);
+        var rest = AddButton(actionRow, "field_rest", "Під пар", () =>
+        {
+            if (Tools.Selected is { } id && World.GetState(id)?.Field is { } field) { Sim.Enqueue(new SetFieldRestCommand(id, !field.Resting)); RequestRefresh(); }
+        }, "Поле не засівають: земля відпочиває вдвічі швидше");
+        rest.ToggleMode = true;
+        rest.Visible = false;
         // Ruins (stage R9d): clear (builders, part of the cost back) or restore the same building.
         _ruinButtons = AddRow(info, "RuinButtons");
         AddButton(_ruinButtons, "ruin_clear", "Розчистити", () =>
@@ -311,6 +317,7 @@ public sealed partial class SelectionPanel : HudPanel
         ShowButtons(move: false, demolish: false, labour: false);
         Buttons["upgrade"].Visible = false;
         Buttons["crop_next"].Visible = false;
+        Buttons["field_rest"].Visible = false;
         Buttons["limit_auto"].Visible = false;
         Buttons["replant"].Visible = false;
         _trainButtons.Visible = false;
@@ -331,6 +338,8 @@ public sealed partial class SelectionPanel : HudPanel
         ShowButtons(move: state.Site is not null, demolish: true, labour: state.Site is null && w.WorkersOf(id) > 0);
         Buttons["limit_auto"].Visible = def.AutoLimit && state.Site is null;
         Buttons["limit_auto"].ButtonPressed = state.AutoLimit;
+        Buttons["limit_auto"].Text = def.Farming is not null ? "Сіяти за потребою" : "Робити за потребою";
+        Buttons["limit_auto"].TooltipText = def.Farming is not null ? "Ферма сама рахує, скільки їжі посіяти до нового врожаю" : "Тримає запас на кілька днів, щоб їжа не псувалася";
         Buttons["replant"].Visible = state.Site is null && def.Harvest is { } cut && defs.WorldGen.Deposits.Any(x => x.Resource == cut.Resource && x.RegrowDays > 0);
         Buttons["replant"].SetPressedNoSignal(state.Replant);
         var upgrade = w.CheckUpgrade(id);
@@ -338,6 +347,8 @@ public sealed partial class SelectionPanel : HudPanel
         Buttons["upgrade"].Disabled = upgrade != UpgradeError.None;
         Buttons["upgrade"].Text = $"Покращити до рів. {state.Level + 1}";
         Buttons["crop_next"].Visible = state.Field is not null && defs.Crops.Count > 1;
+        Buttons["field_rest"].Visible = state.Field is not null;
+        Buttons["field_rest"].SetPressedNoSignal(state.Field?.Resting ?? false);
         Buttons["pause_building"].Text = state.Paused ? "Відновити" : "Пауза";
         _trainButtons.Visible = def.Barracks is not null && state.Site is null;
         var ages = state.Site is null && (defs.WearDaysOf(def) > 0 || def.Hp > 0);

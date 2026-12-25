@@ -4,6 +4,7 @@
   "recipes": [
     { "id": "mill_flour",    "name": "Помел борошна",     "building": "mill",       "inputs": { "grain": 2 },                "outputs": { "flour": 2 },    "workTime": 6 },
     { "id": "bake_bread",    "name": "Випікання хліба",   "building": "bakery",     "inputs": { "flour": 1 },                "outputs": { "bread": 2 },    "workTime": 8 },
+    { "id": "dry_berries",   "name": "Сушіння ягід",      "building": "drying_shed", "inputs": { "berries": 5, "firewood": 1 }, "outputs": { "dried_berries": 4 }, "workTime": 8 },
     { "id": "chop_firewood", "name": "Колоття дров",      "building": "woodshed",   "inputs": { "wood": 1 },                 "outputs": { "firewood": 2 }, "workTime": 5 },
     { "id": "sew_clothes",   "name": "Шиття одягу",       "building": "tailor",     "inputs": { "flax": 2 },                 "outputs": { "clothes": 1 },  "workTime": 10 },
     { "id": "smelt_iron",    "name": "Виплавка заліза",   "building": "smelter",    "inputs": { "iron_ore": 2, "wood": 1 },  "outputs": { "iron": 1 },     "workTime": 10 },

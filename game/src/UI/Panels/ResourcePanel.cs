@@ -3,6 +3,7 @@ using Godot;
 using Settlement.Game.Bridge;
 using Settlement.Presentation.Interface;
 using Settlement.Simulation.Buildings;
+using Settlement.Simulation.Commands;
 
 namespace Settlement.Game.UI.Panels;
 
@@ -14,6 +15,7 @@ public sealed partial class ResourcePanel : SidePanel
 
     private TextureRect _icon = null!;
     private Label _stock = null!;
+    private Label _keeping = null!;
     private Label _makers = null!;
     private StockChart _chart = null!;
     private Label _chartNote = null!;
@@ -25,7 +27,7 @@ public sealed partial class ResourcePanel : SidePanel
 
     public StockChart Chart => _chart;
     public string Resource { get; private set; } = "";
-    public string Text => string.Join("\n", _stock.Text, _makers.Text, _uses.Text, _stores.Text);
+    public string Text => string.Join("\n", _stock.Text, _keeping.Text, _makers.Text, _uses.Text, _stores.Text);
 
     protected override string Title => "Ресурс";
 
@@ -36,6 +38,10 @@ public sealed partial class ResourcePanel : SidePanel
         _icon = UiArt.Picture(null, Shell.Art.Look.BuildingIcon);
         top.AddChild(_icon);
         _stock = AddBody(top, size: 14);
+        _keeping = AddBody(column, wrap: true);
+        var eat = AddButton(AddRow(column), "eat_seed", "З'їсти насіння", () => { Sim.Enqueue(new SetEatSeedCommand(!World.EatSeed)); RequestRefresh(); },
+            "Млин змеле й те зерно, що відкладене на посів. Навесні поля засіють абияк");
+        eat.ToggleMode = true;
         _chartNote = Part(column, "Запас за останні дні");
         _chart = new StockChart(Shell.Art);
         column.AddChild(_chart);
@@ -75,6 +81,10 @@ public sealed partial class ResourcePanel : SidePanel
         TitleLabel.Text = def.Name;
         _icon.Texture = Shell.Art.Resource(def);
         _stock.Text = ResourceText.Stock(w, def, Shell.Art.Look);
+
+        Say(_keeping, StoringText.Of(w, Resource));
+        Buttons["eat_seed"].Visible = w.Defs.Crops.Any(c => c.Resource == Resource && c.SeedPer100M2 > 0);
+        Buttons["eat_seed"].SetPressedNoSignal(w.EatSeed);
 
         _chart.Show(w.Stats.History, Resource);
         _chart.Visible = _chart.Days.Count > 0;

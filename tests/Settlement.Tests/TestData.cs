@@ -43,6 +43,13 @@ internal static class TestData
     public static DefDatabase NoStorms { get; } =
         With(s => s with { Climate = s.Climate with { Weather = [.. s.Climate.Weather.Select(w => w with { BuildingDamage = 0 })] } });
 
+    /// <summary>The game's data as before stage С1: nothing goes bad, needs seed or wears out the soil.</summary>
+    public static DefDatabase Lossless { get; } = With(s => s with
+    {
+        Resources = [.. s.Resources.Select(r => r with { SpoilPerDay = 0 })],
+        Crops = [.. s.Crops.Select(c => c with { SeedPer100M2 = 0, Exhausts = 0 })],
+    });
+
     public static DefDatabase With(Func<DefSet, DefSet> change) => new(change(Defs.Set));
 
     public static void Paint(GameWorld world, string terrainId, int x0, int y0, int x1, int y1)

@@ -1,10 +1,17 @@
 {
   // Crops sown on fields. Yield scales with field area, soil fertility and crop health.
   // growDays: days to ripen at growth 1 (season and weather change the speed).
+  // seedPer100M2: its own harvest needed to sow 100 m² (left out = needs no seed); a field sown without
+  //   seed gives soil.wildSowing of the harvest, from wild ears.
+  // exhausts: strength of the soil one harvest takes (× soil.otherCropFactor after another crop).
+  // soil: strength never falls below "floor" and grows by recoverPerDay on days without a crop
+  //   (× restFactor on a field the player lets rest); the field panel warns below tiredBelow.
+  // firstFields: before the first harvest seed is kept for so many fields, however few there are yet.
+  "soil": { "floor": 0.4, "otherCropFactor": 0.5, "recoverPerDay": 0.008, "restFactor": 2, "wildSowing": 0.4, "firstFields": 8, "tiredBelow": 0.7 },
   "crops": [
-    { "id": "grain", "name": "Пшениця", "resource": "grain", "growDays": 10, "yieldPer100M2": 48,
+    { "id": "grain", "name": "Пшениця", "resource": "grain", "growDays": 10, "yieldPer100M2": 60, "seedPer100M2": 3, "exhausts": 0.15,
       "sowWork": 20, "harvestWork": 6, "sowSeasons": [ "spring", "summer" ] },
-    { "id": "flax",  "name": "Льон",    "resource": "flax",  "growDays": 8,  "yieldPer100M2": 30,
+    { "id": "flax",  "name": "Льон",    "resource": "flax",  "growDays": 8,  "yieldPer100M2": 30, "exhausts": 0.1,
       "sowWork": 15, "harvestWork": 6, "sowSeasons": [ "spring", "summer" ] }
   ]
 }

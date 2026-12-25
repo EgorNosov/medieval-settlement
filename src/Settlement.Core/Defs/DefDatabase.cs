@@ -128,6 +128,8 @@ public sealed partial class DefDatabase
     public IReadOnlyList<SeasonDef> Seasons => Set.Climate.Seasons;
     public IReadOnlyList<WeatherDef> Weather => Set.Climate.Weather;
     public IReadOnlyList<CropDef> Crops => Set.Crops;
+    public SoilSettings Soil => Set.Soil;
+    public StoringSettings Storing => Set.Storing;
     public IReadOnlyList<TechDef> Techs => Set.Techs;
     public TradeSettings Trade => Set.Trade;
     public MilitarySettings Military => Set.Military;
@@ -155,6 +157,7 @@ public sealed partial class DefDatabase
         var resources = Read<ResourcesFileModel>(directory, ResourcesFile);
         var buildings = Read<BuildingsFileModel>(directory, BuildingsFile);
         var races = Read<RacesFileModel>(directory, RacesFile);
+        var crops = Read<CropsFileModel>(directory, CropsFile);
         return new DefDatabase(new DefSet
         {
             Terrains = terrain.Terrains,
@@ -171,7 +174,9 @@ public sealed partial class DefDatabase
             Needs = Read<NeedsSettings>(directory, NeedsFile),
             Calendar = Read<CalendarSettings>(directory, CalendarFile),
             Climate = Read<ClimateSettings>(directory, ClimateFile),
-            Crops = Read<CropsFileModel>(directory, CropsFile).Crops,
+            Crops = crops.Crops,
+            Soil = crops.Soil,
+            Storing = resources.Storing,
             Techs = Read<TechsFileModel>(directory, TechsFile).Techs,
             Trade = Read<TradeSettings>(directory, TradeFile),
             Military = Read<MilitarySettings>(directory, MilitaryFile),
@@ -660,9 +665,22 @@ public sealed partial class DefDatabase
             if (!resourceIds.Contains(crop.Resource)) errors.Add($"crop '{crop.Id}': unknown resource '{crop.Resource}'");
             if (crop.GrowDays <= 0 || crop.YieldPer100M2 <= 0 || crop.SowWork <= 0 || crop.HarvestWork <= 0)
                 errors.Add($"crop '{crop.Id}': growDays, yieldPer100M2, sowWork and harvestWork must be positive");
+            if (crop.SeedPer100M2 < 0 || crop.Exhausts is < 0 or > 1) errors.Add($"crop '{crop.Id}': seedPer100M2 must not be negative and exhausts must be within 0..1");
             if (crop.SowSeasons.Count == 0) errors.Add($"crop '{crop.Id}': needs at least one sowing season");
             foreach (var season in crop.SowSeasons)
                 if (!seasonIds.Contains(season)) errors.Add($"crop '{crop.Id}': unknown season '{season}'");
+        }
+
+        if (s.Soil is { Floor: < 0 or > 1 } or { OtherCropFactor: < 0 } or { RecoverPerDay: < 0 } or { RestFactor: < 0 } or { WildSowing: < 0 or > 1 })
+            errors.Add("crops: soil settings out of range");
+        foreach (var r in s.Resources)
+            if (r.SpoilPerDay is < 0 or > 1) errors.Add($"resource '{r.Id}': spoilPerDay must be within 0..1");
+        foreach (var season in c.Seasons)
+            if (season.Spoil < 0) errors.Add($"climate: season '{season.Id}' spoil must not be negative");
+        foreach (var b in s.Buildings)
+        {
+            if (b.SpoilFactor < 0) errors.Add($"building '{b.Id}': spoilFactor must not be negative");
+            if (b.FoodOnly && b.StorageCapacity <= 0) errors.Add($"building '{b.Id}': foodOnly needs storageCapacity");
         }
 
         // ----- Technologies -----
@@ -1066,6 +1084,7 @@ public sealed partial class DefDatabase
     {
         public List<ResourceCategoryDef> Categories { get; init; } = [];
         public List<ResourceDef> Resources { get; init; } = [];
+        public StoringSettings Storing { get; init; } = new();
     }
 
     private sealed record BuildingsFileModel
@@ -1083,6 +1102,7 @@ public sealed partial class DefDatabase
     private sealed record CropsFileModel
     {
         public List<CropDef> Crops { get; init; } = [];
+        public SoilSettings Soil { get; init; } = new();
     }
 
     private sealed record TechsFileModel

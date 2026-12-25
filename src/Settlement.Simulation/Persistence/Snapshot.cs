@@ -34,6 +34,7 @@ public static class Snapshot
             Day = w.Day,
             LastArrivalDay = w.LastArrivalDay,
             Famine = w.Famine,
+            EatSeed = w.EatSeed,
             ThreatsEnabled = w.ThreatsEnabled,
             Creative = new CreativeData
             {
@@ -91,6 +92,8 @@ public static class Snapshot
                 ConsumedToday = Sorted(w.Stats.ConsumedToday),
                 ProducedTotal = Sorted(w.Stats.ProducedTotals),
                 ConsumedTotal = Sorted(w.Stats.ConsumedTotals),
+                SpoiledToday = Sorted(w.Stats.SpoiledToday),
+                SpoiledTotal = Sorted(w.Stats.SpoiledTotals),
                 ArrivalsToday = w.Stats.ArrivalsToday,
                 DeathsToday = w.Stats.DeathsToday,
                 TotalArrivals = w.Stats.TotalArrivals,
@@ -181,7 +184,7 @@ public static class Snapshot
         Field = s.Field is { } f ? new FieldData
         {
             Crop = f.Crop, Growing = f.Growing, Stage = f.Stage, Growth = f.Growth, Health = f.Health, Remaining = f.Remaining,
-            Claimed = f.Claimed, Fertility = f.Fertility, AreaM2 = f.AreaM2,
+            Claimed = f.Claimed, Fertility = f.Fertility, AreaM2 = f.AreaM2, Soil = f.Soil, LastCrop = f.LastCrop, Sown = f.Sown, Resting = f.Resting,
         } : null,
         Storage = CaptureStock(s.Storage),
         Input = CaptureStock(s.Input),
@@ -221,6 +224,7 @@ public static class Snapshot
         Amounts = Sorted(stock.Contents),
         ReservedOut = Sorted(stock.ReservedOut.Where(kv => kv.Value != 0)),
         ReservedIn = stock.ReservedIn,
+        Spoiling = new(stock.Spoiling.Where(kv => kv.Value > 0).ToDictionary(), StringComparer.Ordinal),
     };
 
     private static SettlerData CaptureSettler(Settler s) => new()
@@ -290,6 +294,7 @@ public static class Snapshot
         w.Day = d.Day;
         w.LastArrivalDay = d.LastArrivalDay;
         w.Famine = d.Famine;
+        w.EatSeed = d.EatSeed;
         w.ThreatsEnabled = d.ThreatsEnabled;
         w.Creative.Enabled = d.Creative.Enabled;
         w.Creative.InfiniteResources = d.Creative.InfiniteResources;
@@ -323,8 +328,11 @@ public static class Snapshot
                 {
                     Crop = f.Crop, Growing = f.Growing, Stage = f.Stage, Growth = f.Growth, Health = f.Health, Remaining = f.Remaining,
                     Claimed = f.Claimed, Fertility = f.Fertility, AreaM2 = f.AreaM2,
+                    Soil = f.Soil is >= 0 and <= 1 ? f.Soil : throw new InvalidDataException("Soil out of range."),
+                    Sown = f.Sown is >= 0 and <= 1 ? f.Sown : throw new InvalidDataException("Seed out of range."),
+                    LastCrop = f.LastCrop is null ? null : w.Defs.Crop(f.LastCrop).Id, Resting = f.Resting,
                 } : null,
-                Storage = RestoreStock(b.Storage),
+                Storage = RestoreStock(b.Storage, w.Defs.Building(b.Def).FoodOnly),
                 Input = RestoreStock(b.Input),
                 Output = RestoreStock(b.Output),
                 Status = b.Status,
@@ -460,6 +468,7 @@ public static class Snapshot
         w.Stats.Restore(d.Stats.ProducedToday, d.Stats.ConsumedToday, d.Stats.ProducedTotal, d.Stats.ConsumedTotal,
             d.Stats.ArrivalsToday, d.Stats.DeathsToday, d.Stats.TotalArrivals, d.Stats.TotalDeaths,
             d.Stats.History.Select(h => h.ToRecord()));
+        w.Stats.RestoreSpoiled(d.Stats.SpoiledToday, d.Stats.SpoiledTotal);
 
         foreach (var (k, v) in d.Market.SellFactor) w.Market.SellFactor[k] = v;
         foreach (var (k, v) in d.Market.BuyFactor) w.Market.BuyFactor[k] = v;
@@ -526,11 +535,11 @@ public static class Snapshot
         return site;
     }
 
-    private static Stockpile? RestoreStock(StockData? d)
+    private static Stockpile? RestoreStock(StockData? d, bool foodOnly = false)
     {
         if (d is null) return null;
-        var stock = new Stockpile(d.Capacity);
-        stock.Restore(d.Amounts, d.ReservedOut, d.ReservedIn);
+        var stock = new Stockpile(d.Capacity) { FoodOnly = foodOnly };
+        stock.Restore(d.Amounts, d.ReservedOut, d.ReservedIn, d.Spoiling);
         return stock;
     }
 

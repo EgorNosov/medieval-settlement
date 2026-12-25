@@ -40,6 +40,36 @@ public sealed record ResourceDef
     public double Price { get; init; }
     /// <summary>Days a home's hearth burns after one unit is used there (fuel; 0 = not burnt).</summary>
     public double BurnDays { get; init; }
+    /// <summary>Share of the stock that goes bad per day in an ordinary storehouse (stage С1; 0 = it keeps).</summary>
+    public double SpoilPerDay { get; init; }
+}
+
+/// <summary>How the settlement keeps goods that spoil (resources.json, stage С1).</summary>
+public sealed record StoringSettings
+{
+    /// <summary>Goods losing at least this share per day are kept in cellars first and eaten first.</summary>
+    public double QuickSpoil { get; init; } = 0.03;
+    /// <summary>The loss of a day is told when it is at least this share of what the people eat a day.</summary>
+    public double TellShare { get; init; } = 0.15;
+}
+
+/// <summary>How fields tire and recover (crops.json, stage С1).</summary>
+public sealed record SoilSettings
+{
+    /// <summary>The least strength of worn out soil (share of the full harvest).</summary>
+    public double Floor { get; init; } = 0.4;
+    /// <summary>Exhaustion after a crop other than the one before it.</summary>
+    public double OtherCropFactor { get; init; } = 0.5;
+    /// <summary>Strength regained per day without a crop.</summary>
+    public double RecoverPerDay { get; init; }
+    /// <summary>How much faster a field recovers that the player lets rest.</summary>
+    public double RestFactor { get; init; } = 2;
+    /// <summary>Harvest of a field sown without seed, with what is gathered from wild ears (share of the full one).</summary>
+    public double WildSowing { get; init; } = 0.4;
+    /// <summary>Seed for so many fields is kept in a farming settlement before its first harvest, however few it has yet.</summary>
+    public int FirstFields { get; init; } = 8;
+    /// <summary>Strength below which the interface warns.</summary>
+    public double TiredBelow { get; init; } = 0.7;
 }
 
 public sealed record BuildingCategoryDef
@@ -76,6 +106,10 @@ public sealed record BuildingDef
     public double BuildWork { get; init; }
     public int Workers { get; init; }
     public int StorageCapacity { get; init; }
+    /// <summary>The store takes food only (stage С1).</summary>
+    public bool FoodOnly { get; init; }
+    /// <summary>How fast food goes bad in it (1 = as in a storehouse, less = slower).</summary>
+    public double SpoilFactor { get; init; } = 1;
     public int Beds { get; init; }
     public HarvestDef? Harvest { get; init; }
     /// <summary>Workers cannot work here without tools (otherwise tools only speed them up).</summary>
@@ -87,6 +121,11 @@ public sealed record BuildingDef
     /// of <see cref="StockLimit"/>, until the player sets a limit.
     /// </summary>
     public bool AutoLimit { get; init; }
+    /// <summary>
+    /// Workshops with <see cref="AutoLimit"/>: they make food for so many days of the people's need
+    /// (stage С1), so that it does not go bad waiting.
+    /// </summary>
+    public double AutoDays { get; init; }
     /// <summary>Needs restored by visiting the building (need id → amount per visit).</summary>
     public Dictionary<string, double> Services { get; init; } = new();
     /// <summary>Game seconds one visit takes.</summary>
@@ -388,6 +427,8 @@ public sealed record DefSet
     public CalendarSettings Calendar { get; init; } = new();
     public ClimateSettings Climate { get; init; } = new();
     public List<CropDef> Crops { get; init; } = [];
+    public SoilSettings Soil { get; init; } = new();
+    public StoringSettings Storing { get; init; } = new();
     public List<TechDef> Techs { get; init; } = [];
     public TradeSettings Trade { get; init; } = new();
     public MilitarySettings Military { get; init; } = new();
@@ -631,6 +672,8 @@ public sealed record SeasonDef
     public double Growth { get; init; } = 1;
     /// <summary>Share of crop health lost per day (winter kills what is left on the fields).</summary>
     public double CropDamage { get; init; }
+    /// <summary>How fast food goes bad in this season (1 = normal, stage С1).</summary>
+    public double Spoil { get; init; } = 1;
     /// <summary>Need decay multipliers (e.g. warmth × 2.5 in winter).</summary>
     public Dictionary<string, double> NeedDecay { get; init; } = new();
     /// <summary>Resources that cannot be gathered in this season (berries in winter).</summary>
@@ -755,6 +798,10 @@ public sealed record CropDef
     public double GrowDays { get; init; }
     /// <summary>Harvest of a 100 m² field at fertility 1 and full crop health.</summary>
     public double YieldPer100M2 { get; init; }
+    /// <summary>Units of its own harvest needed to sow 100 m² (stage С1; 0 = needs no seed).</summary>
+    public double SeedPer100M2 { get; init; }
+    /// <summary>Strength one harvest takes out of the soil (0..1).</summary>
+    public double Exhausts { get; init; }
     /// <summary>Worker-seconds to sow 100 m².</summary>
     public double SowWork { get; init; }
     /// <summary>Worker-seconds to harvest one carried load.</summary>

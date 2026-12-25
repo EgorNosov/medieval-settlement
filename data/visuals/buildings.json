@@ -160,6 +160,33 @@
         { "prop": "crate", "at": "side", "count": [0, 1] }
       ]
     },
+    "cellar": {
+      "yard": 1.0,
+      "variants": [
+        { "name": "earth cellar", "parts": [
+          { "box": [0, -0.1, 0.94, 0.72], "wall": "stone", "roof": "thatch_old", "shape": "hip", "wallHeight": 0.9, "roofHeight": 1.5, "overhang": 0.35, "door": false, "windows": [0, 0] },
+          { "box": [0, 0.32, 0.36, 0.3], "wall": "stone", "roof": "boards", "wallHeight": 1.9, "roofHeight": 0.7, "overhang": 0.1, "doorWidth": 1.2, "windows": [0, 0] } ] },
+        { "name": "log cellar", "parts": [
+          { "box": [0, -0.1, 0.94, 0.72], "wall": "logs_dark", "roof": "thatch_old", "wallHeight": 0.9, "roofHeight": 1.7, "overhang": 0.35, "door": false, "windows": [0, 0] },
+          { "box": [0, 0.32, 0.36, 0.3], "wall": "stone", "roof": "boards", "wallHeight": 1.9, "roofHeight": 0.7, "overhang": 0.1, "doorWidth": 1.2, "windows": [0, 0] } ] }
+      ],
+      "decor": [
+        { "prop": "barrel", "at": "front", "count": [1, 2] },
+        { "prop": "basket", "at": "front", "count": [0, 1] },
+        { "prop": "crate", "at": "side", "count": [0, 1] }
+      ]
+    },
+    "drying_shed": {
+      "variants": [
+        { "name": "drying racks", "parts": [
+          { "box": [0, -0.05, 0.92, 0.8], "wall": "stakes", "roof": "thatch", "shape": "shed", "wallHeight": 2.3, "roofHeight": 1.0, "open": "front", "door": false, "windows": [0, 0] },
+          { "kind": "chimney", "box": [0.34, -0.28, 0.1, 0.13], "wallHeight": 3.9, "wall": "stone" } ] }
+      ],
+      "decor": [
+        { "prop": "basket", "at": "front", "count": [1, 2] },
+        { "prop": "woodpile", "at": "side", "count": [1, 1] }
+      ]
+    },
     "woodshed": {
       "variants": [
         { "name": "open shed", "parts": [

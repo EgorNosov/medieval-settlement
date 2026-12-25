@@ -68,7 +68,8 @@ public static class BuildingText
 
             if (state.Field is { } field)
                 Section("field", "Поле", t => Field(t, w, field), withBars: field.Stage == FieldStage.Growing
-                    ? [InfoBar.Progress("Ріст", field.Growth), InfoBar.Level("Здоров'я посівів", field.Health)] : []);
+                    ? [InfoBar.Progress("Ріст", field.Growth), InfoBar.Level("Здоров'я посівів", field.Health), InfoBar.Level("Сила ґрунту", field.Soil)]
+                    : [InfoBar.Level("Сила ґрунту", field.Soil)]);
             if (w.WorkersOf(id) > 0) Section("work", "Робота", t => Work(t, w, b, def, state));
             Section("defence", "Оборона", t => Defence(t, w, def, id, state));
             if (w.BedsOf(id) > 0)
@@ -79,6 +80,8 @@ public static class BuildingText
                     foreach (var r in defs.Resources)
                         if (storage.Amount(r.Id) > 0) t.AppendLine($"{r.Name}: {storage.Amount(r.Id)}");
                     if (storage.Total == 0) t.AppendLine("порожньо");
+                    if (storage.FoodOnly) t.AppendLine("Лише для їжі.");
+                    if (def.SpoilFactor < 1) t.AppendLine($"Їжа псується повільніше: {def.SpoilFactor * 100:0}% від звичайного.");
                 });
             Section("care", $"Стан: {Units.Describe(w.ConditionOf(id))}", t => Condition(t, w, def, id, state), folded: true);
             Section("level", "Покращення", t => Level(t, w, b, state), folded: true);
@@ -149,6 +152,8 @@ public static class BuildingText
             if (state.Input is { } input) text.AppendLine($"  Сировина: {Contents(w, input)}");
             if (state.Output is { } output) text.AppendLine($"  Вироби: {Contents(w, output)}");
         }
+        foreach (var made in w.ProductsOf(def))
+            if (w.AutoLimitOf(b.Id, made) is { } auto) text.AppendLine($"Тримає запас на кілька днів, щоб не псувався: {defs.Resource(made).Name.ToLowerInvariant()} {auto}");
         if (def.ToolsRequired) text.AppendLine("Потрібні інструменти");
         var products = string.Join(", ", w.ProductsOf(def).Select(r => $"{defs.Resource(r).Name} {w.StockTotal(r)}"));
         if (products.Length > 0) text.AppendLine($"На складах: {products}");
@@ -190,6 +195,15 @@ public static class BuildingText
         text.AppendLine($"Культура: {defs.Crop(field.Crop).Name} (сіють: {string.Join(", ", defs.Crop(field.Crop).SowSeasons.Select(s => defs.Seasons.First(x => x.Id == s).Name.ToLowerInvariant()))})");
         text.AppendLine($"Стан: {Units.Describe(field.Stage)}" + (field.Growing is { } g && g != field.Crop ? $" ({defs.Crop(g).Name})" : ""));
         text.AppendLine($"Родючість ґрунту: {field.Fertility * 100:0}%");
+        if (field.Soil < defs.Soil.TiredBelow)
+            text.AppendLine("Земля виснажена. Дайте полю відпочити або змініть культуру.");
+        if (field.Resting) text.AppendLine(field.Stage == FieldStage.Fallow ? "Під паром: відпочиває, не сіється." : "Після жнив піде під пар.");
+        else if (field.Stage == FieldStage.Fallow && SoilRules.SeedFor(defs, defs.Crop(field.Crop), field.AreaM2) is > 0 and var seed)
+        {
+            var goods = defs.Crop(field.Crop).Resource;
+            text.AppendLine($"Насіння треба: {seed} (на складах {defs.Resource(goods).Name.ToLowerInvariant()} {w.StockTotal(goods)})");
+        }
+        if (field.Stage == FieldStage.Growing && field.Sown < 1) text.AppendLine($"Насіння бракувало: урожай {field.Sown * 100:0}% від повного");
         if (field.Stage == FieldStage.Growing)
         {
             var crop = defs.Crop(field.Growing!);

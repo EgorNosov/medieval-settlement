@@ -41,7 +41,7 @@ public sealed class Chronicle
             if (_w.GetSettler(e.Id) is { } s) Bad("sick", $"Хворіє {s.Name}: {_w.Defs.Disease(e.Disease).Name.ToLowerInvariant()}", At(s));
         });
         events.Subscribe<FamineChanged>(e => { if (e.Famine) Bad("famine", "Голод! Їжі не вистачає", null); });
-        events.Subscribe<DayEnded>(_ => { WarnOfHunger(); WarnOfNoRoom(); });
+        events.Subscribe<DayEnded>(e => { WarnOfHunger(); WarnOfNoRoom(); WarnOfSeed(); TellSpoiled(e.Record); });
         events.Subscribe<BuildingPlaced>(e => WarnOfLastWood(e.Building));
         events.Subscribe<SettlerArrived>(e => Good("arrived", $"Новий мешканець: {e.Settler.Name}", At(e.Settler)));
         events.Subscribe<SoldierTrained>(e =>
@@ -65,6 +65,8 @@ public sealed class Chronicle
 
     /// <summary>EventIds of the warnings: too little food until next year's harvest, no room for the coming one, too little left for a workshop.</summary>
     public const string FoodShort = "food_short", NoRoom = "no_room", LastOf = "last_of";
+    /// <summary>EventIds of stage С1: too little seed for the spring, food that went bad.</summary>
+    public const string SeedShort = "seed_short", SpoiledFood = "spoiled";
 
     /// <summary>
     /// On the morning when it is nearly too late to sow and on the first of every season in which
@@ -83,6 +85,33 @@ public sealed class Chronicle
             Bad(FoodShort, $"Сіяти ще {o.SowDaysLeft} дн., а до нового врожаю бракує {o.MissingGrain} зерна", null);
         else if (o.SowDaysLeft == 0)
             Bad(FoodShort, $"До нового врожаю бракує {o.MissingGrain} зерна: їжі на {o.RunsOutIn} дн.", null);
+    }
+
+    /// <summary>On the first of a season without sowing: what the fields will need after it, if it is not there (stage С1).</summary>
+    private void WarnOfSeed()
+    {
+        var defs = _w.Defs;
+        if (_w.Creative.Enabled || defs.SeasonIndexOfDay(_w.Day) == defs.SeasonIndexOfDay(_w.Day - 1)) return;
+        foreach (var crop in defs.Crops)
+        {
+            if (crop.SowSeasons.Contains(_w.Season.Id)) continue;
+            var need = SoilRules.SeedNeeded(_w, crop.Resource);
+            var have = _w.StockTotal(crop.Resource);
+            if (have < need) Bad(SeedShort, $"На насіння треба {need} ({defs.Resource(crop.Resource).Name.ToLowerInvariant()}), є {have}: навесні поля засіють абияк", null);
+        }
+    }
+
+    /// <summary>Yesterday's loss, when it is worth a line, and what to do against it.</summary>
+    private void TellSpoiled(DayRecord day)
+    {
+        var defs = _w.Defs;
+        var need = defs.NeedSettings.FoodNeed;
+        var eaten = _w.Settlers.Sum(s => _w.RaceNeedFactor(s.RaceId, need)) * defs.Needs[defs.NeedIndex(need)].DecayPerDay;
+        if (day.Spoiled.Sum(kv => kv.Value * defs.FoodWorth(kv.Key)) is not (> 0 and var lost) || lost < eaten * defs.Storing.TellShare) return;
+        var goods = string.Join(", ", day.Spoiled.Where(kv => kv.Value > 0).OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => $"{defs.Resource(kv.Key).Name.ToLowerInvariant()} {kv.Value}"));
+        var cellar = _w.Storages().Any(x => x.Storage.FoodOnly) ? null : defs.Buildings.FirstOrDefault(b => b.FoodOnly);
+        Bad(SpoiledFood, $"Зіпсувалося за добу: {goods}" + (cellar is null ? "" : $". Допоможе {cellar.Name.ToLowerInvariant()}"), null);
     }
 
     /// <summary>A harvest is coming that the stores have no room for: there is still time to build one. Not told again for some days.</summary>

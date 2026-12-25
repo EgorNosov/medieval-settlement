@@ -25,7 +25,7 @@ public class NeedsTests
     }
 
     [Fact]
-    public void HungrySettlerEatsTheBestFoodFromStorage()
+    public void HungrySettlerEatsWhatGoesBadFirst()
     {
         var f = Camp();
         f.World.AddToStorages("bread", 3, EconomyFixture.StorePos);
@@ -33,9 +33,9 @@ public class NeedsTests
         var s = f.World.Settlers.Single();
         s.Needs[Need("food")] = 0.1;
         f.RunUntil(() => s.Needs[Need("food")] > 0.5, 60);
-        Assert.Equal(2, f.Stock("bread"));
-        Assert.Equal(3, f.Stock("berries"));
-        Assert.Equal(1, f.World.Stats.ConsumedToday["bread"]);
+        Assert.Equal(3, f.Stock("bread"));
+        Assert.Equal(1, f.Stock("berries"));
+        Assert.Equal(2, f.World.Stats.ConsumedToday["berries"]);
     }
 
     [Fact]
