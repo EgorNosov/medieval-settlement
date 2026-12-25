@@ -41,6 +41,11 @@ public sealed class Chronicle
             if (_w.GetSettler(e.Id) is { } s) Bad("sick", $"Хворіє {s.Name}: {_w.Defs.Disease(e.Disease).Name.ToLowerInvariant()}", At(s));
         });
         events.Subscribe<SettlerWounded>(e => { if (_w.GetSettler(e.Id) is { } s) Bad("wounded", $"Поранено: {s.Name} ({CauseName(_w, e.Cause)})", At(s)); });
+        events.Subscribe<SettlerDied>(e => WarnOfNoBell(e.Cause));
+        events.Subscribe<WoundedCarried>(e =>
+        {
+            if (_w.GetSettler(e.Id) is { } s && _w.GetSettler(e.Bearer) is { } b) Good("carried", $"{b.Name} доносить до травниці: {s.Name}", At(s));
+        });
         events.Subscribe<WoundFestered>(e => { if (_w.GetSettler(e.Id) is { } s) Bad("festered", $"Рана загноїлась: {s.Name}. Потрібна травниця", At(s)); });
         events.Subscribe<WoundHealed>(e =>
         {
@@ -49,7 +54,7 @@ public sealed class Chronicle
         events.Subscribe<SettlerBuried>(e => Good("buried", $"Поховано: {e.Name}", At(e.Cemetery)));
         events.Subscribe<BodyDecayed>(e => Bad("unburied", $"Тіло зотліло без поховання: {e.Name}", new EventPlace(e.Position)));
         events.Subscribe<FamineChanged>(e => { if (e.Famine) Bad("famine", "Голод! Їжі не вистачає", null); });
-        events.Subscribe<DayEnded>(e => { WarnOfHunger(); WarnOfNoRoom(); WarnOfSeed(); TellSpoiled(e.Record); WarnOfNoGraves(); });
+        events.Subscribe<DayEnded>(e => { WarnOfHunger(); WarnOfNoRoom(); WarnOfSeed(); TellSpoiled(e.Record); WarnOfNoGraves(); TellMemorial(); });
         events.Subscribe<BuildingPlaced>(e => WarnOfLastWood(e.Building));
         events.Subscribe<SettlerArrived>(e => Good("arrived", $"Новий мешканець: {e.Settler.Name}", At(e.Settler)));
         events.Subscribe<SoldierTrained>(e =>
@@ -114,6 +119,24 @@ public sealed class Chronicle
     {
         if (BurialRules.Unburied(_w) == 0 || BurialRules.HasRoom(_w) || _w.Defs.Buildings.FirstOrDefault(b => b.Graves > 0) is not { } cemetery) return;
         Bad(NoGraves, _w.Buildings.Any(b => b.DefId == cemetery.Id && _w.IsComplete(b.Id)) ? "На цвинтарі не лишилося місця: потрібен ще один" : $"Померлих ніде ховати: потрібен {cemetery.Name.ToLowerInvariant()}", null);
+    }
+
+    /// <summary>EventIds of an enemy that came unnoticed and of the day of memory.</summary>
+    public const string NoBell = "no_bell", Memorial = "memorial";
+
+    /// <summary>Somebody was killed and there was no bell to warn them: told once in a while.</summary>
+    private void WarnOfNoBell(string cause)
+    {
+        if (_w.Defs.Threats.Enemies.All(x => x.Id != cause) || _w.Defs.Buildings.FirstOrDefault(b => b.Alarm is not null) is not { } bell) return;
+        if (_w.Buildings.Any(b => b.DefId == bell.Id) || _w.EventLog.Any(x => x.EventId == NoBell && _w.Day - x.Day < NoBellDays)) return;
+        Bad(NoBell, $"Ворога помітили запізно: {bell.Name.ToLowerInvariant()} попередить усіх завчасу", null);
+    }
+
+    private const int NoBellDays = 12;
+
+    private void TellMemorial()
+    {
+        if (MemorialRules.IsDay(_w) && MemorialRules.Graveyards(_w).FirstOrDefault() is { } yard) Good(Memorial, "День пам'яті: село збирається на цвинтарі", At(yard.Id));
     }
 
     /// <summary>EventId of the dead with nowhere to bury them.</summary>

@@ -167,7 +167,7 @@ Persistence: Snapshot, SaveFile, SaveStore
 Нижчий шар ніколи не використовує вищий; Core і Simulation не посилаються на Godot.
 
 **Прогноз їжі** (`World/FoodOutlook`) — чиста функція зі стану світу: проходить дні до врожаю після
-зими з ростом і середньою погодою кожної пори. Його читають `ImmigrationSystem`, `EventSystem`, ферма в
+зими з ростом і середньою погодою кожної пори. Запас на лихий день (`ShortOfReserve`) — лише порада гравцеві в UI. Його читають `ImmigrationSystem`, `EventSystem`, ферма в
 `SettlerSystem`, `Chronicle` і UI (слова — `Presentation/Interface/FoodWatch`), тож усі бачать те саме.
 
 **Замірник балансу** (`tools/Settlement.Balance`) — консольна програма над Simulation: `ScriptedPlayer` грає
@@ -285,6 +285,9 @@ Persistence: Snapshot, SaveFile, SaveStore
   впала (`Bodies` — окремо від жителів, тож системи мертвих не бачать), і вішає жалобу. Похорон — план `LiftBody` → `Bury` із
   резервом `Burial`: скасований план кладе тіло на землю. Могили — `BuildingState.Graves`, місце кожної рахує
   `World/BurialRules.GraveSpot`, з нього ж `DecorPlanner` ставить хрести. `BurialSystem` веде строки жалоби й тіл. Формат збереження 21.
+* **Дзвін, гурт, сусіди, пам'ять** (`threats.json`: `company`, `memorial`, `wounds.carry*`; `buildings.json`: `alarm`): усе, що можна,
+  виводиться зі стану чистими функціями `AlarmRules` (чи б'є дзвін, хто чує, кого обере вовк) і `MemorialRules`; зберігаються лише
+  `Settler.Carrier` і `Settler.MemorialDay`. Пораненого тримає резерв `Rescue` у плані сусіда: скасований план сам кладе його на землю.
 * **Технології** (`techs.json`, `Research/ResearchState`): будівля з `research` (школа) — робоче
   місце, цикл якого (`Research`) додає очки до обраної технології. `requiresTech` у будівлі чи
   рівні блокує розміщення (`PlacementError.Locked`) або покращення (`UpgradeError.Locked`).
@@ -625,6 +628,14 @@ Persistence: Snapshot, SaveFile, SaveStore
   `SnowAt`/`IceAt` між ними), `ClimateSystem.Cover` (раз на день: сезон + погода з `climate.json`),
   `Replay` (для збережень формату 4), `GameWorld.YearPosition`, творча команда `SetSnowCommand`.
   На ходьбу вони впливають через `GroundCoverSystem` (Р10c).
+* `Presentation/Sound` (З1–З4) — **що чути** (`data/visuals/sound.json`; симуляція його не читає):
+  * `SoundLook` — дані й перевірка; `Surroundings` — вода, ліс і поле довкола центра екрана;
+    `SoundScene.Advance(SoundFrame, delta)` вирішує, що почати й що тримати (`Shots`, `Loops`): відстань,
+    масштаб, пауза, скільки однакових разом. Час — справжній, не тіки: прискорена гра не частішає;
+  * власні «кубики» варіантів і тону — RNG світу звук не торкається;
+  * `SoundSynth` — вітер, дощ, дзвін, млин, сигнал новини (числа → PCM).
+  * У Godot `SoundView` лише програє: запас програвачів, шина на кожну групу гучності. `WorldView` щокадру каже, хто
+    вдарив (кадр руху), де горить, де меле млин. Записи — `data/sounds` (`DataPaths.SoundsDirectory`).
 * `Presentation/Light` (Р8) — **одна модель світла сцени** (`data/visuals/light.json`; симуляція його
   не читає):
   * `SceneLight.SunHeight(dayPosition, sunrise, sunset)` — висота сонця −1..1 з часу доби й

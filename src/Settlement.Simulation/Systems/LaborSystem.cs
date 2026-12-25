@@ -11,8 +11,9 @@ namespace Settlement.Simulation.Systems;
 /// paused or its stock limit is reached; surplus workers are released.</item>
 /// <item>While construction or upgrade sites, or high or urgent repairs (stage R9c), exist, <c>minBuilders</c> settlers stay free for building
 /// (lowest-priority workers give up their jobs first).</item>
-/// <item>Free settlers fill workplaces in priority order (5 → 1, then oldest building); if a
-/// higher-priority job is still empty, a worker is moved from a lower-priority building.</item>
+/// <item>Free settlers fill workplaces in priority order (5 → 1, then in a famine those that turn
+/// stored grain into food, then oldest building); if a higher-priority job is still empty, a worker
+/// is moved from a lower-priority building.</item>
 /// </list>
 /// </summary>
 public sealed class LaborSystem : ISimulationSystem
@@ -24,7 +25,8 @@ public sealed class LaborSystem : ISimulationSystem
         var w = c.World;
 
         // ----- 1. Demand per workplace; release surplus -----
-        var demand = new List<(Building Building, BuildingState State, int Wanted)>();
+        // Rank: the player's priority, and among equals the mill and the bakery of a starving village.
+        var demand = new List<(Building Building, BuildingState State, int Wanted, int Rank)>();
         foreach (var b in w.Buildings)
         {
             var def = w.Defs.Building(b.DefId);
@@ -42,11 +44,11 @@ public sealed class LaborSystem : ISimulationSystem
                 or WorkStatus.OutOfSeason or WorkStatus.NoFieldWork or WorkStatus.NoResearch or WorkStatus.NoPatients)
                 wanted = Math.Min(wanted, 1);
             while (state.Workers.Count > wanted) Release(w, state);
-            demand.Add((b, state, wanted));
+            demand.Add((b, state, wanted, state.Priority * 2 + (w.Famine && MakesFoodNow(w, b, state) ? 1 : 0)));
         }
-        // Highest priority first; ties go to the older building.
-        demand.Sort((a, b) => a.State.Priority != b.State.Priority
-            ? b.State.Priority.CompareTo(a.State.Priority)
+        // Highest rank first; ties go to the older building.
+        demand.Sort((a, b) => a.Rank != b.Rank
+            ? b.Rank.CompareTo(a.Rank)
             : a.Building.Id.Value.CompareTo(b.Building.Id.Value));
 
         // ----- 2. Builder reserve -----
@@ -65,7 +67,7 @@ public sealed class LaborSystem : ISimulationSystem
         // ----- 3. Fill by priority, moving workers from lower priorities if needed -----
         for (var i = 0; i < demand.Count; i++)
         {
-            var (b, state, wanted) = demand[i];
+            var (b, state, wanted, rank) = demand[i];
             while (state.Workers.Count < wanted)
             {
                 Settler? candidate = null;
@@ -81,7 +83,7 @@ public sealed class LaborSystem : ISimulationSystem
                 {
                     // Take one from the lowest-priority workplace that is strictly less important.
                     for (var j = demand.Count - 1; j > i && candidate is null; j--)
-                        if (demand[j].State.Priority < state.Priority && demand[j].State.Workers.Count > 0)
+                        if (demand[j].Rank < rank && demand[j].State.Workers.Count > 0)
                             candidate = w.GetSettler(Release(w, demand[j].State));
                 }
                 if (candidate is null) break;
@@ -92,6 +94,11 @@ public sealed class LaborSystem : ISimulationSystem
             }
         }
     }
+
+    /// <summary>It makes food of what lies in the stores: nobody should starve beside a full granary.</summary>
+    private static bool MakesFoodNow(GameWorld w, Building b, BuildingState state) =>
+        w.Defs.RecipeFor(b.DefId) is { } recipe && recipe.Outputs.Keys.Any(r => w.Defs.FoodWorth(r) > 0)
+        && recipe.Inputs.All(i => w.StockTotal(i.Key) + (state.Input?.Amount(i.Key) ?? 0) >= i.Value);
 
     /// <summary>Removes the newest worker of a building; returns that settler.</summary>
     private static SettlerId Release(GameWorld w, BuildingState state)

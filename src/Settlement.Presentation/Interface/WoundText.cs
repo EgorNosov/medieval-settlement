@@ -20,6 +20,7 @@ public static class WoundText
         if (s.Lame) lines.Add("Кульгає після рани: ходить повільніше");
         if (s.Scar is { } scar) lines.Add($"Має шрам ({Chronicle.CauseName(w, scar)})");
         if (s.Grief > 0) lines.Add($"Сумує за померлими (ще ≈{s.Grief:0.#} дн.)");
+        if (s.MemorialDay is { } day && w.Day - day < w.Defs.Threats.Memorial.Days) lines.Add("Провідав(ла) могили в день пам'яті: на душі легше");
         return string.Join("\n", lines);
     }
 }

@@ -76,6 +76,13 @@ public sealed partial class SettingsScreen : VBoxContainer
         AddRow(graphics, "lightning", "Спалахи блискавки", p => p.LightningFlash >= 1 ? "повні" : p.LightningFlash > 0 ? "м'які" : "вимкнено",
             p => p.LightningFlash = GameSettings.Next(GameSettings.LightningChoices, p.LightningFlash));
 
+        var sound = AddPage("sound", "Звук");
+        AddVolume(sound, "volume", "Гучність", p => p.Volume, (p, v) => p.Volume = v);
+        AddVolume(sound, "volnature", "Природа", p => p.VolumeNature, (p, v) => p.VolumeNature = v, "Вітер, дощ, грім, вода, птахи й цвіркуни");
+        AddVolume(sound, "volsettlement", "Поселення", p => p.VolumeSettlement, (p, v) => p.VolumeSettlement = v, "Кузня, сокири, молотки, млин, гомін людей");
+        AddVolume(sound, "volevents", "Події", p => p.VolumeEvents, (p, v) => p.VolumeEvents = v, "Дзвін на сполох, пожежа, важливі новини");
+        AddVolume(sound, "volinterface", "Кнопки", p => p.VolumeInterface, (p, v) => p.VolumeInterface = v);
+
         var look = AddPage("interface", "Інтерфейс");
         AddRow(look, "uiscale", "Масштаб інтерфейсу", p => $"{p.UiScale * 100:0}%{ScaleNote(p)}", p => p.UiScale = GameSettings.Next(GameSettings.UiScaleChoices, p.UiScale));
         AddRow(look, "minimap", "Мінікарта", p => p.Minimap ? "показувати" : "ні", p => p.Minimap = !p.Minimap);
@@ -127,6 +134,9 @@ public sealed partial class SettingsScreen : VBoxContainer
             _buttons["tab:" + key].SetPressedNoSignal(key == page);
         }
     }
+
+    private void AddVolume(VBoxContainer page, string key, string name, Func<GameSettings, float> value, Action<GameSettings, float> set, string hint = "") =>
+        AddRow(page, key, name, p => value(p) <= 0 ? "вимкнено" : $"{value(p) * 100:0}%", p => set(p, GameSettings.Next(GameSettings.VolumeChoices, value(p))), hint);
 
     private void AddRow(VBoxContainer page, string key, string name, Func<GameSettings, string> value, Action<GameSettings> next, string hint = "")
     {

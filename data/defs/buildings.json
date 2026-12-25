@@ -81,6 +81,9 @@
     { "id": "watchtower", "name": "Сторожова вежа", "category": "defensive", "width": 4, "depth": 4, "color": "#7d7468", "label": "В",
       "cost": { "wood": 20, "stone": 20 }, "buildWork": 30, "coverageNeed": "safety", "coverageRadius": 45, "hp": 300,
       "defense": { "range": 30, "damage": 8, "cooldown": 2, "garrison": 3 } },
+    // alarm: tolls while an enemy is within "notice" metres of it; everybody within "hearing" runs home at once.
+    { "id": "belfry", "name": "Дзвіниця", "category": "defensive", "width": 3, "depth": 3, "color": "#8a744e", "label": "Дз",
+      "cost": { "wood": 15, "stone": 5 }, "buildWork": 15, "alarm": { "notice": 80, "hearing": 70 } },
     // Walls are placed along a line, one 2×2 m segment per map cell; enemies must break through them.
     { "id": "palisade", "wearDays": 192, "stormFactor": 0.4, "name": "Частокіл", "category": "defensive", "width": 2, "depth": 2, "color": "#8a6a44", "label": "",
       "cost": { "wood": 2 }, "buildWork": 2, "hp": 150, "wall": true },

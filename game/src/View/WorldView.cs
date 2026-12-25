@@ -10,6 +10,7 @@ using Settlement.Presentation.Interface;
 using Settlement.Presentation.Interiors;
 using Settlement.Presentation.Light;
 using Settlement.Presentation.Seasons;
+using Settlement.Presentation.Sound;
 using Settlement.Presentation.People;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Engine;
@@ -423,6 +424,15 @@ public partial class WorldView : Node2D
             else view.SetFilter(null, "");
             view.Level = state.Level;
             view.SetPeople(state.Residents.Count, world.WorkersOf(b.Id));
+            if (view.Bell is { } bell)
+            {
+                var strokes = bell.Strokes;
+                bell.Swing(AlarmRules.Tolls(world, b.Id, AlarmRules.AllClear), GameTime);
+                if (bell.Tolling && bell.Strokes != strokes) Sounds?.Frame.Cues.Add(new SoundCue("bell", b.Position, b.Id.Value));
+            }
+            if (state.Fire > 0) Sounds?.Frame.Sources.Add(("fire", b.Position, 0.35 + 0.65 * state.Fire));
+            if (Sounds is { } ears && ears.Look.Mills.Contains(b.DefId) && state.Workers.Any(id => world.GetSettler(id)?.CurrentStep is { Kind: StepKind.Produce }))
+                ears.Frame.Sources.Add(("mill", b.Position, 0.6 + 0.4 * Math.Clamp(world.Climate.Wind, 0, 1)));
             if (view.HasSails) view.SailAngle = _sailAngle + b.Id.Value * 0.7;
             var def = world.Defs.Building(b.DefId);
             view.Fire = (float)state.Fire;
@@ -471,6 +481,7 @@ public partial class WorldView : Node2D
         }
 
         UpdateSeason(world, alpha);
+        Sounds?.Hear(world, this, Halted || _sim.Clock.IsPaused, delta);
     }
 
     /// <summary>What the land shows of the year now (stage R7): read from the simulation every frame, never written back.</summary>
@@ -1132,9 +1143,22 @@ public partial class WorldView : Node2D
             var ease = Math.Min(1, dt * 3);
             view.Offset += (view.TargetOffset - view.Offset) * ease;
             view.Position = Units.ToScreen(p + view.Offset);
+            view.Lying = s.Activity is SettlerActivity.AwaitingHelp or SettlerActivity.BeingCarried;
+            // Just in front of its bearer, so it is drawn over the arms.
+            view.InArms = s.Carrier is { } bearerId && _settlers.TryGetValue(bearerId, out _);
+            if (view.InArms) view.Position = _settlers[s.Carrier!.Value].Position + new Vector2(0, 0.1f);
 
             var anim = look.Animation(view.Person.Race, look.AnimationNames[action.Anim]);
             var frame = PersonAnimator.Frame(anim, moving, view.Walked, gameTime, view.Person.Phase);
+            if (Sounds is { } sounds)
+            {
+                var name = look.AnimationNames[action.Anim];
+                // The tool lands: heard with the picture, more softly from behind closed doors.
+                if (!moving && action.Anim == view.Action.Anim && sounds.Look.Blow(name, building?.DefId) is { } blow
+                    && SoundScene.Passed(view.Frame, frame, blow.Frame, anim.FrameCount))
+                    sounds.Frame.Cues.Add(new SoundCue(blow.Sound, p, s.Id.Value, action.Inside ? sounds.Look.Indoors : 1));
+                if (Hums(s, building, sounds.Look)) sounds.Frame.People.Add(p);
+            }
             view.SetPose(action, frame, facing, (float)view.Presence, simplified);
             // In an opened room everyone inside has a place of their own (stage R11d). Between two jobs
             // the last indoor work goes on, so nobody jumps about.
@@ -1171,6 +1195,16 @@ public partial class WorldView : Node2D
         if (_xray.Count + _xray.Foes.Count > 0) _xray.RedrawFigures();
         PeopleSyncMs += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
+
+    /// <summary>Hears the world (null = nobody listens).</summary>
+    public SoundView? Sounds { get; set; }
+    /// <summary>A menu covers the game: time stands though the clock is not paused.</summary>
+    public bool Halted { get; set; }
+
+    /// <summary>Awake and out of doors, or a guest of a loud house: part of the hum of the village.</summary>
+    private static bool Hums(Settler s, Building? building, SoundLook look) =>
+        !s.Sheltered && s.Activity is not (SettlerActivity.Resting or SettlerActivity.Recovering or SettlerActivity.BeingCarried or SettlerActivity.AwaitingHelp)
+        && (s.CurrentStep?.Kind != StepKind.Produce || building is not null && look.LoudHouses.Contains(building.DefId));
 
     /// <summary>From this cold on (0..1, <see cref="SeasonView.Cold"/>) people who come in warm themselves first.</summary>
     private const double ColdOutside = 0.5;

@@ -165,6 +165,8 @@ public sealed record BuildingDef
     public HealingDef? Healing { get; init; }
     /// <summary>A cemetery: how many graves it has room for.</summary>
     public int Graves { get; init; }
+    /// <summary>A bell that warns of enemies.</summary>
+    public AlarmDef? Alarm { get; init; }
     /// <summary>
     /// Days a finished building takes to wear out completely (stage R9); null = condition.json's
     /// <see cref="ConditionSettings.WearDays"/>, 0 = it never wears (fields).
@@ -633,6 +635,11 @@ public sealed record OutlookSettings
     public int PaceDays { get; init; } = 4;
     /// <summary>Farms with an automatic limit stop sowing once this many days of food are to spare.</summary>
     public double ReserveDays { get; init; } = 10;
+    /// <summary>
+    /// Days of food the player is advised to have to spare where thieves, fires and beasts are about:
+    /// the outlook itself knows nothing of them. 0 in a game without threats.
+    /// </summary>
+    public double ThreatReserveDays { get; init; }
     /// <summary>The player is warned this many days before it is too late to sow.</summary>
     public int SowWarningDays { get; init; } = 4;
     /// <summary>The player is warned this many days ahead of a harvest the stores have no room for (and not more often).</summary>
@@ -851,6 +858,15 @@ public sealed record TradeSettings
     public List<CaravanGoods> Goods { get; init; } = [];
 }
 
+/// <summary>A bell (ideas after С2): it tolls while an enemy is within sight of it, and whoever hears it hides.</summary>
+public sealed record AlarmDef
+{
+    /// <summary>Enemies this close to the bell set it tolling (fog shortens it).</summary>
+    public double Notice { get; init; }
+    /// <summary>People this close to the bell hear it.</summary>
+    public double Hearing { get; init; }
+}
+
 public sealed record DefenseDef
 {
     public double Range { get; init; }
@@ -1008,6 +1024,39 @@ public sealed record WoundSettings
     public double LameChance { get; init; }
     public double LameChanceTreated { get; init; }
     public double LameSpeed { get; init; } = 1;
+    /// <summary>One with less health than this and a wound to dress is carried to the healer by a neighbour (0 = nobody is).</summary>
+    public double CarryBelow { get; init; }
+    /// <summary>Walking speed with somebody in the arms.</summary>
+    public double CarrySpeed { get; init; } = 1;
+    /// <summary>Neighbours come from no farther than this, and only when the healer is farther than <see cref="CarryBeyond"/>.</summary>
+    public double CarryRadius { get; init; }
+    public double CarryBeyond { get; init; }
+}
+
+/// <summary>Beasts and people who keep together (ideas after С2).</summary>
+public sealed record CompanySettings
+{
+    /// <summary>People this close to each other are in company.</summary>
+    public double Radius { get; init; }
+    /// <summary>So many together a predator does not dare to attack (0 = it always dares).</summary>
+    public int Safe { get; init; }
+    /// <summary>For a predator each companion makes a person look this much farther away.</summary>
+    public double Shy { get; init; }
+    /// <summary>In the seasons of beasts woodcutters and gatherers wait for each other so many seconds before they set out.</summary>
+    public double Wait { get; init; }
+}
+
+/// <summary>The day the village remembers its dead at the cemetery (ideas after С2).</summary>
+public sealed record MemorialSettings
+{
+    /// <summary>Season id and its day (1 = the first); empty = there is no such day.</summary>
+    public string Season { get; init; } = "";
+    public int Day { get; init; } = 1;
+    /// <summary>Seconds spent at the graves.</summary>
+    public double Time { get; init; }
+    /// <summary>Mood it gives to those who came, and for how many days.</summary>
+    public double Mood { get; init; }
+    public double Days { get; init; }
 }
 
 /// <summary>The dead: how long they lie, who buries them, how they are mourned (realism stage С2).</summary>
@@ -1109,6 +1158,8 @@ public sealed record ThreatSettings
     public List<DiseaseDef> Diseases { get; init; } = [];
     public WoundSettings Wounds { get; init; } = new();
     public BurialSettings Burial { get; init; } = new();
+    public CompanySettings Company { get; init; } = new();
+    public MemorialSettings Memorial { get; init; } = new();
     public FireSettings Fire { get; init; } = new();
     public List<EventDef> Events { get; init; } = [];
 }

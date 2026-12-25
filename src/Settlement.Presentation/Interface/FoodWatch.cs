@@ -16,7 +16,7 @@ public static class FoodWatch
     public static string Short(GameWorld w, FoodOutlook o)
     {
         if (o.UsePerDay <= 0) return "";
-        if (o.Missing <= 0) return "до врожаю вистачить";
+        if (o.Missing <= 0) return FoodOutlookRules.ShortOfReserve(w, o) > 0 ? "до врожаю вистачить, але без запасу" : "до врожаю вистачить";
         return $"до врожаю бракує {o.MissingGrain} {Crop(w)}";
     }
 
@@ -32,7 +32,12 @@ public static class FoodWatch
         if (o.Gathered > 0) text.AppendLine(Line("зберуть у лісі", o.Gathered));
         if (o.Spoiled >= o.UsePerDay) text.AppendLine(Line("зіпсується в коморах", o.Spoiled));
         if (o.NextSeed > 0) text.AppendLine(Line("треба лишити на весняний посів", o.NextSeed));
-        if (o.Missing <= 0) text.AppendLine("Цього вистачить.");
+        if (o.Missing <= 0 && FoodOutlookRules.ShortOfReserve(w, o) is > 0 and var more)
+        {
+            text.AppendLine($"Цього вистачить, якщо не буде лиха. На грабунки, пожежі й негоду радять мати ще їжі на {FoodOutlookRules.ThreatReserve(w).ToString("0", Uk)} дн.");
+            if (o.SowDaysLeft > 0 && o.PerField > 0) text.AppendLine($"Це врожай {Fields((int)Math.Ceiling(more / o.PerField))}. Сіяти ще {o.SowDaysLeft} дн.");
+        }
+        else if (o.Missing <= 0) text.AppendLine("Цього вистачить.");
         else
         {
             text.AppendLine($"Бракує {o.MissingGrain} {Crop(w)}; їжа скінчиться через {o.RunsOutIn} дн.");

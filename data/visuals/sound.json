@@ -1,0 +1,54 @@
+{
+  // What is heard and how loudly (stages Z1..Z4; the simulation never reads this file).
+  // fade: seconds in which a lasting sound comes and goes; voices: single sounds at once;
+  // paused: how loud nature stays on pause (the settlement falls silent);
+  // near: camera zoom at which single sounds are gone, and at which they are full.
+  "fade": 0.7, "voices": 24, "paused": 0.45, "near": [0.3, 0.85],
+
+  // group: nature | settlement | events | interface (each has its volume in the settings).
+  // files: recordings in data/sounds (.ogg), one is drawn each time; synth: made by the game itself
+  //   (SoundSynth: wind, rain, bell, mill, chime).
+  // loop: lasts as long as its cause; volume 0..1; reach: metres from the middle of the screen to
+  //   silence (0 = heard everywhere); most: how many at once, the loudest win;
+  // pitch, spread: how much the tone and the loudness vary; gap: least real seconds between two of
+  //   the same source, so a faster game does not make a faster hammer.
+  "sounds": {
+    "wind":     { "group": "nature", "synth": "wind", "loop": true, "volume": 0.55 },
+    "rain":     { "group": "nature", "synth": "rain", "loop": true, "volume": 0.5 },
+    "river":    { "group": "nature", "files": ["river"], "loop": true, "volume": 0.5 },
+    "birds":    { "group": "nature", "files": ["birds"], "loop": true, "volume": 0.4 },
+    "crickets": { "group": "nature", "files": ["crickets"], "loop": true, "volume": 0.3 },
+    "thunder":  { "group": "nature", "files": ["thunder_1", "thunder_2"], "volume": 0.9, "most": 2, "pitch": 0.1, "spread": 0.2 },
+
+    "anvil":    { "group": "settlement", "files": ["anvil_1", "anvil_2", "anvil_3", "anvil_4"], "volume": 0.5, "reach": 75, "most": 2, "pitch": 0.04, "spread": 0.3, "gap": 0.65 },
+    "hammer":   { "group": "settlement", "files": ["hammer_1", "hammer_2", "hammer_3", "hammer_4"], "volume": 0.45, "reach": 60, "most": 3, "pitch": 0.07, "spread": 0.3, "gap": 0.65 },
+    "axe":      { "group": "settlement", "files": ["axe_1", "axe_2", "axe_3", "axe_4"], "volume": 0.5, "reach": 65, "most": 3, "pitch": 0.07, "spread": 0.3, "gap": 0.6 },
+    "pick":     { "group": "settlement", "files": ["pick_1", "pick_2", "pick_3"], "volume": 0.4, "reach": 60, "most": 2, "pitch": 0.07, "spread": 0.3, "gap": 0.7 },
+    "mill":     { "group": "settlement", "synth": "mill", "loop": true, "volume": 0.5, "reach": 45 },
+    "crowd":    { "group": "settlement", "files": ["crowd"], "loop": true, "volume": 0.3, "reach": 40 },
+
+    "bell":     { "group": "events", "synth": "bell", "volume": 0.6, "reach": 260, "most": 3, "pitch": 0.0, "spread": 0.15, "gap": 0.75 },
+    "fire":     { "group": "events", "files": ["fire"], "loop": true, "volume": 0.7, "reach": 80 },
+    "news":     { "group": "events", "synth": "chime", "volume": 0.35, "most": 1, "gap": 6 },
+
+    "click":    { "group": "interface", "files": ["click"], "volume": 0.25, "most": 1, "gap": 0.05 }
+  },
+
+  // Blows of the working people: the sound comes with the frame of the animation (people.json) in
+  // which the tool lands. The first rule that fits counts; no "buildings" = anywhere.
+  "blows": [
+    { "anim": "hammer", "buildings": ["smithy", "weaponsmith", "armorer"], "frame": 1, "sound": "anvil" },
+    { "anim": "hammer", "frame": 1, "sound": "hammer" },
+    { "anim": "chop", "frame": 2, "sound": "axe" },
+    { "anim": "mine", "frame": 2, "sound": "pick" }
+  ],
+  // Behind closed doors a blow is this much quieter.
+  "indoors": 0.7,
+  // The hum of people: how many out of doors near the middle of the screen make most of it, and the
+  // buildings whose guests are heard through the walls.
+  "crowdOf": 14, "loudHouses": ["tavern"],
+  // The mill turns its stones while a miller works: these buildings.
+  "mills": ["mill"],
+  // Thunder after the flash: [seconds, loudness] of a bolt in view and of light in the clouds.
+  "thunder": { "bolt": [0.5, 1.0], "cloud": [2.2, 0.45] }
+}

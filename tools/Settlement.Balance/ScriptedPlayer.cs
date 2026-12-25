@@ -149,16 +149,19 @@ public sealed class ScriptedPlayer(GameSimulation sim, PlayStyle style)
         // more land under the plough.
         var need = _w.Defs.NeedSettings.FoodNeed;
         var foodDays = _w.StockValueFor(need) / Math.Max(1, _w.SettlerCount * _w.Defs.Needs[_w.Defs.NeedIndex(need)].DecayPerDay);
-        // The line also tells how much is missing until next year's harvest.
+        // The line also tells how much is missing until next year's harvest, a reserve for hard times included.
         var outlook = style.WatchFood ? FoodOutlookRules.Of(_w) : null;
-        var tooLittle = outlook is { Missing: > 0 };
+        var missing = outlook is null ? 0 : FoodOutlookRules.ShortOfReserve(_w, outlook);
+        var tooLittle = missing > 0;
         var hungry = style.WatchFood && day >= 10 && (foodDays < LowFoodDays || tooLittle);
         if (tooLittle && outlook!.SowDaysLeft > 0 && hasFarm)
-            for (var i = Math.Min(3, outlook.MissingFields); i > 0 && Count("field") < MostFields; i--) PlaceField();
+            for (var i = Math.Min(3, (int)Math.Ceiling(missing / Math.Max(1, outlook.PerField))); i > 0 && Count("field") < MostFields; i--) PlaceField();
         else if (hungry && hasFarm && Count("field") < MostFields) PlaceField();
         if (hungry && Count("gatherer") < 2) PlaceAtDeposit("gatherer", "berries");
 
-        _war?.Plan(hungry);
+        // A raider lives by risk: only real want keeps the soldiers at home, not a thin reserve.
+        var want = style.WatchFood && day >= 10 && (foodDays < LowFoodDays || outlook is { Missing: > 0 });
+        _war?.Plan(want);
 
         // "Склад: 540/600" in the top bar: room for the harvest before anything else, and the goods for it are saved up.
         if (style.WatchFood && day >= 6 && _w.StorageCapacityTotal - _w.StorageUsedTotal < LowSpace && Count("storehouse") < 5
@@ -168,7 +171,7 @@ public sealed class ScriptedPlayer(GameSimulation sim, PlayStyle style)
             return;
         }
 
-        if (_war is { WantsBarracks: true } && !hungry) Place("barracks", _start + new Vec2(30, -14), 4);
+        if (_war is { WantsBarracks: true } && !want) Place("barracks", _start + new Vec2(30, -14), 4);
         if (Count("gatherer") == 0) PlaceAtDeposit("gatherer", "berries");
         if (Count("woodcutter") == 0) PlaceAtDeposit("woodcutter", "wood");
         if (Count("farm") == 0) Place("farm", _start + new Vec2(0, 22), 8);
@@ -188,6 +191,8 @@ public sealed class ScriptedPlayer(GameSimulation sim, PlayStyle style)
             sim.Enqueue(new SetFieldCropCommand(f.Id, "flax"));
         // Bread and berries go bad (stage С1): a player who watches the food digs a cellar once there is stone to spare.
         if (style.WatchFood && day >= 10 && Count("cellar") == 0) Place("cellar", _start + new Vec2(-10, -6), 4);
+        // Beasts come in autumn and robbers from the second week on: a careful player hangs a bell before that.
+        if (style.WatchFood && day >= 7 && Count("belfry") == 0) Place("belfry", _start + new Vec2(4, 8), 4);
         // The top bar says who has no grave and who is hurt (stage С2).
         if (_w.BodyCount > 0 && !BurialRules.HasRoom(_w) && _w.ConstructionSites().All(x => x.Building.DefId != "cemetery")) Place("cemetery", _start + new Vec2(34, 34), 4);
         if (style.WatchFood && Count("healer") == 0 && _w.Settlers.Any(WoundRules.NeedsHealer)) Place("healer", _start + new Vec2(8, -12), 4);

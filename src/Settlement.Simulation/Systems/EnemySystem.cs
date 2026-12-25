@@ -13,7 +13,7 @@ namespace Settlement.Simulation.Systems;
 /// Enemy behaviour. Every enemy first fights any settler or soldier within its aggro radius that it
 /// can reach (hidden settlers and garrisoned soldiers cannot be reached). Otherwise:
 ///   raiders walk to the nearest storage with goods, fill their sacks and run back to the map edge;
-///   predators hunt the nearest settler they can reach;
+///   predators hunt the nearest settler they can reach, lonely ones first, and never dare a large company;
 ///   monsters smash the nearest building;
 ///   thieves sneak to the nearest storage, fill a sack for long and go; they fight and scare nobody.
 /// Walls and closed gates are not walkable for enemies: when the goal is behind them, they attack the
@@ -108,16 +108,19 @@ public sealed class EnemySystem : ISimulationSystem
         // 1. Fight whoever is close.
         var region = w.EnemyNav.RegionOf(e.Position);
         var sight = w.InSight(def.AggroRadius); // fog hides people from them too
-        var victim = def.Behavior == EnemyBehavior.Thief ? null : w.Settlers
-            .Where(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && s.Position.DistanceTo(e.Position) <= sight && w.EnemyNav.RegionOf(s.Position) == region)
+        var hunts = def.Behavior == EnemyBehavior.Predator;
+        // Predators hunt anyone they can reach, however far, but shun company.
+        var victim = def.Behavior == EnemyBehavior.Thief ? null : hunts
+            ? AlarmRules.Prey(w, w.Settlers.Where(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && w.EnemyNav.RegionOf(s.Position) == region), e.Position)
+            : w.Settlers.Where(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && s.Position.DistanceTo(e.Position) <= sight && w.EnemyNav.RegionOf(s.Position) == region)
             .OrderBy(s => s.Position.DistanceTo(e.Position)).ThenBy(s => s.Id.Value)
             .FirstOrDefault();
-        // Predators hunt anyone they can reach, however far.
-        if (victim is null && def.Behavior == EnemyBehavior.Predator)
-            victim = w.Settlers
-                .Where(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && w.EnemyNav.RegionOf(s.Position) == region)
-                .OrderBy(s => s.Position.DistanceTo(e.Position)).ThenBy(s => s.Id.Value)
-                .FirstOrDefault();
+        // Everybody out there keeps together: the beast prowls and waits for a lonely one.
+        if (victim is null && hunts && w.Settlers.Any(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && w.EnemyNav.RegionOf(s.Position) == region))
+        {
+            e.Stealing = 0;
+            return;
+        }
         if (victim is not null)
         {
             e.TargetSettler = victim.Id;

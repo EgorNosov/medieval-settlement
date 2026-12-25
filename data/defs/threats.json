@@ -37,8 +37,16 @@
   "wounds": {
     "from": 0.7, "healDays": 6, "treatedHealDays": 3, "festerPerDay": 0.1, "festerLossPerDay": 0.15, "festerDays": 4,
     "recoverFactor": 0.5, "walkSpeed": 0.6, "attack": 0.7,
-    "deepBelow": 0.35, "lameChance": 0.5, "lameChanceTreated": 0.15, "lameSpeed": 0.8
+    "deepBelow": 0.35, "lameChance": 0.5, "lameChanceTreated": 0.15, "lameSpeed": 0.8,
+    // Below carryBelow of health a neighbour within carryRadius metres carries the wounded to a healer farther than carryBeyond.
+    "carryBelow": 0.5, "carrySpeed": 0.9, "carryRadius": 70, "carryBeyond": 15
   },
+  // Predators do not dare to attack "safe" people within "radius" metres of each other, and each companion makes a person
+  // look "shy" times farther. In the seasons when beasts come those who work in the wild wait up to "wait" seconds to go together.
+  "company": { "radius": 8, "safe": 3, "shy": 0.6, "wait": 12 },
+  // The day of memory: on this day of the season (1 = the first) everybody goes to the graves for "time" seconds;
+  // it lifts the mood of those who came for "days".
+  "memorial": { "season": "autumn", "day": 9, "time": 15, "mood": 0.06, "days": 4 },
   // The dead lie where they fell until somebody carries them to a cemetery ("graves" in buildings.json). Free hands go
   // first; after workersAfterDays others leave their work for it, and everybody's mood suffers. After lieDays a body is gone.
   // Mourning: griefDays for a wife or husband, houseGriefDays for one of the house; a burial leaves buriedGriefDays of it.

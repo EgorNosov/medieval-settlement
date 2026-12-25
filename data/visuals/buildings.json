@@ -408,6 +408,18 @@
         { "prop": "crate", "at": "side", "count": [0, 1] }
       ]
     },
+    // An open belfry: a frame with a bell under a roof (the bell swings while it tolls).
+    "belfry": {
+      "yard": 0.6,
+      "variants": [
+        { "name": "belfry", "parts": [
+          { "box": [0, 0, 0.72, 0.72], "wall": "logs_dark", "shape": "flat", "wallHeight": 2.6, "roofHeight": 0, "overhang": 0.05, "windows": [0, 0] },
+          { "kind": "canopy", "box": [0, 0, 0.78, 0.78], "base": 2.6, "wallHeight": 2.4, "roofHeight": 1.9, "roof": "shingles", "shape": "tent", "overhang": 0.25 } ] }
+      ],
+      "decor": [
+        { "prop": "bench", "at": "front", "count": [0, 1] }
+      ]
+    },
     "palisade": {
       "yard": 0,
       "variants": [

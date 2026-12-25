@@ -40,6 +40,8 @@ public sealed record Grave(int Id, string Name, long Day, string Cause);
 
 public sealed record SettlerWounded(SettlerId Id, string Cause) : IDomainEvent;
 public sealed record WoundFestered(SettlerId Id) : IDomainEvent;
+/// <summary>A neighbour brought the wounded one to the healer.</summary>
+public sealed record WoundedCarried(SettlerId Id, SettlerId Bearer) : IDomainEvent;
 public sealed record WoundDressed(SettlerId Id) : IDomainEvent;
 /// <param name="Lame">It left the settler lame; otherwise only a scar at most.</param>
 public sealed record WoundHealed(SettlerId Id, bool Lame, bool Scar) : IDomainEvent;

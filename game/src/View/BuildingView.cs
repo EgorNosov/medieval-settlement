@@ -386,7 +386,24 @@ public partial class BuildingView : Node2D
         Position = Units.ToScreen(position);
         _ground.Position = Units.ToFlat(position);
         _ground.Rotation = (float)rotation;
+        if (_def.Alarm is not null && _bell is null && Variant.Parts.FirstOrDefault(p => p.Kind == PartKind.Canopy) is { } roof)
+        {
+            // Just under the open roof.
+            _bell = new BellView { Name = "Bell", Position = Units.ScreenOffset(default, roof.Base + roof.WallHeight * 0.62) };
+            AddChild(_bell);
+        }
         Rebuild();
+    }
+
+    private BellView? _bell;
+    /// <summary>The bell of a finished belfry, null for other buildings.</summary>
+    public BellView? Bell
+    {
+        get
+        {
+            if (_bell is not null) _bell.Visible = _siteProgress is null;
+            return _siteProgress is null ? _bell : null;
+        }
     }
 
     public override void _ExitTree()

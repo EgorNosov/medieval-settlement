@@ -1085,6 +1085,9 @@ public sealed class GameWorld
             case ReservationKind.Burial when GetBody(new SettlerId(r.Amount)) is { } body:
                 body.Bearer = null;
                 break;
+            case ReservationKind.Rescue when GetSettler(new SettlerId(r.Amount)) is { } wounded:
+                wounded.Carrier = null; // set down where the bearer stands
+                break;
             case ReservationKind.Deposit:
                 Map.Deposits.Release(r.CellX, r.CellY);
                 break;

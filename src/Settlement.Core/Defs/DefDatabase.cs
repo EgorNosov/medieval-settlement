@@ -320,6 +320,9 @@ public sealed partial class DefDatabase
         return Seasons.Count - 1;
     }
 
+    /// <summary>Which day of its season a 0-based game day is (1 = the first).</summary>
+    public int DayOfSeason(long day) => (int)(day % Calendar.DaysPerYear) - SeasonStartDay(SeasonIndexOfDay(day)) + 1;
+
     private static List<string> Validate(DefSet s)
     {
         var errors = new List<string>();
@@ -535,8 +538,8 @@ public sealed partial class DefDatabase
             if (need.LackWorkSpeed is <= 0 or > 1) errors.Add($"need '{need.Id}': lackWorkSpeed must be within (0, 1]");
         }
         if (n0.Immigration.MaxMissingFood < 0) errors.Add("needs: immigration.maxMissingFood must not be negative");
-        if (n0.Outlook.HarvestDelayDays < 0 || n0.Outlook.PaceDays < 1 || n0.Outlook.ReserveDays < 0 || n0.Outlook.SowWarningDays < 1 || n0.Outlook.RoomWarningDays < 1 || n0.Outlook.HarvestShare is <= 0 or > 1)
-            errors.Add("needs: outlook needs harvestDelayDays and reserveDays of 0 or more, paceDays and sowWarningDays of 1 or more, harvestShare within (0, 1]");
+        if (n0.Outlook.HarvestDelayDays < 0 || n0.Outlook.PaceDays < 1 || n0.Outlook.ReserveDays < 0 || n0.Outlook.ThreatReserveDays < 0 || n0.Outlook.SowWarningDays < 1 || n0.Outlook.RoomWarningDays < 1 || n0.Outlook.HarvestShare is <= 0 or > 1)
+            errors.Add("needs: outlook needs harvestDelayDays, reserveDays and threatReserveDays of 0 or more, paceDays and sowWarningDays of 1 or more, harvestShare within (0, 1]");
         if (s.Population.FinishedGoodsShare is < 0 or > 0.5 || s.Population.FoodAndGoodsShare is < 0 or > 0.5)
             errors.Add("population: finishedGoodsShare and foodAndGoodsShare must be within 0..0.5");
         if (n0.Mood.MinEfficiency is <= 0 or > 1) errors.Add("needs: mood.minEfficiency must be within (0, 1]");
@@ -898,6 +901,7 @@ public sealed partial class DefDatabase
             if ((b.Wall || b.Gate) && b.Walkable) errors.Add($"building '{b.Id}': walls and gates cannot be walkable");
             if (b.Defense is { } d && (d.Range <= 0 || d.Damage <= 0 || d.Cooldown <= 0 || d.Garrison <= 0))
                 errors.Add($"building '{b.Id}': defense range, damage, cooldown and garrison must be positive");
+            if (b.Alarm is { } bell && (bell.Notice <= 0 || bell.Hearing <= 0)) errors.Add($"building '{b.Id}': alarm notice and hearing must be positive");
             if (b.Barracks is { } br)
             {
                 if (br.Units.Count == 0) errors.Add($"building '{b.Id}': barracks must train some unit");
@@ -936,6 +940,14 @@ public sealed partial class DefDatabase
             || wounds.FesterLossPerDay < 0 || wounds.RecoverFactor is < 0 or > 1 || wounds.WalkSpeed is <= 0 or > 1 || wounds.LameSpeed is <= 0 or > 1
             || wounds.Attack is < 0 or > 1 || wounds.DeepBelow is < 0 or > 1 || wounds.LameChance is < 0 or > 1 || wounds.LameChanceTreated is < 0 or > 1)
             errors.Add("threats: wound values out of range");
+        if (wounds.CarryBelow is < 0 or > 1 || wounds.CarrySpeed is <= 0 or > 1 || wounds.CarryRadius < 0 || wounds.CarryBeyond < 0)
+            errors.Add("threats: values of carrying the wounded out of range");
+        var company = t5.Company;
+        if (company.Radius < 0 || company.Safe is < 0 or 1 || company.Shy < 0 || company.Wait < 0) errors.Add("threats: company values out of range");
+        var memorial = t5.Memorial;
+        if (memorial.Season != "" && (s.Climate.Seasons.FirstOrDefault(x => x.Id == memorial.Season) is not { } seasonOfMemory || memorial.Day < 1 || memorial.Day > seasonOfMemory.Days))
+            errors.Add($"threats: no day {memorial.Day} of season '{memorial.Season}' for the memorial");
+        if (memorial.Time < 0 || memorial.Mood is < 0 or > 1 || memorial.Days < 0) errors.Add("threats: memorial values out of range");
         var burial = t5.Burial;
         if (burial.LieDays <= 0 || burial.WorkersAfterDays < 0 || burial.DigTime < 0 || burial.UnburiedMood is < 0 or > 1 || burial.UnburiedMoodMost is < 0 or > 1
             || burial.GriefMood is < 0 or > 1 || burial.GriefDays < 0 || burial.HouseGriefDays < 0 || burial.BuriedGriefDays < 0)

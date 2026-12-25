@@ -278,6 +278,8 @@ public static class Snapshot
         Scar = s.Scar,
         Grief = s.Grief,
         GriefFor = s.GriefFor,
+        Carrier = s.Carrier?.Value,
+        MemorialDay = s.MemorialDay,
     };
 
     // ----- Restore helpers -----
@@ -435,6 +437,8 @@ public static class Snapshot
                 Scar = x.Scar,
                 Grief = x.Grief >= 0 ? x.Grief : throw new InvalidDataException("Grief out of range."),
                 GriefFor = x.GriefFor,
+                Carrier = x.Carrier is { } carrier ? new SettlerId(carrier) : null,
+                MemorialDay = x.MemorialDay,
             };
             s.Plan.AddRange(x.Plan);
             s.Reservations.AddRange(x.Reservations);

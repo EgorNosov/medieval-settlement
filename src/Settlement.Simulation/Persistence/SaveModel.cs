@@ -265,6 +265,9 @@ public sealed class SettlerData
     public string? Scar { get; set; }
     public double Grief { get; set; }
     public int? GriefFor { get; set; }
+    // Format 22 (ideas after С2).
+    public int? Carrier { get; set; }
+    public long? MemorialDay { get; set; }
 }
 
 public sealed class BodyData

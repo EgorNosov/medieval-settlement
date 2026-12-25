@@ -46,6 +46,7 @@ public partial class Main : Node2D
     /// <summary>A game is running or loaded (false while the main menu is shown at start).</summary>
     public bool HasGame => Sim is not null;
     public WorldView WorldView { get; private set; } = null!;
+    public SoundView Sound { get; private set; } = null!;
     public CameraController Camera { get; private set; } = null!;
     public ToolController Tools { get; private set; } = null!;
     public Hud Hud { get; private set; } = null!;
@@ -94,7 +95,12 @@ public partial class Main : Node2D
         Saves = new SaveStore(savesDir ?? ProjectSettings.GlobalizePath(autotest ? "user://autotest_saves" : "user://saves"));
         Settings = autotest || Array.IndexOf(args, "--film") >= 0 ? new GameSettings() : GameSettings.Load();
 
-        WorldView = new WorldView { Name = "WorldView" };
+        Sound = new SoundView { Name = "Sound" };
+        AddChild(Sound);
+        Sound.Load(Visuals.Sound);
+        // Every button clicks, also those made later.
+        GetTree().NodeAdded += node => { if (node is BaseButton button) button.Pressed += () => Sound.Say("click"); };
+        WorldView = new WorldView { Name = "WorldView", Sounds = Sound };
         Tools = new ToolController { Name = "Tools" };
         Camera = new CameraController { Name = "Camera" };
         var art = new UiArt(Visuals);
@@ -130,6 +136,7 @@ public partial class Main : Node2D
         };
         _bookmarks = new CameraBookmarks(Settings.Bookmarks);
         Hud.Map.Minimap.Bookmarks = () => _bookmarks.Of(Sim.World.Seed);
+        Hud.ImportantNews += () => Sound.Say("news");
         Hud.AlarmRaised += at => { if (!_show.On) Camera.GlideTo(Units.ToScreen(at)); };
         Menus.Bind(Saves.List, Settings, DayText, _defs.Races, _defs.Start.Race, _defs.Difficulties, _defs.DefaultDifficulty.Id, _defs.Factions);
         ApplySettings(Settings);
@@ -159,6 +166,7 @@ public partial class Main : Node2D
     {
         Sim = sim;
         WorldView.Bind(Sim, Visuals);
+        Sound.Bind(Sim.World);
         Tools.Bind(Sim, WorldView);
         Hud.Bind(Sim, Tools);
         _show.End();
@@ -242,6 +250,7 @@ public partial class Main : Node2D
         if (s.Fullscreen != fullscreen)
             DisplayServer.WindowSetMode(s.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
         ApplyUiScale();
+        Sound.SetVolumes(s);
         Camera.PanSpeed = s.CameraSpeed;
         InputActions.Apply(_keys);
         Hud.MinimapShown = s.Minimap;
@@ -256,6 +265,8 @@ public partial class Main : Node2D
     public override void _Process(double delta)
     {
         Camera.KeysEnabled = !Menus.IsOpen;
+        WorldView.Halted = Menus.IsOpen;
+        if (Sim is null) Sound.Hear(null, WorldView, true, delta);
         if (Sim is null || Menus.IsOpen) return;
         Sim.Update(delta);
         Autosave();

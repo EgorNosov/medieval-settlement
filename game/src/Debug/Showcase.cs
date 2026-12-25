@@ -909,6 +909,51 @@ public partial class Showcase : Node
         for (var i = 0; i < 9000 && world.BodyCount > 0; i++) sim.StepOnce();
         await Frames(10);
         await Shot("cemetery", at, 3f, magnify: 2);
+        // The day of memory, a neighbour with the wounded, the bell.
+        var yard = world.Buildings.First(b => b.DefId == "cemetery");
+        void Start(Settler s, params TaskStep[] plan)
+        {
+            s.Plan.Clear();
+            s.Plan.AddRange(plan);
+            (s.StepIndex, s.Path, s.StepStarted, s.Timer) = (0, null, false, 0);
+        }
+        TaskStep Walk(Vec2 to, SettlerActivity activity) => new(StepKind.MoveTo) { Point = to, Activity = activity };
+        foreach (var s in world.Settlers.Where(s => s.Reservations.Count == 0))
+            Start(s, Walk(BurialRules.GraveSpot(world.Defs.Building("cemetery"), yard.Footprint, s.Id.Value * 7 % 20), SettlerActivity.Remembering),
+                new TaskStep(StepKind.Remember) { Building = yard.Id, Duration = 300, Activity = SettlerActivity.Remembering });
+        for (var i = 0; i < 600; i++) sim.StepOnce();
+        await Frames(10);
+        await Shot("memorial", at, 3f, magnify: 2);
+        var two = world.Settlers.Where(s => s.Activity == SettlerActivity.Remembering).Take(2).ToList();
+        if (two.Count == 2)
+        {
+            two[1].Wound = new Wound { DaysLeft = 5, Worst = 0.3, Cause = "wolf" };
+            two[1].Health = 0.4;
+            two[0].Reservations.Add(new Reservation(ReservationKind.Rescue) { Amount = two[1].Id.Value });
+            Start(two[1]);
+            Start(two[0], Walk(at + new Vec2(14, 14), SettlerActivity.FetchingWounded), Walk(two[1].Position, SettlerActivity.FetchingWounded),
+                new TaskStep(StepKind.LiftWounded) { Amount = two[1].Id.Value, Activity = SettlerActivity.FetchingWounded }, Walk(at + new Vec2(18, 0), SettlerActivity.CarryingWounded));
+            for (var i = 0; i < 20; i++) sim.StepOnce();
+            await Frames(5);
+            await Shot("wounded_waits", two[1].Position, 4f, magnify: 2);
+            for (var i = 0; i < 1500 && two[1].Carrier is null; i++) sim.StepOnce();
+            for (var i = 0; i < 12; i++) sim.StepOnce();
+            await Frames(5);
+            await Shot("wounded_carried", two[0].Position, 4f, magnify: 2);
+        }
+        Vec2? place = null;
+        for (var k = 0; k < 24 * 8 && place is null; k++)
+        {
+            var p = store + new Vec2(Math.Cos(k * Math.PI / 12), Math.Sin(k * Math.PI / 12)) * (12 + k / 24 * 4);
+            if (world.CheckBuildingPlacement("belfry", p, 0) == PlacementError.None) place = p;
+        }
+        if (place is { } spot)
+        {
+            sim.Enqueue(new PlaceBuildingCommand("belfry", spot, 0));
+            for (var i = 0; i < 5; i++) sim.StepOnce();
+            await Frames(5);
+            await Shot("belfry", spot, 5f, magnify: 2);
+        }
         GD.Print($"SHOWCASE cemetery: {world.Buildings.Where(b => b.DefId == "cemetery").Sum(b => world.GetState(b.Id)!.Graves.Count)} graves, {world.BodyCount} bodies left");
     }
 

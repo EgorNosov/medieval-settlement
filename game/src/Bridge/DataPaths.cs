@@ -14,6 +14,9 @@ public static class DataPaths
     /// <summary>Locates data/visuals (how things look), next to data/defs.</summary>
     public static string VisualsDirectory() => DataDirectory("visuals");
 
+    /// <summary>Locates data/sounds (recordings, see SOURCES.md there).</summary>
+    public static string SoundsDirectory() => DataDirectory("sounds");
+
     private static string DataDirectory(string name)
     {
         var candidates = new[]

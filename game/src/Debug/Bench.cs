@@ -449,11 +449,13 @@ public partial class Bench : Node
             var before = Redraws();
             var frames = Engine.GetProcessFrames();
             var (sync, layout, hidden) = (wv.PeopleSyncMs, wv.CrowdLayoutMs, wv.HiddenPeopleMs);
+            var (sound, shots) = (_main.Sound.TotalMs, _main.Sound.Started.Values.Sum());
             await Measure(name);
             var n = (double)Math.Max(1, Engine.GetProcessFrames() - frames);
             GD.Print($"BENCH {name}: {(Redraws() - before) / n:0.0} figures redrawn per frame, "
                 + $"{wv.VisibleSettlerCount} visible, {wv.XRay.Count} silhouettes, {wv.CrowdSpread} spread; CPU per frame: "
-                + $"people sync {(wv.PeopleSyncMs - sync) / n:0.00} ms (crowd layout {(wv.CrowdLayoutMs - layout) / n:0.00}, hidden people {(wv.HiddenPeopleMs - hidden) / n:0.00})");
+                + $"people sync {(wv.PeopleSyncMs - sync) / n:0.00} ms (crowd layout {(wv.CrowdLayoutMs - layout) / n:0.00}, hidden people {(wv.HiddenPeopleMs - hidden) / n:0.00}), "
+                + $"sound {(_main.Sound.TotalMs - sound) / n:0.000} ms ({_main.Sound.Started.Values.Sum() - shots} started)");
         }
         _main.Camera.Zoom = Vector2.One;
         _main.Camera.CenterOn(Units.ToScreen(start));

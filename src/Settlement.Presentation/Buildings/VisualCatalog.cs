@@ -9,6 +9,7 @@ using Settlement.Presentation.Interiors;
 using Settlement.Presentation.Roads;
 using Settlement.Presentation.Light;
 using Settlement.Presentation.Seasons;
+using Settlement.Presentation.Sound;
 using Settlement.Presentation.Terrain;
 using Settlement.Presentation.Weather;
 
@@ -71,6 +72,9 @@ public sealed class VisualCatalog
     /// <summary>Quality levels of the picture (graphics.json; one full level without it).</summary>
     public GraphicsLook Graphics { get; private init; } = GraphicsLook.Default;
 
+    /// <summary>What is heard (sound.json; silence without it).</summary>
+    public SoundLook Sound { get; private init; } = SoundLook.Silent;
+
     /// <summary>How the weather looks (weather.json; every weather looks clear without it).</summary>
     public required WeatherLook Weather { get; init; }
 
@@ -99,12 +103,12 @@ public sealed class VisualCatalog
         string? Optional(string name) => File.Exists(Path.Combine(directory, name)) ? File.ReadAllText(Path.Combine(directory, name)) : null;
         return Parse(File.ReadAllText(Path.Combine(directory, BuildingsFile)), defs, Optional(TerrainLook.FileName), Optional(RoadLook.FileName),
             Optional(FloraLook.FileName), Optional(SeasonLook.FileName), Optional(SceneLight.FileName), Optional(WeatherLook.FileName),
-            Optional(InteriorLook.FileName), Optional(InterfaceLook.FileName), Optional(GraphicsLook.FileName));
+            Optional(InteriorLook.FileName), Optional(InterfaceLook.FileName), Optional(GraphicsLook.FileName), Optional(SoundLook.FileName));
     }
 
     /// <summary>Parses the visual files; a missing terrain or roads file means built-in defaults, no flora file means no flora (and no props).</summary>
     public static VisualCatalog Parse(string buildingsJson, DefDatabase defs, string? terrainJson = null, string? roadsJson = null,
-        string? floraJson = null, string? seasonsJson = null, string? lightJson = null, string? weatherJson = null, string? interiorsJson = null, string? interfaceJson = null, string? graphicsJson = null)
+        string? floraJson = null, string? seasonsJson = null, string? lightJson = null, string? weatherJson = null, string? interiorsJson = null, string? interfaceJson = null, string? graphicsJson = null, string? soundJson = null)
     {
         var weather = weatherJson is null ? WeatherLook.Empty(defs) : WeatherLook.Parse(weatherJson, defs);
         var light = lightJson is null ? SceneLight.Constant : SceneLight.Parse(lightJson);
@@ -268,6 +272,7 @@ public sealed class VisualCatalog
             Light = light, Weather = weather,
             Interiors = interiorsJson is null ? InteriorLook.Empty : InteriorLook.Parse(interiorsJson, defs, materials),
             Graphics = graphicsJson is null ? GraphicsLook.Default : GraphicsLook.Parse(graphicsJson),
+            Sound = soundJson is null ? SoundLook.Silent : SoundLook.Parse(soundJson, defs),
             Interface = interfaceJson is null ? InterfaceLook.Default : InterfaceLook.Parse(interfaceJson, defs),
         };
     }

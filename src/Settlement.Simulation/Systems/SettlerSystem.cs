@@ -16,7 +16,8 @@ namespace Settlement.Simulation.Systems;
 /// one is chosen, in priority order:
 ///   1. unload anything carried into a storage;
 ///   2. satisfy an urgent need (eat, drink, warm up at home, get clothes, have fun);
-///      the wounded lie at home; the dead are carried to a cemetery (stage С2);
+///      the wounded lie at home; the badly wounded are carried to the healer, the dead to a cemetery (stage С2);
+///      on the day of memory everybody visits the graves;
 ///   3. a worker works for its workplace (harvest or recipe), fetching tools first if needed;
 ///   4. a free settler hauls materials to, or works on, a construction site;
 ///   5. otherwise rest at home (or wait).
@@ -31,12 +32,18 @@ public sealed class SettlerSystem : ISimulationSystem
 
     public void Tick(SimContext c)
     {
+        var bells = AlarmRules.Tolling(c.World);
         foreach (var s in c.World.Settlers)
         {
+            if (s.Carrier is not null)
+            {
+                BeCarried(c, s);
+                continue;
+            }
             // Soldiers on duty are moved by the military system.
             if (s.Soldier is { OnDuty: true }) continue;
             s.PreviousPosition = s.Position;
-            if (!s.IsSoldier) React(c, s);
+            if (!s.IsSoldier) React(c, s, bells);
             // A few instant steps (pick up, store…) may follow each other within one tick.
             for (var i = 0; i < MaxStepsPerTick; i++)
             {
@@ -80,9 +87,13 @@ public sealed class SettlerSystem : ISimulationSystem
             else Wait(c, s, SettlerActivity.Departing);
             return;
         }
+        // Somebody is on the way to carry it: it does not walk off.
+        if (WoundRules.AwaitsBearer(c.World, s)) { Wait(c, s, SettlerActivity.AwaitingHelp); return; }
         if (WoundRules.NeedsHealer(s) && PlanTreatment(c, s)) return;
+        if (PlanRescue(c, s)) return;
         if (PlanUrgentNeed(c, s)) return;
         if (WoundRules.IsBedridden(s)) { PlanIdle(c, s, SettlerActivity.Recovering); return; }
+        if (PlanMemorial(c, s)) return;
         if (c.World.BodyCount > 0 && s.Disease is null && PlanBurial(c, s)) return;
 
         if (s.Workplace is { } wp && c.World.IsComplete(wp))
@@ -273,7 +284,8 @@ public sealed class SettlerSystem : ISimulationSystem
             return;
         }
 
-        var cell = FindDeposit(w, building.Position, harvest.Radius, harvest.Resource, s.Position);
+        // In the season of beasts next to a mate already on the way, else the nearest.
+        var cell = FindDeposit(w, building.Position, harvest.Radius, harvest.Resource, s.Position, MateAt(w, s, state));
         if (cell is not { } target)
         {
             if (PlanPlanting(w, s, workplaceId, building, state, harvest)) return;
@@ -283,6 +295,7 @@ public sealed class SettlerSystem : ISimulationSystem
         }
 
         state.Status = WorkStatus.Ok;
+        if (WaitForCompany(c, s, building, state)) return;
         w.Map.Deposits.Reserve(target.X, target.Y);
         s.Reservations.Add(new Reservation(ReservationKind.Deposit) { CellX = target.X, CellY = target.Y });
         s.Plan.Add(Move(w.Map.CellCenter(target.X, target.Y), SettlerActivity.GoingToWork));
@@ -536,7 +549,7 @@ public sealed class SettlerSystem : ISimulationSystem
             .Sum(r => r.Amount));
 
     /// <summary>Nearest unclaimed walkable deposit of the resource within the radius of the workplace.</summary>
-    private static (int X, int Y)? FindDeposit(GameWorld w, Vec2 centre, double radius, string resourceId, Vec2 from)
+    private static (int X, int Y)? FindDeposit(GameWorld w, Vec2 centre, double radius, string resourceId, Vec2 from, Vec2? near = null)
     {
         var region = w.Nav.RegionOf(from);
         var resourceIndex = -1;
@@ -555,7 +568,7 @@ public sealed class SettlerSystem : ISimulationSystem
             if (w.Nav.RegionOf(x, y) != region || region < 0) continue;
             var p = w.Map.CellCenter(x, y);
             if (p.DistanceTo(centre) > radius) continue;
-            var dist = p.DistanceTo(from);
+            var dist = p.DistanceTo(near ?? from);
             if (dist < bestDistance) { bestDistance = dist; best = (x, y); }
         }
         return best;
@@ -697,15 +710,16 @@ public sealed class SettlerSystem : ISimulationSystem
     // =====================================================================
 
     /// <summary>
-    /// Interrupts a civilian's plan when something urgent happens: an enemy close by (hide) or a fire
+    /// Interrupts a civilian's plan when something urgent happens: an enemy close by or a bell (hide) or a fire
     /// nearby that needs more hands (fetch water and put it out). Fires are checked once a second.
     /// </summary>
-    private static void React(SimContext c, Settler s)
+    private static void React(SimContext c, Settler s, IReadOnlyList<Building> bells)
     {
         var w = c.World;
         if (IsHiding(s)) return;
         var alarm = w.InSight(w.Defs.Threats.AlarmRadius);
-        if (w.EnemyCount > 0 && w.Enemies.Any(e => Frightens(w, e) && e.Position.DistanceTo(s.Position) <= alarm && !EmbassyRules.LetsPass(w, e, s)))
+        if (w.EnemyCount > 0 && (s.Embassy is null && AlarmRules.Hears(w, bells, s.Position)
+            || w.Enemies.Any(e => AlarmRules.Frightens(w, e) && e.Position.DistanceTo(s.Position) <= alarm && !EmbassyRules.LetsPass(w, e, s))))
         {
             w.AbortPlan(s);
             PlanHide(c, s);
@@ -717,9 +731,6 @@ public sealed class SettlerSystem : ISimulationSystem
         w.AbortPlan(s);
         PlanFirefighting(c, s, fire.Fire, fire.FireAccess, fire.Water, fire.WaterAccess);
     }
-
-    /// <summary>A thief sneaks by unnoticed by ordinary people.</summary>
-    private static bool Frightens(GameWorld w, Military.Enemy e) => w.Defs.Enemy(e.DefId).Behavior != EnemyBehavior.Thief;
 
     private static bool IsHiding(Settler s) => s.Plan.Skip(s.StepIndex).Any(p => p.Kind == StepKind.Hide);
 
@@ -775,7 +786,7 @@ public sealed class SettlerSystem : ISimulationSystem
     {
         var w = c.World;
         var alarm = w.InSight(w.Defs.Threats.AlarmRadius);
-        bool Safe(Buildings.Building b) => !w.Enemies.Any(e => Frightens(w, e) && e.Position.DistanceTo(b.Position) <= alarm);
+        bool Safe(Buildings.Building b) => !w.Enemies.Any(e => AlarmRules.Frightens(w, e) && e.Position.DistanceTo(b.Position) <= alarm);
         var shelters = w.Buildings
             .Where(b => w.IsComplete(b.Id) && (w.BedsOf(b.Id) > 0 || w.GetState(b.Id)!.Storage is not null))
             .Where(b => ReachableAccess(w, s, b.Id) is not null)
@@ -800,7 +811,8 @@ public sealed class SettlerSystem : ISimulationSystem
         if (s.Timer > 1e-9) return false;
         // Come out only when no enemy is around any more.
         var clear = w.InSight(w.Defs.Threats.AlarmRadius) * 1.5;
-        if (w.Enemies.Any(e => Frightens(w, e) && e.Position.DistanceTo(s.Position) <= clear && !EmbassyRules.LetsPass(w, e, s))) { s.Timer = step.Duration; return false; }
+        if (s.Embassy is null && AlarmRules.Hears(w, AlarmRules.Tolling(w, AlarmRules.AllClear), s.Position)
+            || w.Enemies.Any(e => AlarmRules.Frightens(w, e) && e.Position.DistanceTo(s.Position) <= clear && !EmbassyRules.LetsPass(w, e, s))) { s.Timer = step.Duration; return false; }
         s.Hiding = false;
         return Advance(s);
     }
@@ -809,16 +821,18 @@ public sealed class SettlerSystem : ISimulationSystem
     private static bool PlanTreatment(SimContext c, Settler s)
     {
         var w = c.World;
-        var healer = w.Buildings
-            .Where(b => w.Defs.Building(b.DefId).Healing is not null && w.IsComplete(b.Id) && w.GetState(b.Id)!.Workers.Count > 0)
-            .OrderBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value)
-            .FirstOrDefault(b => ReachableAccess(w, s, b.Id) is not null);
-        if (healer is null) return false;
+        if (FindHealer(w, s) is not { } healer) return false;
         var healing = w.Defs.Building(healer.DefId).Healing!;
         s.Plan.Add(Move(ReachableAccess(w, s, healer.Id)!.Value, SettlerActivity.BeingTreated));
         s.Plan.Add(new TaskStep(StepKind.Treat) { Building = healer.Id, Duration = healing.TreatTime, Activity = SettlerActivity.BeingTreated });
         return true;
     }
+
+    /// <summary>The nearest healer's house with somebody at work in it.</summary>
+    private static Building? FindHealer(GameWorld w, Settler s) => w.Buildings
+        .Where(b => w.Defs.Building(b.DefId).Healing is not null && w.IsComplete(b.Id) && w.GetState(b.Id)!.Workers.Count > 0)
+        .OrderBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value)
+        .FirstOrDefault(b => ReachableAccess(w, s, b.Id) is not null);
 
     private static bool ExecuteTreat(SimContext c, Settler s, TaskStep step)
     {
@@ -829,6 +843,122 @@ public sealed class SettlerSystem : ISimulationSystem
         if (s.Timer > 1e-9) return false;
         if (w.Cure(s)) c.Events.Publish(new SettlerRecovered(s.Id, Treated: true));
         if (w.DressWound(s)) c.Events.Publish(new WoundDressed(s.Id));
+        return Advance(s);
+    }
+
+    // =====================================================================
+    // Neighbours: carrying the wounded, going together, the day of memory (ideas after С2)
+    // =====================================================================
+
+    /// <summary>In somebody's arms: goes where the bearer goes.</summary>
+    private static void BeCarried(SimContext c, Settler s)
+    {
+        s.PreviousPosition = s.Position;
+        if (c.World.GetSettler(s.Carrier!.Value) is not { } bearer || !WoundRules.Rescues(bearer, s.Id)) { s.Carrier = null; return; }
+        s.Position = bearer.Position;
+        s.Activity = SettlerActivity.BeingCarried;
+    }
+
+    /// <summary>Goes to the nearest badly wounded neighbour nobody has come for, to carry them to a healer.</summary>
+    private static bool PlanRescue(SimContext c, Settler s)
+    {
+        var w = c.World;
+        var rules = w.Defs.Threats.Wounds;
+        if (rules.CarryBelow <= 0 || s.IsSoldier || s.Wound is not null || s.Disease is not null
+            || s.Workplace is { } job && w.GetBuilding(job) is { } at && w.Defs.Building(at.DefId).Healing is not null) return false;
+        var region = w.Nav.RegionOf(s.Position);
+        if (region < 0) return false;
+        var wounded = w.Settlers.Where(o => o.Id != s.Id && WoundRules.CannotWalk(w, o) && !o.Sheltered && o.Carrier is null && o.Soldier is not { OnDuty: true }
+                && o.CurrentStep?.Kind != StepKind.Treat && !IsHiding(o)
+                && o.Position.DistanceTo(s.Position) <= rules.CarryRadius && w.Nav.RegionOf(o.Position) == region && !WoundRules.AwaitsBearer(w, o))
+            .OrderBy(o => o.Position.DistanceTo(s.Position)).ThenBy(o => o.Id.Value).FirstOrDefault();
+        if (wounded is null || FindHealer(w, wounded) is not { } healer) return false;
+        var door = ReachableAccess(w, wounded, healer.Id)!.Value;
+        if (wounded.Position.DistanceTo(door) <= rules.CarryBeyond) return false;
+        w.AbortPlan(wounded); // it lies down and waits
+        s.Reservations.Add(new Reservation(ReservationKind.Rescue) { Amount = wounded.Id.Value });
+        s.Plan.Add(Move(wounded.Position, SettlerActivity.FetchingWounded));
+        s.Plan.Add(new TaskStep(StepKind.LiftWounded) { Amount = wounded.Id.Value, Activity = SettlerActivity.FetchingWounded });
+        s.Plan.Add(Move(door, SettlerActivity.CarryingWounded));
+        s.Plan.Add(new TaskStep(StepKind.LayWounded) { Amount = wounded.Id.Value, Activity = SettlerActivity.CarryingWounded });
+        return true;
+    }
+
+    private static bool ExecuteLiftWounded(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        if (w.GetSettler(new SettlerId(step.Amount)) is not { } wounded || !WoundRules.CannotWalk(w, wounded) || wounded.Sheltered || wounded.Carrier is not null
+            || wounded.Position.DistanceTo(s.Position) > w.Defs.Population.InteractDistance) return Fail(c, s);
+        w.AbortPlan(wounded);
+        wounded.Carrier = s.Id;
+        return Advance(s);
+    }
+
+    private static bool ExecuteLayWounded(SimContext c, Settler s, TaskStep step)
+    {
+        var id = new SettlerId(step.Amount);
+        if (c.World.GetSettler(id) is not { } wounded || wounded.Carrier != s.Id) return Fail(c, s);
+        wounded.Position = s.Position;
+        wounded.Carrier = null;
+        Consume(c.World, s, ReservationKind.Rescue, null, null);
+        c.Events.Publish(new WoundedCarried(id, s.Id));
+        return Advance(s);
+    }
+
+    /// <summary>Where a workmate is cutting or gathering now, in the season of beasts.</summary>
+    private static Vec2? MateAt(GameWorld w, Settler s, BuildingState state)
+    {
+        if (w.Defs.Threats.Company.Wait <= 0 || !AlarmRules.BeastSeason(w)) return null;
+        foreach (var id in state.Workers)
+            if (id != s.Id && w.GetSettler(id) is { } mate && mate.Reservations.FirstOrDefault(r => r.Kind == ReservationKind.Deposit) is { } claim)
+                return w.Map.CellCenter(claim.CellX, claim.CellY);
+        return null;
+    }
+
+    /// <summary>In the season of beasts one waits a little for a workmate on the way back, to set out together.</summary>
+    private static bool WaitForCompany(SimContext c, Settler s, Building building, BuildingState state)
+    {
+        var w = c.World;
+        var wait = w.Defs.Threats.Company.Wait;
+        if (wait <= 0 || s.Activity == SettlerActivity.Gathering || state.Workers.Count < 2 || !AlarmRules.BeastSeason(w)) return false;
+        if (!state.Workers.Any(id => Returning(w, s, id))) return false;
+        s.Plan.Add(new TaskStep(StepKind.Gather) { Building = building.Id, Duration = wait, Activity = SettlerActivity.Gathering });
+        return true;
+    }
+
+    private static bool Returning(GameWorld w, Settler s, SettlerId mate) =>
+        mate != s.Id && w.GetSettler(mate) is { Hiding: false } m && m.HasCargo && m.Activity == SettlerActivity.CarryingToStorage;
+
+    private static bool ExecuteGather(SimContext c, Settler s, TaskStep step)
+    {
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt;
+        if (s.Timer > 1e-9 && c.World.GetState(step.Building!.Value) is { } state && state.Workers.Any(id => Returning(c.World, s, id))) return false;
+        return Advance(s);
+    }
+
+    /// <summary>On the day of memory: a place by the graves, everybody one of their own.</summary>
+    private static bool PlanMemorial(SimContext c, Settler s)
+    {
+        var w = c.World;
+        if (s.Disease is not null || MemorialRules.Remembered(w, s) || !MemorialRules.Gathers(w)) return false;
+        var yard = MemorialRules.Graveyards(w).Where(b => ReachableAccess(w, s, b.Id) is not null)
+            .OrderBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value).FirstOrDefault();
+        if (yard is null) return false;
+        var def = w.Defs.Building(yard.DefId);
+        var spot = BurialRules.GraveSpot(def, yard.Footprint, (s.Id.Value * 7) % def.Graves);
+        if (w.Nav.RegionOf(spot) != w.Nav.RegionOf(s.Position)) spot = ReachableAccess(w, s, yard.Id)!.Value;
+        s.Plan.Add(Move(spot, SettlerActivity.Remembering));
+        s.Plan.Add(new TaskStep(StepKind.Remember) { Building = yard.Id, Duration = w.Defs.Threats.Memorial.Time, Activity = SettlerActivity.Remembering });
+        return true;
+    }
+
+    private static bool ExecuteRemember(SimContext c, Settler s, TaskStep step)
+    {
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt;
+        if (s.Timer > 1e-9) return false;
+        s.MemorialDay = c.World.Day;
         return Advance(s);
     }
 
@@ -915,6 +1045,10 @@ public sealed class SettlerSystem : ISimulationSystem
             StepKind.Plant => ExecutePlant(c, s, step),
             StepKind.LiftBody => ExecuteLiftBody(c, s, step),
             StepKind.Bury => ExecuteBury(c, s, step),
+            StepKind.Gather => ExecuteGather(c, s, step),
+            StepKind.LiftWounded => ExecuteLiftWounded(c, s, step),
+            StepKind.LayWounded => ExecuteLayWounded(c, s, step),
+            StepKind.Remember => ExecuteRemember(c, s, step),
             StepKind.Tend => AtBuilding(c, s, step) && ExecuteWait(c, s, step),
             StepKind.Treat => AtBuilding(c, s, step) && ExecuteTreat(c, s, step),
             _ => Fail(c, s),
@@ -924,6 +1058,8 @@ public sealed class SettlerSystem : ISimulationSystem
     private static bool ExecuteMove(SimContext c, Settler s, TaskStep step)
     {
         var w = c.World;
+        // The one in its arms died or was taken away.
+        if (step.Activity == SettlerActivity.CarryingWounded && !w.Settlers.Any(o => o.Carrier == s.Id)) return Fail(c, s);
         if (!s.StepStarted || s.Path is null || NextWaypointBlocked(w.Nav, s))
         {
             s.Path = Pathfinder.FindPath(w.Nav, s.Position, step.Point);

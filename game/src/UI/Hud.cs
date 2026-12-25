@@ -74,6 +74,8 @@ public partial class Hud : CanvasLayer
     public event Action? MinimapToggled;
     /// <summary>A raid or a fire the camera should turn to (only with <see cref="FollowAlarms"/>).</summary>
     public event Action<Vec2>? AlarmRaised;
+    /// <summary>A line the player should not miss came into the messages.</summary>
+    public event Action? ImportantNews;
 
     public bool FollowAlarms { get; set; }
     public bool MinimapShown
@@ -311,6 +313,7 @@ public partial class Hud : CanvasLayer
         var w = _shell.Sim.World;
         var news = _history!.News();
         foreach (var line in news) _feed.Feed.Add(line);
+        if (news.Any(line => line.Major)) ImportantNews?.Invoke();
         if (YearBook.YearOf(w.Defs, w.Day) is var year && year != _year)
         {
             _year = year;

@@ -243,6 +243,7 @@ public sealed partial class TopBar : HudPanel
         var parts = new List<string>();
         if (w.EnemyCount > 0)
             parts.Add("Вороги: " + string.Join(", ", w.Enemies.GroupBy(e => e.DefId).Select(g => $"{w.Defs.Enemy(g.Key).Name} ×{g.Count()}")));
+        if (AlarmRules.Tolling(w).Count > 0) parts.Add("Дзвін б'є на сполох");
         var fires = w.Buildings.Count(b => w.GetState(b.Id)!.Burning);
         if (fires > 0) parts.Add($"Пожежі: {fires}");
         var sick = w.Settlers.Count(s => s.Disease is not null);

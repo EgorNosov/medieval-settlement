@@ -67,6 +67,9 @@ public partial class WeatherView : Node2D
     public float FlashStrength { get; set; } = 1f;
     /// <summary>Strikes of lightning seen so far.</summary>
     public int Strikes => _strikes;
+    /// <summary>The last strike was a bolt in view, not light in the clouds.</summary>
+    public bool LastBolt => _lastBolt;
+    private bool _lastBolt;
     /// <summary>Brightness of the strike under way, 0..1.</summary>
     public double Flash => LightningShape.Flash(_age) * _power;
     /// <summary>Where the wind leans plants and smoke on the screen (right is positive).</summary>
@@ -173,7 +176,7 @@ public partial class WeatherView : Node2D
         // that one, in the light already fading, without a new flash on top.
         var fading = _age < LightningShape.Duration;
         var n = _strikes++;
-        _bolt = bolt;
+        _bolt = _lastBolt = bolt;
         _power = bolt ? 1 : 0.45;
         if (!fading) _age = 0.03;
         _waited = 0;

@@ -254,6 +254,13 @@ public static class BuildingText
                             $"шкода {defense.Damage:0} за постріл на кожного солдата");
             foreach (var sid in state.Garrison) text.AppendLine($"  {w.GetSettler(sid)?.Name}");
         }
+        if (def.Alarm is { } bell)
+        {
+            var hear = w.Settlers.Count(s => AlarmRules.Hears(w, [w.GetBuilding(id)!], s.Position));
+            text.AppendLine(AlarmRules.Tolls(w, id) ? "Б'є на сполох: люди біжать у схованки" : "Мовчить: ворогів не видно")
+                .AppendLine($"Помічає ворога за {bell.Notice:0} м (у тумані ближче), чути на {bell.Hearing:0} м")
+                .AppendLine($"Зараз почули б: {hear} з {w.SettlerCount}");
+        }
         if (def.Barracks is not null)
         {
             var squads = w.Squads.Values.Where(q => q.Home == id).ToList();

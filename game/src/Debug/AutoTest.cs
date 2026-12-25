@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using Settlement.Presentation.Sound;
 using Settlement.Presentation.Interface;
 using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
@@ -15,6 +16,7 @@ using Settlement.Game.View;
 using Settlement.Presentation.Buildings;
 using Settlement.Presentation.Interiors;
 using Settlement.Presentation.People;
+using Settlement.Simulation.Commands;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Engine;
 using Settlement.Simulation.Persistence;
@@ -57,6 +59,7 @@ public partial class AutoTest : Node
         {
             if (OS.GetCmdlineUserArgs().Contains("--panels")) await PanelTour();
             else if (OS.GetCmdlineUserArgs().Contains("--deals")) await DealsAlone();
+            else if (OS.GetCmdlineUserArgs().Contains("--bell")) await BellAlone();
             else
             {
                 await CheckScrolling();
@@ -1856,6 +1859,15 @@ public partial class AutoTest : Node
         Check("interiors can be switched off", !_main.Settings.Interiors && !_main.WorldView.InteriorsEnabled && menus.Settings.Text.Contains("Інтер'єри вибраної будівлі: ні"), menus.Settings.Text);
         await ClickButton("set:interiors");
         Check("and on again", _main.WorldView.InteriorsEnabled);
+        await ClickButton("set:volnature");
+        var natureBus = AudioServer.GetBusIndex(SoundView.BusOf(SoundGroup.Nature));
+        Check("nature can be made quieter", _main.Settings.VolumeNature == 0.75f && AudioServer.GetBusVolumeDb(natureBus) < -3 && !AudioServer.IsBusMute(natureBus)
+            && menus.Settings.Text.Contains("Природа: 75%"), menus.Settings.Text);
+        for (var i = 0; i < 3; i++) await ClickButton("set:volnature");
+        Check("and silent", AudioServer.IsBusMute(natureBus) && menus.Settings.Text.Contains("Природа: вимкнено"), menus.Settings.Text);
+        await ClickButton("set:volnature");
+        Check("and as loud as before", _main.Settings.VolumeNature == 1f && Math.Abs(AudioServer.GetBusVolumeDb(natureBus)) < 0.01f);
+        Check("buttons click", _main.Sound.Started.GetValueOrDefault("click") > 3, $"{_main.Sound.Started.GetValueOrDefault("click")}");
         await ClickButton("set:minimap");
         Check("the small map can be hidden in the settings", !_main.Hud.MinimapShown && menus.Settings.Text.Contains("Мінікарта: ні"), menus.Settings.Text);
         await ClickButton("set:minimap");
@@ -1967,6 +1979,7 @@ public partial class AutoTest : Node
         await CheckWinterSave();
         await CheckTrend(_main.Sim.World);
         await CheckTheDead(_main.Sim.World);
+        await CheckTheBell(_main.Sim.World);
         await CheckNightThreats(_main.Sim.World);
 
         // ---------- Load from the main menu ----------
@@ -2473,7 +2486,7 @@ public partial class AutoTest : Node
     private async Task CheckSettingsFit()
     {
         var screen = new Rect2(Vector2.Zero, GetViewport().GetVisibleRect().Size).Grow(0.5f);
-        foreach (var tab in new[] { "game", "graphics", "interface", "controls" })
+        foreach (var tab in new[] { "game", "graphics", "sound", "interface", "controls" })
         {
             await ClickButton("tab:" + tab);
             await Frames(3);
@@ -3223,12 +3236,26 @@ public partial class AutoTest : Node
         string.Join(", ", world.Settlers.GroupBy(s => s.Activity).OrderBy(g => g.Key).Select(g => $"{g.Key}×{g.Count()}"));
 
     /// <summary>Fast-forwards the paused simulation (a few hundred ticks per frame) until the condition holds.</summary>
-    private async Task<bool> StepUntil(Func<bool> condition, int maxTicks)
+    private async Task<bool> StepUntil(Func<bool> condition, int maxTicks, int every = 200)
     {
-        for (var done = 0; done < maxTicks; done += 200)
+        for (var done = 0; done < maxTicks; done += every)
         {
             if (condition()) return true;
-            for (var i = 0; i < 200; i++) _main.Sim.StepOnce();
+            for (var i = 0; i < every; i++) _main.Sim.StepOnce();
+            KeepFed();
+            await Frames(1);
+        }
+        return condition();
+    }
+
+    /// <summary>The same for what passes quickly: looks after every tick and stops at once (the picture still follows every 200).</summary>
+    private async Task<bool> StepTill(Func<bool> condition, int maxTicks)
+    {
+        for (var done = 0; done < maxTicks; done++)
+        {
+            if (condition()) return true;
+            _main.Sim.StepOnce();
+            if (done % 200 != 199) continue;
             KeepFed();
             await Frames(1);
         }
@@ -3808,7 +3835,7 @@ public partial class AutoTest : Node
         Check("a cemetery is laid out", yard is not null);
         if (yard is null) return;
         var props = view.DecorUpdates;
-        var carried = await StepUntil(() => body.Carried, 9000);
+        var carried = await StepTill(() => body.Carried, 9000);
         await Step(10);
         await Frames(3);
         Check("somebody carries the body", carried && view.Bodies.TryGetValue(dead.Id, out var arms) && arms.Carried, $"{body.Bearer}");
@@ -3821,9 +3848,196 @@ public partial class AutoTest : Node
         await Frames(3);
         await ClickWorld(yard.Position + new Vec2(0, 3));
         await Frames(15);
+        CheckMemorialText(world, yard);
         Check("the cemetery names who lies there", hud.InfoText.Contains("Могил: 1") && hud.InfoText.Contains(dead.Name) && hud.InfoText.Contains("виснаження"), hud.InfoText);
         await Shot("33g_cemetery");
         await CancelTool();
+    }
+
+    /// <summary>The panel of one who was at the graves on the day of memory says so.</summary>
+    private void CheckMemorialText(GameWorld world, Settlement.Simulation.Buildings.Building yard)
+    {
+        var s = world.Settlers.First();
+        var before = s.MemorialDay;
+        s.MemorialDay = world.Day;
+        Check("the panel tells of the day of memory", Settlement.Presentation.Interface.WoundText.Of(world, s).Contains("день пам'яті")
+            && MemorialRules.Graveyards(world).Contains(yard));
+        s.MemorialDay = before;
+    }
+
+    /// <summary>Only the dead, the bell and the sound, in a new creative game (--bell).</summary>
+    private async Task BellAlone()
+    {
+        await Frames(5);
+        await ClickButton("menu:creative");
+        await Frames(5);
+        _main.Sim.Clock.Pause();
+        await CheckTheDead(_main.Sim.World);
+        // Stores filled to the brim, as in the long game.
+        foreach (var (_, storage) in _main.Sim.World.Storages()) storage.Add("wood", storage.FreeSpace);
+        await CheckTheBell(_main.Sim.World);
+    }
+
+    /// <summary>A belfry built by its button tolls at a wolf pack, everybody in hearing hides; a neighbour carries the badly wounded (ideas after С2).</summary>
+    private async Task CheckTheBell(GameWorld world)
+    {
+        var view = _main.WorldView;
+        var hud = _main.Hud;
+        var cam = _main.Camera;
+        await CancelTool();
+        if (hud.CreativePanel.Visible) await ClickButton("creative");
+        await StepUntil(() => world.EnemyCount == 0, 6000);
+        // Two who have claimed nothing, so their plans may be replaced.
+        List<Settler> Free() => world.Settlers.Where(s => s is { IsSoldier: false, Embassy: null, Hiding: false, Disease: null, Wound: null, HasCargo: false, Reservations.Count: 0 }).OrderBy(s => s.Id.Value).ToList();
+        await StepUntil(() => Free() is { Count: > 1 } two && two[0].Position.DistanceTo(two[1].Position) is > 3 and < 60, 6000);
+        var people = Free();
+        if (people.Count < 2) { Fail("the bell: people", $"{people.Count}"); return; }
+
+        // The badly wounded: lying, then in a neighbour's arms (carried by hand here: the way to a healer is for the unit tests).
+        var (bearer, hurt) = (people[0], people[1]);
+        // Open ground some way off, where one can walk.
+        if (FindFreeSpot(world, "house", hurt.Position + new Vec2(25, 0)) is not { } to) { Fail("the bell: where to carry", "no free ground"); return; }
+        foreach (var s in new[] { bearer, hurt })
+        {
+            s.Plan.Clear();
+            (s.StepIndex, s.Path, s.StepStarted, s.Timer) = (0, null, false, 0);
+        }
+        hurt.Wound = new Wound { DaysLeft = 5, Worst = 0.3, Cause = "wolf" };
+        hurt.Health = 0.4;
+        bearer.Reservations.Add(new Reservation(ReservationKind.Rescue) { Amount = hurt.Id.Value });
+        bearer.Plan.Add(new TaskStep(StepKind.MoveTo) { Point = hurt.Position, Activity = SettlerActivity.FetchingWounded });
+        bearer.Plan.Add(new TaskStep(StepKind.LiftWounded) { Amount = hurt.Id.Value, Activity = SettlerActivity.FetchingWounded });
+        bearer.Plan.Add(new TaskStep(StepKind.MoveTo) { Point = to, Activity = SettlerActivity.CarryingWounded });
+        bearer.Plan.Add(new TaskStep(StepKind.LayWounded) { Amount = hurt.Id.Value, Activity = SettlerActivity.CarryingWounded });
+        await Step(2);
+        await Frames(3);
+        var lies = view.GetSettlerView(hurt.Id)!;
+        Check("the badly wounded lie and wait", hurt.Carrier is not null || lies is { Lying: true, InArms: false }, $"{hurt.Activity} {lies.Lying}");
+        var carried = await StepTill(() => hurt.Carrier == bearer.Id, 3000);
+        await Step(3);
+        await Frames(3);
+        Check("a neighbour carries the wounded", carried && lies is { Lying: true, InArms: true, Visible: true }
+            && lies.Position.DistanceTo(view.GetSettlerView(bearer.Id)!.Position) < 2, $"{carried} {bearer.Activity} {hurt.Activity}");
+        cam.CenterOn(lies.Position);
+        await Shot("33h_wounded_carried");
+        await StepUntil(() => hurt.Carrier is null, 3000);
+        await Step(3);
+        await Frames(3);
+        Check("set down, the wounded one is on its feet again", !lies.InArms);
+        (hurt.Wound, hurt.Health) = (null, 1);
+
+        // The bell.
+        if (FindFreeSpot(world, "belfry", world.Map.StartPosition) is not { } at) { Fail("belfry spot", "no free ground"); return; }
+        cam.CenterOn(Units.ToScreen(at));
+        await Frames(3);
+        await ClickButton("build:belfry");
+        await ClickWorld(at);
+        await Step();
+        await CancelTool();
+        var belfry = world.Buildings.FirstOrDefault(b => b.DefId == "belfry");
+        Check("a belfry is built", belfry is not null);
+        if (belfry is null) return;
+        await Frames(3);
+        var bell = view.GetBuildingView(belfry.Id)!.Bell;
+        Check("its bell hangs still", bell is { Tolling: false, Angle: 0, Visible: true });
+        await ClickButton("creative");
+        await TapKey(Key.F9);
+        await ClickButton("event:wolves");
+        await TapKey(Key.F9);
+        await ClickButton("creative");
+        var tolls = await StepUntil(() => AlarmRules.Tolls(world, belfry.Id), 3000);
+        await Step(4);
+        await Frames(15);
+        Check("the bell tolls and swings", tolls && bell is { Tolling: true }, $"enemies at {string.Join(", ", world.Enemies.Select(e => $"{e.Position.DistanceTo(belfry.Position):0} m"))}");
+        Check("the top bar tells of the bell", hud.AlertLabel.Text.Contains("Дзвін б'є на сполох"), hud.AlertLabel.Text);
+        var hear = world.Settlers.Where(s => !s.IsSoldier && s.Embassy is null && s.Carrier is null && AlarmRules.Hears(world, [belfry], s.Position)).ToList();
+        Check("everybody who hears it runs home", hear.Count > 0 && hear.All(s => s.Activity == SettlerActivity.Hiding || s.Hiding), $"{hear.Count(s => s.Activity != SettlerActivity.Hiding)} of {hear.Count} do not");
+        cam.CenterOn(Units.ToScreen(at));
+        await Frames(3);
+        await ClickWorld(at);
+        await Frames(15);
+        Check("the panel of the belfry says how far it is heard", hud.InfoText.Contains("чути на") && hud.InfoText.Contains("Б'є на сполох"), hud.InfoText);
+        await Shot("33i_bell");
+        await CancelTool();
+        var tolled = _main.Sound.Started.GetValueOrDefault("bell");
+        Check("while the game is paused the bell is not heard", tolled == 0, $"{tolled}");
+        _main.Sim.Clock.Resume();
+        var most = 0f;
+        var rang = await RealTime(() =>
+        {
+            most = Math.Max(most, Math.Abs(bell?.Angle ?? 0));
+            return _main.Sound.Started.GetValueOrDefault("bell") >= tolled + 2;
+        }, 12);
+        Check("and it swings", most > 0.2f, $"{most:0.00}");
+        _main.Sim.Clock.Pause();
+        Check("the bell is heard", rang, $"{_main.Sound.Started.GetValueOrDefault("bell") - tolled} strokes");
+        foreach (var e in world.Enemies.ToList()) e.Leaving = true;
+        await StepUntil(() => world.EnemyCount == 0, 6000);
+        await CheckSound(world);
+    }
+
+    /// <summary>Stages Z1..Z4: work is heard with the tool, and only while somebody works; a pause silences the settlement. Whether it is pleasant, no test can tell.</summary>
+    private async Task CheckSound(GameWorld world)
+    {
+        var sound = _main.Sound;
+        var view = _main.WorldView;
+        var clock = _main.Sim.Clock;
+        Check("every sound is there", sound.Loaded && sound.Missing.Count == 0, string.Join(", ", sound.Missing));
+        (BlowRule Blow, SettlerView View)? Worker()
+        {
+            foreach (var s in world.Settlers)
+                if (view.GetSettlerView(s.Id) is { } v && s.Position.DistanceTo(s.PreviousPosition) < 1e-6
+                    && sound.Look.Blow(PeopleSprites.Look.AnimationNames[v.Action.Anim], s.CurrentStep?.Building is { } b ? world.GetBuilding(b)?.DefId : null) is { } blow)
+                    return (blow, v);
+            return null;
+        }
+        // A woodcutter with trees at hand, no limit and room in the stores: somebody surely works.
+        foreach (var (_, storage) in world.Storages())
+            foreach (var r in world.Defs.Resources)
+                if (storage.Available(r.Id) / 2 is > 0 and var half) storage.TakeUnreserved(r.Id, half);
+        if (FindWoodcutterSpot(world) is { } lodge)
+        {
+            _main.Sim.Enqueue(new PlaceBuildingCommand("woodcutter", lodge, 0));
+            await Step(2);
+            foreach (var b in world.Buildings.Where(b => b.DefId == "woodcutter").ToList()) _main.Sim.Enqueue(new SetStockLimitCommand(b.Id, null));
+        }
+        if (!await StepUntil(() => Worker() is not null, 9000, every: 20) || Worker() is not { } found)
+        {
+            Fail("the sound of work", "nobody strikes a blow: " + string.Join(", ", world.Settlers.Select(s => $"{s.Activity} {s.CurrentStep?.Kind}"))
+                + "; " + string.Join(", ", world.Buildings.Where(b => b.DefId == "woodcutter").Select(b => $"woodcutter {world.GetState(b.Id)!.Status} {world.GetState(b.Id)!.Workers.Count}")));
+            return;
+        }
+        _main.Camera.Zoom = Vector2.One;
+        _main.Camera.CenterOn(found.View.Position);
+        await Frames(3);
+        int Blows() => sound.Look.Blows.Select(b => b.Sound).Distinct().Sum(b => sound.Started.GetValueOrDefault(b));
+        var before = Blows();
+        clock.Resume();
+        var heard = await RealTime(() => Blows() > before && sound.LoopPlays("wind") && sound.LoopPlays("crowd"), 15);
+        Check("work, wind and the hum of people are heard", heard, $"{found.Blow.Sound}: {Blows() - before} blows, wind {sound.LoopPlays("wind")}, crowd {sound.LoopPlays("crowd")}");
+        _main.Menus.Show(GameMenus.Screen.Game);
+        Check("an open menu silences the settlement too", await RealTime(() => !sound.LoopPlays("crowd"), 8) && sound.LoopPlays("wind"));
+        _main.Menus.Show(GameMenus.Screen.None);
+        await RealTime(() => sound.LoopPlays("crowd"), 8);
+        clock.Pause();
+        await RealTime(() => !sound.LoopPlays("crowd"), 8);
+        before = Blows();
+        await RealTime(() => false, 1.5);
+        Check("a pause silences the settlement, not the wind", Blows() == before && !sound.LoopPlays("crowd") && sound.LoopPlays("wind"),
+            $"{Blows() - before} blows, crowd {sound.LoopPlays("crowd")}, wind {sound.LoopPlays("wind")}");
+        Check("sound takes little of a frame", sound.LastMs < 3, $"{sound.LastMs:0.00} ms");
+    }
+
+    /// <summary>Lets real time pass until something holds, so many seconds at most.</summary>
+    private async Task<bool> RealTime(Func<bool> condition, double seconds)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (!condition())
+        {
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds > seconds) return false;
+            await Frames(1);
+        }
+        return true;
     }
 
     /// <summary>By night: a pack whose eyes shine, and a troll with a tree or a rock (stages В2, В3). The last thing in this game: they stay in it.</summary>

@@ -114,6 +114,22 @@ public partial class SettlerView : Node2D
         set { if (Mathf.IsEqualApprox(_health, value, 0.01f)) return; _health = value; _marks?.QueueRedraw(); }
     }
 
+    /// <summary>Badly wounded: lies on the ground, or in the arms of the neighbour who carries it.</summary>
+    public bool Lying
+    {
+        get => _lying;
+        set { if (_lying == value) return; _lying = value; QueueRedraw(); }
+    }
+
+    /// <summary>In somebody's arms (while <see cref="Lying"/>).</summary>
+    public bool InArms
+    {
+        get => _inArms;
+        set { if (_inArms == value) return; _inArms = value; QueueRedraw(); }
+    }
+
+    private bool _lying, _inArms;
+
     /// <summary>
     /// Carries a torch (stage R8: walking outdoors by night). The flame is drawn with the figure, its
     /// colour divided by the ambient so the scene light leaves it bright; its pool of light on the
@@ -166,8 +182,16 @@ public partial class SettlerView : Node2D
         var radius = PeopleSprites.Look.RadiusOf(_person);
         if (_alpha > 0.01f)
         {
-            PeopleSprites.Shadow(this, Vector2.Zero, radius, _alpha);
+            if (!_inArms) PeopleSprites.Shadow(this, Vector2.Zero, radius, _alpha);
+            if (_lying)
+            {
+                // As the fallen lie (FallenView), in the arms at their height.
+                var pose = PeopleSprites.Look.Fall.At(PeopleSprites.Look.Fall.Fall, true);
+                DrawSetTransform(_inArms ? new Vector2(-1, -1.5f) * (Units.ToPixels(radius) * 1.6f) : Vector2.Zero,
+                    Mathf.DegToRad((float)pose.Angle), new Vector2(1, (float)pose.Height));
+            }
             PeopleSprites.Draw(this, Vector2.Zero, _person, _layers.AsSpan(0, _layerCount), _alpha);
+            if (_lying) DrawSetTransform(Vector2.Zero, 0, Vector2.One);
             if (_torch) DrawTorch();
         }
     }

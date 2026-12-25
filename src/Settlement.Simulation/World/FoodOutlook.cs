@@ -150,6 +150,12 @@ public static class FoodOutlookRules
         return o.Missing <= w.Defs.NeedSettings.Immigration.MaxMissingFood * o.SowDaysLeft / w.Defs.Calendar.DaysPerYear * o.UsePerDay * o.HarvestIn;
     }
 
+    /// <summary>Days of food to keep for what robbers, fires and beasts may take; 0 in a game without threats.</summary>
+    public static double ThreatReserve(GameWorld w) => w.ThreatsEnabled ? w.Defs.NeedSettings.Outlook.ThreatReserveDays : 0;
+
+    /// <summary>Food to add so that the settlement lasts until next year's harvest with that reserve; advice only, nobody acts on it by themselves.</summary>
+    public static double ShortOfReserve(GameWorld w, FoodOutlook o) => Math.Max(0, o.UsePerDay * ThreatReserve(w) - o.Lowest);
+
     /// <summary>
     /// The settlement has or grows as much of a food crop as it needs until next year's harvest, with
     /// some to spare: more fields need not be sown. Reckoned for every bed being taken.
