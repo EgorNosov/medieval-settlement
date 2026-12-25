@@ -14,10 +14,17 @@ namespace Settlement.Game.UI;
 /// </summary>
 public partial class GameMenus : CanvasLayer
 {
-    public enum Screen { None, Main, Game, Save, Load, Settings, Factions }
+    public enum Screen { None, Main, Game, Save, Load, Settings, Factions, Crash }
 
     /// <summary>Which version this is, under the buttons of the main menu (players name it when they report a fault).</summary>
     public Label Version { get; private set; } = null!;
+    /// <summary>The village behind the main menu.</summary>
+    public MenuBackdrop Backdrop { get; private set; } = null!;
+    /// <summary>The player wants to see the log of the session that broke off.</summary>
+    public event Action? LogRequested;
+    private ColorRect _shade = null!;
+    private VBoxContainer _crash = null!;
+    private Control _crashed = null!;
     private Control _root = null!;
     private Control _factions = null!, _main = null!;
     private Control _game = null!;
@@ -69,6 +76,7 @@ public partial class GameMenus : CanvasLayer
     /// <summary>Theme; set before the menus enter the tree.</summary>
     public required UiArt Art { get; init; }
     public required GraphicsLook Graphics { get; init; }
+    public required Settlement.Presentation.Light.SmokeLook Smoke { get; init; }
     /// <summary>The keys, changed on the settings screen.</summary>
     public required KeyMap Keys { get; init; }
 
@@ -78,12 +86,16 @@ public partial class GameMenus : CanvasLayer
         _root = new Control { Name = "Menus", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false, Theme = Art.Theme };
         _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
-        var shade = new ColorRect { Color = new Color(0.06f, 0.06f, 0.08f, 0.82f), MouseFilter = Control.MouseFilterEnum.Ignore };
-        shade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        _root.AddChild(shade);
+        Backdrop = new MenuBackdrop { Name = "Backdrop" };
+        _root.AddChild(Backdrop);
+        Backdrop.SetLook(Art.Look.Menu, Smoke);
+        _shade = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _shade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _root.AddChild(_shade);
 
         // ----- Main menu -----
         var main = Panel("MainMenu", out _main);
+        _main.AnchorRight = 0.56f; // to the left, so that the village is seen beside it
         var title = new Label { Text = "Medieval Settlement", HorizontalAlignment = HorizontalAlignment.Center };
         title.AddThemeFontSizeOverride("font_size", 34);
         main.AddChild(title);
@@ -111,6 +123,20 @@ public partial class GameMenus : CanvasLayer
         Version = new Label { Name = "Version", Text = $"Версія {ProjectSettings.GetSetting("application/config/version")}", HorizontalAlignment = HorizontalAlignment.Center };
         Version.AddThemeFontSizeOverride("font_size", 13);
         main.AddChild(Version);
+
+        // ----- After a crash -----
+        _crash = Panel("CrashNotice", out _crashed);
+        var crashTitle = new Label { Text = "Минулого разу гра закрилася раптово", HorizontalAlignment = HorizontalAlignment.Center };
+        crashTitle.AddThemeFontSizeOverride("font_size", 24);
+        _crash.AddChild(crashTitle);
+        _crash.AddChild(new Label
+        {
+            Text = "Якщо ви самі вимкнули комп'ютер, усе гаразд. Якщо ж гра впала, надішліть розробникам журнал: він підкаже, що сталося."
+                + "\nУ журналі може бути ім'я вашого користувача Windows, більше нічого особистого. Сама гра нічого не надсилає.\nВаші збереження на місці.",
+            AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(560, 0),
+        });
+        AddButton(_crash, "crash:folder", "Показати журнал у теці", () => LogRequested?.Invoke());
+        AddButton(_crash, "crash:close", "Далі до гри", () => Show(Screen.Main));
 
         // ----- Factions of the next game -----
         var factions = Panel("FactionChoice", out _factions);
@@ -203,6 +229,10 @@ public partial class GameMenus : CanvasLayer
         _main.Visible = screen == Screen.Main;
         _game.Visible = screen == Screen.Game;
         _factions.Visible = screen == Screen.Factions;
+        _crashed.Visible = screen == Screen.Crash;
+        // The village of the menu, clear behind the main menu and darker behind the others; in a game its own world shows.
+        Backdrop.Visible = _back == Screen.Main && Backdrop.Pictures > 0;
+        _shade.Color = new Color(0.06f, 0.06f, 0.08f, screen == Screen.Main && Backdrop.Visible ? (float)Art.Look.Menu.Shade : Backdrop.Visible ? 0.55f : 0.82f);
         _slots.Visible = screen is Screen.Save or Screen.Load;
         _settings.Visible = screen == Screen.Settings;
         if (screen is Screen.Save or Screen.Load) FillSlots(screen == Screen.Save);

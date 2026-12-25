@@ -75,6 +75,17 @@ public partial class AutoTest : Node
         GetTree().Quit(_failed == 0 ? 0 : 1);
     }
 
+    /// <summary>Mean lightness of the right side of the window, where no panel of the main menu lies.</summary>
+    private float MenuLight()
+    {
+        var image = GetViewport().GetTexture().GetImage();
+        var (sum, n) = (0f, 0);
+        for (var x = image.GetWidth() * 7 / 10; x < image.GetWidth(); x += 7)
+            for (var y = 0; y < image.GetHeight(); y += 7, n++)
+                sum += image.GetPixel(x, y).Luminance;
+        return sum / n;
+    }
+
     private async Task Steps()
     {
         await Frames(5);
@@ -86,6 +97,30 @@ public partial class AutoTest : Node
         if (seedArg is not null) Check("seed field filled from --seed", _main.Menus.SeedField.Text == seedArg["--seed=".Length..], _main.Menus.SeedField.Text);
         Check("founders' race defaults to start.json", _main.Menus.ChosenRace == _main.Defs.Start.Race
             && _main.Menus.Buttons["menu:race"].Text.Contains(_main.Defs.Race(_main.Defs.Start.Race).Name), _main.Menus.Buttons["menu:race"].Text);
+        // The village behind the menu: evening comes picture by picture, and it covers the window.
+        var backdrop = _main.Menus.Backdrop;
+        var look = _main.Visuals.Interface.Menu;
+        Check("a village stands behind the main menu", backdrop.IsVisibleInTree() && backdrop.Pictures == look.Pictures.Count && backdrop.Pictures > 1, $"{backdrop.Pictures} of {look.Pictures.Count}");
+        backdrop.ShowAt(0);
+        await Frames(3);
+        var menuBefore = MenuLight();
+        backdrop.ShowAt(look.Hold + look.Turn / 2);
+        await Frames(3);
+        var turning = backdrop.Turning;
+        var night = backdrop.Pictures / 2;
+        backdrop.ShowAt((look.Hold + look.Turn) * night);
+        await Frames(3);
+        var menuNight = MenuLight();
+        await Shot("00b_menu_night");
+        Check("the evening behind the menu goes on", turning is > 0.1f and < 0.9f && backdrop.Current == night && menuNight < menuBefore - 0.05f,
+            $"turning {turning:0.00}, picture {backdrop.Current}, light {menuBefore:0.00} -> {menuNight:0.00}");
+        // The notice after a crash; that a crash is noticed is tested in SessionMarkTests.
+        _main.Menus.Show(GameMenus.Screen.Crash);
+        await Frames(3);
+        await Shot("00c_crash");
+        Check("the notice after a crash offers the log", _main.Menus.Buttons["crash:folder"].IsVisibleInTree() && !_main.Menus.Buttons["menu:new"].IsVisibleInTree());
+        await ClickButton("crash:close");
+        Check("the notice leads on to the main menu", _main.Menus.Current == GameMenus.Screen.Main);
         var raceTexts = new HashSet<string>();
         for (var i = 0; i < _main.Defs.Races.Count; i++)
         {
@@ -1880,7 +1915,7 @@ public partial class AutoTest : Node
 
         // ---------- Main menu → creative game ----------
         await ClickButton("game:mainmenu");
-        Check("main menu from the game", menus.Current == GameMenus.Screen.Main);
+        Check("main menu from the game", menus.Current == GameMenus.Screen.Main && menus.Backdrop.IsVisibleInTree());
         while (menus.ChosenRace != "dwarf") await ClickButton("menu:race");
         while (menus.ChosenDifficulty != "hard") await ClickButton("menu:difficulty");
         await Shot("00b_race_dwarf");

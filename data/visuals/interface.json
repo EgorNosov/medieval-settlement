@@ -23,6 +23,21 @@
     "clusterPixels": 60,     // marks nearer than this on the screen become one with a number
     "alarmSeconds": 20       // the camera turns to a raid or a fire by itself (a setting) at most this often
   },
+  // The village behind the main menu: pictures from game/menu (taken by the game: --film --scenes=menu), one after another.
+  "menu": {
+    "pictures": ["village_16", "village_17", "village_18", "village_19", "village_21", "village_02", "village_04", "village_06"],
+    "hold": 5,               // real seconds a picture stands
+    "turn": 9,               // real seconds it takes to become the next one
+    "sway": 0.05,            // the view comes nearer by this part and goes back ...
+    "swaySeconds": 90,       // ... in this time
+    "focus": [0.9, 0.45],    // what stays in sight when the window is narrower than the picture (0 = left, top)
+    "shade": 0.12,           // darkness over it behind the main menu
+    "smokeHeight": 0.09,     // columns of smoke, part of the picture's height
+    "smoke": [               // chimneys on the pictures, parts of the width and height (printed by the same scene)
+      [0.5083, 0.4629], [0.7241, 0.3416], [0.8047, 0.3727], [0.6099, 0.2772], [0.6980, 0.5397], [0.8810, 0.5289],
+      [0.7707, 0.1876], [0.9181, 0.5920]
+    ]
+  },
   // What people call a year when it is over: the first line that fits. "event" is the id of lines of the history
   // (ending in ':' or '_': all that begin so), "least" how many of them, "bad" only those of trouble. When the
   // year before began with the same name, the next one that fits is taken.

@@ -36,6 +36,8 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
     public string QuietYear { get; init; } = "Тихий рік";
     /// <summary>What grows around a faction's towns on the world map (faction id → landmark); others stand in open country.</summary>
     public IReadOnlyDictionary<string, Landmark> Lands { get; init; } = new Dictionary<string, Landmark>();
+    /// <summary>The village behind the main menu.</summary>
+    public MenuLook Menu { get; init; } = MenuLook.None;
     /// <summary>How the camera walks by itself in the show.</summary>
     public ShowRules Show { get; init; } = ShowRules.Default;
 
@@ -117,6 +119,14 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
             s.OverviewZoom ?? ds.OverviewZoom, s.BuildingZoom ?? ds.BuildingZoom, s.PersonZoom ?? ds.PersonZoom, s.NewsZoom ?? ds.NewsZoom);
         if (new[] { show.Seconds, show.NewsSeconds, show.Smooth, show.OverviewZoom, show.BuildingZoom, show.PersonZoom, show.NewsZoom }.Any(v => v <= 0))
             errors.Add($"{FileName}: show needs positive numbers");
+        var (md, none) = (file.Menu ?? new MenuData(), MenuLook.None);
+        var menu = new MenuLook(md.Pictures ?? none.Pictures, md.Hold ?? none.Hold, md.Turn ?? none.Turn, md.Sway ?? none.Sway, md.SwaySeconds ?? none.SwaySeconds,
+            md.Focus is [var fx, _] ? fx : none.FocusX, md.Focus is [_, var fy] ? fy : none.FocusY, md.Shade ?? none.Shade, md.SmokeHeight ?? none.SmokeHeight,
+            [.. (md.Smoke ?? []).Where(p => p.Length == 2).Select(p => new PicturePoint(p[0], p[1]))]);
+        if (menu.Hold < 0 || menu.Turn <= 0 || menu.SwaySeconds <= 0 || menu.Sway is < 0 or > 0.5 || menu.Shade is < 0 or > 1 || menu.SmokeHeight is <= 0 or > 1)
+            errors.Add($"{FileName}: menu needs hold >= 0, turn and swaySeconds > 0, sway 0..0.5, shade 0..1, smokeHeight up to 1");
+        if (md.Focus is { Length: not 2 } || (md.Smoke ?? []).Any(p => p.Length != 2) || menu.Smoke.Append(new PicturePoint(menu.FocusX, menu.FocusY)).Any(p => p.X is < 0 or > 1 || p.Y is < 0 or > 1))
+            errors.Add($"{FileName}: menu focus and smoke are [x, y] within 0..1");
         var lands = new Dictionary<string, Landmark>(StringComparer.Ordinal);
         foreach (var (id, land) in file.Lands ?? [])
         {
@@ -125,7 +135,7 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
             else lands[id] = kind;
         }
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
-        return new InterfaceLook(colours, night, resource, building, rules) { TrendDays = trend, FeedLines = lines, FeedSeconds = seconds, MinimapWidth = mini, FarZoom = far, ClusterPixels = cluster, AlarmSeconds = alarm, YearNames = names, QuietYear = quiet, Show = show, Lands = lands };
+        return new InterfaceLook(colours, night, resource, building, rules) { TrendDays = trend, FeedLines = lines, FeedSeconds = seconds, MinimapWidth = mini, FarZoom = far, ClusterPixels = cluster, AlarmSeconds = alarm, YearNames = names, QuietYear = quiet, Show = show, Lands = lands, Menu = menu };
     }
 
     private sealed class FileData
@@ -140,7 +150,21 @@ public sealed record InterfaceLook(InterfaceColours Colours, double Night, int R
         public MapData? Map { get; set; }
         public YearsData? Years { get; set; }
         public ShowData? Show { get; set; }
+        public MenuData? Menu { get; set; }
         public Dictionary<string, string>? Lands { get; set; }
+    }
+
+    private sealed class MenuData
+    {
+        public string[]? Pictures { get; set; }
+        public double? Hold { get; set; }
+        public double? Turn { get; set; }
+        public double? Sway { get; set; }
+        public double? SwaySeconds { get; set; }
+        public double[]? Focus { get; set; }
+        public double? Shade { get; set; }
+        public double? SmokeHeight { get; set; }
+        public double[][]? Smoke { get; set; }
     }
 
     private sealed class YearsData

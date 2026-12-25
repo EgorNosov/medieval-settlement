@@ -32,6 +32,37 @@ public class InterfaceTests
     }
 
     [Fact]
+    public void EveryPictureOfTheMenuIsThere()
+    {
+        var menu = Catalog.Interface.Menu;
+        Assert.True(menu.Pictures.Count > 1);
+        Assert.NotEmpty(menu.Smoke);
+        foreach (var name in menu.Pictures)
+            Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "game", "menu", name + ".webp")), name);
+    }
+
+    [Fact]
+    public void MenuPicturesTurnOneIntoAnotherAndGoRound()
+    {
+        var menu = MenuLook.None with { Hold = 10, Turn = 4 };
+        Assert.Equal((0, 0.0), menu.At(0, 3));
+        Assert.Equal((0, 0.0), menu.At(10, 3));
+        Assert.Equal((0, 0.5), menu.At(12, 3));
+        Assert.Equal((1, 0.0), menu.At(14, 3));
+        Assert.Equal((2, 0.5), menu.At(40, 3));
+        Assert.Equal((0, 0.0), menu.At(42, 3));
+        Assert.Equal((0, 0.0), menu.At(500, 1));
+    }
+
+    [Theory]
+    [InlineData("\"turn\": 0")]
+    [InlineData("\"shade\": 2")]
+    [InlineData("\"focus\": [0.5]")]
+    [InlineData("\"smoke\": [[0.5, 1.5]]")]
+    public void WrongMenuIsRefused(string part) =>
+        Assert.Contains("menu", Assert.Throws<InvalidDataException>(() => InterfaceLook.Parse($$"""{ "menu": { {{part}} } }""", TestData.Defs)).Message);
+
+    [Fact]
     public void EveryResourceAndBuildingHasAnIcon()
     {
         foreach (var r in TestData.Defs.Resources)

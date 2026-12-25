@@ -34,6 +34,7 @@ public partial class Main : Node2D
     public VisualCatalog Visuals { get; private set; } = null!;
     private long _lastAutosaveDay;
     private bool _wasPaused;
+    private SessionMark? _session;
     private KeyMap _keys = null!;
     private ScreenHint _hint = null!;
     private ShowMode _show = null!;
@@ -105,7 +106,7 @@ public partial class Main : Node2D
         Camera = new CameraController { Name = "Camera" };
         var art = new UiArt(Visuals);
         Hud = new Hud { Name = "Hud", Visible = false, Art = art, Night = () => WorldView.Atmosphere.Light.Glow };
-        Menus = new GameMenus { Name = "Menus", Art = art, Graphics = Visuals.Graphics, Keys = _keys };
+        Menus = new GameMenus { Name = "Menus", Art = art, Graphics = Visuals.Graphics, Smoke = Visuals.Light.Smoke, Keys = _keys };
         AddChild(WorldView);
         AddChild(Tools);
         AddChild(Camera);
@@ -142,7 +143,14 @@ public partial class Main : Node2D
         ApplySettings(Settings);
 
         if (seed is { } fixedSeed) Menus.SeedField.Text = fixedSeed.ToString();
+        Menus.LogRequested += ShowLastLog;
         Menus.Show(GameMenus.Screen.Main);
+        // Tools of the developers are stopped anyhow, and that is no crash.
+        if (!new[] { "--autotest", "--bench", "--showcase", "--film" }.Any(args.Contains))
+        {
+            _session = new SessionMark(ProjectSettings.GlobalizePath("user://"), System.Environment.ProcessId, GameRuns);
+            if (_session.Begin()) Menus.Show(GameMenus.Screen.Crash);
+        }
 
         if (autotest) AddChild(new AutoTest { Name = "AutoTest" });
         if (Array.IndexOf(args, "--bench") >= 0)
@@ -154,6 +162,30 @@ public partial class Main : Node2D
         if (Array.IndexOf(args, "--showcase") >= 0) AddChild(new Debug.Showcase { Name = "Showcase" });
         if (Array.IndexOf(args, "--film") >= 0) AddChild(new Debug.Film { Name = "Film" });
     }
+
+    /// <summary>A process of this number, and it is a game: numbers are given again to other programs.</summary>
+    private static bool GameRuns(int id)
+    {
+        try
+        {
+            using var other = System.Diagnostics.Process.GetProcessById(id);
+            using var own = System.Diagnostics.Process.GetCurrentProcess();
+            return !other.HasExited && other.ProcessName == own.ProcessName;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Opens the folder of logs at the log of the session before this one.</summary>
+    private void ShowLastLog()
+    {
+        var logs = ProjectSettings.GlobalizePath("user://logs");
+        OS.ShellShowInFileManager(SessionMark.LastLog(logs, "godot.log") ?? logs);
+    }
+
+    public override void _ExitTree() => _session?.End();
 
     public void StartNewGame(ulong seed, bool creative = false, string? race = null, string? difficulty = null, System.Collections.Generic.IReadOnlyCollection<string>? factions = null)
     {
