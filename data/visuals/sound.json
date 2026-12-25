@@ -7,7 +7,7 @@
 
   // group: nature | settlement | events | interface (each has its volume in the settings).
   // files: recordings in data/sounds (.ogg), one is drawn each time; synth: made by the game itself
-  //   (SoundSynth: wind, rain, bell, mill, chime).
+  //   (SoundSynth: wind, rain, bell, chime).
   // loop: lasts as long as its cause; volume 0..1; reach: metres from the middle of the screen to
   //   silence (0 = heard everywhere); most: how many at once, the loudest win;
   // pitch, spread: how much the tone and the loudness vary; gap: least real seconds between two of
@@ -24,7 +24,7 @@
     "hammer":   { "group": "settlement", "files": ["hammer_1", "hammer_2", "hammer_3", "hammer_4"], "volume": 0.45, "reach": 60, "most": 3, "pitch": 0.07, "spread": 0.3, "gap": 0.65 },
     "axe":      { "group": "settlement", "files": ["axe_1", "axe_2", "axe_3", "axe_4"], "volume": 0.5, "reach": 65, "most": 3, "pitch": 0.07, "spread": 0.3, "gap": 0.6 },
     "pick":     { "group": "settlement", "files": ["pick_1", "pick_2", "pick_3"], "volume": 0.4, "reach": 60, "most": 2, "pitch": 0.07, "spread": 0.3, "gap": 0.7 },
-    "mill":     { "group": "settlement", "synth": "mill", "loop": true, "volume": 0.5, "reach": 45 },
+    "mill":     { "group": "settlement", "files": ["mill"], "loop": true, "volume": 0.5, "reach": 45 },
     "crowd":    { "group": "settlement", "files": ["crowd"], "loop": true, "volume": 0.3, "reach": 40 },
 
     "bell":     { "group": "events", "synth": "bell", "volume": 0.6, "reach": 260, "most": 3, "pitch": 0.0, "spread": 0.15, "gap": 0.75 },

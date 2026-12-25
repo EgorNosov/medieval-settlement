@@ -20,6 +20,7 @@
 | `crickets` | https://opengameart.org/content/crickets-ambient-noise-loopable | Wolfgang_ |
 | `birds` | https://opengameart.org/content/ambient-bird-sounds | isaiah658 |
 | `river` | https://opengameart.org/content/park-ambiences | Thimras |
+| `mill` (стукіт і скрип дерева; шум крил і жорен додано кодом) | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | rubberduck |
 | `click` | https://opengameart.org/content/80-cc0-rpg-sfx | rubberduck |
 
-Вітер, дощ, дзвін, млин і сигнал новини гра робить сама: `src/Settlement.Presentation/Sound/SoundSynth.cs`.
+Вітер, дощ, дзвін і сигнал новини гра робить сама: `src/Settlement.Presentation/Sound/SoundSynth.cs`.

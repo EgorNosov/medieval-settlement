@@ -2,13 +2,13 @@ namespace Settlement.Presentation.Sound;
 
 /// <summary>
 /// The sounds the game makes itself (stage Z1): wind and rain from filtered noise, a bell from the
-/// partials a cast bell has, a creaking mill, a quiet pluck for news. Always the same samples: the
+/// partials a cast bell has, a quiet pluck for news. Always the same samples: the
 /// dice start from a fixed number. Lasting sounds end where they begin, so they loop without a click.
 /// </summary>
 public static class SoundSynth
 {
     public const int Rate = 22050;
-    public static readonly IReadOnlyList<string> Names = ["wind", "rain", "bell", "mill", "chime"];
+    public static readonly IReadOnlyList<string> Names = ["wind", "rain", "bell", "chime"];
 
     /// <summary>Mono samples −1..1.</summary>
     public static float[] Make(string name) => name switch
@@ -16,7 +16,6 @@ public static class SoundSynth
         "wind" => Wind(),
         "rain" => Rain(),
         "bell" => Bell(),
-        "mill" => Mill(),
         "chime" => Chime(),
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "no such synth"),
     };
@@ -103,48 +102,6 @@ public static class SoundSynth
         var dice = new Dice(5);
         for (var i = 0; i < Rate / 60; i++) x[i] += 1.2 * dice.Next() * Math.Exp(-i / (Rate * 0.004)); // the clapper
         return Finish(x, 0.85);
-    }
-
-    private static float[] Mill()
-    {
-        const double seconds = 9; // two turns of the shaft
-        return Loop(seconds, (n, extra) =>
-        {
-            var dice = new Dice(41);
-            var x = new double[n + extra];
-            double low = 0, lower = 0;
-            for (var i = 0; i < x.Length; i++)
-            {
-                var stones = 0.75 + 0.25 * Math.Sin(Math.Tau * 6 * i / n);
-                low += 0.05 * (dice.Next() - low);
-                lower += 0.05 * (low - lower);
-                x[i] = 3.2 * lower * stones;
-            }
-            // Eight cogs a turn knock, and the shaft creaks twice a turn.
-            for (var k = 0; k < 16; k++)
-            {
-                var at = (int)((k + 0.12 * dice.Unit()) * n / 16);
-                var tone = 150 + 50 * dice.Unit();
-                for (var i = 0; i < Rate / 8 && at + i < x.Length; i++)
-                    x[at + i] += 0.3 * Math.Sin(Math.Tau * tone * i / Rate) * Math.Exp(-i / (Rate * 0.018));
-            }
-            for (var k = 0; k < 4; k++)
-            {
-                var at = (int)((k + 0.3 + 0.2 * dice.Unit()) * n / 4);
-                var length = (int)(Rate * (0.5 + 0.3 * dice.Unit()));
-                var (tone, phase) = (210 + 70 * dice.Unit(), 0.0);
-                var wood = new Resonator();
-                for (var i = 0; i < length && at + i < x.Length; i++)
-                {
-                    var t = (double)i / length;
-                    phase += tone * (1 + 0.35 * Math.Sin(Math.PI * t) + 0.02 * dice.Next()) / Rate;
-                    // Wood that sticks and slips: a train of small clicks through its body.
-                    var slip = phase % 1 < 0.12 ? 1.0 : 0.0;
-                    x[at + i] += 0.5 * Math.Sin(Math.PI * t) * wood.Pass(slip, 850, 4);
-                }
-            }
-            return x;
-        }, 0.6);
     }
 
     /// <summary>Two plucked strings, a fifth apart.</summary>
