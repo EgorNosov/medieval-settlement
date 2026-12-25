@@ -40,4 +40,44 @@ public class SitePageTests
     [Fact]
     public void Links_within_the_page_lead_somewhere() =>
         Assert.All(Regex.Matches(Page, "href=\"#(.+?)\""), m => Assert.Contains($"id=\"{m.Groups[1].Value}\"", Page));
+
+    private static readonly string[] Others = ["news.html", "roadmap.html", "help.html"];
+    private static string Read(string page) => File.ReadAllText(Path.Combine(Site, page)).Replace("\r\n", "\n");
+
+    [Fact]
+    public void Links_and_pictures_of_every_page_are_there()
+    {
+        foreach (var name in Others.Append("index.html"))
+        {
+            var html = Read(name);
+            Assert.DoesNotMatch("(?:src|rel=\"stylesheet\" href)=\"(?:https?:)?//", html); // nothing is fetched from strangers
+            foreach (Match m in Regex.Matches(html, "(?:href|src)=\"(?!https://)([^\"#]*)(?:#([^\"]+))?\""))
+            {
+                var (file, id) = (m.Groups[1].Value == "" ? name : m.Groups[1].Value, m.Groups[2].Value);
+                Assert.True(File.Exists(Path.Combine(Site, file)), $"{name}: {file}");
+                if (id != "") Assert.True(Read(file).Contains($"id=\"{id}\""), $"{name}: {file}#{id}");
+            }
+        }
+        Assert.All(Others, o => Assert.Contains($"href=\"{o}\"", Page));
+    }
+
+    [Fact]
+    public void Help_names_the_keys_of_the_game()
+    {
+        var help = Read("help.html");
+        var told = string.Join(" ", Regex.Matches(help[help.IndexOf("class=\"keys\"", StringComparison.Ordinal)..], "<dt>(.+?)</dt>").Select(m => m.Groups[1].Value));
+        var words = told.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
+        var code = File.ReadAllText(Path.Combine(TestData.RepoRoot, "game", "src", "Controls", "InputActions.cs"));
+        var keys = Regex.Matches(code, @"new\(\w+, "".+?"", nameof\(Key\.(\w+)\)\)").Select(m => m.Groups[1].Value).ToList();
+        Assert.True(keys.Count >= 15);
+        Assert.All(keys, k => Assert.Contains(k == "Space" ? "Пробіл" : k.Length == 4 && k.StartsWith("Key") ? k[3..] : k, words));
+    }
+
+    [Fact]
+    public void Newest_post_tells_of_the_version_offered()
+    {
+        var project = File.ReadAllText(Path.Combine(TestData.RepoRoot, "game", "project.godot"));
+        var version = Regex.Match(project, "config/version=\"(.+?)\"").Groups[1].Value;
+        Assert.Contains($"<h2>Версія {version}", Read("news.html"));
+    }
 }

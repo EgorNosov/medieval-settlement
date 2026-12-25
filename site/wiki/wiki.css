@@ -42,6 +42,20 @@ th small { display: block; font-weight: 400; color: var(--faint); }
 .wiki .all li { margin: 0; padding: .15rem 0; break-inside: avoid; }
 .all span { color: var(--faint); font-size: 1rem; }
 
+/* News, plans and help of the site use the same shelf. */
+.post { padding-bottom: 2.2rem; border-bottom: 1px solid rgb(53 37 26 / .28); }
+.post:last-child { border: 0; }
+.post h2 { margin-top: 1.8rem; }
+.when { color: var(--faint); margin-top: 1.8rem; }
+.when + h2 { margin-top: 0; }
+.post .shot { margin-top: 1rem; max-width: 40rem; cursor: pointer; }
+.wiki h3 { margin-top: 1.5rem; }
+.entry h3 { margin-top: 0; }
+.plan { grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr); gap: .7rem 1.4rem; }
+.plan dt, .keys dt { font-weight: 700; color: var(--ink); }
+.plan dd { max-width: 52ch; }
+code { font-size: .92em; background: rgb(53 37 26 / .1); padding: .05em .3em; overflow-wrap: anywhere; }
+
 @media (max-width: 60rem) {
   .wiki { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
   .wiki header { position: static; }
@@ -49,6 +63,8 @@ th small { display: block; font-weight: 400; color: var(--faint); }
   .wiki nav a { border-left: 0; border-bottom: 3px solid transparent; padding: .35rem .5rem; }
 }
 @media (max-width: 34rem) {
+  .plan { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .plan dd { margin-bottom: .8rem; }
   .entry { grid-template-columns: minmax(0, 1fr); }
   .entry .pic img { margin: 0 0 .5rem; }
   .pic .folk-pic { max-height: 8rem; }
