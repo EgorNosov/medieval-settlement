@@ -236,7 +236,7 @@ public sealed partial class TopBar : HudPanel
         _summary.AddThemeColorOverride("font_color", w.Famine || lasts.Length > 0 && FoodWatch.IsPressing(outlook) ? Shell.Art.Bad : Shell.Art.Ink);
     }
 
-    /// <summary>Top-bar warning: enemies, fires and the sick.</summary>
+    /// <summary>Top-bar warning: enemies, fires, the sick and wounded, the dead not buried.</summary>
     private void RefreshAlert()
     {
         var w = World;
@@ -247,6 +247,10 @@ public sealed partial class TopBar : HudPanel
         if (fires > 0) parts.Add($"Пожежі: {fires}");
         var sick = w.Settlers.Count(s => s.Disease is not null);
         if (sick > 0) parts.Add($"Хворих: {sick}");
+        var wounded = w.Settlers.Count(s => s.Wound is not null);
+        if (wounded > 0) parts.Add($"Поранених: {wounded}");
+        var unburied = BurialRules.Unburied(w);
+        if (unburied > 0) parts.Add($"Не поховано: {unburied}" + (BurialRules.HasRoom(w) ? "" : " (потрібен цвинтар)"));
         _alert.Text = string.Join("   ", parts);
     }
 

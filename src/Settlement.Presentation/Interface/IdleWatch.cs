@@ -10,7 +10,7 @@ public static class IdleWatch
     /// <summary>People without a job who do no builder's work now either; the sick and soldiers are not idle.</summary>
     public static List<SettlerId> People(GameWorld w) =>
     [
-        .. w.Settlers.Where(s => s.Workplace is null && !s.IsSoldier && s.Disease is null && !s.HasCargo && s.Reservations.Count == 0
+        .. w.Settlers.Where(s => s.Workplace is null && !s.IsSoldier && s.Disease is null && s.Wound is null && !s.HasCargo && s.Reservations.Count == 0
                 && s.Activity is SettlerActivity.Idle or SettlerActivity.Waiting or SettlerActivity.GoingHome or SettlerActivity.Resting
                     or SettlerActivity.Visiting or SettlerActivity.Eating)
             .Select(s => s.Id).OrderBy(id => id.Value),

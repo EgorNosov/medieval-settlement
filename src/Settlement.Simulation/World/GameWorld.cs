@@ -749,6 +749,38 @@ public sealed class GameWorld
         return true;
     }
 
+    // ----- The dead (realism stage С2) -----
+
+    private readonly SortedDictionary<int, Body> _bodies = [];
+    /// <summary>Those who died on the map and are not buried, by id.</summary>
+    public IEnumerable<Body> Bodies => _bodies.Values;
+    public int BodyCount => _bodies.Count;
+    public Body? GetBody(SettlerId id) => _bodies.GetValueOrDefault(id.Value);
+
+    /// <summary>A settler died on the map: it is no longer one of the living, its body lies where it fell and its house mourns.</summary>
+    internal void Die(Settler s, string cause, double now)
+    {
+        Mourn(s);
+        RemoveSettler(s.Id);
+        LayDown(new Body { Id = s.Id, Name = s.Name, RaceId = s.RaceId, Appearance = s.Appearance, Position = s.Position, DiedAt = now, Cause = cause });
+    }
+
+    internal void LayDown(Body body) => _bodies[body.Id.Value] = body;
+
+    internal void RemoveBody(SettlerId id) => _bodies.Remove(id.Value);
+
+    /// <summary>Wife or husband and those of the same house mourn the dead one.</summary>
+    internal void Mourn(Settler dead)
+    {
+        var rules = Defs.Threats.Burial;
+        foreach (var s in _settlers.Values.Concat(_away.Values))
+        {
+            if (s.Id == dead.Id) continue;
+            var days = s.Spouse == dead.Id.Value ? rules.GriefDays : s.Home is { } home && home == dead.Home ? rules.HouseGriefDays : 0;
+            if (days > s.Grief) (s.Grief, s.GriefFor) = (days, dead.Id.Value);
+        }
+    }
+
     /// <summary>A settler leaves the map with an embassy; its bed stays its own.</summary>
     internal void SendAway(Settler s)
     {
@@ -771,6 +803,7 @@ public sealed class GameWorld
     internal void RemoveAway(SettlerId id)
     {
         if (!_away.Remove(id.Value, out var s)) return;
+        Mourn(s);
         if (s.Home is { } home) GetState(home)?.Residents.Remove(id);
         if (s.Soldier is { } soldier && Squads.GetValueOrDefault(soldier.Squad) is { } squad)
         {
@@ -1021,6 +1054,9 @@ public sealed class GameWorld
     internal void AbortPlan(Settler s)
     {
         s.Hiding = false;
+        // Whoever carries a body lays it down.
+        foreach (var r in s.Reservations)
+            if (r.Kind == ReservationKind.Burial && GetBody(new SettlerId(r.Amount)) is { Carried: true } body) (body.Carried, body.Position) = (false, s.Position);
         foreach (var r in s.Reservations) Release(r);
         s.Reservations.Clear();
         s.Plan.Clear();
@@ -1046,6 +1082,9 @@ public sealed class GameWorld
             case ReservationKind.FieldWork when r.Building is { } b && GetState(b)?.Field is { } field:
                 field.Claimed = false;
                 break;
+            case ReservationKind.Burial when GetBody(new SettlerId(r.Amount)) is { } body:
+                body.Bearer = null;
+                break;
             case ReservationKind.Deposit:
                 Map.Deposits.Release(r.CellX, r.CellY);
                 break;
@@ -1069,7 +1108,7 @@ public sealed class GameWorld
 
     /// <summary>Attack of a settler: the unit's for soldiers, the civilian one otherwise, times the race's.</summary>
     public double AttackOf(Settler s) =>
-        (s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Attack * DealRules.SoldierAttack(this) * DealRules.CraftAttack(this, s) : Defs.Military.CivilianAttack) * Defs.Race(s.RaceId).AttackMultiplier;
+        (s.Soldier is { } soldier ? Defs.Unit(soldier.Unit).Attack * DealRules.SoldierAttack(this) * DealRules.CraftAttack(this, s) : Defs.Military.CivilianAttack) * Defs.Race(s.RaceId).AttackMultiplier * WoundRules.Attack(this, s);
 
     /// <summary>
     /// The race's work speed at a building: by building id, else by its category; on a building site,
@@ -1097,10 +1136,17 @@ public sealed class GameWorld
     }
 
     /// <summary>Takes hit points from a settler (as a share of health). Death happens in the needs system.</summary>
-    internal void HurtSettler(Settler s, double damage, string cause)
+    /// <returns>True when the blow left a new wound (realism stage С2).</returns>
+    internal bool HurtSettler(Settler s, double damage, string cause)
     {
         s.Health = Math.Max(0, s.Health - damage / MaxHpOf(s));
         s.HarmCause = cause;
+        var rules = Defs.Threats.Wounds;
+        if (s.Health <= 0 || s.Health > rules.From) return false;
+        var fresh = s.Wound is null;
+        // Another blow opens a wound again, whoever dressed it.
+        s.Wound = new Wound { DaysLeft = rules.HealDays, Worst = Math.Min(s.Wound?.Worst ?? 1, s.Health), Cause = cause };
+        return fresh;
     }
 
     /// <summary>Takes hit points from a building; true when it is left with none (the caller destroys it).</summary>
@@ -1109,6 +1155,15 @@ public sealed class GameWorld
         if (GetState(id) is not { } state) return false;
         state.Hp = Math.Max(0, state.Hp - damage);
         return state.Hp <= 0;
+    }
+
+    /// <summary>Cleans and dresses a wound: it stops festering and heals faster. False if there is nothing to dress.</summary>
+    internal bool DressWound(Settler s)
+    {
+        if (s.Wound is not { Treated: false } wound) return false;
+        if (wound.Festering) wound.DaysLeft = Defs.Threats.Wounds.HealDays;
+        (wound.Treated, wound.Festering) = (true, false);
+        return true;
     }
 
     /// <summary>Ends a settler's disease and makes it immune for a while. False if it was not sick.</summary>

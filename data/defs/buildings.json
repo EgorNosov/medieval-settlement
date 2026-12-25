@@ -105,7 +105,10 @@
     { "id": "stable", "name": "Стайня", "category": "military", "width": 8, "depth": 6, "color": "#8b6b4a", "label": "Ст",
       "cost": { "wood": 30, "stone": 10 }, "buildWork": 25, "workers": 1, "stockLimit": 6 },
     { "id": "healer", "name": "Хата травниці", "category": "public", "width": 6, "depth": 5, "color": "#6a8f5a", "label": "+",
-      "cost": { "wood": 25 }, "buildWork": 20, "workers": 1, "healing": { "treatTime": 10, "workTime": 10 } }
+      "cost": { "wood": 25 }, "buildWork": 20, "workers": 1, "healing": { "treatTime": 10, "workTime": 10 } },
+    // graves: the dead are carried here and buried; how many it has room for.
+    { "id": "cemetery", "name": "Цвинтар", "category": "public", "width": 12, "depth": 10, "color": "#6f7d5e", "label": "",
+      "cost": { "wood": 10 }, "buildWork": 10, "walkable": true, "flammable": false, "wearDays": 0, "stormFactor": 0, "graves": 20 }
   ],
   "roads": [
     // TEMP: roads are free and instant; costs come with balancing.

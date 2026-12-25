@@ -7,7 +7,11 @@ using Settlement.Presentation.Noise;
 namespace Settlement.Presentation.Buildings;
 
 /// <summary>A building as the decor planner sees it.</summary>
-public sealed record DecorSite(ulong Id, string DefId, OrientedRect Footprint, int Level, BuildingCondition Condition, bool Finished);
+public sealed record DecorSite(ulong Id, string DefId, OrientedRect Footprint, int Level, BuildingCondition Condition, bool Finished)
+{
+    /// <summary>Middles of the graves at a cemetery (realism stage С2).</summary>
+    public IReadOnlyList<Vec2> Graves { get; init; } = [];
+}
 
 /// <summary>An active building combination as the decor planner sees it: the rule and its two buildings.</summary>
 public sealed record DecorPair(string Combo, ulong A, ulong B);
@@ -83,6 +87,10 @@ public static class DecorPlanner
         foreach (var site in ordered)
         {
             if (!site.Finished) continue;
+            // Graves lie inside the plot, where the simulation dug them: the head away from the entrance.
+            if (site.Graves.Count > 0 && flora.Find("grave") is { } grave)
+                for (var i = 0; i < site.Graves.Count; i++)
+                    Put(grave.Index, site.Graves[i], site.Footprint.Rotation + Math.PI / 2, LatticeHash.Hash((long)site.Id, i, seed ^ 0x6EA7EUL), 0);
             var look = catalog.Building(site.DefId);
             var rng = new DeterministicRng(LatticeHash.Hash((long)site.Id, site.Level, seed ^ 0xDEC0DEC0UL));
             var fp = site.Footprint;

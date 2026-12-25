@@ -73,6 +73,9 @@ public sealed class WorldData
     /// <summary>Settlers away with embassies (format 13); empty in older saves.</summary>
     public List<SettlerData> Away { get; set; } = [];
 
+    /// <summary>The dead not buried yet (format 21); none in older saves.</summary>
+    public List<BodyData> Bodies { get; set; } = [];
+
     public ClimateData Climate { get; set; } = new();
     public ResearchData Research { get; set; } = new();
     public StatsData Stats { get; set; } = new();
@@ -164,6 +167,8 @@ public sealed class BuildingData
     public List<int> Workers { get; set; } = [];
     public List<int> Residents { get; set; } = [];
     public List<int> Garrison { get; set; } = [];
+    /// <summary>Format 21: who lies at a cemetery.</summary>
+    public List<Grave>? Graves { get; set; }
     public World.WorkStatus Status { get; set; }
     public bool Unreachable { get; set; }
     public double Hp { get; set; }
@@ -254,6 +259,25 @@ public sealed class SettlerData
     // Format 15 (factions Ф5).
     public string? Craft { get; set; }
     public int? Spouse { get; set; }
+    // Format 21 (realism С2).
+    public Wound? Wound { get; set; }
+    public bool Lame { get; set; }
+    public string? Scar { get; set; }
+    public double Grief { get; set; }
+    public int? GriefFor { get; set; }
+}
+
+public sealed class BodyData
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Race { get; set; } = "";
+    public Appearance Appearance { get; set; }
+    public Vec2 Position { get; set; }
+    public double DiedAt { get; set; }
+    public string Cause { get; set; } = "";
+    public int? Bearer { get; set; }
+    public bool Carried { get; set; }
 }
 
 public sealed class ClimateData

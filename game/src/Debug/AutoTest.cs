@@ -1966,6 +1966,7 @@ public partial class AutoTest : Node
         CheckConditionsMatch("the night");
         await CheckWinterSave();
         await CheckTrend(_main.Sim.World);
+        await CheckTheDead(_main.Sim.World);
         await CheckNightThreats(_main.Sim.World);
 
         // ---------- Load from the main menu ----------
@@ -3760,6 +3761,69 @@ public partial class AutoTest : Node
         await Frames(1);
         Input.ParseInputEvent(new InputEventMouseButton { Position = screen, GlobalPosition = screen, ButtonIndex = button, Pressed = false });
         await Frames(3);
+    }
+
+    /// <summary>The wounded in the panel; a body lies until it is carried to the cemetery (realism stage С2). The test itself hurts and kills.</summary>
+    private async Task CheckTheDead(GameWorld world)
+    {
+        var (view, hud, cam) = (_main.WorldView, _main.Hud, _main.Camera);
+        await CancelTool();
+        if (hud.CreativePanel.Visible) await ClickButton("creative");
+        await StepUntil(() => world.EnemyCount == 0, 6000);
+        var people = world.Settlers.Where(s => !s.IsSoldier && s.Embassy is null && !s.Hiding).OrderBy(s => s.Id.Value).ToList();
+        if (people.Count < 3) { Fail("the dead: people", $"{people.Count}"); return; }
+
+        // The wounded.
+        var hurt = people[1];
+        hurt.Wound = new Wound { DaysLeft = 5, Worst = 0.3, Cause = "wolf" };
+        hurt.Health = 0.5;
+        await Step(3);
+        await Frames(15);
+        Check("the top bar counts the wounded", hud.AlertLabel.Text.Contains("Поранених: 1"), hud.AlertLabel.Text);
+        Check("the wounded are marked", view.GetSettlerView(hurt.Id)!.Sick);
+        Check("the panel tells of the wound", Settlement.Presentation.Interface.WoundText.Of(world, hurt).Contains("Поранення"));
+
+        // A body lies where it fell.
+        var dead = people[0];
+        dead.Health = 0;
+        await Step(30); // the needs system finds out, then the body falls
+        await Frames(15);
+        var body = world.GetBody(dead.Id);
+        Check("the dead lie where they fell", body is not null && view.Bodies.TryGetValue(dead.Id, out var lies) && lies.Pose.Angle > 80
+            && lies.Position.DistanceTo(Units.ToScreen(body.Position)) < 40, $"{body?.Position}");
+        Check("the top bar tells of the dead", hud.AlertLabel.Text.Contains("Не поховано: 1 (потрібен цвинтар)"), hud.AlertLabel.Text);
+        if (body is null) return;
+        cam.CenterOn(Units.ToScreen(body.Position));
+        await Shot("33e_body");
+
+        // The cemetery, built by the button (creative: at once).
+        if (FindFreeSpot(world, "cemetery", body.Position) is not { } at) { Fail("cemetery spot", "no free ground"); return; }
+        cam.CenterOn(Units.ToScreen(at));
+        await Frames(3);
+        await ClickButton("build:cemetery");
+        await ClickWorld(at);
+        await Step();
+        await CancelTool();
+        var yard = world.Buildings.FirstOrDefault(b => b.DefId == "cemetery");
+        Check("a cemetery is laid out", yard is not null);
+        if (yard is null) return;
+        var props = view.DecorUpdates;
+        var carried = await StepUntil(() => body.Carried, 9000);
+        await Step(10);
+        await Frames(3);
+        Check("somebody carries the body", carried && view.Bodies.TryGetValue(dead.Id, out var arms) && arms.Carried, $"{body.Bearer}");
+        cam.CenterOn(view.Bodies.TryGetValue(dead.Id, out var where) ? where.Position : Units.ToScreen(at));
+        await Shot("33f_carried");
+        var buried = await StepUntil(() => world.GetState(yard.Id)!.Graves.Count == 1, 9000);
+        await Frames(15);
+        Check("the dead one is buried", buried && !view.Bodies.ContainsKey(dead.Id) && view.DecorUpdates > props, $"{world.BodyCount} bodies");
+        cam.CenterOn(Units.ToScreen(yard.Position));
+        await Frames(3);
+        await ClickWorld(yard.Position + new Vec2(0, 3));
+        await Frames(15);
+        Check("the cemetery names who lies there", hud.InfoText.Contains("Могил: 1") && hud.InfoText.Contains(dead.Name) && hud.InfoText.Contains("виснаження"), hud.InfoText);
+        await Shot("33g_cemetery");
+        await CancelTool();
     }
 
     /// <summary>By night: a pack whose eyes shine, and a troll with a tree or a rock (stages В2, В3). The last thing in this game: they stay in it.</summary>

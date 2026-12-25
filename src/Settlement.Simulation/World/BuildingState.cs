@@ -74,6 +74,8 @@ public sealed class BuildingState
     /// <summary>Soldiers inside a tower.</summary>
     public List<SettlerId> Garrison { get; } = [];
     public double DefenseCooldown { get; set; }
+    /// <summary>Those buried at a cemetery, in order (realism stage С2).</summary>
+    public List<Grave> Graves { get; } = [];
 
     // ----- Player settings -----
     /// <summary>1 (lowest) … 5 (highest): workers go to higher priorities first.</summary>

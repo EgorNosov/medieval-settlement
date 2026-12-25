@@ -41,9 +41,13 @@ public enum SettlerActivity
     Marching,
     Garrisoned,
     Departing,
+    Recovering,
+    FetchingBody,
+    CarryingBody,
+    Burying,
 }
 
-public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant }
+public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant, LiftBody, Bury }
 
 /// <summary>Which stock of a building a step or reservation refers to.</summary>
 public enum BufferKind { Storage, Input, Output }
@@ -66,9 +70,9 @@ public sealed record TaskStep(StepKind Kind)
 }
 
 /// <summary>StorageOut/StorageIn apply to the stock named by <see cref="Reservation.Buffer"/>.</summary>
-public enum ReservationKind { StorageOut, StorageIn, SiteDelivery, Deposit, SiteBuilder, FieldWork, Firefighting }
+public enum ReservationKind { StorageOut, StorageIn, SiteDelivery, Deposit, SiteBuilder, FieldWork, Firefighting, Burial }
 
-/// <summary>A claim a settler holds; released if the plan is abandoned.</summary>
+/// <summary>A claim a settler holds; released if the plan is abandoned. Burial: a grave of the building for the body <c>Amount</c>.</summary>
 public sealed record Reservation(ReservationKind Kind)
 {
     public BuildingId? Building { get; init; }
@@ -145,6 +149,16 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public string? Craft { get; set; }
     /// <summary>Settler id of its wife or husband.</summary>
     public int? Spouse { get; set; }
+    // ----- Wounds and mourning (realism stage С2) -----
+    public Wound? Wound { get; set; }
+    /// <summary>A deep wound left it lame for good: it walks slower.</summary>
+    public bool Lame { get; set; }
+    /// <summary>The enemy whose scar it bears (told only; no rule reads it).</summary>
+    public string? Scar { get; set; }
+    /// <summary>Days of mourning left.</summary>
+    public double Grief { get; set; }
+    /// <summary>Settler id of the one it mourns.</summary>
+    public int? GriefFor { get; set; }
     /// <summary>What hurt the settler last (cause of death if health reaches 0).</summary>
     public string? HarmCause { get; set; }
     /// <summary>Enemies cannot reach the settler (hiding or inside a tower).</summary>

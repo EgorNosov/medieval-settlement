@@ -931,6 +931,17 @@ public sealed partial class DefDatabase
             if (d.DurationDays <= 0 || d.HealthLossPerDay < 0 || d.SpreadChancePerDay is < 0 or > 1 || d.SpreadRadius < 0
                 || d.WorkSpeed is <= 0 or > 1 || d.ImmuneDays < 0)
                 errors.Add($"disease '{d.Id}': values out of range");
+        var wounds = t5.Wounds;
+        if (wounds.From is < 0 or >= 1 || wounds.HealDays <= 0 || wounds.TreatedHealDays <= 0 || wounds.FesterDays <= 0 || wounds.FesterPerDay is < 0 or > 1
+            || wounds.FesterLossPerDay < 0 || wounds.RecoverFactor is < 0 or > 1 || wounds.WalkSpeed is <= 0 or > 1 || wounds.LameSpeed is <= 0 or > 1
+            || wounds.Attack is < 0 or > 1 || wounds.DeepBelow is < 0 or > 1 || wounds.LameChance is < 0 or > 1 || wounds.LameChanceTreated is < 0 or > 1)
+            errors.Add("threats: wound values out of range");
+        var burial = t5.Burial;
+        if (burial.LieDays <= 0 || burial.WorkersAfterDays < 0 || burial.DigTime < 0 || burial.UnburiedMood is < 0 or > 1 || burial.UnburiedMoodMost is < 0 or > 1
+            || burial.GriefMood is < 0 or > 1 || burial.GriefDays < 0 || burial.HouseGriefDays < 0 || burial.BuriedGriefDays < 0)
+            errors.Add("threats: burial values out of range");
+        foreach (var b in s.Buildings)
+            if (b.Graves < 0 || b.Graves > 0 && !b.Walkable) errors.Add($"building '{b.Id}': graves must not be negative and need a walkable plot");
         var f = t5.Fire;
         if (f.StartIntensity is <= 0 or > 1 || f.GrowthPerSecond < 0 || f.DamagePerSecond <= 0 || f.SpreadChancePerSecond is < 0 or > 1
             || f.SpreadRadius < 0 || f.AlarmRadius <= 0 || f.Firefighters <= 0 || f.WaterRadius <= 0 || f.FetchTime < 0 || f.ExtinguishPerTrip <= 0)

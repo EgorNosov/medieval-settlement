@@ -163,6 +163,8 @@ public sealed record BuildingDef
     public BarracksDef? Barracks { get; init; }
     /// <summary>Sick settlers are treated here while a worker is present.</summary>
     public HealingDef? Healing { get; init; }
+    /// <summary>A cemetery: how many graves it has room for.</summary>
+    public int Graves { get; init; }
     /// <summary>
     /// Days a finished building takes to wear out completely (stage R9); null = condition.json's
     /// <see cref="ConditionSettings.WearDays"/>, 0 = it never wears (fields).
@@ -983,6 +985,52 @@ public sealed record DiseaseDef
     public double ImmuneDays { get; init; }
 }
 
+/// <summary>Wounds left by enemies (realism stage С2).</summary>
+public sealed record WoundSettings
+{
+    /// <summary>A blow that leaves no more health than this share leaves a wound too.</summary>
+    public double From { get; init; } = 0.7;
+    public double HealDays { get; init; } = 6;
+    /// <summary>The same with a wound dressed by a healer.</summary>
+    public double TreatedHealDays { get; init; } = 3;
+    /// <summary>Chance per day that a wound nobody dressed festers.</summary>
+    public double FesterPerDay { get; init; }
+    public double FesterLossPerDay { get; init; }
+    /// <summary>Days until festering passes by itself, if the settler lives.</summary>
+    public double FesterDays { get; init; } = 1;
+    /// <summary>Health comes back this much slower with a wound.</summary>
+    public double RecoverFactor { get; init; } = 1;
+    public double WalkSpeed { get; init; } = 1;
+    /// <summary>Attack of a wounded soldier on duty.</summary>
+    public double Attack { get; init; } = 1;
+    /// <summary>A wound that left less health than this is deep: it leaves a scar or cripples.</summary>
+    public double DeepBelow { get; init; }
+    public double LameChance { get; init; }
+    public double LameChanceTreated { get; init; }
+    public double LameSpeed { get; init; } = 1;
+}
+
+/// <summary>The dead: how long they lie, who buries them, how they are mourned (realism stage С2).</summary>
+public sealed record BurialSettings
+{
+    /// <summary>Days after which a body nobody buried is gone.</summary>
+    public double LieDays { get; init; } = 5;
+    /// <summary>Free hands bury first; after so many days people leave their work for it, and the sight weighs on everybody.</summary>
+    public double WorkersAfterDays { get; init; }
+    /// <summary>Seconds to dig a grave.</summary>
+    public double DigTime { get; init; }
+    /// <summary>Mood everybody loses for each body lying about, and the most of it.</summary>
+    public double UnburiedMood { get; init; }
+    public double UnburiedMoodMost { get; init; }
+    /// <summary>Mood a mourner loses.</summary>
+    public double GriefMood { get; init; }
+    /// <summary>Days of mourning for a wife or husband, and for one of the same house.</summary>
+    public double GriefDays { get; init; }
+    public double HouseGriefDays { get; init; }
+    /// <summary>Days of mourning left once the dead one is buried.</summary>
+    public double BuriedGriefDays { get; init; }
+}
+
 public sealed record FireSettings
 {
     /// <summary>Intensity of a new fire (0..1).</summary>
@@ -1059,6 +1107,8 @@ public sealed record ThreatSettings
     public int LogSize { get; init; } = 30;
     public List<EnemyDef> Enemies { get; init; } = [];
     public List<DiseaseDef> Diseases { get; init; } = [];
+    public WoundSettings Wounds { get; init; } = new();
+    public BurialSettings Burial { get; init; } = new();
     public FireSettings Fire { get; init; } = new();
     public List<EventDef> Events { get; init; } = [];
 }

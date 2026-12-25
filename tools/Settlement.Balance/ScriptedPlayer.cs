@@ -188,6 +188,9 @@ public sealed class ScriptedPlayer(GameSimulation sim, PlayStyle style)
             sim.Enqueue(new SetFieldCropCommand(f.Id, "flax"));
         // Bread and berries go bad (stage С1): a player who watches the food digs a cellar once there is stone to spare.
         if (style.WatchFood && day >= 10 && Count("cellar") == 0) Place("cellar", _start + new Vec2(-10, -6), 4);
+        // The top bar says who has no grave and who is hurt (stage С2).
+        if (_w.BodyCount > 0 && !BurialRules.HasRoom(_w) && _w.ConstructionSites().All(x => x.Building.DefId != "cemetery")) Place("cemetery", _start + new Vec2(34, 34), 4);
+        if (style.WatchFood && Count("healer") == 0 && _w.Settlers.Any(WoundRules.NeedsHealer)) Place("healer", _start + new Vec2(8, -12), 4);
         if (day >= 10 && Count("tavern") == 0) Place("tavern", _start + new Vec2(0, -20));
         if (day >= 12 && _w.SettlerCount >= 14 && Count("woodcutter") < 2) PlaceAtDeposit("woodcutter", "wood");
         if (day >= 14 && _w.SettlerCount >= 16 && Count("bakery") < 2) Place("bakery", _start + new Vec2(-22, -4));

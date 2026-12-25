@@ -15,6 +15,9 @@ namespace Settlement.Simulation.Systems;
 /// </summary>
 public sealed class NeedsSystem : ISimulationSystem
 {
+    /// <summary>Died with no health left and nothing particular to blame.</summary>
+    public const string WeaknessCause = "health";
+
     public int Interval => 5;
 
     public void Tick(SimContext c)
@@ -28,6 +31,9 @@ public sealed class NeedsSystem : ISimulationSystem
         var coverage = CoverageSources(w);
         var feast = CampaignRules.Feasts(w, c.Tick * c.Dt / defs.Calendar.SecondsPerDay) ? defs.Diplomacy.Campaign.FeastMood : 0;
         var dead = new List<(Settler Settler, string Cause)>();
+        var now = c.Tick * c.Dt / defs.Calendar.SecondsPerDay;
+        var (wounds, burial) = (defs.Threats.Wounds, defs.Threats.Burial);
+        var unburied = BurialRules.MoodLoss(w, now);
 
         foreach (var s in w.Settlers)
         {
@@ -51,6 +57,7 @@ public sealed class NeedsSystem : ISimulationSystem
             if (s.Home is { } home) s.Mood = Math.Min(1, s.Mood + w.Combos.BonusOf(home).Mood);
             if (s.Spouse is not null && DealRules.HomeTogether(w, s)) s.Mood = Math.Min(1, s.Mood + defs.Diplomacy.Deals.CoupleMood);
             s.Mood = Math.Min(1, s.Mood + feast);
+            s.Mood = Math.Max(0, s.Mood - unburied - (s.Grief > 0 ? burial.GriefMood : 0));
             s.Efficiency = minEfficiency + (1 - minEfficiency) * s.Mood;
             if (s.Disease is { } disease) s.Efficiency *= defs.Disease(disease).WorkSpeed;
 
@@ -72,15 +79,16 @@ public sealed class NeedsSystem : ISimulationSystem
             }
             if (lacking is not null) s.Health -= harm * EnduranceOf(w, s, settings.Health.DamageSpread) * days;
             // Health at zero (wounds, disease) is fatal: recovery must not lift it back before the check.
-            else if (allVitalOk && s.Disease is null && s.Health > 0) s.Health += settings.Health.RecoveryPerDay * days;
+            else if (allVitalOk && s.Disease is null && s.Wound is not { Festering: true } && s.Health > 0)
+                s.Health += settings.Health.RecoveryPerDay * (s.Wound is null ? 1 : wounds.RecoverFactor) * days;
             s.Health = Math.Clamp(s.Health, 0, 1);
             // Cause: a missing vital need, else what hurt it last (enemy, disease), else plain health.
-            if (s.Health <= 0) dead.Add((s, lacking ?? s.HarmCause ?? "health"));
+            if (s.Health <= 0) dead.Add((s, lacking ?? s.HarmCause ?? WeaknessCause));
         }
 
         foreach (var (s, cause) in dead)
         {
-            w.RemoveSettler(s.Id);
+            w.Die(s, cause, now);
             w.Stats.Died();
             c.Events.Publish(new SettlerDied(s.Id, s.Name, cause, s.Position));
         }

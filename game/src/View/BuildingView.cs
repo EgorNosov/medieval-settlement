@@ -1014,6 +1014,12 @@ public partial class BuildingGroundView : Node2D
             }
             DrawRect(rect, soil.Darkened(0.4f), filled: false, width: 1f);
         }
+        else if (_def.Graves > 0 && _siteProgress is null)
+        {
+            // A cemetery: trodden grass with a path from the entrance; the graves are props.
+            DrawRect(rect.Grow(2f), new Color(0.33f, 0.38f, 0.22f, 0.55f).Lerp(_snowColour, Mathf.SmoothStep(0.05f, 0.6f, _snow) * 0.8f));
+            DrawRect(rect.Grow(2f), new Color(0.3f, 0.24f, 0.16f, 0.6f), filled: false, width: 1.5f);
+        }
         else if (_siteProgress is not null)
         {
             // Construction site: trodden ground with scaffolding lines.

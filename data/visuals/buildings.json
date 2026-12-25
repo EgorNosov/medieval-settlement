@@ -318,6 +318,13 @@
       ]
     },
     "field": { "yard": 0 },
+    // A plot of trodden grass; the graves are props put by the simulation's list of the buried.
+    "cemetery": { "field": true, "yard": 0.8,
+      "decor": [
+        { "prop": "fence", "at": "back", "count": [2, 3] },
+        { "prop": "fence", "at": "side", "count": [2, 3] },
+        { "prop": "bench", "at": "front", "count": [1, 1] }
+      ] },
     "gatherer": {
       "variants": [
         { "name": "hut", "parts": [

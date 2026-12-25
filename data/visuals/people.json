@@ -264,6 +264,10 @@
   "work": [
     { "step": "hide", "anim": "idle", "inside": true },
     { "activity": "resting", "moving": false, "anim": "idle", "inside": true, "room": "rest" },
+    { "activity": "recovering", "moving": false, "anim": "idle", "inside": true, "room": "lie" },
+    { "activity": "carryingBody", "moving": true, "anim": "carry" },
+    { "step": "liftBody", "moving": false, "anim": "handle" },
+    { "step": "bury", "moving": false, "anim": "mine", "tool": "pickaxe" },
     { "step": "harvest", "moving": false, "resource": "wood", "anim": "chop", "tool": "axe" },
     { "step": "harvest", "moving": false, "resource": "stone", "anim": "mine", "tool": "pickaxe" },
     { "step": "harvest", "moving": false, "resource": "iron_ore", "anim": "mine", "tool": "pickaxe" },

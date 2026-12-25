@@ -40,8 +40,16 @@ public sealed class Chronicle
         {
             if (_w.GetSettler(e.Id) is { } s) Bad("sick", $"Хворіє {s.Name}: {_w.Defs.Disease(e.Disease).Name.ToLowerInvariant()}", At(s));
         });
+        events.Subscribe<SettlerWounded>(e => { if (_w.GetSettler(e.Id) is { } s) Bad("wounded", $"Поранено: {s.Name} ({CauseName(_w, e.Cause)})", At(s)); });
+        events.Subscribe<WoundFestered>(e => { if (_w.GetSettler(e.Id) is { } s) Bad("festered", $"Рана загноїлась: {s.Name}. Потрібна травниця", At(s)); });
+        events.Subscribe<WoundHealed>(e =>
+        {
+            if (_w.GetSettler(e.Id) is { } s) Good("healed", $"Рана загоїлась: {s.Name}" + (e.Lame ? " (кульгатиме до кінця життя)" : e.Scar ? " (лишився шрам)" : ""), At(s));
+        });
+        events.Subscribe<SettlerBuried>(e => Good("buried", $"Поховано: {e.Name}", At(e.Cemetery)));
+        events.Subscribe<BodyDecayed>(e => Bad("unburied", $"Тіло зотліло без поховання: {e.Name}", new EventPlace(e.Position)));
         events.Subscribe<FamineChanged>(e => { if (e.Famine) Bad("famine", "Голод! Їжі не вистачає", null); });
-        events.Subscribe<DayEnded>(e => { WarnOfHunger(); WarnOfNoRoom(); WarnOfSeed(); TellSpoiled(e.Record); });
+        events.Subscribe<DayEnded>(e => { WarnOfHunger(); WarnOfNoRoom(); WarnOfSeed(); TellSpoiled(e.Record); WarnOfNoGraves(); });
         events.Subscribe<BuildingPlaced>(e => WarnOfLastWood(e.Building));
         events.Subscribe<SettlerArrived>(e => Good("arrived", $"Новий мешканець: {e.Settler.Name}", At(e.Settler)));
         events.Subscribe<SoldierTrained>(e =>
@@ -100,6 +108,16 @@ public sealed class Chronicle
             if (have < need) Bad(SeedShort, $"На насіння треба {need} ({defs.Resource(crop.Resource).Name.ToLowerInvariant()}), є {have}: навесні поля засіють абияк", null);
         }
     }
+
+    /// <summary>Somebody lies unburied and there is nowhere to carry them (stage С2).</summary>
+    private void WarnOfNoGraves()
+    {
+        if (BurialRules.Unburied(_w) == 0 || BurialRules.HasRoom(_w) || _w.Defs.Buildings.FirstOrDefault(b => b.Graves > 0) is not { } cemetery) return;
+        Bad(NoGraves, _w.Buildings.Any(b => b.DefId == cemetery.Id && _w.IsComplete(b.Id)) ? "На цвинтарі не лишилося місця: потрібен ще один" : $"Померлих ніде ховати: потрібен {cemetery.Name.ToLowerInvariant()}", null);
+    }
+
+    /// <summary>EventId of the dead with nowhere to bury them.</summary>
+    public const string NoGraves = "no_graves";
 
     /// <summary>Yesterday's loss, when it is worth a line, and what to do against it.</summary>
     private void TellSpoiled(DayRecord day)
@@ -166,6 +184,8 @@ public sealed class Chronicle
         if (cause == BuildingDestroyed.Fire) return "пожежа";
         if (cause == BuildingDestroyed.Decay) return "занепад";
         if (cause == BuildingDestroyed.Storm) return "буря";
+        if (cause == Systems.WoundSystem.FesterCause) return "загноєна рана";
+        if (cause == Systems.NeedsSystem.WeaknessCause) return "виснаження";
         if (cause == DebugWreckBuildingCommand.Cause) return "налагодження";
         if (cause == ChangeConditionCommand.Cause) return "творчий інструмент";
         if (defs.Threats.Enemies.FirstOrDefault(e => e.Id == cause) is { } enemy) return enemy.Name.ToLowerInvariant();

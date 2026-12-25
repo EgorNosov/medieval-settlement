@@ -16,6 +16,7 @@ namespace Settlement.Simulation.Systems;
 /// one is chosen, in priority order:
 ///   1. unload anything carried into a storage;
 ///   2. satisfy an urgent need (eat, drink, warm up at home, get clothes, have fun);
+///      the wounded lie at home; the dead are carried to a cemetery (stage С2);
 ///   3. a worker works for its workplace (harvest or recipe), fetching tools first if needed;
 ///   4. a free settler hauls materials to, or works on, a construction site;
 ///   5. otherwise rest at home (or wait).
@@ -79,8 +80,10 @@ public sealed class SettlerSystem : ISimulationSystem
             else Wait(c, s, SettlerActivity.Departing);
             return;
         }
-        if (s.Disease is not null && PlanTreatment(c, s)) return;
+        if (WoundRules.NeedsHealer(s) && PlanTreatment(c, s)) return;
         if (PlanUrgentNeed(c, s)) return;
+        if (WoundRules.IsBedridden(s)) { PlanIdle(c, s, SettlerActivity.Recovering); return; }
+        if (c.World.BodyCount > 0 && s.Disease is null && PlanBurial(c, s)) return;
 
         if (s.Workplace is { } wp && c.World.IsComplete(wp))
         {
@@ -148,12 +151,15 @@ public sealed class SettlerSystem : ISimulationSystem
 
             var value = best.Needs[need.Id];
             var time = w.Defs.Population.ConsumeTime;
-            storage.ReserveOut(best.Id, 1);
-            s.Reservations.Add(new Reservation(ReservationKind.StorageOut) { Building = b.Id, Resource = best.Id, Amount = 1 });
+            // What is used at home is carried by the armful, enough to fill the need: a log at a time, winter left no hour for work.
+            var amount = homeAccess is null ? 1
+                : Math.Clamp((int)Math.Ceiling((1 - s.Needs[w.Defs.NeedIndex(need.Id)]) / value), 1, Math.Min(storage.Available(best.Id), w.Defs.Population.CarryCapacity));
+            storage.ReserveOut(best.Id, amount);
+            s.Reservations.Add(new Reservation(ReservationKind.StorageOut) { Building = b.Id, Resource = best.Id, Amount = amount });
             s.Plan.Add(Move(access, SettlerActivity.GettingSupplies));
             if (homeAccess is { } ha)
             {
-                s.Plan.Add(new TaskStep(StepKind.PickUp) { Building = b.Id, Resource = best.Id, Amount = 1, Activity = SettlerActivity.GettingSupplies });
+                s.Plan.Add(new TaskStep(StepKind.PickUp) { Building = b.Id, Resource = best.Id, Amount = amount, Activity = SettlerActivity.GettingSupplies });
                 s.Plan.Add(Move(ha, SettlerActivity.GoingHome));
                 s.Plan.Add(new TaskStep(StepKind.UseCargo) { Building = s.Home, Need = need.Id, Value = value, Duration = time, Activity = SettlerActivity.Resting });
             }
@@ -614,17 +620,76 @@ public sealed class SettlerSystem : ISimulationSystem
         return false;
     }
 
-    private static void PlanIdle(SimContext c, Settler s)
+    private static void PlanIdle(SimContext c, Settler s, SettlerActivity activity = SettlerActivity.Resting)
     {
         var w = c.World;
         if (s.Home is { } home && w.IsComplete(home) && ReachableAccess(w, s, home) is { } access)
         {
             if (s.Position.DistanceTo(access) > w.Defs.Population.InteractDistance)
                 s.Plan.Add(Move(access, SettlerActivity.GoingHome));
-            s.Plan.Add(new TaskStep(StepKind.Wait) { Duration = w.Defs.Population.IdleWait, Activity = SettlerActivity.Resting });
+            s.Plan.Add(new TaskStep(StepKind.Wait) { Duration = w.Defs.Population.IdleWait, Activity = activity });
             return;
         }
-        Wait(c, s, SettlerActivity.Idle);
+        Wait(c, s, activity == SettlerActivity.Resting ? SettlerActivity.Idle : activity);
+    }
+
+    // =====================================================================
+    // Burial (realism stage С2)
+    // =====================================================================
+
+    /// <summary>
+    /// Carries the nearest body nobody has come for to a cemetery with a free grave. Free hands go at
+    /// once; those with a job (and soldiers off duty) when it has lain for a while.
+    /// </summary>
+    private static bool PlanBurial(SimContext c, Settler s)
+    {
+        var w = c.World;
+        var rules = w.Defs.Threats.Burial;
+        var free = s.Workplace is null && !s.IsSoldier;
+        var now = c.Tick * c.Dt / w.Defs.Calendar.SecondsPerDay;
+        var region = w.Nav.RegionOf(s.Position);
+        if (region < 0) return false;
+        var body = w.Bodies.Where(b => b.Bearer is null && (free || now - b.DiedAt >= rules.WorkersAfterDays) && w.Nav.RegionOf(b.Position) == region)
+            .OrderBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value).FirstOrDefault();
+        if (body is null) return false;
+        var cemetery = w.Buildings.Where(b => w.Defs.Building(b.DefId).Graves > 0 && BurialRules.FreePlaces(w, b.Id) > 0 && ReachableAccess(w, s, b.Id) is not null)
+            .OrderBy(b => b.Position.DistanceTo(body.Position)).ThenBy(b => b.Id.Value).FirstOrDefault();
+        if (cemetery is null) return false;
+        var def = w.Defs.Building(cemetery.DefId);
+        var spot = BurialRules.GraveSpot(def, cemetery.Footprint, def.Graves - BurialRules.FreePlaces(w, cemetery.Id));
+        if (w.Nav.RegionOf(spot) != region) spot = cemetery.Position;
+        body.Bearer = s.Id;
+        s.Reservations.Add(new Reservation(ReservationKind.Burial) { Building = cemetery.Id, Amount = body.Id.Value });
+        s.Plan.Add(Move(body.Position, SettlerActivity.FetchingBody));
+        s.Plan.Add(new TaskStep(StepKind.LiftBody) { Amount = body.Id.Value, Activity = SettlerActivity.FetchingBody });
+        s.Plan.Add(Move(spot, SettlerActivity.CarryingBody));
+        s.Plan.Add(new TaskStep(StepKind.Bury) { Building = cemetery.Id, Amount = body.Id.Value, Duration = rules.DigTime, Activity = SettlerActivity.Burying });
+        return true;
+    }
+
+    private static bool ExecuteLiftBody(SimContext c, Settler s, TaskStep step)
+    {
+        if (c.World.GetBody(new SettlerId(step.Amount)) is not { } body || body.Bearer != s.Id) return Fail(c, s);
+        body.Carried = true;
+        return Advance(s);
+    }
+
+    private static bool ExecuteBury(SimContext c, Settler s, TaskStep step)
+    {
+        var w = c.World;
+        var id = step.Building!.Value;
+        if (w.GetBody(new SettlerId(step.Amount)) is not { } body || body.Bearer != s.Id || w.GetState(id) is not { } state) return Fail(c, s);
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt * s.Efficiency;
+        if (s.Timer > 1e-9) return false;
+        state.Graves.Add(new Grave(body.Id.Value, body.Name, w.Day, body.Cause));
+        w.RemoveBody(body.Id);
+        Consume(w, s, ReservationKind.Burial, id, null);
+        // The mourning is shorter for one laid to rest.
+        foreach (var m in w.Settlers.Concat(w.Away))
+            if (m.GriefFor == body.Id.Value) m.Grief = Math.Min(m.Grief, w.Defs.Threats.Burial.BuriedGriefDays);
+        c.Events.Publish(new SettlerBuried(body.Id, body.Name, id));
+        return Advance(s);
     }
 
     // =====================================================================
@@ -646,7 +711,7 @@ public sealed class SettlerSystem : ISimulationSystem
             PlanHide(c, s);
             return;
         }
-        if ((c.Tick + s.Id.Value) % 10 != 0 || s.HasCargo || s.Disease is not null || s.Embassy is not null) return;
+        if ((c.Tick + s.Id.Value) % 10 != 0 || s.HasCargo || s.Disease is not null || s.Wound is not null || s.Embassy is not null) return;
         if (s.Reservations.Any(r => r.Kind == ReservationKind.Firefighting)) return;
         if (FindFire(w, s) is not { } fire) return;
         w.AbortPlan(s);
@@ -740,7 +805,7 @@ public sealed class SettlerSystem : ISimulationSystem
         return Advance(s);
     }
 
-    /// <summary>A sick settler goes to a staffed healer to be cured.</summary>
+    /// <summary>A sick or wounded settler goes to a staffed healer to be cured or have the wound dressed.</summary>
     private static bool PlanTreatment(SimContext c, Settler s)
     {
         var w = c.World;
@@ -763,14 +828,15 @@ public sealed class SettlerSystem : ISimulationSystem
         s.Timer -= c.Dt;
         if (s.Timer > 1e-9) return false;
         if (w.Cure(s)) c.Events.Publish(new SettlerRecovered(s.Id, Treated: true));
+        if (w.DressWound(s)) c.Events.Publish(new WoundDressed(s.Id));
         return Advance(s);
     }
 
-    /// <summary>The healer stays at work while anyone is sick.</summary>
+    /// <summary>The healer stays at work while anyone is sick or has a wound to dress.</summary>
     private static void PlanHealer(SimContext c, Settler s, Building building, BuildingState state, HealingDef healing)
     {
         var w = c.World;
-        if (!w.Settlers.Any(x => x.Disease is not null))
+        if (!w.Settlers.Any(WoundRules.NeedsHealer))
         {
             state.Status = WorkStatus.NoPatients;
             Wait(c, s, SettlerActivity.Waiting);
@@ -847,6 +913,8 @@ public sealed class SettlerSystem : ISimulationSystem
             StepKind.FetchWater => AtBuilding(c, s, step) && ExecuteWait(c, s, step),
             StepKind.Extinguish => AtBuilding(c, s, step) && ExecuteExtinguish(c, s, step),
             StepKind.Plant => ExecutePlant(c, s, step),
+            StepKind.LiftBody => ExecuteLiftBody(c, s, step),
+            StepKind.Bury => ExecuteBury(c, s, step),
             StepKind.Tend => AtBuilding(c, s, step) && ExecuteWait(c, s, step),
             StepKind.Treat => AtBuilding(c, s, step) && ExecuteTreat(c, s, step),
             _ => Fail(c, s),
@@ -865,7 +933,7 @@ public sealed class SettlerSystem : ISimulationSystem
         }
 
         var race = w.Defs.Race(s.RaceId);
-        var budget = w.Defs.Population.WalkSpeed * race.SpeedMultiplier * w.WalkSpeedFactor * c.Dt;
+        var budget = w.Defs.Population.WalkSpeed * race.SpeedMultiplier * w.WalkSpeedFactor * WoundRules.WalkSpeed(w, s) * c.Dt;
         while (budget > 1e-9 && s.PathIndex < s.Path.Count)
         {
             var (cx, cy) = w.Nav.CellOf(s.Position);
@@ -1086,15 +1154,15 @@ public sealed class SettlerSystem : ISimulationSystem
         if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
         s.Timer -= c.Dt;
         if (s.Timer > 1e-9) return false;
-        c.World.Stats.Consumed(s.CargoResource!, 1);
-        var used = s.CargoResource!;
-        DropCargo(s, 1);
+        var (used, amount) = (s.CargoResource!, s.CargoAmount);
+        c.World.Stats.Consumed(used, amount);
+        DropCargo(s, amount);
         // Fuel used at home keeps its hearth burning for a while (smoke and glow; no effect on the game).
         if (c.World.Defs.TryGetResource(used, out var fuel) && fuel.BurnDays > 0
             && step.Building is { } hearth && c.World.GetState(hearth) is { } home)
             home.HearthUntil = Math.Max(home.HearthUntil,
-                c.Tick + (long)Math.Ceiling(fuel.BurnDays * c.World.Defs.Calendar.SecondsPerDay / c.Dt));
-        Satisfy(c.World, s, step.Need!, step.Value);
+                c.Tick + (long)Math.Ceiling(fuel.BurnDays * amount * c.World.Defs.Calendar.SecondsPerDay / c.Dt));
+        Satisfy(c.World, s, step.Need!, step.Value * amount);
         return Advance(s);
     }
 

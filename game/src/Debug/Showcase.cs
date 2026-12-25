@@ -114,6 +114,14 @@ public partial class Showcase : Node
             return;
         }
 
+        if (only == "cemetery")
+        {
+            await Cemetery(world);
+            GD.Print("SHOWCASE done");
+            GetTree().Quit(0);
+            return;
+        }
+
         if (only == "buildings")
         {
             await Buildings(world);
@@ -141,6 +149,8 @@ public partial class Showcase : Node
         await Buildings(world);
 
         await People(world);
+
+        await Cemetery(world);
 
         // The near corner of the map shows the diorama edge.
         await Shot("diorama_corner", new Vec2(map.WorldWidth - 40, map.WorldHeight - 40), 1f);
@@ -873,6 +883,35 @@ public partial class Showcase : Node
     /// their work poses, soldiers and envoys in a faction's colours, then the settlement with
     /// people of all races at work.
     /// </summary>
+    /// <summary>The dead (realism stage С2): lying, carried, and a cemetery that fills up.</summary>
+    private async Task Cemetery(GameWorld world)
+    {
+        var sim = _main.Sim;
+        var store = world.Buildings.First().Position;
+        Vec2? free = null;
+        for (var ring = 14; ring < 80 && free is null; ring += 3)
+            for (var k = 0; k < 24 && free is null; k++)
+            {
+                var p = store + new Vec2(Math.Cos(k * Math.PI / 12), Math.Sin(k * Math.PI / 12)) * ring;
+                if (world.CheckBuildingPlacement("cemetery", p, 0) == PlacementError.None) free = p;
+            }
+        if (free is not { } at) { GD.PrintErr("SHOWCASE cemetery: no free ground"); return; }
+        sim.Enqueue(new ChangePopulationCommand(15));
+        for (var i = 0; i < 100; i++) sim.StepOnce();
+        foreach (var s in world.Settlers.OrderBy(s => s.Id.Value).Take(9).ToList()) s.Health = 0;
+        for (var i = 0; i < 20; i++) sim.StepOnce();
+        await Frames(5);
+        await Shot("dead_lying", world.Bodies.First().Position, 4f, magnify: 2);
+        sim.Enqueue(new PlaceBuildingCommand("cemetery", at, 0));
+        for (var i = 0; i < 6000 && !world.Bodies.Any(b => b.Carried && world.GetSettler(b.Bearer!.Value)!.Position.DistanceTo(b.Position) > 4); i++) sim.StepOnce();
+        await Frames(5);
+        if (world.Bodies.FirstOrDefault(b => b.Carried) is { Bearer: { } bearer }) await Shot("dead_carried", world.GetSettler(bearer)!.Position, 4f, magnify: 2);
+        for (var i = 0; i < 9000 && world.BodyCount > 0; i++) sim.StepOnce();
+        await Frames(10);
+        await Shot("cemetery", at, 3f, magnify: 2);
+        GD.Print($"SHOWCASE cemetery: {world.Buildings.Where(b => b.DefId == "cemetery").Sum(b => world.GetState(b.Id)!.Graves.Count)} graves, {world.BodyCount} bodies left");
+    }
+
     private async Task People(GameWorld world)
     {
         var look = PeopleSprites.Look;

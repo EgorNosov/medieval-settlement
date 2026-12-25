@@ -280,6 +280,11 @@ Persistence: Snapshot, SaveFile, SaveStore
   вільних товарів складу; дріб чекає в `Stockpile.Spoiling`, зарезервоване не чіпає. Швидкість — `World/SpoilRules`
   (товар × пора × склад). `World/SoilRules` — сила ґрунту, норма насіння й скільки зерна берегти; з них же читають
   млин, прогноз (`FoodOutlookRules`) і журнал. `GameWorld.StoragesFor` вирішує, на який склад нести товар.
+* **Рани й смерть** (С2, числа в `threats.json`: `wounds`, `burial`): `GameWorld.HurtSettler` відкриває рану, `WoundSystem`
+  гоїть її або дає загноїтися; лежання й похід до травниці планує `SettlerSystem`. `GameWorld.Die` кладе `Body` туди, де людина
+  впала (`Bodies` — окремо від жителів, тож системи мертвих не бачать), і вішає жалобу. Похорон — план `LiftBody` → `Bury` із
+  резервом `Burial`: скасований план кладе тіло на землю. Могили — `BuildingState.Graves`, місце кожної рахує
+  `World/BurialRules.GraveSpot`, з нього ж `DecorPlanner` ставить хрести. `BurialSystem` веде строки жалоби й тіл. Формат збереження 21.
 * **Технології** (`techs.json`, `Research/ResearchState`): будівля з `research` (школа) — робоче
   місце, цикл якого (`Research`) додає очки до обраної технології. `requiresTech` у будівлі чи
   рівні блокує розміщення (`PlacementError.Locked`) або покращення (`UpgradeError.Locked`).

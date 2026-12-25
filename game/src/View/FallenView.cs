@@ -19,6 +19,16 @@ public partial class FallenView : Node2D
     private float _side = 1;
     private FallPose _shown = new(-1, 1, 1);
 
+    /// <summary>Lies until it is taken away instead of fading: one of the settlement's own (stage С2).</summary>
+    public bool Stays { get; set; }
+    private bool _carried;
+    /// <summary>In somebody's arms.</summary>
+    public bool Carried
+    {
+        get => _carried;
+        set { if (_carried == value) return; _carried = value; QueueRedraw(); }
+    }
+
     public PersonLook? Person => _person;
     public BeastFigure? Beast => _beast;
     public FallPose Pose => _shown;
@@ -34,21 +44,24 @@ public partial class FallenView : Node2D
     public bool Advance(double now)
     {
         var fall = PeopleSprites.Look.Fall;
-        var pose = fall.At(now - _start, _beast is not { Look.Shape: BeastShape.Quadruped });
+        var age = Stays ? Math.Min(now - _start, fall.Fall) : now - _start;
+        var pose = fall.At(age, _beast is not { Look.Shape: BeastShape.Quadruped });
         if (pose != _shown)
         {
             _shown = pose;
             QueueRedraw();
         }
-        return now - _start < fall.Total;
+        return Stays || now - _start < fall.Total;
     }
 
     public override void _Draw()
     {
         var a = (float)_shown.Alpha;
         var radius = _person is { } p ? PeopleSprites.Look.RadiusOf(p) : _beast!.Look.Radius * BeastSprites.ScaleOf(_beast);
-        PeopleSprites.Shadow(this, Vector2.Zero, radius, a);
-        DrawSetTransform(Vector2.Zero, Mathf.DegToRad((float)_shown.Angle) * _side, new Vector2(1, (float)_shown.Height));
+        if (!_carried) PeopleSprites.Shadow(this, Vector2.Zero, radius, a);
+        // In somebody's arms: as high as the arms, the middle of the body over the bearer.
+        var at = _carried ? new Vector2(-_side, -1.5f) * (Units.ToPixels(radius) * 1.6f) : Vector2.Zero;
+        DrawSetTransform(at, Mathf.DegToRad((float)_shown.Angle) * _side, new Vector2(1, (float)_shown.Height));
         if (_person is { } person) PeopleSprites.Draw(this, Vector2.Zero, person, _layers, a);
         else BeastSprites.Draw(this, Vector2.Zero, _beast!, _pose.Anim, _pose.Frame, _pose.Facing, a);
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);

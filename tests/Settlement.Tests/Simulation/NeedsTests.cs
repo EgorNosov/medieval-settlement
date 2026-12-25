@@ -53,13 +53,13 @@ public class NeedsTests
     public void ColdSettlerCarriesFirewoodHome()
     {
         var f = Camp();
-        f.World.AddToStorages("firewood", 2, EconomyFixture.StorePos);
+        f.World.AddToStorages("firewood", 3, EconomyFixture.StorePos);
         f.World.AddBuilding("house", new Vec2(40, 80), 0, complete: true);
         var s = f.World.Settlers.Single();
         f.RunUntil(() => s.Home is not null, 10);
         s.Needs[Need("warmth")] = 0.1;
         f.RunUntil(() => s.HasCargo && s.CargoResource == "firewood", 60);
-        f.RunUntil(() => s.Needs[Need("warmth")] > 0.5, 120);
+        f.RunUntil(() => s.Needs[Need("warmth")] > 0.9, 120); // an armful, not a log at a time
         Assert.False(s.HasCargo);
         Assert.Equal(1, f.Stock("firewood"));
     }

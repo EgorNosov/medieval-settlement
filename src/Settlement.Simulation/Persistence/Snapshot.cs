@@ -70,6 +70,11 @@ public static class Snapshot
             }).ToList(),
             Settlers = w.Settlers.Select(CaptureSettler).ToList(),
             Away = w.Away.Select(CaptureSettler).ToList(),
+            Bodies = w.Bodies.Select(b => new BodyData
+            {
+                Id = b.Id.Value, Name = b.Name, Race = b.RaceId, Appearance = b.Appearance, Position = b.Position, DiedAt = b.DiedAt, Cause = b.Cause,
+                Bearer = b.Bearer?.Value, Carried = b.Carried,
+            }).ToList(),
             Climate = new ClimateData
             {
                 Season = w.Climate.Season, Weather = w.Climate.Weather, WeatherDay = w.Climate.WeatherDay,
@@ -192,6 +197,7 @@ public static class Snapshot
         Workers = s.Workers.Select(x => x.Value).ToList(),
         Residents = s.Residents.Select(x => x.Value).ToList(),
         Garrison = s.Garrison.Select(x => x.Value).ToList(),
+        Graves = s.Graves.Count > 0 ? s.Graves.ToList() : null,
         Status = s.Status,
         Unreachable = s.Unreachable,
         Hp = s.Hp,
@@ -267,6 +273,11 @@ public static class Snapshot
         Herbalist = s.Herbalist,
         Craft = s.Craft,
         Spouse = s.Spouse,
+        Wound = s.Wound is { } wound ? new Wound { DaysLeft = wound.DaysLeft, Treated = wound.Treated, Festering = wound.Festering, Worst = wound.Worst, Cause = wound.Cause } : null,
+        Lame = s.Lame,
+        Scar = s.Scar,
+        Grief = s.Grief,
+        GriefFor = s.GriefFor,
     };
 
     // ----- Restore helpers -----
@@ -359,6 +370,7 @@ public static class Snapshot
             state.Workers.AddRange(b.Workers.Select(x => new SettlerId(x)));
             state.Residents.AddRange(b.Residents.Select(x => new SettlerId(x)));
             state.Garrison.AddRange(b.Garrison.Select(x => new SettlerId(x)));
+            state.Graves.AddRange(b.Graves ?? []);
             w.RestoreBuilding(b.Def, new BuildingId(b.Id), b.Position, b.Rotation, state);
         }
         foreach (var r in d.Roads) w.RestoreRoad(r.Def, new RoadId(r.Id), r.Start, r.End);
@@ -415,11 +427,30 @@ public static class Snapshot
                 Herbalist = x.Herbalist,
                 Craft = x.Craft,
                 Spouse = x.Spouse,
+                Wound = x.Wound is { } wound
+                    ? wound is { DaysLeft: >= 0, Worst: >= 0 and <= 1 } ? new Wound { DaysLeft = wound.DaysLeft, Treated = wound.Treated, Festering = wound.Festering, Worst = wound.Worst, Cause = wound.Cause }
+                        : throw new InvalidDataException("Wound out of range.")
+                    : null,
+                Lame = x.Lame,
+                Scar = x.Scar,
+                Grief = x.Grief >= 0 ? x.Grief : throw new InvalidDataException("Grief out of range."),
+                GriefFor = x.GriefFor,
             };
             s.Plan.AddRange(x.Plan);
             s.Reservations.AddRange(x.Reservations);
             if (away) w.RestoreAway(s);
             else w.RestoreSettler(s);
+        }
+        foreach (var b in d.Bodies ?? [])
+        {
+            _ = w.Defs.Race(b.Race); // unknown race → KeyNotFoundException → DataMismatch
+            if (b.Id <= 0 || b.Id >= d.NextSettlerId || w.GetSettler(new SettlerId(b.Id)) is not null || w.GetBody(new SettlerId(b.Id)) is not null)
+                throw new InvalidDataException("A body's id is out of range or taken.");
+            w.LayDown(new Body
+            {
+                Id = new SettlerId(b.Id), Name = b.Name, RaceId = b.Race, Appearance = b.Appearance, Position = b.Position, DiedAt = b.DiedAt, Cause = b.Cause,
+                Bearer = b.Bearer is { } bearer ? new SettlerId(bearer) : null, Carried = b.Carried,
+            });
         }
 
         w.Climate.Season = d.Climate.Season;

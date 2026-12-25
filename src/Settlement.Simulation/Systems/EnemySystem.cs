@@ -178,10 +178,11 @@ public sealed class EnemySystem : ISimulationSystem
         var w = c.World;
         e.Cooldown = def.Cooldown;
         var defense = w.StatsOf(victim)?.Defense ?? 0;
-        w.HurtSettler(victim, Combat.Damage(w.EnemyAttack(e), defense, w.CoverAt(victim.Position), w.Defs.Military.MinDamage), def.Id);
+        if (w.HurtSettler(victim, Combat.Damage(w.EnemyAttack(e), defense, w.CoverAt(victim.Position), w.Defs.Military.MinDamage), def.Id))
+            c.Events.Publish(new SettlerWounded(victim.Id, def.Id));
         if (victim.Health <= 0)
         {
-            // Dead (the needs system removes it); a predator takes its prey and goes.
+            // Dead (the needs system removes it); a predator has had enough and goes.
             if (def.LeavesAfterKill) e.Leaving = true;
             return;
         }

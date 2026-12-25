@@ -59,6 +59,14 @@ public static class PeopleSprites
         }
     }
 
+    /// <summary>The layers of a person who just stands (a body nobody saw fall, stage С2).</summary>
+    public static PersonLayer[] Standing(PersonLook person)
+    {
+        var layers = new PersonLayer[PersonDrawList.MaxLayers];
+        var idle = new PersonAction(Look.AnimationIndex("idle"), null, null, false);
+        return layers[..PersonDrawList.Build(Atlas, Look, person, idle, 0, Facing.SouthEast, layers)];
+    }
+
     /// <summary>How strong the sun's shadows are now (the scene light; faint by night).</summary>
     public static float ShadowStrength { get; set; } = 1f;
 

@@ -1,3 +1,4 @@
+using Settlement.Presentation.Interface;
 using System.Text;
 using Settlement.Game.Bridge;
 using Settlement.Simulation.Buildings;
@@ -20,6 +21,7 @@ public static class PersonText
         if (Names.Building(w, inside) is { } within) head.AppendLine($"Усередині: {within}");
         if (s.HasCargo) head.AppendLine($"Несе: {defs.Resource(s.CargoResource!).Name} × {s.CargoAmount}");
         if (s.Disease is { } disease) head.AppendLine($"Хворіє: {defs.Disease(disease).Name} (ще ≈{s.DiseaseLeft:0.#} дн.)");
+        if (WoundText.Of(w, s) is { Length: > 0 } wound) head.AppendLine(wound);
 
         var sections = new List<InfoSection>
         {

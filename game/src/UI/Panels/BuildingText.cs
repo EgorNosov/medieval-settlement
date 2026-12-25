@@ -1,3 +1,4 @@
+using Settlement.Simulation.Engine;
 using System.Text;
 using Godot;
 using Settlement.Core.Defs;
@@ -71,6 +72,7 @@ public static class BuildingText
                     ? [InfoBar.Progress("Ріст", field.Growth), InfoBar.Level("Здоров'я посівів", field.Health), InfoBar.Level("Сила ґрунту", field.Soil)]
                     : [InfoBar.Level("Сила ґрунту", field.Soil)]);
             if (w.WorkersOf(id) > 0) Section("work", "Робота", t => Work(t, w, b, def, state));
+            if (def.Graves > 0) Section("graves", "Могили", t => Graves(t, w, def, state));
             Section("defence", "Оборона", t => Defence(t, w, def, id, state));
             if (w.BedsOf(id) > 0)
                 Section("people", $"Мешканці: {state.Residents.Count}/{w.BedsOf(id)}", t => t.AppendLine(state.Residents.Count == 0 ? "нікого" : string.Join(", ", state.Residents.Select(r => w.GetSettler(r)?.Name))));
@@ -237,6 +239,13 @@ public static class BuildingText
                 + (def.Hp > 0 ? $" або міцності нижче {settings.RepairBelowHp * 100:0}%" : ""));
     }
 
+    private static void Graves(StringBuilder text, GameWorld w, BuildingDef def, BuildingState state)
+    {
+        text.AppendLine($"Могил: {state.Graves.Count} з {def.Graves}");
+        foreach (var g in state.Graves.TakeLast(5).Reverse()) text.AppendLine($"  {g.Name}: {Chronicle.CauseName(w, g.Cause)}, день {g.Day}");
+        if (state.Graves.Count >= def.Graves) text.AppendLine("Місця більше немає: потрібен ще один цвинтар");
+    }
+
     private static void Defence(StringBuilder text, GameWorld w, BuildingDef def, BuildingId id, BuildingState state)
     {
         if (def.Defense is { } defense)
@@ -258,8 +267,8 @@ public static class BuildingText
         }
         if (def.Healing is not null)
         {
-            var sick = w.Settlers.Count(s => s.Disease is not null);
-            text.AppendLine(state.Workers.Count > 0 ? $"Лікує хворих (хворих зараз: {sick})" : "Немає травниці — ніхто не лікує");
+            var (sick, wounded) = (w.Settlers.Count(s => s.Disease is not null), w.Settlers.Count(s => s.Wound is { Treated: false }));
+            text.AppendLine(state.Workers.Count > 0 ? $"Лікує хворих і перев'язує рани (хворих зараз: {sick}, ран без перев'язки: {wounded})" : "Немає травниці — ніхто не лікує й не перев'язує");
         }
     }
 

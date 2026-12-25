@@ -250,7 +250,7 @@ public sealed class MilitarySystem : ISimulationSystem
             if (s.Path is null) return;
         }
         var race = w.Defs.Race(s.RaceId);
-        var budget = w.Defs.Population.WalkSpeed * race.SpeedMultiplier * unit.Speed * w.WalkSpeedFactor * c.Dt;
+        var budget = w.Defs.Population.WalkSpeed * race.SpeedMultiplier * unit.Speed * w.WalkSpeedFactor * WoundRules.WalkSpeed(w, s) * c.Dt;
         (s.Position, s.PathIndex) = Walker.Walk(w.Nav, s.Position, s.Path, s.PathIndex, budget);
     }
 }

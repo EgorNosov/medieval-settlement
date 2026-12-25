@@ -348,6 +348,23 @@ public static partial class FloraSprites
                 }
                 break;
             }
+            case FloraShape.Grave:
+            {
+                // A long mound with some grass on it, a wooden cross at the head.
+                for (var k = 0; k < 5; k++)
+                {
+                    var centre = along * ((k - 2) * w * 0.17 + w * 0.06) + new Vec3(0, 0, 0.07);
+                    var n = k;
+                    Part(centre, () => c.Blob(centre, w * 0.19, 0.55, t => n % 2 == 0 ? RampOf(sp, t) : RampOf(sp, t).Lerp(Accent(0, sp.Base), 0.35), seed + (ulong)n, 0.12));
+                }
+                var head = along * (-w * 0.44);
+                Part(head, () =>
+                {
+                    c.Box(head, 0.09, 0.09, h, yaw, (f, u, v, l) => Lit(sp.Trunk, l));
+                    c.Box(head + new Vec3(0, 0, h * 0.62), 0.09, h * 0.5, 0.09, yaw, (f, u, v, l) => Lit(sp.Trunk, l));
+                });
+                break;
+            }
             case FloraShape.Flowerbed:
             {
                 c.Box(new Vec3(0, 0, 0), w, w * 0.45, 0.1, yaw, (f, u, v, l) => Lit(sp.Trunk, l));

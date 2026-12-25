@@ -91,6 +91,7 @@
     "dummy":       { "shape": "dummy",       "height": [1.8, 2.0], "width": [0.9, 1.0], "trunk": "#4a3626", "colors": ["#8a7a5a", "#c2ae86", "#e2d4b0"], "variants": 4, "layer": "standing" },
     "banner":      { "shape": "banner",      "height": [3.6, 4.2], "width": [1.0, 1.2], "trunk": "#4a3626", "colors": ["#5a2a2a", "#8a3030", "#c05050"], "accent": "#9a2f2f", "variants": 6, "layer": "standing", "sway": 0.5 },
     "millstones":  { "shape": "millstones",  "height": [1.0, 1.2], "width": [1.2, 1.4], "trunk": "#5c574f", "colors": ["#6d675d", "#9a9488", "#c4bcae"], "variants": 4, "layer": "standing" },
+    "grave":       { "shape": "grave",       "height": [1.0, 1.2], "width": [1.7, 1.9], "trunk": "#5e4028", "colors": ["#4a3a28", "#6e563a", "#8f7450"], "accent": "#5f7a40", "variants": 6, "layer": "standing" },
     "fence":       { "shape": "fence",       "height": [1.0, 1.2], "width": [2.6, 3.0], "trunk": "#5a4330", "colors": ["#5e4028", "#8a6038", "#b08458"], "variants": 6, "layer": "standing" }
   },
 

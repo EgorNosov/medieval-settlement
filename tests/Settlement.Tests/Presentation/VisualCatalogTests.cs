@@ -15,7 +15,7 @@ public class VisualCatalogTests
         {
             var look = catalog.Building(def.Id);
             Assert.NotEmpty(look.Variants);
-            if (def.Field) continue;
+            if (def.Field || def.Graves > 0) continue; // plots without walls
             Assert.True(look.HasMass, def.Id);
             Assert.All(look.Variants, v => Assert.Contains(v.Parts, p => p.Kind is PartKind.Body or PartKind.Canopy));
         }

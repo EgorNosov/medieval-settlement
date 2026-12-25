@@ -40,7 +40,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 20;
+    public const int FormatVersion = 21;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -186,6 +186,9 @@ public static class SaveFile
                 break;
             case 19:
                 // v20 (realism С1) adds spoilage, seed and tired soil: older fields are rested and fully sown.
+                break;
+            case 20:
+                // v21 (realism С2) adds wounds, the dead, graves and mourning: none in older games.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

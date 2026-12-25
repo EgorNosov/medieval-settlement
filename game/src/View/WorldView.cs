@@ -238,6 +238,8 @@ public partial class WorldView : Node2D
         _killed.Clear();
         foreach (var v in _fallen) v.QueueFree();
         _fallen.Clear();
+        foreach (var v in _bodies.Values) v.QueueFree();
+        _bodies.Clear();
         _selectedEnemy = null;
         foreach (var v in _parties.Values) v.QueueFree();
         _parties.Clear();
@@ -303,9 +305,9 @@ public partial class WorldView : Node2D
         _subscriptions.Add(sim.Events.Subscribe<SettlerSpawned>(e => AddSettler(e.Settler)));
         _subscriptions.Add(sim.Events.Subscribe<SettlerDied>(e =>
         {
-            // Those who died out of doors fall where they stood; far from home or under a roof nobody sees it.
+            // They fall where they stood and lie there until they are buried (stage С2, SyncBodies).
             if (_settlers.TryGetValue(e.Id, out var v) && v.Visible && v.Presence > 0.5 && v.LayerCount > 0)
-                AddFallen(FallenView.Create(v.Position, GameTime, v.Facing is Facing.SouthEast or Facing.NorthEast, v.Person, v.Layers));
+                AddBody(e.Id, FallenView.Create(v.Position, GameTime, v.Facing is Facing.SouthEast or Facing.NorthEast, v.Person, v.Layers));
             RemoveSettler(e.Id);
         }));
         _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Military.EnemyKilled>(e => _killed.Add(e.Enemy)));
@@ -372,6 +374,7 @@ public partial class WorldView : Node2D
         SyncSettlers(world, alpha);
 
         SyncEnemies(world, alpha);
+        SyncBodies(world);
         SyncParties(world, alpha);
         for (var i = _fallen.Count - 1; i >= 0; i--)
         {
@@ -431,6 +434,7 @@ public partial class WorldView : Node2D
             // something or begun the work, and a bar shows the repair's progress.
             view.RepairProgress = state.Repair is { } repair ? (float)repair.Progress : null;
             view.Scaffold = ForcedScaffold.Contains(b.Id) || state.Upgrade is { } u && Started(u) || state.Repair is { } r && Started(r);
+            if (def.Graves > 0) view.SetFieldSeason((float)Season.Snow, 0, Units.ToColor(_visuals.Seasons.Snow), Colors.White);
             if (state.Field is { } field)
             {
                 var crop = field.Growing is { } c ? _resourceColours.GetValueOrDefault(world.Defs.Crop(c).Resource, Colors.Green) : (Color?)null;
@@ -571,7 +575,12 @@ public partial class WorldView : Node2D
             var finished = state is not null && state.Site is null;
             var level = state?.Level ?? 1;
             var condition = _buildings.TryGetValue(b.Id, out var view) ? view.Condition : BuildingCondition.Intact;
-            sites.Add(new DecorSite((ulong)b.Id.Value, b.DefId, b.Footprint, level, condition, finished));
+            var graves = state?.Graves.Count ?? 0;
+            sites.Add(new DecorSite((ulong)b.Id.Value, b.DefId, b.Footprint, level, condition, finished)
+            {
+                Graves = graves == 0 ? [] : [.. Enumerable.Range(0, graves).Select(i => BurialRules.GraveSpot(world.Defs.Building(b.DefId), b.Footprint, i))],
+            });
+            signature = signature * 31 + graves;
             signature = signature * 31 + HashCode.Combine(b.Id.Value, b.DefId, b.Position.X, b.Position.Y, b.Rotation, level, finished, condition);
         }
         // Ruins (stage R9d): their rubble.
@@ -765,6 +774,42 @@ public partial class WorldView : Node2D
         if (body is null) return;
         _enemyLayer.AddChild(body);
         _fallen.Add(body);
+    }
+
+    private readonly Dictionary<SettlerId, FallenView> _bodies = [];
+    /// <summary>The settlement's dead who are not buried yet, as they are drawn (stage С2).</summary>
+    public IReadOnlyDictionary<SettlerId, FallenView> Bodies => _bodies;
+
+    private void AddBody(SettlerId id, FallenView body)
+    {
+        body.Stays = true;
+        _settlerLayer.AddChild(body);
+        _bodies[id] = body;
+    }
+
+    /// <summary>Bodies lie until somebody carries them off to the cemetery; those of a loaded game or found under a roof appear lying.</summary>
+    private void SyncBodies(GameWorld world)
+    {
+        foreach (var body in world.Bodies)
+        {
+            if (!_bodies.TryGetValue(body.Id, out var view))
+            {
+                var look = PeopleSprites.Look;
+                var person = PersonLooks.For(look, body.RaceId, body.Appearance, world.Seed, body.Id.Value, null, null);
+                AddBody(body.Id, view = FallenView.Create(Units.ToScreen(body.Position), double.NegativeInfinity, body.Id.Value % 2 == 0, person, PeopleSprites.Standing(person)));
+            }
+            var carrier = body is { Carried: true, Bearer: { } bearer } ? _settlers.GetValueOrDefault(bearer) : null;
+            view.Carried = carrier is not null;
+            // Just in front of its bearer, so it is drawn over the arms.
+            view.Position = carrier is not null ? carrier.Position + new Vector2(0, 0.1f) : Units.ToScreen(body.Position);
+            view.Advance(GameTime);
+        }
+        if (_bodies.Count == world.BodyCount) return;
+        foreach (var id in _bodies.Keys.Where(id => world.GetBody(id) is null).ToList())
+        {
+            _bodies.Remove(id, out var gone);
+            gone!.QueueFree();
+        }
     }
 
     private void SyncEnemies(GameWorld world, double alpha)
@@ -1112,7 +1157,7 @@ public partial class WorldView : Node2D
             if (view.Torch) _torches.Add((p, (ulong)s.Id.Value));
             if (view.Visible) visible++;
             view.Soldier = s.Soldier is { } soldier ? world.Defs.Unit(soldier.Unit) is { Label.Length: > 0 } unit ? unit.Label : soldier.Unit[..1] : null;
-            view.Sick = s.Disease is not null;
+            view.Sick = s.Disease is not null || s.Wound is not null;
             view.Health = (float)s.Health;
         }
         VisibleSettlerCount = visible;

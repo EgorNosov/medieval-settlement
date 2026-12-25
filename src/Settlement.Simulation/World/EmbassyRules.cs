@@ -36,7 +36,7 @@ public static class EmbassyRules
         (int)Math.Ceiling(DiplomacyRules.PeaceTribute(w, f) * (1 - Math.Max(0, tact * 2 - 1) * Settings(w).Haggle));
 
     /// <summary>Well, at home, no soldier and not chosen for another embassy.</summary>
-    public static bool MayGo(Settler s) => s is { IsSoldier: false, Disease: null, Embassy: null } && s.Health > 0.5;
+    public static bool MayGo(Settler s) => s is { IsSoldier: false, Disease: null, Wound: null, Embassy: null } && s.Health > 0.5;
 
     /// <summary>Days away from home: both ways, the stay and some to spare.</summary>
     public static double DaysAway(GameWorld w, Faction f, EmbassyPurpose purpose = EmbassyPurpose.Gift) =>

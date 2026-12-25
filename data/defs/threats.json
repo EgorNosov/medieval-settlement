@@ -31,6 +31,21 @@
     { "id": "fever", "name": "Лихоманка", "durationDays": 4, "healthLossPerDay": 0.12, "spreadChancePerDay": 0.3,
       "spreadRadius": 6, "workSpeed": 0.5, "immuneDays": 12 }
   ],
+  // Wounds (realism stage С2): a blow that leaves at most "from" of the health wounds. The wounded lie at home and
+  // heal in healDays (treatedHealDays when a healer dressed the wound); left alone it may fester and take health.
+  // deepBelow: a wound that left less health than this ends in a scar or in a limp (lameChance, lameSpeed).
+  "wounds": {
+    "from": 0.7, "healDays": 6, "treatedHealDays": 3, "festerPerDay": 0.1, "festerLossPerDay": 0.15, "festerDays": 4,
+    "recoverFactor": 0.5, "walkSpeed": 0.6, "attack": 0.7,
+    "deepBelow": 0.35, "lameChance": 0.5, "lameChanceTreated": 0.15, "lameSpeed": 0.8
+  },
+  // The dead lie where they fell until somebody carries them to a cemetery ("graves" in buildings.json). Free hands go
+  // first; after workersAfterDays others leave their work for it, and everybody's mood suffers. After lieDays a body is gone.
+  // Mourning: griefDays for a wife or husband, houseGriefDays for one of the house; a burial leaves buriedGriefDays of it.
+  "burial": {
+    "lieDays": 5, "workersAfterDays": 0.5, "digTime": 12, "unburiedMood": 0.04, "unburiedMoodMost": 0.15,
+    "griefMood": 0.15, "griefDays": 6, "houseGriefDays": 3, "buriedGriefDays": 1
+  },
   "fire": {
     "startIntensity": 0.1, "growthPerSecond": 0.01, "damagePerSecond": 1.0,
     "spreadChancePerSecond": 0.01, "spreadRadius": 10,
