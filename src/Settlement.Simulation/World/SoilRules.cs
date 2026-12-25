@@ -39,7 +39,7 @@ public static class SoilRules
         }
         if (sown is null || w.Defs.FoodWorth(resource) <= 0) return sum;
         var need = w.Defs.NeedSettings.FoodNeed;
-        var use = w.Settlers.Sum(s => w.RaceNeedFactor(s.RaceId, need)) * w.Defs.Needs[w.Defs.NeedIndex(need)].DecayPerDay;
+        var use = w.Settlers.Sum(s => w.NeedFactor(s, need)) * w.Defs.Needs[w.Defs.NeedIndex(need)].DecayPerDay;
         return Math.Min(sum, Math.Max(FirstSeed(w, sown), SeedForAYear(w, sown, use)));
     }
 

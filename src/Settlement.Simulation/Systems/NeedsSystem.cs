@@ -35,9 +35,20 @@ public sealed class NeedsSystem : ISimulationSystem
         var (wounds, burial) = (defs.Threats.Wounds, defs.Threats.Burial);
         var unburied = BurialRules.MoodLoss(w, now);
 
+        // Babies live as those who look after them do, and those eat for both (С3).
+        var nurses = new Dictionary<int, double>();
+        var babies = new Dictionary<int, Settler>();
+        foreach (var baby in w.Settlers.Where(s => s.Nursed))
+            if (FamilyRules.CarerOf(w, baby) is { Nursed: false } carer)
+            {
+                babies[baby.Id.Value] = carer;
+                nurses[carer.Id.Value] = nurses.GetValueOrDefault(carer.Id.Value) + w.NeedFactor(baby, settings.FoodNeed);
+            }
+
         foreach (var s in w.Settlers)
         {
-            for (var i = 0; i < defs.Needs.Count; i++)
+            if (babies.TryGetValue(s.Id.Value, out var nurse)) nurse.Needs.CopyTo(s.Needs, 0);
+            else for (var i = 0; i < defs.Needs.Count; i++)
             {
                 var need = defs.Needs[i];
                 var delta = need.DecayPerDay * days;
@@ -45,7 +56,7 @@ public sealed class NeedsSystem : ISimulationSystem
                 {
                     NeedKind.Home => s.Needs[i] + (HasHome(w, s) ? delta : -delta),
                     NeedKind.Coverage => s.Needs[i] + (IsCovered(w, s, need.Id, coverage) ? delta : -delta),
-                    _ => s.Needs[i] - delta * w.NeedDecayFactor(need.Id) * w.RaceNeedFactor(s.RaceId, need.Id),
+                    _ => s.Needs[i] - delta * w.NeedDecayFactor(need.Id) * (w.NeedFactor(s, need.Id) + (need.Id == settings.FoodNeed ? nurses.GetValueOrDefault(s.Id.Value) : 0)),
                 };
                 s.Needs[i] = Math.Clamp(s.Needs[i], 0, 1);
             }
@@ -56,7 +67,7 @@ public sealed class NeedsSystem : ISimulationSystem
             // Combinations make some homes nicer to live in (stage R5).
             if (s.Home is { } home) s.Mood = Math.Min(1, s.Mood + w.Combos.BonusOf(home).Mood);
             if (s.Spouse is not null && DealRules.HomeTogether(w, s)) s.Mood = Math.Min(1, s.Mood + defs.Diplomacy.Deals.CoupleMood);
-            s.Mood = Math.Min(1, s.Mood + feast + MemorialRules.Mood(w, s, now));
+            s.Mood = Math.Min(1, s.Mood + feast + MemorialRules.Mood(w, s, now) + FamilyRules.Mood(w, s, now));
             s.Mood = Math.Max(0, s.Mood - unburied - (s.Grief > 0 ? burial.GriefMood : 0));
             s.Efficiency = minEfficiency + (1 - minEfficiency) * s.Mood;
             if (s.Disease is { } disease) s.Efficiency *= defs.Disease(disease).WorkSpeed;

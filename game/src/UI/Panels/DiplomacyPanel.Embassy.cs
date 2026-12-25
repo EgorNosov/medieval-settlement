@@ -93,7 +93,7 @@ public sealed partial class DiplomacyPanel
     {
         _armed = false;
         _going.Clear();
-        _roster = World.Settlers.Where(EmbassyRules.MayGo).OrderByDescending(s => EmbassyRules.Tact(World, s)).ThenBy(s => s.Id.Value).Take(RosterSlots).Select(s => s.Id.Value).ToList();
+        _roster = World.Settlers.Where(s => EmbassyRules.MayGo(World, s)).OrderByDescending(s => EmbassyRules.Tact(World, s)).ThenBy(s => s.Id.Value).Take(RosterSlots).Select(s => s.Id.Value).ToList();
         if (_roster.Count > 0) _going.Add(_roster[0]);
         SetGoal(Selected?.Stance == Stance.War ? EmbassyPurpose.Peace : EmbassyPurpose.Gift);
     }
@@ -139,7 +139,7 @@ public sealed partial class DiplomacyPanel
         if (!_going.Remove(id) && _going.Count < World.Defs.Diplomacy.Embassy.MaxPeople) _going.Add(id);
     }
 
-    private List<Settler> Going() => _roster.Where(_going.Contains).Select(id => World.GetSettler(new SettlerId(id))).OfType<Settler>().Where(EmbassyRules.MayGo).ToList();
+    private List<Settler> Going() => _roster.Where(_going.Contains).Select(id => World.GetSettler(new SettlerId(id))).OfType<Settler>().Where(s => EmbassyRules.MayGo(World, s)).ToList();
 
     /// <summary>What they carry: for a peace, coins with something to spare (the rest comes home), otherwise the gift set.</summary>
     private (string? Resource, int Amount) Cargo(Faction f)
@@ -200,7 +200,7 @@ public sealed partial class DiplomacyPanel
         {
             var button = Buttons[$"dip:who{i}"];
             var s = i < _roster.Count ? w.GetSettler(new SettlerId(_roster[i])) : null;
-            button.Visible = s is not null && EmbassyRules.MayGo(s);
+            button.Visible = s is not null && EmbassyRules.MayGo(World, s);
             if (s is null) continue;
             button.Text = $"{s.Name}: {FactionWords.Speaker(EmbassyRules.Tact(w, s))}";
             button.TooltipText = $"Дар слова {EmbassyRules.Eloquence(w, s) * 100:0}%, настрій {s.Mood * 100:0}%\nЗа всіх говорить найкращий промовець.";

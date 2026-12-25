@@ -470,6 +470,18 @@ public sealed partial class DefDatabase
         if (p.Life.DaysPerYear <= 0) errors.Add("population: life.daysPerYear must be positive");
         foreach (var (key, ages) in new[] { ("newcomerAge", p.Life.NewcomerAge), ("kinAge", p.Life.KinAge) })
             if (ages.Count != 2 || ages[0] < 1 || ages[1] < ages[0]) errors.Add($"population: life.{key} must be [from, to] with 1 <= from <= to");
+        if (p.Life.NursedAge < 0 || p.Life.AdultAge < p.Life.NursedAge || p.Life.NewcomerAge is [var youngest, ..] && youngest < p.Life.AdultAge)
+            errors.Add("population: life needs 0 <= nursedAge <= adultAge <= newcomerAge");
+        if (p.Life.NewbornFood is < 0 or > 1) errors.Add("population: life.newbornFood must be within 0..1");
+        var fam = p.Family;
+        foreach (var (key, ages) in new[] { ("matchAge", fam.MatchAge), ("bearingAge", fam.BearingAge) })
+            if (ages.Count != 2 || ages[0] < p.Life.AdultAge || ages[1] < ages[0]) errors.Add($"population: family.{key} must be [from, to] of grown-ups");
+        foreach (var (key, x) in new[] { ("matchPerDay", fam.MatchPerDay), ("minMood", fam.MinMood), ("weddingMood", fam.WeddingMood), ("conceivePerDay", fam.ConceivePerDay),
+                     ("birthRisk", fam.BirthRisk), ("birthRiskHelped", fam.BirthRiskHelped), ("riskIsMothers", fam.RiskIsMothers), ("namesakeChance", fam.NamesakeChance) })
+            if (x is < 0 or > 1) errors.Add($"population: family.{key} must be within 0..1");
+        if (fam.PregnancyDays <= 0 || fam.BetrothalDays < 0 || fam.RestDays < 0 || fam.LyingInDays < 0 || fam.WeddingTime < 0 || fam.WeddingMoodDays < 0 || fam.FeastFoodDays < 0 || fam.MaxChildren < 0 || fam.MaxAgeGap < 0)
+            errors.Add("population: family times and numbers must not be negative");
+        if (fam.FeastSeason.Length > 0 && s.Climate.Seasons.All(x => x.Id != fam.FeastSeason)) errors.Add($"population: family.feastSeason '{fam.FeastSeason}' is unknown");
         if (p.MinBuilders < 0) errors.Add("population: minBuilders must not be negative");
         if (p.MaxBuildersPerSite <= 0) errors.Add("population: maxBuildersPerSite must be positive");
         if (p.InteractDistance <= 0) errors.Add("population: interactDistance must be positive");

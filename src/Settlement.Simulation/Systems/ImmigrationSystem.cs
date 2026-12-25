@@ -7,7 +7,7 @@ namespace Settlement.Simulation.Systems;
 /// <summary>
 /// Population growth (stage 3): newcomers arrive at the main storehouse while there are free beds,
 /// the average mood is good enough and there is enough food for everyone, now and until next year's harvest, at most once per
-/// <c>immigration.intervalDays</c>. Births and ageing are not modelled yet.
+/// <c>immigration.intervalDays</c>. Beds for the children of the couples stay free.
 /// </summary>
 public sealed class ImmigrationSystem : ISimulationSystem
 {
@@ -25,6 +25,7 @@ public sealed class ImmigrationSystem : ISimulationSystem
             var beds = w.BedsOf(b.Id);
             if (beds > 0 && w.IsComplete(b.Id)) freeBeds += beds - w.GetState(b.Id)!.Residents.Count;
         }
+        freeBeds -= FamilyRules.BedsKept(w); // room for the children of those who live here
         if (freeBeds <= 0) return;
 
         var population = w.SettlerCount;

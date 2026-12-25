@@ -36,7 +36,7 @@ public sealed class DiseaseSystem : ISimulationSystem
             var chance = disease.SpreadChancePerDay * days;
             foreach (var other in w.Settlers)
             {
-                if (other.Disease is not null || other.ImmuneUntilDay > w.Day) continue;
+                if (other.Nursed || other.Disease is not null || other.ImmuneUntilDay > w.Day) continue;
                 var close = other.Position.DistanceTo(s.Position) <= disease.SpreadRadius
                             || (other.Home is { } h && h == s.Home);
                 if (!close || rng.NextDouble() >= chance) continue;

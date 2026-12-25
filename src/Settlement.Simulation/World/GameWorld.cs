@@ -145,6 +145,12 @@ public sealed class GameWorld
     /// <summary>Current game day (0-based), advanced by the stats system.</summary>
     public long Day { get; internal set; }
     public long LastArrivalDay { get; internal set; }
+    // ----- Families (С3) -----
+    public long LastFamilyDay { get; internal set; } = -1;
+    /// <summary>The last day with weddings.</summary>
+    public WeddingDay? Wedding { get; internal set; }
+    /// <summary>Day of the last wedding everybody celebrated.</summary>
+    public long LastWeddingFeast { get; internal set; } = -1000;
     /// <summary>Someone is starving and there is no food in storage.</summary>
     public bool Famine { get; internal set; }
     public ClimateState Climate { get; } = new();
@@ -720,20 +726,21 @@ public sealed class GameWorld
     }
 
     /// <param name="sex">Null = as it happens.</param>
+    /// <param name="born">Game day of birth of a child; null = by the ages.</param>
     /// <param name="ages">Ages [from, to] it may have; null = those of newcomers.</param>
-    internal Settler AddSettler(string raceId, Vec2 position, Sex? sex = null, IReadOnlyList<int>? ages = null)
+    internal Settler AddSettler(string raceId, Vec2 position, Sex? sex = null, IReadOnlyList<int>? ages = null, double? born = null, string? name = null)
     {
         var race = Defs.Race(raceId);
         var life = Defs.Population.Life;
         var n = _nextSettlerId++;
         var appearance = AppearanceTypes.For(race, Seed, n);
-        var born = sex ?? BirthRoll.SexFor(appearance, Seed, n);
-        if (appearance != Appearance.Neutral) appearance = born == Sex.Male ? Appearance.Masculine : Appearance.Feminine;
-        var s = new Settler(new SettlerId(n), FreeName(race.NamesOf(born), n), raceId, position)
+        var ofSex = sex ?? BirthRoll.SexFor(appearance, Seed, n);
+        if (appearance != Appearance.Neutral) appearance = ofSex == Sex.Male ? Appearance.Masculine : Appearance.Feminine;
+        var s = new Settler(new SettlerId(n), name ?? FreeName(race.NamesOf(ofSex), n), raceId, position)
         {
             Appearance = appearance,
-            Sex = born,
-            Born = Day - BirthRoll.AgeWithin(ages ?? life.NewcomerAge, Seed, n) * life.DaysPerYear,
+            Sex = ofSex,
+            Born = born ?? Day - BirthRoll.AgeWithin(ages ?? life.NewcomerAge, Seed, n) * life.DaysPerYear,
             Needs = Enumerable.Repeat(1.0, Defs.Needs.Count).ToArray() };
         _settlers.Add(n, s);
         return s;
@@ -797,7 +804,7 @@ public sealed class GameWorld
         foreach (var s in _settlers.Values.Concat(_away.Values))
         {
             if (s.Id == dead.Id) continue;
-            var days = s.Spouse == dead.Id.Value ? rules.GriefDays : s.Home is { } home && home == dead.Home ? rules.HouseGriefDays : 0;
+            var days = s.Spouse == dead.Id.Value || s.Mother == dead.Id.Value || s.Father == dead.Id.Value || dead.Mother == s.Id.Value || dead.Father == s.Id.Value ? rules.GriefDays : s.Home is { } home && home == dead.Home ? rules.HouseGriefDays : 0;
             if (days > s.Grief) (s.Grief, s.GriefFor) = (days, dead.Id.Value);
         }
     }
@@ -876,7 +883,7 @@ public sealed class GameWorld
         if (GetBuilding(id) is not { } b || GetState(id) is not { AutoLimit: true } || Defs.Building(b.DefId).AutoDays is not (> 0 and var days)) return null;
         var need = Defs.NeedSettings.FoodNeed;
         if (!Defs.Resource(resource).Needs.TryGetValue(need, out var worth)) return null;
-        var use = Settlers.Sum(s => RaceNeedFactor(s.RaceId, need)) * Defs.Needs[Defs.NeedIndex(need)].DecayPerDay;
+        var use = Settlers.Sum(s => NeedFactor(s, need)) * Defs.Needs[Defs.NeedIndex(need)].DecayPerDay;
         return Math.Max(2 * Defs.Population.CarryCapacity, (int)Math.Ceiling(use * days / Math.Clamp(Season.Spoil, 0.4, 1) / worth));
     }
 
@@ -1149,6 +1156,10 @@ public sealed class GameWorld
 
     /// <summary>How fast a need runs down for the race (1 = normal).</summary>
     public double RaceNeedFactor(string raceId, string needId) => Defs.Race(raceId).NeedRates.GetValueOrDefault(needId, 1);
+
+    /// <summary>How fast a need runs down for this person: by the race, and children eat less (С3).</summary>
+    public double NeedFactor(Settler s, string needId) =>
+        RaceNeedFactor(s.RaceId, needId) * (needId == Defs.NeedSettings.FoodNeed ? FamilyRules.Appetite(this, s) : 1);
 
     public ICombatStats? StatsOf(Settler s) => s.Soldier is { } soldier ? Defs.Unit(soldier.Unit) : null;
 

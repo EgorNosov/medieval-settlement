@@ -659,7 +659,7 @@ public partial class AutoTest : Node
         await ClickScreen(_main.WorldView.GetSettlerView(settler.Id)!.GetGlobalTransformWithCanvas().Origin);
         await Frames(15);
         Check("settler panel shows needs and mood", hud.InfoText.Contains("Потреби:") && hud.InfoText.Contains("Настрій:"), hud.InfoText);
-        Check("the panel tells the sex and the age", hud.InfoText.Contains($"{(settler.Sex == Sex.Male ? "Чоловік" : "Жінка")}, {AgeWords.Years(world.AgeOf(settler))}"), hud.InfoText);
+        Check("the panel tells the sex and the age", hud.InfoText.Contains(FamilyText.Who(world, settler)), hud.InfoText);
         Check("hair is as grey as the age asks", world.Settlers.All(s => _main.WorldView.GetSettlerView(s.Id) is not { } v
             || v.Grey == PersonLooks.Greyness(PeopleSprites.Look, world.Seed, s.Id.Value, world.AgeOf(s))));
         await Shot("13_settler_needs");
@@ -2044,6 +2044,7 @@ public partial class AutoTest : Node
         await CheckTrend(_main.Sim.World);
         await CheckTheDead(_main.Sim.World);
         await CheckTheBell(_main.Sim.World);
+        await CheckFamilies(_main.Sim.World);
         await CheckNightThreats(_main.Sim.World);
 
         // ---------- Load from the main menu ----------
@@ -3950,6 +3951,69 @@ public partial class AutoTest : Node
         // Stores filled to the brim, as in the long game.
         foreach (var (_, storage) in _main.Sim.World.Storages()) storage.Add("wood", storage.FreeSpace);
         await CheckTheBell(_main.Sim.World);
+        await CheckFamilies(_main.Sim.World);
+    }
+
+    /// <summary>A wedding, a birth and a small child in the picture and the panel (realism stage С3). The test itself promises the couple and sets the hour of birth.</summary>
+    private async Task CheckFamilies(GameWorld world)
+    {
+        var (view, hud, cam) = (_main.WorldView, _main.Hud, _main.Camera);
+        await CancelTool();
+        await StepUntil(() => world.EnemyCount == 0, 6000);
+        bool Fit(Settler s) => !s.IsSoldier && s.Embassy is null && s.Wound is null && s.Disease is null && FamilyRules.MayMarry(world, s);
+        var bride = world.Settlers.LastOrDefault(s => s.Sex == Sex.Female && Fit(s));
+        var groom = world.Settlers.LastOrDefault(s => s.Sex == Sex.Male && Fit(s) && (bride is null || !FamilyRules.AreKin(s, bride)));
+        if (bride is null || groom is null) { Fail("families: a couple", $"{world.SettlerCount} people"); return; }
+        (bride.Betrothed, groom.Betrothed, bride.Grief, groom.Grief) = (groom.Id.Value, bride.Id.Value, 0, 0);
+        bride.WeddingDay = groom.WeddingDay = world.Day + 1;
+        Check("the panel tells of the promise", FamilyText.Lines(world, bride).Contains($"Заручини: {groom.Name}, весілля завтра"), FamilyText.Lines(world, bride));
+        var ticksPerDay = (int)(world.Defs.Calendar.SecondsPerDay * _main.Sim.Clock.TicksPerSecond);
+        var wed = await StepUntil(() => bride.Spouse == groom.Id.Value, ticksPerDay * 3);
+        Check("the promised marry", wed && groom.Spouse == bride.Id.Value, $"day {world.Day}, enemies {world.EnemyCount}");
+        var danced = await StepTill(() => bride.Activity == SettlerActivity.Celebrating && bride.CurrentStep?.Kind == StepKind.Celebrate, ticksPerDay);
+        await Step(20); // she has come to a stop
+        var zoomBefore = cam.Zoom;
+        cam.Zoom = new Vector2(3.5f, 3.5f);
+        cam.CenterOn(Units.ToScreen(bride.Position));
+        await Frames(15);
+        Check("the bride dances at her wedding", danced && PeopleSprites.Look.AnimationNames[view.GetSettlerView(bride.Id)!.Action.Anim] == "dance", $"{bride.Activity}");
+        await Shot("33h_wedding");
+        cam.Zoom = zoomBefore;
+
+        // The hour of birth has come.
+        (bride.DueAt, bride.ExpectsFrom) = (0, groom.Id.Value);
+        Settler? child = null;
+        for (var i = 0; i < 5 && child is null; i++)
+        {
+            await StepUntil(() => bride.DueAt is null, 400);
+            child = world.Settlers.LastOrDefault(s => s.Mother == bride.Id.Value);
+            if (child is null && world.GetSettler(bride.Id) is not null) bride.DueAt = 0; // a hard birth; once more
+        }
+        await Frames(15);
+        if (child is null) { Fail("a child is born", "none"); return; }
+        Check("a child is born to them", child.Father == groom.Id.Value && child.Nursed && world.AgeOf(child) == 0);
+        Check("a baby in arms is not drawn", view.GetSettlerView(child.Id) is not { Visible: true });
+        Check("the panel names the child", FamilyText.Lines(world, groom).Contains($"Діти: {child.Name} (0)"), FamilyText.Lines(world, groom));
+
+        // Six years later, for this child alone.
+        child.Born -= 6 * world.Defs.Population.Life.DaysPerYear;
+        child.Nursed = false;
+        await Step(10);
+        await Frames(15);
+        var small = view.GetSettlerView(child.Id)!;
+        var grown = view.GetSettlerView(groom.Id)!;
+        Check("a child is drawn smaller", small.Size is > 0.5 and < 0.75 && small.Person.HeightScale < grown.Person.HeightScale * 0.85, $"{small.Size}, {small.Person.HeightScale} / {grown.Person.HeightScale}");
+        var outside = await StepUntil(() => small.Visible && !child.Sheltered && child.Activity != SettlerActivity.Resting, ticksPerDay, 50);
+        cam.CenterOn(Units.ToScreen(child.Position));
+        await Frames(5);
+        cam.Zoom = new Vector2(3.5f, 3.5f);
+        await Frames(3);
+        if (outside) await ClickScreen(small.GetGlobalTransformWithCanvas().Origin);
+        await Frames(15);
+        Check("a click on the child tells who it is", hud.InfoText.Contains(FamilyText.Who(world, child)) && world.AgeOf(child) is (5 or 6) && hud.InfoText.Contains("Батьки: "), hud.InfoText);
+        await Shot("33i_child");
+        cam.Zoom = zoomBefore;
+        await CancelTool();
     }
 
     /// <summary>A belfry built by its button tolls at a wolf pack, everybody in hearing hides; a neighbour carries the badly wounded (ideas after С2).</summary>

@@ -58,6 +58,21 @@ public sealed class Chronicle
         events.Subscribe<DayEnded>(e => { WarnOfHunger(); WarnOfNoRoom(); WarnOfSeed(); TellSpoiled(e.Record); WarnOfNoGraves(); TellMemorial(); });
         events.Subscribe<BuildingPlaced>(e => WarnOfLastWood(e.Building));
         events.Subscribe<SettlerArrived>(e => Good("arrived", $"Новий мешканець: {e.Settler.Name}", At(e.Settler)));
+        events.Subscribe<CouplePromised>(e =>
+        {
+            if (_w.GetSettler(e.Bride) is { } a && _w.GetSettler(e.Groom) is { } b) Good("promised", $"Заручилися {b.Name} і {a.Name}", At(a));
+        });
+        events.Subscribe<WeddingHeld>(e =>
+        {
+            if (_w.GetSettler(e.Bride) is not { } a || _w.GetSettler(e.Groom) is not { } b) return;
+            if (e.Feast) _w.Log(WeddingFeast, $"Усе село гуляє на весіллі: {b.Name} і {a.Name}", new EventPlace(e.Place), major: true);
+            else Good("wedding", $"Весілля: {b.Name} і {a.Name}", new EventPlace(e.Place));
+        });
+        events.Subscribe<ChildBorn>(e =>
+        {
+            if (_w.GetSettler(e.Child) is { } s) Good("born", $"{(s.Sex == Sex.Male ? "Народився" : "Народилася")} {s.Name}" + (s.Namesake is not null ? ", на честь похованої людини" : ""), At(s));
+        });
+        events.Subscribe<ChildLost>(e => { if (_w.GetSettler(e.Mother) is { } s) Bad("child_lost", $"Дитина не вижила під час пологів. Мати: {s.Name}", At(s)); });
         events.Subscribe<SoldierTrained>(e =>
         {
             if (_w.GetSettler(e.Settler) is { } s) Good("trained", $"Навчено: {s.Name} ({_w.Defs.Unit(e.Unit).Name.ToLowerInvariant()})", At(s));
@@ -123,6 +138,7 @@ public sealed class Chronicle
     }
 
     /// <summary>EventIds of an enemy that came unnoticed and of the day of memory.</summary>
+    public const string WeddingFeast = "wedding_feast";
     public const string NoBell = "no_bell", Memorial = "memorial";
 
     /// <summary>Somebody was killed and there was no bell to warn them: told once in a while.</summary>
@@ -148,7 +164,7 @@ public sealed class Chronicle
     {
         var defs = _w.Defs;
         var need = defs.NeedSettings.FoodNeed;
-        var eaten = _w.Settlers.Sum(s => _w.RaceNeedFactor(s.RaceId, need)) * defs.Needs[defs.NeedIndex(need)].DecayPerDay;
+        var eaten = _w.Settlers.Sum(s => _w.NeedFactor(s, need)) * defs.Needs[defs.NeedIndex(need)].DecayPerDay;
         if (day.Spoiled.Sum(kv => kv.Value * defs.FoodWorth(kv.Key)) is not (> 0 and var lost) || lost < eaten * defs.Storing.TellShare) return;
         var goods = string.Join(", ", day.Spoiled.Where(kv => kv.Value > 0).OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => $"{defs.Resource(kv.Key).Name.ToLowerInvariant()} {kv.Value}"));
@@ -209,6 +225,7 @@ public sealed class Chronicle
         if (cause == BuildingDestroyed.Decay) return "занепад";
         if (cause == BuildingDestroyed.Storm) return "буря";
         if (cause == Systems.WoundSystem.FesterCause) return "загноєна рана";
+        if (cause == FamilyRules.BirthCause) return "пологи";
         if (cause == Systems.NeedsSystem.WeaknessCause) return "виснаження";
         if (cause == DebugWreckBuildingCommand.Cause) return "налагодження";
         if (cause == ChangeConditionCommand.Cause) return "творчий інструмент";

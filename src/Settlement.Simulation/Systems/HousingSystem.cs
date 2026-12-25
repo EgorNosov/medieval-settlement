@@ -18,6 +18,7 @@ public sealed class HousingSystem : ISimulationSystem
         foreach (var s in w.Settlers)
         {
             if (s.Home is not null) continue;
+            if (FamilyRules.IsChild(w, s) && FamilyRules.ParentOf(w, s) is { Home: { } theirs } && w.IsComplete(theirs) && Bring(w, s, theirs)) continue;
             var house = w.Buildings
                 .Where(b => Free(w, b.Id) > 0)
                 .OrderBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value)
@@ -27,7 +28,28 @@ public sealed class HousingSystem : ISimulationSystem
         }
         foreach (var s in w.Settlers)
             if (s.Spouse is { } id && s.Id.Value < id && w.GetSettler(new SettlerId(id)) is { } other) Join(w, s, other);
+        foreach (var s in w.Settlers) // children live with their parents (С3)
+            if (s.Home is { } own && FamilyRules.IsChild(w, s) && (s.Nursed || Awake(s)) && FamilyRules.ParentOf(w, s) is { Home: { } theirs } && theirs != own && w.IsComplete(theirs))
+                Bring(w, s, theirs);
     }
+
+    /// <summary>A child moves in with its parent; in a full house somebody who has no family there moves to a free bed elsewhere.</summary>
+    private static bool Bring(GameWorld w, Settler child, BuildingId house)
+    {
+        if (Free(w, house) <= 0)
+        {
+            var lodger = w.GetState(house)!.Residents.OrderBy(id => id.Value).Select(w.GetSettler).OfType<Settler>().FirstOrDefault(x => Awake(x) && !HasFamilyThere(w, x));
+            var room = child.Home is { } old ? w.GetBuilding(old)
+                : lodger is null ? null : w.Buildings.Where(b => b.Id != house && Free(w, b.Id) > 0).OrderBy(b => b.Position.DistanceTo(lodger.Position)).ThenBy(b => b.Id.Value).FirstOrDefault();
+            if (lodger is null || room is null) return false;
+            Move(w, lodger, room.Id);
+        }
+        Move(w, child, house);
+        return true;
+    }
+
+    private static bool HasFamilyThere(GameWorld w, Settler x) => DealRules.HomeTogether(w, x)
+        || w.GetState(x.Home!.Value)!.Residents.Any(id => id != x.Id && w.GetSettler(id) is { } o && FamilyRules.AreKin(o, x));
 
     private static int Free(GameWorld w, BuildingId id) =>
         w.BedsOf(id) > 0 && w.IsComplete(id) ? w.BedsOf(id) - w.GetState(id)!.Residents.Count : 0;
@@ -55,7 +77,7 @@ public sealed class HousingSystem : ISimulationSystem
         {
             var (house, left) = (stay.Home!.Value, come.Home!.Value);
             var neighbour = w.GetState(house)!.Residents.Where(id => id != stay.Id).OrderBy(id => id.Value).Select(w.GetSettler).OfType<Settler>()
-                .FirstOrDefault(x => Awake(x) && !DealRules.HomeTogether(w, x));
+                .FirstOrDefault(x => Awake(x) && !HasFamilyThere(w, x));
             if (neighbour is null) continue;
             Move(w, neighbour, left);
             Move(w, come, house);
@@ -64,5 +86,5 @@ public sealed class HousingSystem : ISimulationSystem
     }
 
     /// <summary>Nobody is turned out of bed: whoever rests or hides at home moves later.</summary>
-    private static bool Awake(Settler s) => !s.Hiding && s.Activity is not (SettlerActivity.Resting or SettlerActivity.GoingHome);
+    private static bool Awake(Settler s) => !s.Hiding && s.Activity is not (SettlerActivity.Resting or SettlerActivity.LyingIn or SettlerActivity.GoingHome);
 }

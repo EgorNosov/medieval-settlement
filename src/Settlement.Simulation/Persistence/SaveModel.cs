@@ -44,6 +44,10 @@ public sealed class WorldData
 {
     public long Day { get; set; }
     public long LastArrivalDay { get; set; }
+    // Format 24 (families С3).
+    public long LastFamilyDay { get; set; } = -1;
+    public WeddingDay? Wedding { get; set; }
+    public long LastWeddingFeast { get; set; } = -1000;
     public bool Famine { get; set; }
     public bool EatSeed { get; set; }
     public bool ThreatsEnabled { get; set; }
@@ -271,6 +275,18 @@ public sealed class SettlerData
     // Format 23 (realism С3): null in older games, see Snapshot.
     public Sex? Sex { get; set; }
     public double? Born { get; set; }
+    // Format 24 (families).
+    public int? Mother { get; set; }
+    public int? Father { get; set; }
+    public int? Betrothed { get; set; }
+    public long WeddingDay { get; set; }
+    public double? DueAt { get; set; }
+    public int? ExpectsFrom { get; set; }
+    public double? LastBirthAt { get; set; }
+    public double LyingInUntil { get; set; }
+    public bool Nursed { get; set; }
+    public string? Namesake { get; set; }
+    public long? CelebratedDay { get; set; }
 }
 
 public sealed class BodyData
@@ -339,6 +355,7 @@ public sealed class StatsData
     public int DeathsToday { get; set; }
     public int TotalArrivals { get; set; }
     public int TotalDeaths { get; set; }
+    public int TotalBirths { get; set; }
     public List<DayData> History { get; set; } = [];
 }
 

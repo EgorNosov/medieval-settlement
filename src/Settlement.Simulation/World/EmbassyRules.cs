@@ -36,7 +36,7 @@ public static class EmbassyRules
         (int)Math.Ceiling(DiplomacyRules.PeaceTribute(w, f) * (1 - Math.Max(0, tact * 2 - 1) * Settings(w).Haggle));
 
     /// <summary>Well, at home, no soldier and not chosen for another embassy.</summary>
-    public static bool MayGo(Settler s) => s is { IsSoldier: false, Disease: null, Wound: null, Embassy: null } && s.Health > 0.5;
+    public static bool MayGo(GameWorld w, Settler s) => FamilyRules.CanLeave(w, s) && s is { IsSoldier: false, Disease: null, Wound: null, Embassy: null } && s.Health > 0.5;
 
     /// <summary>Days away from home: both ways, the stay and some to spare.</summary>
     public static double DaysAway(GameWorld w, Faction f, EmbassyPurpose purpose = EmbassyPurpose.Gift) =>
@@ -54,7 +54,7 @@ public static class EmbassyRules
     public static List<(string Resource, int Amount)>? Provisions(GameWorld w, IReadOnlyCollection<Settler> people, double days)
     {
         var need = w.Defs.NeedSettings.FoodNeed;
-        return Food(w, days * w.Defs.Needs[w.Defs.NeedIndex(need)].DecayPerDay * people.Sum(s => w.RaceNeedFactor(s.RaceId, need)));
+        return Food(w, days * w.Defs.Needs[w.Defs.NeedIndex(need)].DecayPerDay * people.Sum(s => w.NeedFactor(s, need)));
     }
 
     /// <summary>Food worth so much of the need, the most filling first; null when the stores have too little.</summary>
@@ -139,14 +139,14 @@ public static class EmbassyRules
     public static PlacementError Check(GameWorld w, Faction f, EmbassyPurpose purpose, IReadOnlyList<Settler> people, string? resource, int amount, bool armed, string? product = null, int wanted = 0)
     {
         var s = Settings(w);
-        if (people.Count < 1 || people.Count > s.MaxPeople || people.Distinct().Count() != people.Count || !people.All(MayGo)
+        if (people.Count < 1 || people.Count > s.MaxPeople || people.Distinct().Count() != people.Count || !people.All(p => MayGo(w, p))
             || w.SettlerCount - people.Count < s.StayHome || w.Diplomacy.Embassies.Any(e => e.Faction == f.Id && !e.Campaign && e.Phase != EmbassyPhase.Held))
             return PlacementError.NotAvailable;
         if (purpose == EmbassyPurpose.Assault) return PlacementError.NotAvailable; // see CampaignRules
         // Peace is all one can speak of in a war, and only then.
         if ((f.Stance == Stance.War) != (purpose == EmbassyPurpose.Peace)) return PlacementError.NotAvailable;
         if (purpose == EmbassyPurpose.TradeAgreement && f.TradeAgreement || purpose == EmbassyPurpose.Alliance && (f.Alliance || !f.TradeAgreement)) return PlacementError.NotAvailable;
-        if (!DealRules.Offers(w, f, purpose) || purpose == EmbassyPurpose.Marriage && people.All(p => DealRules.Married(w, p))) return PlacementError.NotAvailable;
+        if (!DealRules.Offers(w, f, purpose) || purpose == EmbassyPurpose.Marriage && people.All(p => !FamilyRules.MayMarry(w, p))) return PlacementError.NotAvailable;
         if (DealRules.DealOf(purpose) is not null)
         {
             if (!DealRules.Fits(w, f, purpose, people.Count, resource, amount, product, wanted)) return PlacementError.NotAvailable;

@@ -100,6 +100,12 @@ public sealed record GreyHair(int From, int To, double Years, Rgb Colour)
     public static readonly GreyHair None = new(int.MaxValue, int.MaxValue, 1, Rgb.White);
 }
 
+/// <summary>Children are drawn smaller (people.json "growth"): <see cref="Newborn"/> of their size at birth, all of it at <see cref="Grown"/> years.</summary>
+public sealed record GrowthLook(double Newborn = 1, int Grown = 1)
+{
+    public double At(int age) => age >= Grown ? 1 : Newborn + (1 - Newborn) * age / Grown;
+}
+
 /// <summary>
 /// Winter clothes (data/visuals/people.json "winter"; looks only, no equipment system): a share
 /// <see cref="Chance"/> of civilians put on <see cref="Over"/> (shared gear) once the cold of the
@@ -199,6 +205,7 @@ public sealed class PeopleLook
     public PropLook? Prop(string? id) => id is not null && _props.TryGetValue(id, out var p) ? p : null;
     public string CargoProp(string resource) => Cargo.GetValueOrDefault(resource, DefaultCargo);
     /// <summary>A race's fitting of shared gear or one of its own parts.</summary>
+    public GrowthLook Growth { get; private init; } = new();
     public GreyHair Grey { get; private init; } = GreyHair.None;
     /// <summary>Winter clothes (stage R7, looks only): who puts them on and when.</summary>
     public WinterWear Winter { get; private init; } = WinterWear.None;
@@ -450,6 +457,7 @@ public sealed class PeopleLook
             if (from.Length != 2 || from[0] < 1 || from[1] < from[0] || gd.Years <= 0) errors.Add($"{FileName}: grey needs from [first, last] age and positive years");
             else grey = new GreyHair(from[0], from[1], gd.Years, Colour(gd.Color, $"{FileName}: grey color", "#d3cfc6"));
         }
+        if (file.Growth is { } growth && (growth.Newborn is <= 0.1 or > 1 || growth.Grown < 1)) errors.Add($"{FileName}: growth needs newborn 0.1..1 and grown >= 1");
         var winter = WinterWear.None;
         if (file.Winter is { } wd)
         {
@@ -469,6 +477,7 @@ public sealed class PeopleLook
             Fall = file.Fall ?? new FallSettings(),
             Winter = winter,
             Grey = grey,
+            Growth = file.Growth ?? new GrowthLook(),
             _enemies = enemies,
         };
     }
@@ -515,6 +524,7 @@ public sealed class PeopleLook
         public FallSettings? Fall { get; set; }
         public WinterData? Winter { get; set; }
         public GreyData? Grey { get; set; }
+        public GrowthLook? Growth { get; set; }
         public Dictionary<string, RaceData>? Races { get; set; }
         public Dictionary<string, SetData>? AnimationSets { get; set; }
         public Dictionary<string, PropData>? Props { get; set; }

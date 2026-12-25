@@ -51,7 +51,7 @@ public static class DiplomacyRules
     private static double PlayerOwnPower(GameWorld w)
     {
         var d = w.Defs.Diplomacy;
-        return w.Settlers.Sum(s => s.IsSoldier ? d.StrengthPerWarrior : d.StrengthPerSettler);
+        return w.Settlers.Where(s => !FamilyRules.IsChild(w, s)).Sum(s => s.IsSoldier ? d.StrengthPerWarrior : d.StrengthPerSettler);
     }
 
     /// <summary>The settlement's own power and its allies'.</summary>

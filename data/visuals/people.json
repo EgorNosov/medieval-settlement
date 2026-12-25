@@ -32,6 +32,8 @@
   // Age (stage С3): everybody's hair and beard start to go grey at an age of their own between
   // the two "from" numbers and are of this colour "years" later.
   "grey": { "from": [36, 54], "years": 14, "color": "#d6d2c9" },
+  // Children are drawn smaller: this share of their grown size at birth, all of it at "grown" years.
+  "growth": { "newborn": 0.38, "grown": 16 },
 
   "races": {
     "human": {
@@ -269,6 +271,8 @@
     { "step": "hide", "anim": "idle", "inside": true },
     { "activity": "resting", "moving": false, "anim": "idle", "inside": true, "room": "rest" },
     { "activity": "recovering", "moving": false, "anim": "idle", "inside": true, "room": "lie" },
+    { "activity": "lyingIn", "moving": false, "anim": "idle", "inside": true, "room": "lie" },
+    { "step": "celebrate", "moving": false, "anim": "dance" },
     { "activity": "carryingBody", "moving": true, "anim": "carry" },
     { "activity": "carryingWounded", "moving": true, "anim": "carry" },
     { "step": "liftWounded", "moving": false, "anim": "handle" },
@@ -337,6 +341,10 @@
           { "armL": 168, "armR": 175, "elbowL": 45, "elbowR": 40, "outL": -18, "outR": -12, "lean": -6, "legL": 12, "legR": -10, "grip": -100 },
           { "armL": 60, "armR": 65, "elbowL": 5, "elbowR": 5, "outL": -22, "outR": -14, "lean": 30, "legL": 20, "kneeL": 20, "legR": -12, "kneeR": 18, "drop": 0.08, "grip": -60 },
           { "armL": 50, "armR": 52, "elbowL": 8, "elbowR": 8, "outL": -22, "outR": -14, "lean": 32, "legL": 20, "kneeL": 20, "legR": -12, "kneeR": 18, "drop": 0.08, "grip": -55 } ] },
+        // At a wedding: hopping from foot to foot, the arms up in turn.
+        "dance": { "fps": 3, "mirror": true, "frames": [
+          { "armL": 150, "elbowL": 40, "outL": -24, "armR": 40, "elbowR": 80, "outR": 24, "legL": 26, "kneeL": 40, "legR": -4, "kneeR": 4, "twist": 10, "bob": 0.03, "grip": -90 },
+          { "armL": 110, "elbowL": 60, "outL": -20, "armR": 90, "elbowR": 70, "outR": 20, "legL": 8, "kneeL": 12, "legR": -6, "kneeR": 12, "twist": 2, "drop": 0.03, "grip": -90 } ] },
         "hammer": { "fps": 4, "frames": [
           { "armL": 50, "elbowL": 40, "armR": 120, "elbowR": 50, "lean": 12, "legL": 10, "legR": -8, "grip": -70 },
           { "armL": 50, "elbowL": 40, "armR": 60, "elbowR": 20, "lean": 18, "legL": 10, "legR": -8, "grip": -40 },

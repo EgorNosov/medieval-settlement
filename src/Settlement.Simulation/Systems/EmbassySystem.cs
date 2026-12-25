@@ -253,7 +253,7 @@ public sealed class EmbassySystem : ISimulationSystem
                 w.Log(LogEntry.Diplomacy, $"{name} вчить травництва: {EmbassyRules.People(w, e)[0].Name}.");
                 break;
             case EmbassyPurpose.Marriage:
-                if (EmbassyRules.People(w, e).FirstOrDefault(x => !DealRules.Married(w, x)) is not { } single) return;
+                if (EmbassyRules.People(w, e).FirstOrDefault(x => FamilyRules.MayMarry(w, x)) is not { } single) return;
                 if (!Pay(w, e, f, s.MarriagePrice)) return;
                 e.Betrothed = single.Id.Value;
                 w.Log(LogEntry.Diplomacy, $"{name}: весілля! Пару собі знайшли: {single.Name}.", major: true);

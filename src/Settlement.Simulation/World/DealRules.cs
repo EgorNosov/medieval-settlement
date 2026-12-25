@@ -253,7 +253,7 @@ public static class DealRules
         {
             bool Useful(Settler x) => crafty && (guest.SoldierAttack > 1 && x.IsSoldier
                 || x.Workplace is { } at && w.GetBuilding(at) is { } b && (guest.Work.ContainsKey(b.DefId) || guest.Work.ContainsKey(w.Defs.Building(b.DefId).Category)));
-            var pupils = w.Settlers.Where(x => crafty ? x.Craft is null : true).ToList();
+            var pupils = w.Settlers.Where(x => !FamilyRules.IsChild(w, x) && (!crafty || x.Craft is null)).ToList();
             if (pupils.Where(Useful).ToList() is { Count: > 0 } useful) pupils = useful;
             if (pupils.Count > 0)
             {

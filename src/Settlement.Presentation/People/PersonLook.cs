@@ -52,9 +52,10 @@ public static class PersonLooks
         return Math.Clamp((age - start) / g.Years, 0, 1);
     }
 
-    /// <summary>The same person at an age: hair and beard go grey.</summary>
+    /// <summary>The same person at an age: hair and beard go grey, children are smaller.</summary>
     public static PersonLook AtAge(PeopleLook look, PersonLook person, ulong seed, long key, int age)
     {
+        if (look.Growth.At(age) is < 1 and var size) person = person with { HeightScale = person.HeightScale * size, WidthScale = person.WidthScale * size };
         var grey = Greyness(look, seed, key, age);
         if (grey <= 0) return person;
         var tints = person.Tints.ToArray();

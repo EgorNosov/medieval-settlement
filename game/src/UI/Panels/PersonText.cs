@@ -18,7 +18,7 @@ public static class PersonText
     {
         var defs = w.Defs;
         var head = new StringBuilder();
-        head.AppendLine($"{(s.Sex == Sex.Male ? "Чоловік" : "Жінка")}, {AgeWords.Years(w.AgeOf(s))}");
+        head.AppendLine($"{FamilyText.Who(w, s)}");
         head.AppendLine($"Зараз: {Units.Describe(s.Activity)}");
         if (Names.Building(w, inside) is { } within) head.AppendLine($"Усередині: {within}");
         if (s.HasCargo) head.AppendLine($"Несе: {defs.Resource(s.CargoResource!).Name} × {s.CargoAmount}");
@@ -37,16 +37,16 @@ public static class PersonText
                 $"Загін: {squad?.Name ?? "—"}, наказ: {Units.Describe(squad?.Order.Kind ?? OrderKind.None)}", []));
         }
         sections.Add(new InfoSection("life", "Побут", $"Раса: {defs.Race(s.RaceId).Name}\nЖитло: {Names.Building(w, s.Home) ?? "немає"}\n" +
-            $"Робота: {Names.Building(w, s.Workplace) ?? "різнороб (будівництво)"}\n" +
+            $"Робота: {Names.Building(w, s.Workplace) ?? (FamilyRules.IsChild(w, s) ? "ще мала дитина" : "різнороб (будівництво)")}\n" +
             $"Інструменти: {(s.HasTools ? $"є ({s.ToolLife / defs.Population.ToolLifetime * 100:0}%)" : "немає")}" +
             (s.Journeys > 0 ? $"\nПосольства: {s.Journeys} (дар слова +{EmbassyRules.Practice(w, s) * 100:0}%)" : "") + (s.Herbalist ? "\nЗнає трави: хвороби в поселенні минають швидше" : "") +
             (DealRules.CraftOf(w, s) is { } craft ? $"\nВміння від гостя ({craft.Name}): половина його користі" : "") +
-            (DealRules.Married(w, s) ? $"\nПара: {(w.GetSettler(new(s.Spouse!.Value)) ?? w.GetAway(new(s.Spouse!.Value)))!.Name}" : ""), []));
+            FamilyText.Lines(w, s), []));
         return new PanelInfo(s.Name, head.Tidy(),
         [
             InfoBar.Level("Здоров'я", s.Health, $"{s.Health * w.MaxHpOf(s):0}/{w.MaxHpOf(s):0}"),
             InfoBar.Level("Настрій", s.Mood),
-            InfoBar.Level("Працездатність", s.Efficiency),
+            .. FamilyRules.IsChild(w, s) ? [] : new[] { InfoBar.Level("Працездатність", s.Efficiency) },
         ], sections);
     }
 

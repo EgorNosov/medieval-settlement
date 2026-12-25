@@ -1,5 +1,6 @@
 using System.Text;
 using Godot;
+using Settlement.Presentation.Interface;
 
 namespace Settlement.Game.UI.Panels;
 
@@ -23,12 +24,13 @@ public sealed partial class StatsPanel : SidePanel
         var w = World;
         var stats = w.Stats;
         var text = new StringBuilder();
-        text.AppendLine($"Днів минуло: {w.Day}. Прибуло: {stats.TotalArrivals}, померло: {stats.TotalDeaths}");
+        text.AppendLine($"Днів минуло: {w.Day}. Прибуло: {stats.TotalArrivals}, народилося: {stats.TotalBirths}, померло: {stats.TotalDeaths}");
         if (w.SettlerCount > 0)
         {
             var ages = w.Settlers.Select(w.AgeOf).ToList();
             text.AppendLine($"Вік: {ages.Min()}–{ages.Max()}, у середньому {ages.Average():0}");
         }
+        text.AppendLine(FamilyText.Count(w));
         var last = stats.History.Count > 0 ? stats.History[^1] : null;
         if (last is not null)
             text.AppendLine($"Учора: населення {last.Population}, настрій {last.AverageMood * 100:0}%, здоров'я {last.AverageHealth * 100:0}%");

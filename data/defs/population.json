@@ -19,6 +19,25 @@
   "life": {
     "daysPerYear": 6,          // game days in a year of life
     "newcomerAge": [18, 42],   // ages of the founders and of those who come to live here
-    "kinAge": [17, 24]         // ages of a bride or a groom from a faction
+    "kinAge": [17, 24],        // ages of a bride or a groom from a faction
+    "adultAge": 14,            // younger ones are children: they do no work and do not fight
+    "nursedAge": 3,            // still younger ones stay at home or in their mother's arms and live as she does
+    "newbornFood": 0.3         // share of a grown-up's food; grows evenly to the whole at adultAge
+  },
+  // Couples, weddings and births (stage С3). Days are game days: 6 of them are a year of life.
+  "family": {
+    "matchAge": [17, 48], "maxAgeGap": 14, "fromDay": 4,
+    "matchPerDay": 0.08,       // chance a day that an unmarried woman finds a match, if there is one
+    "minMood": 0.5,            // the unhappy neither marry nor want children
+    "betrothalDays": 3,        // from the promise to the wedding
+    "weddingTime": 20,         // seconds a guest stays
+    "weddingMood": 0.08, "weddingMoodDays": 2,
+    // After the harvest the whole settlement celebrates, if the stores hold food for so many days.
+    "feastSeason": "autumn", "feastFoodDays": 12, "feastEveryDays": 6,
+    "bearingAge": [17, 42],
+    "conceivePerDay": 0.1,     // when there is a free bed, food for one more and peace
+    "pregnancyDays": 4.5, "restDays": 15, "lyingInDays": 1.5, "maxChildren": 4,
+    "birthRisk": 0.05, "birthRiskHelped": 0.005, "riskIsMothers": 0.4,
+    "namesakeChance": 0.3      // named after a dead grandparent or somebody the settlement buried
   }
 }

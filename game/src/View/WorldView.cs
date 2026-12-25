@@ -1109,13 +1109,15 @@ public partial class WorldView : Node2D
         {
             if (!_settlers.TryGetValue(s.Id, out var view)) continue;
             var winter = s.Soldier is null && PersonLooks.WearsWinter(look, world.Seed, s.Id.Value, Season.Cold);
-            var grey = PersonLooks.Greyness(look, world.Seed, s.Id.Value, world.AgeOf(s));
-            if (view.GearUnit != s.Soldier?.Unit || view.Winter != winter || view.Grey != grey)
+            if (s.Nursed) { view.Visible = false; continue; } // in the cradle or in arms
+            var age = world.AgeOf(s);
+            var (grey, size) = (PersonLooks.Greyness(look, world.Seed, s.Id.Value, age), look.Growth.At(age));
+            if (view.GearUnit != s.Soldier?.Unit || view.Winter != winter || view.Grey != grey || view.Size != size)
             {
                 var person = SettlerLook(s);
                 view.SetPerson(winter ? PersonLooks.InWinter(look, person) : person, s.Soldier?.Unit);
                 view.Winter = winter;
-                view.Grey = grey;
+                (view.Grey, view.Size) = (grey, size);
             }
             // Settlers move once per tick; draw them between the last two ticks for smooth motion.
             var p = s.PreviousPosition + (s.Position - s.PreviousPosition) * alpha;

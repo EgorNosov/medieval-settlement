@@ -122,7 +122,7 @@ public sealed class EventSystem : ISimulationSystem
     {
         var w = c.World;
         var disease = w.Defs.Disease(e.Disease!);
-        var healthy = w.Settlers.Where(s => s.Disease is null && s.ImmuneUntilDay <= w.Day).ToList();
+        var healthy = w.Settlers.Where(s => !s.Nursed && s.Disease is null && s.ImmuneUntilDay <= w.Day).ToList();
         var infected = 0;
         while (infected < e.Count && healthy.Count > 0)
         {

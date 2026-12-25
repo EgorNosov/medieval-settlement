@@ -6,7 +6,7 @@ using Settlement.Simulation.World;
 namespace Settlement.Balance;
 
 /// <summary>The settlement at the end of one day.</summary>
-public sealed record BalanceDay(long Day, string Season, int People, int Starving, double FoodDays, int Grain, int Flour, int Bread,
+public sealed record BalanceDay(long Day, string Season, int People, int Children, int Births, int Starving, double FoodDays, int Grain, int Flour, int Bread,
     int Berries, int Firewood, int Wood, int Stone, int Fields, int FoodWorkers, int FreeSpace, FoodOutlook Outlook);
 
 /// <summary>One game played by a scripted player.</summary>
@@ -57,7 +57,7 @@ public static class BalanceRun
         {
             player.Plan();
             for (var t = 0; t < ticksPerDay; t++) sim.StepOnce();
-            log.Add(new BalanceDay(w.Day, w.Season.Id, w.SettlerCount, w.Settlers.Count(s => s.Needs[food] <= 0),
+            log.Add(new BalanceDay(w.Day, w.Season.Id, w.SettlerCount, w.Settlers.Count(s => FamilyRules.IsChild(w, s)), w.Stats.TotalBirths, w.Settlers.Count(s => s.Needs[food] <= 0),
                 w.StockValueFor(need) / Math.Max(1, w.SettlerCount * defs.Needs[food].DecayPerDay),
                 w.StockTotal("grain"), w.StockTotal("flour"), w.StockTotal("bread"), w.StockTotal("berries"), w.StockTotal("firewood"), w.StockTotal("wood"), w.StockTotal("stone"),
                 w.Buildings.Count(b => b.DefId == "field"),

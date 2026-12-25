@@ -33,6 +33,9 @@ public static class Snapshot
         {
             Day = w.Day,
             LastArrivalDay = w.LastArrivalDay,
+            LastFamilyDay = w.LastFamilyDay,
+            Wedding = w.Wedding is { } wed ? wed with { Couples = [.. wed.Couples] } : null,
+            LastWeddingFeast = w.LastWeddingFeast,
             Famine = w.Famine,
             EatSeed = w.EatSeed,
             ThreatsEnabled = w.ThreatsEnabled,
@@ -103,6 +106,7 @@ public static class Snapshot
                 DeathsToday = w.Stats.DeathsToday,
                 TotalArrivals = w.Stats.TotalArrivals,
                 TotalDeaths = w.Stats.TotalDeaths,
+                TotalBirths = w.Stats.TotalBirths,
                 History = w.Stats.History.Select(DayData.From).ToList(),
             },
             Market = new MarketData
@@ -282,6 +286,17 @@ public static class Snapshot
         MemorialDay = s.MemorialDay,
         Sex = s.Sex,
         Born = s.Born,
+        Mother = s.Mother,
+        Father = s.Father,
+        Betrothed = s.Betrothed,
+        WeddingDay = s.WeddingDay,
+        DueAt = s.DueAt,
+        ExpectsFrom = s.ExpectsFrom,
+        LastBirthAt = s.LastBirthAt,
+        LyingInUntil = s.LyingInUntil,
+        Nursed = s.Nursed,
+        Namesake = s.Namesake,
+        CelebratedDay = s.CelebratedDay,
     };
 
     // ----- Restore helpers -----
@@ -308,6 +323,8 @@ public static class Snapshot
     {
         w.Day = d.Day;
         w.LastArrivalDay = d.LastArrivalDay;
+        (w.LastFamilyDay, w.LastWeddingFeast) = (d.LastFamilyDay, d.LastWeddingFeast);
+        w.Wedding = d.Wedding is { } wed ? wed with { Couples = [.. wed.Couples] } : null;
         w.Famine = d.Famine;
         w.EatSeed = d.EatSeed;
         w.ThreatsEnabled = d.ThreatsEnabled;
@@ -448,6 +465,17 @@ public static class Snapshot
                 GriefFor = x.GriefFor,
                 Carrier = x.Carrier is { } carrier ? new SettlerId(carrier) : null,
                 MemorialDay = x.MemorialDay,
+                Mother = x.Mother,
+                Father = x.Father,
+                Betrothed = x.Betrothed,
+                WeddingDay = x.WeddingDay,
+                DueAt = x.DueAt,
+                ExpectsFrom = x.ExpectsFrom,
+                LastBirthAt = x.LastBirthAt,
+                LyingInUntil = x.LyingInUntil,
+                Nursed = x.Nursed,
+                Namesake = x.Namesake,
+                CelebratedDay = x.CelebratedDay,
             };
             s.Plan.AddRange(x.Plan);
             s.Reservations.AddRange(x.Reservations);
@@ -512,6 +540,7 @@ public static class Snapshot
         w.Stats.Restore(d.Stats.ProducedToday, d.Stats.ConsumedToday, d.Stats.ProducedTotal, d.Stats.ConsumedTotal,
             d.Stats.ArrivalsToday, d.Stats.DeathsToday, d.Stats.TotalArrivals, d.Stats.TotalDeaths,
             d.Stats.History.Select(h => h.ToRecord()));
+        w.Stats.TotalBirths = d.Stats.TotalBirths;
         w.Stats.RestoreSpoiled(d.Stats.SpoiledToday, d.Stats.SpoiledTotal);
 
         foreach (var (k, v) in d.Market.SellFactor) w.Market.SellFactor[k] = v;

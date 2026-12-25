@@ -52,9 +52,13 @@ public enum SettlerActivity
     BeingCarried,
     AwaitingHelp,
     Remembering,
+    // Families (С3).
+    Celebrating,
+    LyingIn,
+    Nursed,
 }
 
-public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant, LiftBody, Bury, Gather, LiftWounded, LayWounded, Remember }
+public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant, LiftBody, Bury, Gather, LiftWounded, LayWounded, Remember, Celebrate }
 
 /// <summary>Which stock of a building a step or reservation refers to.</summary>
 public enum BufferKind { Storage, Input, Output }
@@ -99,7 +103,7 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public Appearance Appearance { get; init; }
     public Sex Sex { get; init; }
     /// <summary>Game day of birth (С3), before the game began for those who came grown up. The age is <c>GameWorld.AgeOf</c>.</summary>
-    public double Born { get; init; }
+    public double Born { get; set; }
 
     public Vec2 Position { get; set; } = position;
     /// <summary>Position at the start of the last tick; renderers interpolate between the two.</summary>
@@ -175,12 +179,38 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public long? MemorialDay { get; set; }
     /// <summary>What hurt the settler last (cause of death if health reaches 0).</summary>
     public string? HarmCause { get; set; }
-    /// <summary>Enemies cannot reach the settler (hiding or inside a tower).</summary>
-    public bool Sheltered => Hiding || Soldier?.GarrisonedIn is not null;
+    // ----- Families (С3) -----
+    /// <summary>Settler ids of its parents, if it was born here; they may be dead.</summary>
+    public int? Mother { get; set; }
+    public int? Father { get; set; }
+    /// <summary>Settler id of the one it is promised to.</summary>
+    public int? Betrothed { get; set; }
+    public long WeddingDay { get; set; }
+    /// <summary>Game days (with the fraction) at which she gives birth; null = expects nobody.</summary>
+    public double? DueAt { get; set; }
+    /// <summary>Settler id of the father of the child she expects.</summary>
+    public int? ExpectsFrom { get; set; }
+    public double? LastBirthAt { get; set; }
+    /// <summary>In bed after giving birth until then (game days).</summary>
+    public double LyingInUntil { get; set; }
+    /// <summary>A baby: at home or in its carer's arms, it does nothing by itself.</summary>
+    public bool Nursed { get; set; }
+    /// <summary>Whom it was named after.</summary>
+    public string? Namesake { get; set; }
+    /// <summary>The last day it was a guest at a wedding.</summary>
+    public long? CelebratedDay { get; set; }
+    /// <summary>Enemies cannot reach the settler (hiding, in the cradle or inside a tower).</summary>
+    public bool Sheltered => Hiding || Nursed || Soldier?.GarrisonedIn is not null;
 }
 
 /// <param name="Age">Years it lived, if known.</param>
 public sealed record SettlerDied(SettlerId Id, string Name, string Cause, Vec2 Position, int? Age = null, Sex? Sex = null) : IDomainEvent;
+public sealed record CouplePromised(SettlerId Bride, SettlerId Groom) : IDomainEvent;
+public sealed record WeddingHeld(SettlerId Bride, SettlerId Groom, bool Feast, Vec2 Place) : IDomainEvent;
+public sealed record ChildExpected(SettlerId Mother) : IDomainEvent;
+public sealed record ChildBorn(SettlerId Child, SettlerId? Mother) : IDomainEvent;
+/// <summary>The child did not live.</summary>
+public sealed record ChildLost(SettlerId Mother) : IDomainEvent;
 public sealed record SettlerArrived(Settler Settler) : IDomainEvent;
 
 public sealed record SettlerSpawned(Settler Settler) : IDomainEvent;

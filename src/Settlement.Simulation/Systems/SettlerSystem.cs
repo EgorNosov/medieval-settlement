@@ -40,6 +40,11 @@ public sealed class SettlerSystem : ISimulationSystem
                 BeCarried(c, s);
                 continue;
             }
+            if (s.Nursed)
+            {
+                BeNursed(c.World, s);
+                continue;
+            }
             // Soldiers on duty are moved by the military system.
             if (s.Soldier is { OnDuty: true }) continue;
             s.PreviousPosition = s.Position;
@@ -90,10 +95,14 @@ public sealed class SettlerSystem : ISimulationSystem
         // Somebody is on the way to carry it: it does not walk off.
         if (WoundRules.AwaitsBearer(c.World, s)) { Wait(c, s, SettlerActivity.AwaitingHelp); return; }
         if (WoundRules.NeedsHealer(s) && PlanTreatment(c, s)) return;
-        if (PlanRescue(c, s)) return;
+        var works = FamilyRules.CanWork(c.World, s);
+        if (works && PlanRescue(c, s)) return;
         if (PlanUrgentNeed(c, s)) return;
         if (WoundRules.IsBedridden(s)) { PlanIdle(c, s, SettlerActivity.Recovering); return; }
+        if (FamilyRules.LiesIn(c.World, s)) { PlanIdle(c, s, SettlerActivity.LyingIn); return; }
+        if (PlanWedding(c, s)) return;
         if (PlanMemorial(c, s)) return;
+        if (!works) { PlanIdle(c, s); return; } // children stay about the house
         if (c.World.BodyCount > 0 && s.Disease is null && PlanBurial(c, s)) return;
 
         if (s.Workplace is { } wp && c.World.IsComplete(wp))
@@ -725,7 +734,7 @@ public sealed class SettlerSystem : ISimulationSystem
             PlanHide(c, s);
             return;
         }
-        if ((c.Tick + s.Id.Value) % 10 != 0 || s.HasCargo || s.Disease is not null || s.Wound is not null || s.Embassy is not null) return;
+        if ((c.Tick + s.Id.Value) % 10 != 0 || s.HasCargo || s.Disease is not null || s.Wound is not null || s.Embassy is not null || !FamilyRules.CanWork(w, s)) return;
         if (s.Reservations.Any(r => r.Kind == ReservationKind.Firefighting)) return;
         if (FindFire(w, s) is not { } fire) return;
         w.AbortPlan(s);
@@ -962,6 +971,53 @@ public sealed class SettlerSystem : ISimulationSystem
         return Advance(s);
     }
 
+    // ----- Families (С3) -----
+
+    /// <summary>A baby lies in the cradle at home; without a home it is in the arms of whoever looks after it.</summary>
+    private static void BeNursed(GameWorld w, Settler s)
+    {
+        var at = s.Home is { } home && w.IsComplete(home) ? w.AccessPoint(home) : null;
+        s.Position = s.PreviousPosition = at ?? FamilyRules.CarerOf(w, s)?.Position ?? s.Position;
+        s.Activity = SettlerActivity.Nursed;
+    }
+
+    /// <summary>Goes to today's wedding: a place of one's own around the couple.</summary>
+    private static bool PlanWedding(SimContext c, Settler s)
+    {
+        var w = c.World;
+        if (s.Disease is not null || !FamilyRules.Invited(w, s)) return false;
+        var day = w.Wedding!;
+        var couple = day.Couples.IndexOf(s.Id.Value);
+        var (angle, far) = couple >= 0 ? (couple * Math.PI / Math.Max(1, day.Couples.Count / 2), 0.7) : (s.Id.Value * 2.39996, 2.2 + s.Id.Value % 4 * 0.9);
+        var spot = day.Place + new Vec2(Math.Cos(angle), Math.Sin(angle)) * far;
+        var region = w.Nav.RegionOf(s.Position);
+        if (region < 0) return false;
+        if (!w.Nav.IsWalkable(spot) || w.Nav.RegionOf(spot) != region) spot = day.Place;
+        if (w.Nav.RegionOf(spot) != region) return false;
+        s.Plan.Add(Move(spot, SettlerActivity.Celebrating));
+        s.Plan.Add(new TaskStep(StepKind.Celebrate) { Duration = w.Defs.Population.Family.WeddingTime, Activity = SettlerActivity.Celebrating });
+        return true;
+    }
+
+    /// <summary>At a feast every guest eats from the stores, whatever tastes best.</summary>
+    private static bool ExecuteCelebrate(SimContext c, Settler s, TaskStep step)
+    {
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt;
+        if (s.Timer > 1e-9) return false;
+        var w = c.World;
+        s.CelebratedDay = w.Day;
+        var need = w.Defs.NeedSettings.FoodNeed;
+        if (w.Wedding is { Feast: true } && w.Defs.Resources.Where(r => r.Needs.ContainsKey(need) && w.Storages().Any(x => x.Storage.Available(r.Id) > 0))
+                .OrderByDescending(r => r.Needs[need]).ThenBy(r => r.Id, StringComparer.Ordinal).FirstOrDefault() is { } dish)
+        {
+            w.TakeFromStorages(dish.Id, 1, s.Position);
+            w.Stats.Consumed(dish.Id, 1);
+            Satisfy(w, s, need, dish.Needs[need]);
+        }
+        return Advance(s);
+    }
+
     /// <summary>The healer stays at work while anyone is sick or has a wound to dress.</summary>
     private static void PlanHealer(SimContext c, Settler s, Building building, BuildingState state, HealingDef healing)
     {
@@ -1049,6 +1105,7 @@ public sealed class SettlerSystem : ISimulationSystem
             StepKind.LiftWounded => ExecuteLiftWounded(c, s, step),
             StepKind.LayWounded => ExecuteLayWounded(c, s, step),
             StepKind.Remember => ExecuteRemember(c, s, step),
+            StepKind.Celebrate => ExecuteCelebrate(c, s, step),
             StepKind.Tend => AtBuilding(c, s, step) && ExecuteWait(c, s, step),
             StepKind.Treat => AtBuilding(c, s, step) && ExecuteTreat(c, s, step),
             _ => Fail(c, s),

@@ -40,7 +40,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 23;
+    public const int FormatVersion = 24;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -195,6 +195,9 @@ public static class SaveFile
                 break;
             case 22:
                 // v23 (realism С3) adds the sex and the day of birth: Snapshot gives them to people of older games.
+                break;
+            case 23:
+                // v24 (С3) adds families: nobody is promised, expecting or a child in older games.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

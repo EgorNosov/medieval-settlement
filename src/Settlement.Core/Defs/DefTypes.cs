@@ -344,6 +344,7 @@ public sealed record PopulationSettings
     /// <summary>The same for raw goods that are no food either (wood, stone, ore): kept for harvests and finished goods.</summary>
     public double FoodAndGoodsShare { get; init; }
     public LifeSettings Life { get; init; } = new();
+    public FamilySettings Family { get; init; } = new() { Enabled = false };
 }
 
 /// <summary>How people age (realism stage С3).</summary>
@@ -355,6 +356,57 @@ public sealed record LifeSettings
     public List<int> NewcomerAge { get; init; } = [18, 42];
     /// <summary>Ages [from, to] of a bride or a groom from a faction.</summary>
     public List<int> KinAge { get; init; } = [17, 24];
+    /// <summary>From this age one works, fights and travels; younger ones are children.</summary>
+    public int AdultAge { get; init; } = 14;
+    /// <summary>Younger children are nursed: always at home or in their mother's arms, they live as she does.</summary>
+    public int NursedAge { get; init; } = 3;
+    /// <summary>Share of a grown-up's food a newborn needs; it grows evenly to the whole at <see cref="AdultAge"/>.</summary>
+    public double NewbornFood { get; init; } = 0.3;
+}
+
+/// <summary>Couples, weddings and births (realism stage С3).</summary>
+public sealed record FamilySettings
+{
+    public bool Enabled { get; init; } = true;
+    /// <summary>Ages [from, to] at which people look for a match by themselves.</summary>
+    public List<int> MatchAge { get; init; } = [17, 48];
+    public int MaxAgeGap { get; init; } = 14;
+    /// <summary>First game day on which a couple may be promised: people have to get to know each other.</summary>
+    public int FromDay { get; init; } = 4;
+    /// <summary>Chance a day that an unmarried woman finds a match, if there is one.</summary>
+    public double MatchPerDay { get; init; }
+    public double MinMood { get; init; } = 0.5;
+    /// <summary>Days from the promise to the wedding.</summary>
+    public int BetrothalDays { get; init; } = 3;
+    /// <summary>Seconds a guest stays at the wedding.</summary>
+    public double WeddingTime { get; init; } = 20;
+    /// <summary>Mood of those who were at a wedding, and for how many days.</summary>
+    public double WeddingMood { get; init; }
+    public double WeddingMoodDays { get; init; }
+    /// <summary>Season whose weddings the whole settlement celebrates; "" = none.</summary>
+    public string FeastSeason { get; init; } = "";
+    /// <summary>Food in the stores per person (in days of eating) without which there is no feast.</summary>
+    public double FeastFoodDays { get; init; }
+    /// <summary>Days between two feasts at least; weddings between them are quiet.</summary>
+    public int FeastEveryDays { get; init; } = 6;
+    /// <summary>Ages [from, to] at which women bear children.</summary>
+    public List<int> BearingAge { get; init; } = [17, 42];
+    /// <summary>Chance a day that a couple under one roof expects a child when there is room, food and peace.</summary>
+    public double ConceivePerDay { get; init; }
+    public double PregnancyDays { get; init; } = 4.5;
+    /// <summary>Days after a birth before the next child may be expected.</summary>
+    public double RestDays { get; init; }
+    /// <summary>Days the mother stays in bed after the birth.</summary>
+    public double LyingInDays { get; init; }
+    /// <summary>A couple with so many children under <see cref="LifeSettings.AdultAge"/> has no more.</summary>
+    public int MaxChildren { get; init; } = 4;
+    /// <summary>Chance that a birth kills the mother or the child; with a healer or somebody who knows the herbs, the other one.</summary>
+    public double BirthRisk { get; init; }
+    public double BirthRiskHelped { get; init; }
+    /// <summary>Of the births that go wrong, the share in which it is the mother who dies.</summary>
+    public double RiskIsMothers { get; init; } = 0.5;
+    /// <summary>Chance to name the child after a dead grandparent or somebody the settlement buried.</summary>
+    public double NamesakeChance { get; init; }
 }
 
 public sealed record StartBuilding

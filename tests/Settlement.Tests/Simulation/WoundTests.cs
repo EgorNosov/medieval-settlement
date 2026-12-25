@@ -60,7 +60,7 @@ public class WoundTests
         Assert.True(WoundRules.WalkSpeed(f.World, s) < 1);
         s.Activity = SettlerActivity.Hiding;
         Assert.Equal(1, WoundRules.WalkSpeed(f.World, s)); // runs for its life
-        Assert.False(EmbassyRules.MayGo(s));
+        Assert.False(EmbassyRules.MayGo(f.World, s));
     }
 
     [Fact]

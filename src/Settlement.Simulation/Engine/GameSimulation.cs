@@ -44,7 +44,7 @@ public sealed class GameSimulation
         Scheduler = new SystemScheduler(
         [
             new CalendarSystem(), new ClimateSystem(), new GroundCoverSystem(), new EventSystem(), new DiplomacySystem(), new DealSystem(), new EmbassySystem(), new ForestSystem(), new FarmingSystem(), new DiseaseSystem(), new WoundSystem(), new BurialSystem(),
-            new FireSystem(), new ConditionSystem(), new ComboSystem(), new SpoilageSystem(), new NeedsSystem(), new LaborSystem(), new HousingSystem(), new ImmigrationSystem(),
+            new FireSystem(), new ConditionSystem(), new ComboSystem(), new SpoilageSystem(), new NeedsSystem(), new LaborSystem(), new FamilySystem(), new HousingSystem(), new ImmigrationSystem(),
             new SettlerSystem(), new MilitarySystem(), new EnemySystem(), new PartySystem(), new CaravanSystem(), new CreativeSystem(),
         ]);
         if (applyStart) ApplyStart();

@@ -53,6 +53,8 @@ public partial class SettlerView : Node2D
     public bool Winter { get; set; }
     /// <summary>How grey the drawn hair is, 0..1.</summary>
     public double Grey { get; set; }
+    /// <summary>Drawn size against a grown-up's: children are smaller (С3).</summary>
+    public double Size { get; set; } = 1;
     public Facing Facing => _facing;
     public PersonAction Action => _action;
     public int Frame => _frame;

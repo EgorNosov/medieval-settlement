@@ -43,6 +43,8 @@ public sealed class EconomyStats
     public int DeathsToday { get; private set; }
     public int TotalArrivals { get; private set; }
     public int TotalDeaths { get; private set; }
+    /// <summary>Children born here (С3).</summary>
+    public int TotalBirths { get; internal set; }
     /// <summary>Finished days, oldest first.</summary>
     public IReadOnlyList<DayRecord> History => _history;
 
@@ -107,6 +109,7 @@ public sealed class EconomyStats
     public int TotalSpoiled(string resource) => _spoiledTotal.GetValueOrDefault(resource);
 
     public void Arrived(int n) { ArrivalsToday += n; TotalArrivals += n; }
+    public void Born() => TotalBirths++;
     public void Died() { DeathsToday++; TotalDeaths++; }
 
     /// <summary>Archives the running totals as day <paramref name="day"/> and starts a new day.</summary>
