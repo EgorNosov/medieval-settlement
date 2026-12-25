@@ -16,6 +16,8 @@ public partial class GameMenus : CanvasLayer
 {
     public enum Screen { None, Main, Game, Save, Load, Settings, Factions }
 
+    /// <summary>Which version this is, under the buttons of the main menu (players name it when they report a fault).</summary>
+    public Label Version { get; private set; } = null!;
     private Control _root = null!;
     private Control _factions = null!, _main = null!;
     private Control _game = null!;
@@ -106,6 +108,9 @@ public partial class GameMenus : CanvasLayer
         AddButton(main, "menu:load", "Завантажити", () => Show(Screen.Load));
         AddButton(main, "menu:settings", "Налаштування", () => Show(Screen.Settings));
         AddButton(main, "menu:quit", "Вихід", () => GetTree().Quit());
+        Version = new Label { Name = "Version", Text = $"Версія {ProjectSettings.GetSetting("application/config/version")}", HorizontalAlignment = HorizontalAlignment.Center };
+        Version.AddThemeFontSizeOverride("font_size", 13);
+        main.AddChild(Version);
 
         // ----- Factions of the next game -----
         var factions = Panel("FactionChoice", out _factions);

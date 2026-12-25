@@ -81,6 +81,7 @@ public partial class AutoTest : Node
 
         // ---------- Main menu ----------
         Check("main menu shown at start", _main.Menus.Current == GameMenus.Screen.Main && !_main.Hud.Visible && !_main.HasGame);
+        Check("the main menu tells the version", _main.Menus.Version.IsVisibleInTree() && System.Text.RegularExpressions.Regex.IsMatch(_main.Menus.Version.Text, @"^Версія \d+\.\d+\.\d+$"), _main.Menus.Version.Text);
         var seedArg = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--seed="));
         if (seedArg is not null) Check("seed field filled from --seed", _main.Menus.SeedField.Text == seedArg["--seed=".Length..], _main.Menus.SeedField.Text);
         Check("founders' race defaults to start.json", _main.Menus.ChosenRace == _main.Defs.Start.Race

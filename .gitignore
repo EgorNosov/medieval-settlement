@@ -9,7 +9,6 @@ TestResults/
 # Godot
 .godot/
 .import/
-export_presets.cfg
 *.translation
 mono_crash.*.json
 data_*/
@@ -24,3 +23,6 @@ user_settings.json
 Thumbs.db
 .idea/
 .vscode/
+
+# Released builds (tools/release/build.sh)
+dist/

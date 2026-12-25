@@ -7,7 +7,7 @@ public static class DataPaths
 {
     /// <summary>
     /// Locates data/defs. In the editor and when run from the repository it sits next to game/.
-    /// TEMP: exported builds look next to the executable; copying data on export is set up in stage 6.
+    /// A released game has them beside its executable: tools/release/build.sh puts them there.
     /// </summary>
     public static string DefsDirectory() => DataDirectory("defs");
 
@@ -19,11 +19,10 @@ public static class DataPaths
 
     private static string DataDirectory(string name)
     {
-        var candidates = new[]
-        {
-            Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "data", name),
-            Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".", "data", name),
-        };
+        var beside = Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".", "data", name);
+        // "template" = a released build: there res:// is no folder, and a "../data" of somebody else must not be taken.
+        if (OS.HasFeature("template")) return Path.GetFullPath(beside);
+        string[] candidates = [Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "data", name), beside];
         foreach (var c in candidates)
         {
             var full = Path.GetFullPath(c);

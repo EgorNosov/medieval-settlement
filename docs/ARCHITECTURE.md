@@ -174,6 +174,13 @@ Persistence: Snapshot, SaveFile, SaveStore
 командами, як гравець, `BalanceRun` повертає підсумок. На нього посилаються лише тести (`FoodBalanceTests`,
 `StartingCampTests`); гра про нього не знає.
 
+**Малюнки гри назовні** (`tools/Settlement.Pictures`) — консольна програма над Presentation: ті самі `IconArt` і
+`data/visuals`, що й у грі, записані у файли (іконка, картинки установника, згодом сайт). Гра про неї не знає.
+
+**Зібрана гра** (`tools/release/build.sh`) — експорт Godot + теки `data/` і `licenses/` поруч з exe. Дані навмисно лишаються
+звичайними файлами, а не всередині `.pck`: `DefDatabase` і `VisualCatalog` читають їх без Godot. У зібраній версії
+(`OS.HasFeature("template")`) `DataPaths` дивиться лише поруч з exe.
+
 ## 9. Технічні версії (зафіксовано 2026-12-17)
 
 | Компонент | Версія | Примітка |
