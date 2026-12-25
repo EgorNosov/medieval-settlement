@@ -1274,6 +1274,7 @@ public partial class AutoTest : Node
             cam.CenterOn(Bridge.Units.ToScreen(burning.Position));
             await Frames(15);
             Check("fire drawn and announced", view.GetBuildingView(burning.Id)!.Fire > 0 && hud.AlertLabel.Text.Contains("Пожежі"), hud.AlertLabel.Text);
+            Check("flames burn over the building", view.GetBuildingView(burning.Id)!.GetNodeOrNull<FlamesView>("Flames") is { Visible: true });
             Check("burning building looks damaged", view.GetBuildingView(burning.Id)!.Condition == Settlement.Simulation.Buildings.BuildingCondition.Damaged);
             CheckConditionsMatch("a fire");
             await Shot("22_fire");

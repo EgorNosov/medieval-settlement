@@ -145,9 +145,10 @@ public partial class EnemyView : Node2D
         _marks.QueueRedraw();
     }
 
-    /// <summary>The red ring under an enemy's feet: tells foe from settler at a glance, by night as well.</summary>
+    /// <summary>The red ring under an enemy's feet: tells foe from settler at a glance, by night as well. A mark: not drawn while the interface is hidden.</summary>
     private void DrawRing()
     {
+        if ((GetViewport().CanvasCullMask & Marks.Layer) == 0) return;
         var a = PeopleSprites.Ambient;
         var c = new Color(Rim.R / Mathf.Max(a.R, 0.05f), Rim.G / Mathf.Max(a.G, 0.05f), Rim.B / Mathf.Max(a.B, 0.05f), 0.75f);
         DrawSetTransform(Vector2.Zero, 0, new Vector2(1, 0.5f));

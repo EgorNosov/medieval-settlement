@@ -105,7 +105,7 @@ public partial class BuildingView : Node2D
     private float? _siteProgress;
     private string _warning = "";
     private Marks? _marks;
-    private Marks? _flames;
+    private FlamesView? _flames;
     private bool _lit;
     private int _level = 1;
     private float? _upgradeProgress;
@@ -751,18 +751,21 @@ public partial class BuildingView : Node2D
     public override void _Draw()
     {
         DrawFaces(this, _faces, (_points, _colours, _uvs), 0, Math.Min(_firstRun, _faces.Count));
-        if (_flames is null && _fire > 0)
-        {
-            _flames = new Marks(DrawFire) { Name = "Flames", VisibilityLayer = 1 };
-            AddChild(_flames);
-        }
-        _flames?.QueueRedraw();
+        if (_flames is null && _fire > 0) AddChild(_flames = new FlamesView());
+        _flames?.Set(_fire > 0 ? FireOutline() : [], _ghost == GhostState.None ? _fire : 0);
         if (_marks is null)
         {
             _marks = new Marks(DrawMarks);
             AddChild(_marks);
         }
         _marks.QueueRedraw();
+    }
+
+    /// <summary>What the flames stand on: the walls and the roof, but not a mill's turning sails.</summary>
+    private Vector2[] FireOutline()
+    {
+        var solid = _faces.Where(f => f.Kind is FaceKind.Wall or FaceKind.Roof or FaceKind.Gable or FaceKind.Post).SelectMany(f => f.Points).Select(Units.Iso.Project).ToList();
+        return [.. (solid.Count > 2 ? ScreenGeometry.ConvexHull(solid) : _hull).Select(v => Units.ToGodot(v) - Position)];
     }
 
     private void DrawFaces(CanvasItem on, List<DrawFace> faces, (Vector2[][] Points, Color[][] Colours, Vector2[][] Uvs) drawn, int from, int to)
@@ -894,27 +897,6 @@ public partial class BuildingView : Node2D
             var pos = new Vector2(-ws / 2, barY - 6);
             m.DrawCircle(pos + new Vector2(ws / 2, -5), 10, new Color(0.15f, 0.05f, 0.0f, 0.8f));
             m.DrawString(font, pos, _warning, HorizontalAlignment.Left, -1, 16, new Color(1f, 0.45f, 0.2f));
-        }
-    }
-
-    /// <summary>The flames give light themselves, but they are no mark: they burn with the interface hidden too.</summary>
-    private void DrawFire(Marks m)
-    {
-        var top = TopY;
-        var halfWidth = HalfWidth;
-        if (_ghost == GhostState.None && _fire > 0)
-        {
-            // Orange-yellow tongues over the roof, more and taller as the fire grows.
-            var count = 3 + (int)(_fire * 5);
-            var span = Mathf.Max(halfWidth, 8);
-            var baseY = top + 6;
-            for (var i = 0; i < count; i++)
-            {
-                var x = -span + 2 * span * (i + 0.5f) / count;
-                var h = (10 + 18 * _fire) * (0.7f + 0.3f * ((i * 7) % 3) / 2f);
-                m.DrawColoredPolygon([new Vector2(x - 5, baseY), new Vector2(x + 5, baseY), new Vector2(x, baseY - h)], new Color(0.95f, 0.45f, 0.1f, 0.9f));
-                m.DrawColoredPolygon([new Vector2(x - 2, baseY), new Vector2(x + 2, baseY), new Vector2(x, baseY - h * 0.6f)], new Color(1f, 0.85f, 0.3f, 0.95f));
-            }
         }
     }
 
