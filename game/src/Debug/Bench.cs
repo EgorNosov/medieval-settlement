@@ -364,6 +364,13 @@ public partial class Bench : Node
             GetTree().Quit(0);
             return;
         }
+        // --enemies-only: a great raid (stage В5) against the same scene without it.
+        if (OS.GetCmdlineUserArgs().Contains("--enemies-only"))
+        {
+            await MeasureEnemies(start);
+            GetTree().Quit(0);
+            return;
+        }
         // --crowd-only: just the stage R6 crowd scenes (quick comparisons of the people's cost).
         if (!OS.GetCmdlineUserArgs().Contains("--crowd-only"))
         {
@@ -465,6 +472,37 @@ public partial class Bench : Node
         _main.Camera.CenterOn(Units.ToScreen(new Vec2(world.Map.WorldWidth / 2, world.Map.WorldHeight / 2)));
         await MeasureCrowd("crowd whole map (min zoom)");
         GetTree().Quit(0);
+    }
+
+    /// <summary>What enemies cost: each view is measured before the raid and with it, on a paused clock and with everybody moving.</summary>
+    private async Task MeasureEnemies(Vec2 start)
+    {
+        var (sim, wv, cam) = (_main.Sim, _main.WorldView, _main.Camera);
+        var world = sim.World;
+        var before = new Dictionary<string, double>();
+        async Task Views(string label, Vec2 at)
+        {
+            foreach (var (view, zoom) in new[] { ("close", 1f), ("near", 2.5f), ("whole map", cam.MinZoom) })
+            {
+                cam.Zoom = new Vector2(zoom, zoom);
+                cam.CenterOn(Units.ToScreen(zoom < 0.5f ? new Vec2(world.Map.WorldWidth / 2, world.Map.WorldHeight / 2) : at));
+                var ms = await Measure($"{label}, {view}", 150);
+                if (label == "no enemies") before[view] = ms;
+                else GD.Print($"BENCH {label}, {view}: {world.EnemyCount} enemies, {wv.XRay.Foes.Count} hidden, {wv.Fallen.Count} bodies, {(ms / before[view] - 1) * 100:+0.0;-0.0} %");
+            }
+        }
+        await Views("no enemies", start);
+        for (var i = 0; i < 4; i++)
+        {
+            foreach (var id in new[] { "wolves", "bandits", "troll" }) sim.Enqueue(new TriggerEventCommand(id));
+            for (var t = 0; t < 40; t++) sim.StepOnce();
+        }
+        // Let them come up to the town.
+        for (var t = 0; t < 600 && world.EnemyCount > 0 && world.Enemies.Min(e => e.Position.DistanceTo(start)) > 40; t++) sim.StepOnce();
+        await Frames(5);
+        if (world.EnemyCount == 0) { GD.PrintErr("BENCH no enemies came"); return; }
+        var one = world.Enemies.OrderBy(e => e.Position.DistanceTo(start)).First();
+        await Views("a great raid", one.Position);
     }
 
     private async Task<double> Measure(string name, int frames = 300)
