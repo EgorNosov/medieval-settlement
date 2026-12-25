@@ -5,7 +5,9 @@ config_version=5
 
 [application]
 
-config/name="Medieval Settlement"
+config/name="Сполох"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Spolokh"
 config/version="0.1.0"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.8", "C#", "Forward Plus")

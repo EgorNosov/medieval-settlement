@@ -14,6 +14,9 @@ namespace Settlement.Game.UI;
 /// </summary>
 public partial class GameMenus : CanvasLayer
 {
+    public const string CopyText = "Скопіювати дані для повідомлення";
+    public const string CopiedText = "Скопійовано. Вставте в повідомлення: Ctrl+V";
+
     public enum Screen { None, Main, Game, Save, Load, Settings, Factions, Crash }
 
     /// <summary>Which version this is, under the buttons of the main menu (players name it when they report a fault).</summary>
@@ -22,6 +25,8 @@ public partial class GameMenus : CanvasLayer
     public MenuBackdrop Backdrop { get; private set; } = null!;
     /// <summary>The player wants to see the log of the session that broke off.</summary>
     public event Action? LogRequested;
+    /// <summary>The player wants the facts for a message about a problem in the clipboard.</summary>
+    public event Action? ReportRequested;
     private string? _latest;
     private ColorRect _shade = null!;
     private VBoxContainer _crash = null!;
@@ -98,7 +103,7 @@ public partial class GameMenus : CanvasLayer
         // ----- Main menu -----
         var main = Panel("MainMenu", out _main);
         _main.AnchorRight = 0.56f; // to the left, so that the village is seen beside it
-        var title = new Label { Text = "Medieval Settlement", HorizontalAlignment = HorizontalAlignment.Center };
+        var title = new Label { Text = "Сполох", HorizontalAlignment = HorizontalAlignment.Center };
         title.AddThemeFontSizeOverride("font_size", 34);
         main.AddChild(title);
         main.AddChild(new Label { Text = "Симулятор середньовічного поселення", HorizontalAlignment = HorizontalAlignment.Center });
@@ -148,6 +153,7 @@ public partial class GameMenus : CanvasLayer
             AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(560, 0),
         });
         AddButton(_crash, "crash:folder", "Показати журнал у теці", () => LogRequested?.Invoke());
+        AddButton(_crash, "crash:copy", CopyText, () => { ReportRequested?.Invoke(); Buttons["crash:copy"].Text = CopiedText; });
         AddButton(_crash, "crash:close", "Далі до гри", () => Show(Screen.Main));
 
         // ----- Factions of the next game -----
@@ -190,6 +196,7 @@ public partial class GameMenus : CanvasLayer
         _settingsScreen = new SettingsScreen(Art, Graphics, Keys, Buttons);
         _settingsScreen.Changed += prefs => SettingsChanged?.Invoke(prefs);
         _settingsScreen.BackRequested += () => Show(_back);
+        _settingsScreen.ReportRequested += () => ReportRequested?.Invoke();
         settings.AddChild(_settingsScreen);
     }
 

@@ -1,15 +1,15 @@
-Medieval Settlement {version}
+Сполох {version}
 
-Запуск: MedievalSettlement.exe. Нічого більше встановлювати не треба.
+Запуск: Spolokh.exe. Нічого більше встановлювати не треба.
 Не переносьте exe окремо: гра читає теки поруч із ним.
 
 Якщо Windows пише «Система Windows захистила ваш комп'ютер»: гра не має платного
 цифрового підпису. Натисніть «Докладніше», потім «Виконати в будь-якому разі».
 
 Якщо гра не запускається або екран чорний, спробуйте запустити її так:
-  MedievalSettlement.exe --rendering-driver opengl3
+  Spolokh.exe --rendering-driver opengl3
 
-Збереження й налаштування: %APPDATA%\Godot\app_userdata\Medieval Settlement
+Збереження й налаштування: %APPDATA%\Spolokh
 Вони лишаються, коли ви оновлюєте гру.
 
 Ліцензії рушія, .NET і звуків: тека licenses.

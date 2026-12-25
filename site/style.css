@@ -43,7 +43,7 @@ img { display: block; max-width: 100%; height: auto; }
 .top a { color: var(--wood-text); text-decoration: none; }
 .top a:hover { color: var(--accent); }
 .card { align-self: center; justify-self: start; width: min(27rem, 100%); padding: 1.2rem 1.5rem 1.4rem; }
-.card h1 { font-size: clamp(2rem, 8.6vw, 3rem); }
+.card h1 { font-size: clamp(3rem, 14vw, 4.4rem); }
 .card .button { margin-top: 1.2rem; }
 .year { justify-self: center; text-align: center; background: rgb(32 21 13 / .78); padding: .8rem 1.2rem; }
 .tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }

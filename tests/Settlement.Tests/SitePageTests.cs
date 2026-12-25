@@ -22,7 +22,7 @@ public class SitePageTests
         Assert.Contains($"<span data-version>{version}</span>", Page);
         var files = Regex.Matches(Page, "data-file=\"(.+?)\" href=\"(.+?)\"");
         Assert.Equal(2, files.Count);
-        foreach (Match m in files) Assert.EndsWith($"/v{version}/MedievalSettlement-{version}-{m.Groups[1].Value}", m.Groups[2].Value);
+        foreach (Match m in files) Assert.EndsWith($"/v{version}/Spolokh-{version}-{m.Groups[1].Value}", m.Groups[2].Value);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class SitePageTests
         {
             var html = Read(name);
             Assert.DoesNotMatch("(?:src|rel=\"stylesheet\" href)=\"(?:https?:)?//", html); // nothing is fetched from strangers
-            foreach (Match m in Regex.Matches(html, "(?:href|src)=\"(?!https://)([^\"#]*)(?:#([^\"]+))?\""))
+            foreach (Match m in Regex.Matches(html, "(?:href|src)=\"(?!https://|mailto:)([^\"#]*)(?:#([^\"]+))?\""))
             {
                 var (file, id) = (m.Groups[1].Value == "" ? name : m.Groups[1].Value, m.Groups[2].Value);
                 Assert.True(File.Exists(Path.Combine(Site, file)), $"{name}: {file}");

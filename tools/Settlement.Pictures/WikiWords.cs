@@ -100,7 +100,7 @@ public sealed partial class Wiki
     private static string Shell(string file, string title, string lead, string body)
     {
         var links = string.Concat(Contents.Select(c => $"      <a href=\"{c.File}.html\"{(c.File == file ? " aria-current=\"page\"" : "")}>{c.Name}</a>\n"));
-        var top = file == "index" ? "Вікі гри Medieval Settlement" : $"{title} — вікі Medieval Settlement";
+        var top = file == "index" ? "Вікі гри «Сполох»" : $"{title} — вікі «Сполох»";
         return $"""
             <!DOCTYPE html>
             <html lang="uk">
@@ -120,7 +120,7 @@ public sealed partial class Wiki
             <a class="skip" href="#content">До змісту</a>
             <div class="wiki">
               <header>
-                <a class="home" href="../index.html">Medieval Settlement</a>
+                <a class="home" href="../index.html">Сполох</a>
                 <nav aria-label="Сторінки вікі">
             {links}    </nav>
               </header>

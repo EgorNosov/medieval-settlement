@@ -1,4 +1,4 @@
-; Installer of Medieval Settlement (Windows, NSIS 3). Built by build.sh:
+; Installer of Сполох (Spolokh) (Windows, NSIS 3). Built by build.sh:
 ;   makensis -INPUTCHARSET UTF8 -DVERSION=0.1.0 -DSOURCE=<folder of the game> -DOUTPUT=<setup.exe> installer.nsi
 ; For one user, so Windows asks for no administrator. Looks like the game: parchment and wood (art/, made by art.py).
 
@@ -6,9 +6,12 @@ Unicode true
 SetCompressor /SOLID lzma
 ManifestSupportedOS all
 
-!define NAME "Medieval Settlement"
-!define EXE "MedievalSettlement.exe"
-!define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\MedievalSettlement"
+!define NAME "Сполох"
+; Folders in Latin letters: some programs still stumble over others.
+!define FOLDER "Spolokh"
+!define REMOVAL "Видалити гру «${NAME}»" ; its shortcut in the Start menu
+!define EXE "Spolokh.exe"
+!define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\Spolokh"
 !define PARCHMENT E3D2A8
 !define INK 35251A
 !define WOODTEXT F4E8CB
@@ -18,7 +21,7 @@ Name "${NAME}"
 OutFile "${OUTPUT}"
 RequestExecutionLevel user
 ; Choosing another folder, NSIS adds the last part itself: the game always has a folder of its own.
-InstallDir "$LOCALAPPDATA\Programs\${NAME}"
+InstallDir "$LOCALAPPDATA\Programs\${FOLDER}"
 InstallDirRegKey HKCU "${UNINSTALL}" "InstallLocation"
 BrandingText "${NAME} ${VERSION}"
 VIProductVersion "${VERSION}.0"
@@ -52,7 +55,7 @@ VIAddVersionKey "LegalCopyright" ""
 !define MUI_ABORTWARNING
 !define MUI_ABORTWARNING_TEXT "Гру ще не встановлено. Справді вийти?"
 
-!define MUI_WELCOMEPAGE_TITLE "Ласкаво просимо до ${NAME}"
+!define MUI_WELCOMEPAGE_TITLE "Ласкаво просимо до гри «${NAME}»"
 !define MUI_WELCOMEPAGE_TEXT "Вісім людей, склад, криниця й кілька днів їжі. Решту зведете самі.$\r$\n$\r$\nУстановник поставить гру версії ${VERSION} на цей комп'ютер. Права адміністратора не потрібні.$\r$\n$\r$\nЯкщо гра вже встановлена, вона оновиться, а збереження лишаться.$\r$\n$\r$\nНатисніть «Далі», щоб почати."
 !insertmacro MUI_PAGE_WELCOME
 
@@ -74,7 +77,7 @@ VIAddVersionKey "LegalCopyright" ""
 !insertmacro MUI_PAGE_INSTFILES
 
 !define MUI_FINISHPAGE_TITLE "Поселення чекає"
-!define MUI_FINISHPAGE_TEXT "${NAME} встановлено.$\r$\n$\r$\nПорада на перший рік: засійте поля навесні й порахуйте їжу до наступного врожаю. Зима не питає, чи ви готові."
+!define MUI_FINISHPAGE_TEXT "Гру «${NAME}» встановлено.$\r$\n$\r$\nПорада на перший рік: засійте поля навесні й порахуйте їжу до наступного врожаю. Зима не питає, чи ви готові."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Запустити гру"
 !insertmacro MUI_PAGE_FINISH
@@ -143,7 +146,7 @@ FunctionEnd
   RMDir /r "$INSTDIR\data"
   RMDir /r "$INSTDIR\data_MedievalSettlement_windows_x86_64"
   RMDir /r "$INSTDIR\licenses"
-  Delete "$INSTDIR\MedievalSettlement.pck"
+  Delete "$INSTDIR\Spolokh.pck"
   Delete "$INSTDIR\README.txt"
 !macroend
 
@@ -173,6 +176,7 @@ Section "Гра" SecGame
   File /r "${SOURCE}/*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
+  CreateShortcut "$SMPROGRAMS\${REMOVAL}.lnk" "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\${EXE}"
@@ -191,7 +195,7 @@ Section "Ярлик на робочому столі" SecDesktop
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecGame} "Гра та ярлик у меню «Пуск»."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecGame} "Гра та ярлики у меню «Пуск»: запустити й видалити."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Щоб швидко повертатися до свого села."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
@@ -204,11 +208,12 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR" ; only when empty
   Delete "$SMPROGRAMS\${NAME}.lnk"
+  Delete "$SMPROGRAMS\${REMOVAL}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"
   DeleteRegKey HKCU "${UNINSTALL}"
   ; The player's villages are not ours to throw away: asked, and "no" unless they say so.
-  IfFileExists "$APPDATA\Godot\app_userdata\${NAME}\*.*" 0 kept
+  IfFileExists "$APPDATA\${FOLDER}\*.*" 0 kept
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Видалити також збережені поселення й налаштування?$\r$\nПовернути їх буде неможливо." /SD IDNO IDNO kept
-  RMDir /r "$APPDATA\Godot\app_userdata\${NAME}"
+  RMDir /r "$APPDATA\${FOLDER}"
   kept:
 SectionEnd

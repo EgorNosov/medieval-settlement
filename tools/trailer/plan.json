@@ -40,7 +40,7 @@
       "beat": 0.45266,
       "cuts": [
         { "shot": "t_spring_again", "from": 0.2, "beats": 12, "in": 0.5, "words": "Але весна прийде.", "volume": 4 },
-        { "shot": "t_evening", "from": 2.5, "beats": 24, "out": 1.6, "late": 1, "kind": "title", "words": "Medieval Settlement", "under": "Безкоштовно. Для Windows.", "volume": 3 }
+        { "shot": "t_evening", "from": 2.5, "beats": 24, "out": 1.6, "late": 1, "kind": "title", "words": "Сполох", "under": "Безкоштовно. Для Windows.", "volume": 3 }
       ]
     }
   ],

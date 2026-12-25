@@ -84,6 +84,7 @@ public partial class Main : Node2D
 
         var args = OS.GetCmdlineUserArgs();
         var autotest = Array.IndexOf(args, "--autotest") >= 0;
+        if (!autotest) FormerHome.Bring(System.IO.Path.Combine(OS.GetDataDir(), OS.GetName() == "Windows" ? "Godot" : "godot", "app_userdata", "Medieval Settlement"), ProjectSettings.GlobalizePath("user://"));
         string? savesDir = null;
         ulong? seed = null;
         foreach (var a in args)
@@ -144,6 +145,7 @@ public partial class Main : Node2D
 
         if (seed is { } fixedSeed) Menus.SeedField.Text = fixedSeed.ToString();
         Menus.LogRequested += ShowLastLog;
+        Menus.ReportRequested += () => DisplayServer.ClipboardSet(Report().Text());
         Menus.Show(GameMenus.Screen.Main);
         // Tools of the developers are stopped anyhow, and that is no crash.
         if (!new[] { "--autotest", "--bench", "--showcase", "--film" }.Any(args.Contains))
@@ -183,6 +185,21 @@ public partial class Main : Node2D
     {
         var logs = ProjectSettings.GlobalizePath("user://logs");
         OS.ShellShowInFileManager(SessionMark.LastLog(logs, "godot.log") ?? logs);
+    }
+
+    /// <summary>The facts for a message about a problem: of the game played now, or of the one saved last.</summary>
+    public ProblemReport Report()
+    {
+        var size = DisplayServer.WindowGetSize();
+        var game = Sim?.World is { } w
+            ? new ProblemReport.PlayedGame(w.Seed, DayText(w.Day), w.SettlerCount, w.Creative.Enabled, w.Difficulty.Name)
+            : SaveStore.Latest(Saves.List())?.Header is { } h ? new ProblemReport.PlayedGame(h.Seed, DayText(h.Day), h.Population, h.Creative, Saved: true) : null;
+        return new ProblemReport
+        {
+            Version = (string)ProjectSettings.GetSetting("application/config/version"), System = $"{OS.GetName()} {OS.GetVersion()}",
+            Video = RenderingServer.GetVideoAdapterName(), Driver = RenderingServer.GetCurrentRenderingDriverName(),
+            Window = $"{size.X}×{size.Y}", Quality = Menus.Graphics.Level(Settings.Quality).Name, Game = game,
+        };
     }
 
     public override void _ExitTree() => _session?.End();

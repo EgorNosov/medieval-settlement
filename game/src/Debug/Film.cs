@@ -106,7 +106,7 @@ public partial class Film : Node
         await Village();
         Look(_heart, 0.3f);
         Begin("title");
-        _big.Text = "Medieval Settlement";
+        _big.Text = "Сполох";
         await Hold(3.5, _ => Lead(_heart, 0.45f, 3));
         _big.Text = "";
         Say("Поселення, що живе своїм життям", "Кожен мешканець має ім'я, дім, роботу й потреби");
@@ -486,7 +486,7 @@ public partial class Film : Node
         _main.ShowMode.End();
         ShowHud(false);
         _main.WorldView.ShownOpen = null;
-        _big.Text = "Medieval Settlement";
+        _big.Text = "Сполох";
         await Hold(4.5, _ => Lead(_heart, 0.5f, 2.5f));
         await Finish();
         _big.Text = "";

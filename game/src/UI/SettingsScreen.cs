@@ -32,6 +32,7 @@ public sealed partial class SettingsScreen : VBoxContainer
 
     public event Action<GameSettings>? Changed;
     public event Action? BackRequested;
+    public event Action? ReportRequested;
 
     public string Page { get; private set; } = "";
     /// <summary>All lines of all tabs, "name: value".</summary>
@@ -67,6 +68,12 @@ public sealed partial class SettingsScreen : VBoxContainer
             p => p.AutosaveDays = GameSettings.Next(GameSettings.AutosaveChoices, p.AutosaveDays));
         AddRow(game, "follow", "Камера сама показує напади й пожежі", p => p.FollowAlarms ? "так" : "ні", p => p.FollowAlarms = !p.FollowAlarms);
         AddRow(game, "interiors", "Інтер'єри вибраної будівлі", p => p.Interiors ? "показувати" : "ні", p => p.Interiors = !p.Interiors);
+        game.AddChild(new Label
+        {
+            Text = "Щось зламалося? Скопіюйте версію гри, назву відеокарти й номер карти, щоб додати їх до повідомлення. Імені та тек там немає.",
+            AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(600, 0),
+        });
+        AddButton(game, "set:copy", GameMenus.CopyText, () => { ReportRequested?.Invoke(); _buttons["set:copy"].Text = GameMenus.CopiedText; });
 
         var graphics = AddPage("graphics", "Графіка");
         AddRow(graphics, "quality", "Якість графіки", p => _graphics.Level(p.Quality).Name, p => p.Quality = _graphics.After(p.Quality).Id,
@@ -128,6 +135,7 @@ public sealed partial class SettingsScreen : VBoxContainer
     {
         Page = page;
         Wait(null);
+        _buttons["set:copy"].Text = GameMenus.CopyText;
         foreach (var (key, control) in _pages)
         {
             control.Visible = key == page;

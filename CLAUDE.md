@@ -1,4 +1,6 @@
-# CLAUDE.md — Medieval Settlement
+# CLAUDE.md — «Сполох» (Spolokh)
+
+Раніше гра звалася Medieval Settlement; репозиторій, solution і збірка C# лишили стару назву.
 
 2D top-down симулятор середньовічного поселення. Godot 4 .NET + C#.
 Повне ТЗ: `docs/GDD.md`. Архітектура: `docs/ARCHITECTURE.md`.

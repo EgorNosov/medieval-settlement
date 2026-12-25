@@ -10,15 +10,15 @@ target=${1:-windows}
 godot=${GODOT:-godot}
 version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' game/project.godot)
 case $target in
-  windows) preset=Windows; exe=MedievalSettlement.exe ;;
-  linux) preset=Linux; exe=MedievalSettlement.x86_64 ;;
+  windows) preset=Windows; exe=Spolokh.exe ;;
+  linux) preset=Linux; exe=Spolokh.x86_64 ;;
   *) echo "unknown target: $target" >&2; exit 2 ;;
 esac
-out="$PWD/dist/$target/Medieval Settlement"
+out="$PWD/dist/$target/Spolokh"
 rm -rf "$out"
 mkdir -p "$out"
 
-echo "== Medieval Settlement $version for $target"
+echo "== Spolokh $version for $target"
 dotnet build MedievalSettlement.sln --nologo -v quiet
 "$godot" --headless --path game --import
 "$godot" --headless --path game --export-release "$preset" "$out/$exe"
@@ -34,9 +34,9 @@ cp data/sounds/SOURCES.md "$out/licenses/sounds.md"
 cd "dist/$target"
 if [ "$target" = windows ]; then
   sed "s/{version}/$version/" ../../tools/release/readme.txt | sed 's/$/\r/' > "$out/README.txt"
-  makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$version" -DSOURCE="$out" -DOUTPUT="$PWD/MedievalSettlement-$version-setup.exe" ../../tools/release/installer.nsi
-  rm -f "MedievalSettlement-$version-windows.zip"
-  zip -qr "MedievalSettlement-$version-windows.zip" "Medieval Settlement"
-  sha256sum MedievalSettlement-"$version"-* > SHA256.txt
+  makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$version" -DSOURCE="$out" -DOUTPUT="$PWD/Spolokh-$version-setup.exe" ../../tools/release/installer.nsi
+  rm -f "Spolokh-$version-windows.zip"
+  zip -qr "Spolokh-$version-windows.zip" "Spolokh"
+  sha256sum Spolokh-"$version"-* > SHA256.txt
 fi
 ls -la

@@ -132,6 +132,9 @@ public partial class AutoTest : Node
         await Frames(3);
         await Shot("00c_crash");
         Check("the notice after a crash offers the log", _main.Menus.Buttons["crash:folder"].IsVisibleInTree() && !_main.Menus.Buttons["menu:new"].IsVisibleInTree());
+        await ClickButton("crash:copy");
+        Check("the notice after a crash copies the facts for a message", _main.Menus.Buttons["crash:copy"].Text == GameMenus.CopiedText && DisplayServer.ClipboardGet() == _main.Report().Text(),
+            DisplayServer.ClipboardGet().Replace("\n", " | "));
         await ClickButton("crash:close");
         Check("the notice leads on to the main menu", _main.Menus.Current == GameMenus.Screen.Main);
         backdrop.ShowMonth(today);
@@ -1871,6 +1874,11 @@ public partial class AutoTest : Node
         await TapKey(Key.Escape);
         await ClickButton("game:settings");
         Check("settings open from the game menu", menus.Current == GameMenus.Screen.Settings && menus.Settings.Text.Contains("Автозбереження: щодня"));
+        await ClickButton("set:copy");
+        var facts = DisplayServer.ClipboardGet();
+        Check("settings copy the facts for a message about a problem", menus.Buttons["set:copy"].Text == GameMenus.CopiedText && facts.Contains($"карта {world.Seed},") && !facts.Contains("user"),
+            facts.Replace("\n", " | "));
+        await Shot("27a_settings_copy");
         await ClickButton("set:autosave");
         Check("autosave interval changes", _main.Settings.AutosaveDays == 2 && menus.Settings.Text.Contains("кожні 2"), menus.Settings.Text);
         await ClickButton("set:uiscale");
