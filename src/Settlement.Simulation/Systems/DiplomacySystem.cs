@@ -38,6 +38,7 @@ public sealed class DiplomacySystem : ISimulationSystem
         var rng = new DeterministicRng(w.Seed ^ (0xA24BAED4963EE407UL * (ulong)(w.Day + 1)) ^ 0xD1F10UL);
         var changed = Expire(w);
         FameRules.Forget(w);
+        FameRules.Name(w);
         Live(w, rng);
         changed |= Travel(c);
         changed |= FactionWars(c, rng);
@@ -60,7 +61,7 @@ public sealed class DiplomacySystem : ISimulationSystem
             {
                 if (r.Kind == RequestKind.Tribute) DealRules.RefuseTribute(w, f);
                 else if (r.Kind == RequestKind.Refugees) FactionLore.Remember(w, f, DeedKind.RefugeesRefused, d.Deals.RefugeesRefusedAttitude);
-                else FactionLore.Remember(w, f, DeedKind.RequestIgnored, d.RequestExpiredAttitude);
+                else if (r.Kind != RequestKind.Song) FactionLore.Remember(w, f, DeedKind.RequestIgnored, d.RequestExpiredAttitude);
                 w.Log(LogEntry.Diplomacy, $"{DiplomacyRules.Name(w, f.Id)}: відповіді на прохання не дочекались.");
             }
             changed = true;

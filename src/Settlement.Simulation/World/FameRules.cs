@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Diplomacy;
@@ -40,13 +41,17 @@ public static class FameRules
     }
 
     /// <summary>Drops the tales nobody tells any more.</summary>
-    internal static void Forget(GameWorld w) => w.Diplomacy.Tales.RemoveAll(t => w.Day - t.Day >= Settings(w).Days);
+    internal static void Forget(GameWorld w) => w.Diplomacy.Tales.RemoveAll(t => w.Day - Fresh(t) >= Settings(w).Days);
+
+    /// <summary>The day it was last news.</summary>
+    private static long Fresh(Tale t) => t.Sung ?? t.Day;
 
     /// <summary>What is left of a tale's worth today.</summary>
-    public static double Now(GameWorld w, Tale t) => t.Value * Math.Max(0, 1 - (w.Day - t.Day) / (double)Settings(w).Days);
+    public static double Now(GameWorld w, Tale t) => t.Value * Math.Max(0, 1 - (w.Day - Fresh(t)) / (double)Settings(w).Days);
 
     /// <summary>The day the tale reaches the faction's capital: the farther, the later.</summary>
-    public static long Reaches(GameWorld w, Tale t, Faction f) => t.Faction == f.Id ? t.Day : t.Day + WorldMapRules.Days(w, t.Place, f.Capital.Position);
+    public static long Reaches(GameWorld w, Tale t, Faction f) =>
+        t.Faction == f.Id ? t.Day : Math.Min(t.Day + WorldMapRules.Days(w, t.Place, f.Capital.Position), t.Sung is { } sung ? sung + Settings(w).BardDays : long.MaxValue);
 
     /// <summary>The tales a faction judges by, the oldest first. The same kindness to the same faction is told once: only the newest that was heard counts.</summary>
     public static List<Tale> Heard(GameWorld w, Faction f)
@@ -63,6 +68,34 @@ public static class FameRules
         w.Diplomacy.Factions.Count > 0 ? w.Diplomacy.Factions.Average(f => Of(w, f)) : Clamp(w.Diplomacy.Tales.Sum(t => Now(w, t)));
 
     private static double Clamp(double v) => Math.Clamp(v, DiplomacyRules.MinAttitude, DiplomacyRules.MaxAttitude);
+
+    // ----- Songs, alms and nicknames (Ф9) -----
+
+    /// <summary>What a singer would sing of: the best good deed not sung yet, the newest of equals.</summary>
+    public static Tale? Song(GameWorld w) => w.Diplomacy.Tales.Where(t => t.Value > 0 && t.Sung is null).OrderByDescending(t => t.Value).ThenByDescending(t => t.Day).FirstOrDefault();
+
+    /// <summary>What alms would soften: the ill deed that weighs most of those nobody has spoken for yet.</summary>
+    public static Tale? Sin(GameWorld w) => w.Diplomacy.Tales.Where(t => t.Value < 0 && !t.Atoned).OrderBy(t => Now(w, t)).ThenBy(t => t.Day).FirstOrDefault();
+
+    internal static void Atone(GameWorld w, Tale t) => (t.Value, t.Atoned) = (t.Value * (1 - Settings(w).AtoneShare), true);
+
+    /// <summary>Key of the nickname for a tale; for harm done to brigands it is a praise.</summary>
+    private static string NicknameKey(Tale t) =>
+        t is { Kind: TaleKind.Plundered or TaleKind.CapitalRazed, Value: > 0 } ? "brigandsBeaten" : JsonNamingPolicy.CamelCase.ConvertName(t.Kind.ToString());
+
+    /// <summary>What the neighbours call the settlement; null = nothing yet.</summary>
+    public static string? Nickname(GameWorld w) => w.Diplomacy.Nickname is { } key ? Settings(w).Nicknames.GetValueOrDefault(key) : null;
+
+    /// <summary>Once a day: the nickname follows the kind of deed that weighs most.</summary>
+    internal static void Name(GameWorld w)
+    {
+        var best = w.Diplomacy.Tales.GroupBy(NicknameKey).Select(g => (g.Key, Weight: Math.Abs(g.Sum(t => Now(w, t)))))
+            .OrderByDescending(x => x.Weight).ThenBy(x => x.Key, StringComparer.Ordinal).FirstOrDefault();
+        var key = best.Weight >= Settings(w).NicknameFrom ? best.Key : null;
+        if (key == w.Diplomacy.Nickname) return;
+        w.Diplomacy.Nickname = key;
+        if (Nickname(w) is { } name) w.Log(LogEntry.Diplomacy, $"Сусіди дали вашим людям прізвисько: «{name}».", major: true);
+    }
 
     // ----- What it brings -----
 

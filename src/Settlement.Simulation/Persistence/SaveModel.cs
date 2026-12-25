@@ -22,6 +22,8 @@ public sealed record SaveHeader
     public long Day { get; init; }
     public int Population { get; init; }
     public bool Creative { get; init; }
+    /// <summary>What the neighbours call the settlement (Ф9); null in older files.</summary>
+    public string? Nickname { get; init; }
     /// <summary>When the file was written, as the presentation layer formatted it (not used by the simulation).</summary>
     public string SavedAt { get; init; } = "";
     /// <summary>Lower-case hex SHA-256 of the compressed body.</summary>

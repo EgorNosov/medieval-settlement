@@ -227,7 +227,7 @@ public partial class GameMenus : CanvasLayer
             if (saving && slot.Auto) continue;
             var name = slot.Auto ? "Авто " + slot.Slot[4..] : "Слот " + slot.Slot[4..];
             var text = slot.Header is { } h
-                ? $"{name}: {(h.Creative ? "творчість, " : "")}{_dayText(h.Day)}, мешканців {h.Population} — {h.SavedAt}"
+                ? $"{name}: {(h.Creative ? "творчість, " : "")}{(h.Nickname is { } nick ? $"«{nick}», " : "")}{_dayText(h.Day)}, мешканців {h.Population} — {h.SavedAt}"
                 : slot.Problem is not null ? $"{name}: пошкоджено" : $"{name}: порожньо";
             var id = slot.Slot;
             AddButton(_slotList, "slot:" + id, text, () =>

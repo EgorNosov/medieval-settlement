@@ -417,6 +417,25 @@ public partial class AutoTest
         await Frames(18);
         Check("a tale still on the road weighs nothing", hud.Diplomacy.ReasonsText.Contains("дійде сюди в день"), hud.Diplomacy.ReasonsText);
         await ClickButton($"dip:f:{foe.Id}");
+        // A singer is fed, and the good deed is known; the monks take alms for the ill one.
+        world.Diplomacy.Requests.Clear();
+        world.Diplomacy.Offers.Clear();
+        world.Diplomacy.Requests.Add(new DiplomaticRequest { Id = world.Diplomacy.NextId++, Faction = other.Id, Kind = RequestKind.Song, Until = world.Day + 3 });
+        await Frames(18);
+        Check("a singer asks for supper", hud.Diplomacy.AppealsText.Contains("кобзар"), hud.Diplomacy.AppealsText);
+        await ClickButton("dip:yes0");
+        await Step();
+        await ClickButton("dip:f:monastyr");
+        await ClickButton("dip:fame");
+        await Frames(18);
+        Check("fed, he sings", hud.Diplomacy.ReasonsText.Contains("співають пісню"), hud.Diplomacy.ReasonsText);
+        await ClickButton("dip:embassy");
+        await Frames(18);
+        await ClickButton("dip:goal:atone");
+        await Frames(18);
+        Check("the monks would take alms for an ill deed", hud.Diplomacy.EmbassyText.Contains("Ченці заступляться"), hud.Diplomacy.EmbassyText);
+        await Shot("36vb_alms");
+        await ClickButton($"dip:f:{foe.Id}");
         void FameCheck()
         {
             var home = WorldMapRules.PlayerPlace(world.Defs);

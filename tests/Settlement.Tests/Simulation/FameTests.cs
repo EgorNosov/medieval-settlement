@@ -226,6 +226,105 @@ public class FameTests
     }
 
     [Fact]
+    public void AFedSingerMakesAGoodDeedKnownEverywhere()
+    {
+        var f = Village();
+        var w = f.World;
+        var s = w.Defs.Diplomacy.Fame;
+        FameRules.Tell(w, TaleKind.RefugeesTaken, F(f, "monastyr"));
+        FameRules.Tell(w, TaleKind.Plundered, F(f, Foe), F(f, Foe).Towns[1]);
+        var good = w.Diplomacy.Tales[0];
+        good.Day = w.Day - s.Days / 2; // half faded
+        w.Diplomacy.Requests.Add(new DiplomaticRequest { Id = 900, Faction = "lypova", Kind = RequestKind.Song, Until = w.Day + 3 });
+        var (bread, attitude) = (f.Stock("bread"), F(f, "lypova").Attitude);
+        f.Sim.Enqueue(new AnswerRequestCommand(900, true));
+        f.Sim.StepOnce();
+        Assert.Empty(w.Diplomacy.Requests);
+        Assert.Equal(attitude, F(f, "lypova").Attitude, 3);
+        Assert.InRange(bread - f.Stock("bread"), 1, 10);
+        Assert.Equal(w.Day, good.Sung);
+        Assert.Equal(s.RefugeesTaken, FameRules.Now(w, good), 9); // as fresh as new
+        Assert.Null(FameRules.Song(w)); // nothing else to sing of
+        Assert.All(w.Diplomacy.Factions, o => Assert.True(FameRules.Reaches(w, good, o) <= w.Day + s.BardDays));
+        // Sent away he takes no offence, and there is no song.
+        w.Diplomacy.Requests.Add(new DiplomaticRequest { Id = 901, Faction = "lypova", Kind = RequestKind.Song, Until = w.Day + 3 });
+        f.Sim.Enqueue(new AnswerRequestCommand(901, false));
+        f.Sim.StepOnce();
+        Assert.Empty(w.Diplomacy.Requests);
+        Assert.Equal(attitude, F(f, "lypova").Attitude, 3);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASingerComesOnlyWhenThereIsSomethingToSingOf(bool deed)
+    {
+        var f = new EconomyFixture(settlers: 12, forest: false, defs: Singing());
+        var w = f.World;
+        w.AddBuilding("well", new(36, 76), 0, complete: true);
+        w.AddToStorages("bread", 380, EconomyFixture.StorePos);
+        FameRules.Tell(w, deed ? TaleKind.RefugeesTaken : TaleKind.LoanOverdue, F(f, "monastyr"));
+        f.Run(Day(w) * 8);
+        Assert.Equal(deed, w.Diplomacy.LastBardDay > 0);
+        Assert.Equal(deed, w.Diplomacy.Requests.Any(r => r.Kind == RequestKind.Song) || w.EventLog.Any(e => e.Text.Contains("Кобзар")));
+    }
+
+    private static DefDatabase Singing() => TestData.With(s => s with
+    {
+        Threats = s.Threats with { Events = [] },
+        Diplomacy = Calm().Diplomacy with { Fame = s.Diplomacy.Fame with { BardFromDay = 1, BardChancePerDay = 1 } },
+    });
+
+    [Fact]
+    public void AlmsSoftenTheWorstTaleOnce()
+    {
+        var f = Village();
+        var w = f.World;
+        var (s, monks) = (w.Defs.Diplomacy.Fame, F(f, "monastyr"));
+        w.AddToStorages("coins", 200, EconomyFixture.StorePos);
+        var goer = w.Settlers.Skip(1).Take(1).ToList();
+        Assert.False(DealRules.Free(w, monks, EmbassyPurpose.Atone, w.Day)); // nothing to atone for
+        FameRules.Tell(w, TaleKind.LoanOverdue, F(f, "lypova"));
+        FameRules.Tell(w, TaleKind.CapitalRazed, F(f, Foe), F(f, Foe).Capital);
+        f.Sim.Enqueue(new SendEmbassyCommand("monastyr", EmbassyPurpose.Atone, [goer[0].Id.Value], "coins", s.AtonePrice, false));
+        f.Sim.StepOnce();
+        Assert.Single(w.Diplomacy.Embassies);
+        f.RunUntil(() => w.Diplomacy.Embassies.Count == 0, Day(w) * 20);
+        var worst = w.Diplomacy.Tales.Single(t => t.Kind == TaleKind.CapitalRazed);
+        Assert.Equal((s.CapitalRazed * (1 - s.AtoneShare), true), (worst.Value, worst.Atoned));
+        Assert.False(w.Diplomacy.Tales.Single(t => t.Kind == TaleKind.LoanOverdue).Atoned);
+        Assert.Equal(TaleKind.LoanOverdue, FameRules.Sin(w)!.Kind);
+        Assert.Contains("ченці заступилися", string.Join("\n", FactionWords.Tales(w, monks).Select(x => x.Text)));
+    }
+
+    [Fact]
+    public void TheNicknameFollowsTheLoudestDeed()
+    {
+        var f = Village();
+        var w = f.World;
+        FameRules.Name(w);
+        Assert.Null(FameRules.Nickname(w));
+        FameRules.Tell(w, TaleKind.RefugeesTaken, F(f, "monastyr"));
+        FameRules.Name(w);
+        Assert.Equal("Гостинні", FameRules.Nickname(w));
+        FameRules.Tell(w, TaleKind.CapitalRazed, F(f, Foe), F(f, Foe).Capital);
+        FameRules.Name(w);
+        Assert.Equal("Руйнівники", FameRules.Nickname(w));
+        w.Diplomacy.Tales.Clear();
+        var brigands = w.Diplomacy.Factions.First(x => DiplomacyRules.Def(w, x).Brigands);
+        FameRules.Tell(w, TaleKind.CapitalRazed, brigands, brigands.Capital);
+        FameRules.Name(w);
+        Assert.Equal("Гроза розбійників", FameRules.Nickname(w));
+        Assert.Contains(w.EventLog, e => e.Text.Contains("Гроза розбійників"));
+        Assert.Equal("Гроза розбійників", SaveFile.ReadHeader(SaveFile.Write(f.Sim)).Nickname);
+        // Every kind of deed has its name.
+        Assert.Equal(Enum.GetValues<TaleKind>().Length + 1, w.Defs.Diplomacy.Fame.Nicknames.Count);
+        w.Diplomacy.Tales.Clear();
+        FameRules.Name(w);
+        Assert.Null(FameRules.Nickname(w));
+    }
+
+    [Fact]
     public void TalesAreSavedAndOlderGamesStartWithACleanName()
     {
         var sim = new GameSimulation(Calm(), 777);

@@ -103,7 +103,15 @@
     "treatyShare": 0.2,                              // fame 50 = treaties and deals at 10 less attitude
     "priceShare": 0.005, "fearShare": 0.005,         // ill fame 50: merchants ask +25%, the settlement seems 25% stronger
     "arrivalFrom": 20, "arrivalBonus": 1,            // so many more (or fewer) newcomers at once
-    "surrenderFrom": 25, "surrenderRatio": 1.5       // ill fame: a town pays tribute to a much stronger army without a fight
+    "surrenderFrom": 25, "surrenderRatio": 1.5,      // ill fame: a town pays tribute to a much stronger army without a fight
+    // A wandering singer: fed, he sings of the best deed, and everybody knows it afresh the next day.
+    "bardFromDay": 12, "bardEveryDays": 16, "bardChancePerDay": 0.15, "bardMeal": 2, "bardDays": 1,
+    // Alms for the monastery: the worst tale weighs half as much from then on (each tale once).
+    "atonePrice": 60, "atoneFrom": -10, "atoneShare": 0.5,
+    // What the neighbours call the settlement, by the deed that weighs most.
+    "nicknameFrom": 10,
+    "nicknames": { "treatyBroken": "Клятволамці", "loanOverdue": "Боржники", "loanRepaid": "Чесні", "refugeesTaken": "Гостинні",
+      "plundered": "Грабіжники", "capitalRazed": "Руйнівники", "townSpared": "Милосердні", "capitalSpared": "Великодушні", "brigandsBeaten": "Гроза розбійників" }
   },
 
   // Weighing strength: nobody starts a war against a side that is too strong together with its friends.
@@ -214,7 +222,7 @@
       "wants": [ "grain", "clothes", "firewood" ], "towns": [ "Тихий Скит" ],
       "goods": { "bread": 30, "flour": 20, "clothes": 8, "firewood": 40 },
       "relations": { "lypova": 30, "chornogor": 0, "lisovyky": 25, "brama": 15, "orda": -30, "kaptur": -40 },
-      "merciful": true,
+      "merciful": true, "deals": [ "atone" ],
       "specialist": { "name": "Монах-лікар", "does": "щодня виліковує двох хворих, а решті хвороба минає вдвічі швидше", "herbalist": true, "treats": 2,
         "gift": { "bread": 15 } } },
     { "id": "orda", "name": "Степова орда", "settlement": "Золотий Стан", "race": "human", "color": "#c77a2e",

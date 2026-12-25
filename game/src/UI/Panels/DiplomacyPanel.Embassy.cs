@@ -21,7 +21,7 @@ public sealed partial class DiplomacyPanel
         (EmbassyPurpose.Alliance, "dip:goal:alliance", "Союз"), (EmbassyPurpose.Peace, "dip:goal:peace", "Мир"),
         (EmbassyPurpose.Fair, "dip:goal:fair", "Ярмарок"), (EmbassyPurpose.Loan, "dip:goal:loan", "Позика"), (EmbassyPurpose.Protection, "dip:goal:protection", "Захист"),
         (EmbassyPurpose.Order, "dip:goal:order", "Замовлення"), (EmbassyPurpose.Learn, "dip:goal:learn", "Вчити трави"),
-        (EmbassyPurpose.Marriage, "dip:goal:marriage", "Весілля"), (EmbassyPurpose.Invite, "dip:goal:invite", "Запросити майстра"), (EmbassyPurpose.Truce, "dip:goal:truce", "Відкуп"),
+        (EmbassyPurpose.Marriage, "dip:goal:marriage", "Весілля"), (EmbassyPurpose.Invite, "dip:goal:invite", "Запросити майстра"), (EmbassyPurpose.Truce, "dip:goal:truce", "Відкуп"), (EmbassyPurpose.Atone, "dip:goal:atone", "Пожертва"),
     ];
 
     private VBoxContainer _embassy = null!, _form = null!;
@@ -144,7 +144,7 @@ public sealed partial class DiplomacyPanel
     /// <summary>What they carry: for a peace, coins with something to spare (the rest comes home), otherwise the gift set.</summary>
     private (string? Resource, int Amount) Cargo(Faction f)
     {
-        if (_goal is EmbassyPurpose.Protection or EmbassyPurpose.Learn or EmbassyPurpose.Marriage or EmbassyPurpose.Invite or EmbassyPurpose.Truce or EmbassyPurpose.Order or EmbassyPurpose.Loan)
+        if (_goal is EmbassyPurpose.Protection or EmbassyPurpose.Learn or EmbassyPurpose.Marriage or EmbassyPurpose.Invite or EmbassyPurpose.Truce or EmbassyPurpose.Atone or EmbassyPurpose.Order or EmbassyPurpose.Loan)
             return DealRules.Price(World, _goal, Craft, _wanted) is > 0 and var coins ? (World.Defs.Trade.Currency, coins) : (null, 0);
         if (_goal != EmbassyPurpose.Peace) return (GiftResource, _goal == EmbassyPurpose.Fair ? Math.Min(_amount, World.Defs.Diplomacy.Deals.FairCargo * Math.Max(1, _going.Count)) : _amount);
         var price = EmbassyRules.PeacePrice(World, f, EmbassyRules.Tact(World, Going()));
@@ -210,7 +210,7 @@ public sealed partial class DiplomacyPanel
         var people = Going();
         var tact = EmbassyRules.Tact(w, people);
         var (resource, amount) = Cargo(f);
-        foreach (var key in new[] { "dip:gift_prev", "dip:gift_next", "dip:less", "dip:more" }) Buttons[key].Visible = _goal is not (EmbassyPurpose.Peace or EmbassyPurpose.Protection or EmbassyPurpose.Learn or EmbassyPurpose.Marriage or EmbassyPurpose.Invite or EmbassyPurpose.Truce);
+        foreach (var key in new[] { "dip:gift_prev", "dip:gift_next", "dip:less", "dip:more" }) Buttons[key].Visible = _goal is not (EmbassyPurpose.Peace or EmbassyPurpose.Protection or EmbassyPurpose.Learn or EmbassyPurpose.Marriage or EmbassyPurpose.Invite or EmbassyPurpose.Truce or EmbassyPurpose.Atone);
         Buttons["dip:gift_prev"].Visible = Buttons["dip:gift_next"].Visible = Buttons["dip:less"].Visible && _goal != EmbassyPurpose.Loan;
         var gain = amount > 0 && resource is not null && _goal is EmbassyPurpose.Gift or EmbassyPurpose.TradeAgreement or EmbassyPurpose.Alliance ? DiplomacyRules.GiftAttitude(w, f, resource, amount) * EmbassyRules.GiftFactor(w, tact) : 0;
         _cargo.Text = _goal == EmbassyPurpose.Loan ? $"Позичити {_wanted} монет, повернути {DealRules.Debt(w, _wanted):0}"
@@ -236,6 +236,7 @@ public sealed partial class DiplomacyPanel
                 EmbassyPurpose.Marriage => people.FirstOrDefault(p => !DealRules.Married(w, p)) is { } single
                     ? $"Одружиться {single.Name}: пара приїде сюди жити. Коштує {s.MarriagePrice} монет." : "Оберіть когось неодруженого.",
                 EmbassyPurpose.Invite => $"{DiplomacyRules.Def(w, f).Specialist!.Name} приїде на {s.GuestStayDays} дн.: {DiplomacyRules.Def(w, f).Specialist!.Does}. Коштує {s.InvitePrice} монет.",
+                EmbassyPurpose.Atone => FameRules.Sin(w) is { } sin ? $"Ченці заступляться: «{FactionWords.Tale(w, sin)}» важитиме на {w.Defs.Diplomacy.Fame.AtoneShare * 100:0}% менше. Коштує {w.Defs.Diplomacy.Fame.AtonePrice} монет." : "Лихих чуток, за які ще не просили, немає.",
                 EmbassyPurpose.Truce => $"{s.TruceDays} дн. без крадіжок і набігів за {s.TrucePrice} монет.",
                 _ => $"Вчиться {(people.Count > 0 ? people[0].Name : "перший із обраних")}, {s.LearnDays:0.#} дн. Коштує {s.LearnPrice} монет.",
             });

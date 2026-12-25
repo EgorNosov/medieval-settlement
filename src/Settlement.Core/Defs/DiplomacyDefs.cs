@@ -444,6 +444,20 @@ public sealed record FameSettings
     /// <summary>With such ill fame a town pays tribute without a fight to an army so many times stronger than its defence.</summary>
     public double SurrenderFrom { get; init; } = 25;
     public double SurrenderRatio { get; init; } = 1.5;
+    /// <summary>A wandering singer comes when there is a good tale nobody has sung yet: not before this day, so often at most, with this chance a day.</summary>
+    public int BardFromDay { get; init; } = 12;
+    public int BardEveryDays { get; init; } = 16;
+    public double BardChancePerDay { get; init; } = 0.15;
+    /// <summary>What he eats (worth of the food need); so many days after his song everybody knows the tale.</summary>
+    public double BardMeal { get; init; } = 2;
+    public int BardDays { get; init; } = 1;
+    /// <summary>Monks who are given alms speak for the settlement: the worst tale loses this share of its weight, once.</summary>
+    public int AtonePrice { get; init; } = 60;
+    public double AtoneFrom { get; init; } = -10;
+    public double AtoneShare { get; init; } = 0.5;
+    /// <summary>What neighbours call the settlement, by the deed that weighs most, from this weight on.</summary>
+    public double NicknameFrom { get; init; } = 10;
+    public Dictionary<string, string> Nicknames { get; init; } = [];
 }
 
 /// <summary>What a guest of the faction is good at: while it stays, the whole settlement gains.</summary>
@@ -532,6 +546,6 @@ public sealed record FactionDef
 public static class DealKinds
 {
     public const string Fair = "fair", Loan = "loan", Protection = "protection", Order = "order", Learn = "learn",
-        Marriage = "marriage", Truce = "truce";
-    public static readonly IReadOnlyList<string> All = [Fair, Loan, Protection, Order, Learn, Marriage, Truce];
+        Marriage = "marriage", Truce = "truce", Atone = "atone";
+    public static readonly IReadOnlyList<string> All = [Fair, Loan, Protection, Order, Learn, Marriage, Truce, Atone];
 }

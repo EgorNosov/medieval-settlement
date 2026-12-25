@@ -25,6 +25,7 @@ public static class DealRules
         EmbassyPurpose.Learn => DealKinds.Learn,
         EmbassyPurpose.Marriage => DealKinds.Marriage,
         EmbassyPurpose.Truce => DealKinds.Truce,
+        EmbassyPurpose.Atone => DealKinds.Atone,
         EmbassyPurpose.Invite => Invitation,
         _ => null,
     };
@@ -49,6 +50,7 @@ public static class DealRules
             EmbassyPurpose.Learn => s.LearnFrom,
             EmbassyPurpose.Marriage => s.MarriageFrom,
             EmbassyPurpose.Truce => s.TruceFrom,
+            EmbassyPurpose.Atone => w.Defs.Diplomacy.Fame.AtoneFrom,
             EmbassyPurpose.Invite => s.InviteFrom,
             _ => DiplomacyRules.MinAttitude,
         };
@@ -66,6 +68,7 @@ public static class DealRules
         EmbassyPurpose.Learn => !w.Settlers.Any(s => s.Herbalist),
         EmbassyPurpose.Marriage => f.Kin is null,
         EmbassyPurpose.Truce => day > f.TruceUntil,
+        EmbassyPurpose.Atone => FameRules.Sin(w) is not null,
         EmbassyPurpose.Invite => !GuestUnderway(w, f),
         _ => true,
     };
@@ -79,6 +82,7 @@ public static class DealRules
         EmbassyPurpose.Learn => Settings(w).LearnPrice,
         EmbassyPurpose.Marriage => Settings(w).MarriagePrice,
         EmbassyPurpose.Truce => Settings(w).TrucePrice,
+        EmbassyPurpose.Atone => w.Defs.Diplomacy.Fame.AtonePrice,
         EmbassyPurpose.Invite => Settings(w).InvitePrice,
         EmbassyPurpose.Order when product is not null && w.Defs.HasResource(product) => (int)Math.Ceiling(OrderPrice(w, product) * wanted - 1e-9),
         _ => 0,

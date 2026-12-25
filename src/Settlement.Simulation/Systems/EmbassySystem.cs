@@ -264,6 +264,11 @@ public sealed class EmbassySystem : ISimulationSystem
                 FactionLore.Remember(w, f, DeedKind.Truce, 0);
                 w.Log(LogEntry.Diplomacy, $"{name} обіцяє не красти й не нападати до дня {f.TruceUntil + 1}.", major: true);
                 break;
+            case EmbassyPurpose.Atone:
+                if (FameRules.Sin(w) is not { } sin || !Pay(w, e, f, w.Defs.Diplomacy.Fame.AtonePrice)) return;
+                FameRules.Atone(w, sin);
+                w.Log(LogEntry.Diplomacy, $"{name} прийняв пожертву: ченці замовлять за вас слово, і лиха чутка важитиме менше.", major: true);
+                break;
             case EmbassyPurpose.Invite:
                 if (!Pay(w, e, f, s.InvitePrice)) return;
                 DealRules.SendGuest(w, f);

@@ -339,6 +339,7 @@ public sealed partial class DiplomacyPanel : SidePanel
             if (_appeals.Count >= AppealSlots) break;
             _appeals.Add((r.Id, false));
             lines.Add($"{Names.Faction(w, r.Faction)} " + (PayWith(r.Id) is var (goods, amount) ? $"вимагає данину: {w.Defs.Resource(goods).Name} {amount} (є {w.StockTotal(goods)}), до дня {r.Until + 1}"
+                : r.Kind == RequestKind.Song ? $"— звідти кобзар: просить вечері й заспіває про вашу добру справу, до дня {r.Until + 1}"
                 : r.Kind == RequestKind.Refugees ? $"просить прийняти біженців: {r.Amount} (їжі в запасі на {w.StockValueFor(w.Defs.NeedSettings.FoodNeed) / Math.Max(1, w.SettlerCount) / w.Defs.Needs[w.Defs.NeedIndex(w.Defs.NeedSettings.FoodNeed)].DecayPerDay:0} дн.), до дня {r.Until + 1}"
                 : r.Kind == RequestKind.Goods
                 ? $"просить {w.Defs.Resource(r.Resource!).Name} {r.Amount} (є {w.StockTotal(r.Resource!)}), до дня {r.Until + 1}"

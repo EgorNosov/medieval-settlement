@@ -88,7 +88,7 @@ public sealed partial class WorldMapView : Control
         foreach (var x in World.Diplomacy.Fallen)
             foreach (var t in x.Towns)
                 if (At(t.Position).DistanceTo(atPosition) <= TownReach) return $"{t.Name} · руїни · {DiplomacyRules.Name(World, x.Id)} (упала в день {x.FallenDay + 1})";
-        if (TownAt(atPosition) is not { } hit) return At(WorldMapRules.PlayerPlace(World.Defs)).DistanceTo(atPosition) <= TownReach ? "Ваше поселення" : "";
+        if (TownAt(atPosition) is not { } hit) return At(WorldMapRules.PlayerPlace(World.Defs)).DistanceTo(atPosition) <= TownReach ? "Ваше поселення" + (FameRules.Nickname(World) is { } nick ? $" («{nick}»)" : "") : "";
         var (f, i) = hit;
         return $"{f.Towns[i].Name}{(f.Towns[i].Capital ? " (столиця)" : "")} · {DiplomacyRules.Name(World, f.Id)}\n" +
                $"Людей: {FactionWords.Number(FactionLore.Report(World, f).Towns[i])} · днів дороги: {WorldMapRules.DaysToPlayer(World, f.Towns[i])}"

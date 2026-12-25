@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Settlement.Core.Defs;
 using Settlement.Simulation.Engine;
+using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Persistence;
 
@@ -39,7 +40,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 18;
+    public const int FormatVersion = 19;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -60,6 +61,7 @@ public static class SaveFile
             Day = model.World.Day,
             Population = model.World.Settlers.Count,
             Creative = model.World.Creative.Enabled,
+            Nickname = FameRules.Nickname(sim.World),
             SavedAt = savedAt,
             Checksum = Convert.ToHexStringLower(SHA256.HashData(body)),
         };
@@ -178,6 +180,9 @@ public static class SaveFile
                 break;
             case 17:
                 // v18 (factions Ф8) adds the tales of the player's deeds: older games start with a clean name.
+                break;
+            case 18:
+                // v19 (factions Ф9) adds songs, alms and the nickname: none in older games.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

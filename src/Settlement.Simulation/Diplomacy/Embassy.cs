@@ -8,7 +8,7 @@ namespace Settlement.Simulation.Diplomacy;
 /// What an embassy is sent for. With a gift or a treaty whatever it carries is given first; coins of the
 /// others pay for what they ask. From Fair on these are deals of single factions (Ф4).
 /// </summary>
-public enum EmbassyPurpose { Gift, TradeAgreement, Alliance, Peace, Fair, Loan, Protection, Order, Learn, Marriage, Invite, Truce, Assault }
+public enum EmbassyPurpose { Gift, TradeAgreement, Alliance, Peace, Fair, Loan, Protection, Order, Learn, Marriage, Invite, Truce, Assault, Atone }
 
 /// <summary>What the player wants of a town they take.</summary>
 public enum CampaignAim { Plunder, Tribute, Spare }

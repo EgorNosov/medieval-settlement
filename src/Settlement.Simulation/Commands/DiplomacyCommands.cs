@@ -133,7 +133,7 @@ public sealed record AnswerRequestCommand(int Request, bool Accept, string? Pay 
         {
             if (r.Kind == RequestKind.Tribute) DealRules.RefuseTribute(w, f);
             else if (r.Kind == RequestKind.Refugees) FactionLore.Remember(w, f, DeedKind.RefugeesRefused, d.Deals.RefugeesRefusedAttitude);
-            else FactionLore.Remember(w, f, DeedKind.RequestRefused, d.RequestRefusedAttitude);
+            else if (r.Kind != RequestKind.Song) FactionLore.Remember(w, f, DeedKind.RequestRefused, d.RequestRefusedAttitude);
             w.Log(LogEntry.Diplomacy, $"Ви відмовили: {name}.");
         }
         else if (r.Kind == RequestKind.Tribute)
@@ -160,6 +160,14 @@ public sealed record AnswerRequestCommand(int Request, bool Accept, string? Pay 
             FactionLore.Remember(w, f, DeedKind.RefugeesTaken, d.Deals.RefugeesTakenAttitude);
             FameRules.Tell(w, TaleKind.RefugeesTaken, f);
             w.Log(LogEntry.Diplomacy, $"Біженців прийнято, людей: {r.Amount}. {name} дякує вам.", DiplomacyRules.RoadPlace(w, f.Id), major: true);
+        }
+        else if (r.Kind == RequestKind.Song)
+        {
+            if (FameRules.Song(w) is not { } tale) { c.Reject(this, PlacementError.NotAvailable); return; }
+            if (EmbassyRules.Food(w, d.Fame.BardMeal) is not { } supper) { c.Reject(this, PlacementError.NotEnoughResources); return; }
+            foreach (var (food, n) in supper) w.TakeFromStorages(food, n, w.Map.StartPosition);
+            tale.Sung = w.Day;
+            w.Log(LogEntry.Diplomacy, "Кобзаря нагодовано. Завтра пісню про вашу добру справу знатимуть усюди.", major: true);
         }
         else if (r.Kind == RequestKind.Goods)
         {

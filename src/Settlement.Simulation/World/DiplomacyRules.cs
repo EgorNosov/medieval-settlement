@@ -167,6 +167,7 @@ public static class DiplomacyRules
     public static string RequestText(GameWorld w, DiplomaticRequest r) => r.Kind == RequestKind.Support
         ? $"{Name(w, r.Faction)} просить підтримати її у війні проти: {Name(w, r.Against ?? "")}."
         : r.Kind == RequestKind.Tribute ? $"{Name(w, r.Faction)} вимагає данину: {w.Defs.Resource(r.Resource!).Name} {r.Amount} (до дня {r.Until + 1}). Відмова їх розгніває."
+        : r.Kind == RequestKind.Song ? $"Кобзар просить вечері й заспіває про вас ({Name(w, r.Faction)}, до дня {r.Until + 1})."
         : r.Kind == RequestKind.Refugees ? $"{Name(w, r.Faction)} просить прийняти біженців, людей: {r.Amount} (до дня {r.Until + 1})."
         : $"{Name(w, r.Faction)} просить {r.Amount} од. «{w.Defs.Resource(r.Resource!).Name}» (до дня {r.Until + 1}).";
 

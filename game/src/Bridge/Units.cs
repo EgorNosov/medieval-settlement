@@ -160,6 +160,7 @@ public static class Units
         return p.Kind switch
         {
             Settlement.Simulation.Diplomacy.PartyKind.Guest => $"{w.Defs.Factions.FirstOrDefault(f => f.Id == p.Faction)?.Specialist?.Name ?? "Гість"} · {who}",
+            Settlement.Simulation.Diplomacy.PartyKind.Envoy when p.Request?.Kind == Settlement.Simulation.Diplomacy.RequestKind.Song => $"Кобзар · {who}",
             Settlement.Simulation.Diplomacy.PartyKind.Envoy => $"Посланець · {who}",
             Settlement.Simulation.Diplomacy.PartyKind.Reinforcement => $"Підмога · {who}",
             _ => $"Військо · {who}",
@@ -176,7 +177,7 @@ public static class Units
         return p.Kind switch
         {
             Settlement.Simulation.Diplomacy.PartyKind.Guest => "іде до вас на поміч",
-            Settlement.Simulation.Diplomacy.PartyKind.Envoy => p.Request is not null ? "несе прохання до поселення"
+            Settlement.Simulation.Diplomacy.PartyKind.Envoy => p.Request?.Kind == Settlement.Simulation.Diplomacy.RequestKind.Song ? "іде до вас співати" : p.Request is not null ? "несе прохання до поселення"
                 : p.Offer is not null ? "несе пропозицію до поселення" : "іде до поселення",
             Settlement.Simulation.Diplomacy.PartyKind.Reinforcement => "іде на допомогу поселенню",
             _ => $"іде війною на {w.Defs.Factions.FirstOrDefault(f => f.Id == p.Target)?.Settlement ?? p.Target}",

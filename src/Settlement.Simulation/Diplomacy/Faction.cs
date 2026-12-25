@@ -134,6 +134,8 @@ public enum RequestKind
     Tribute,
     /// <summary>The faction asks the player to take people in who have lost their homes (Ф5).</summary>
     Refugees,
+    /// <summary>A wandering singer asks for supper and sings of a good deed (Ф9).</summary>
+    Song,
 }
 
 public enum OfferKind { TradeAgreement, Alliance, Peace }
@@ -194,6 +196,9 @@ public sealed class DiplomacyState
     public double FeastUntil { get; set; }
     /// <summary>What people tell of the settlement, the oldest first (Ф8).</summary>
     public List<Tale> Tales { get; set; } = [];
+    /// <summary>What the neighbours call the settlement: key of fame.nicknames, null = nothing yet.</summary>
+    public string? Nickname { get; set; }
+    public long LastBardDay { get; set; }
 
     /// <summary>A faction, living or fallen.</summary>
     public Faction? Find(string id) => Get(id) ?? Fallen.FirstOrDefault(f => f.Id == id);

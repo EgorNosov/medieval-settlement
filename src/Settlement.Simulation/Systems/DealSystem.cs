@@ -47,6 +47,7 @@ public sealed class DealSystem : ISimulationSystem
             if (def.Horde) changed |= Horde(w, f);
             if (def.Brigands) changed |= Thieves(w, f, more.NextDouble());
         }
+        changed |= Bard(w);
         TreatSick(c);
         changed |= CountForest(w);
         if (changed) c.Events.Publish(new DiplomacyChanged());
@@ -121,6 +122,22 @@ public sealed class DealSystem : ISimulationSystem
             || w.Diplomacy.Requests.Any(r => r.Faction == f.Id) || DiplomacyRules.EnvoyUnderway(w, f.Id) || !DiplomacyRules.DaresToAttack(w, f, null)) return false;
         f.LastTributeDay = w.Day;
         DiplomacySystem.SendEnvoy(w, f).Request = new DiplomaticRequest { Faction = f.Id, Kind = RequestKind.Tribute, Resource = w.Defs.Trade.Currency, Amount = DealRules.Tribute(w) };
+        return true;
+    }
+
+    /// <summary>A singer sets out from a town at peace when there is a good deed to sing of.</summary>
+    private static bool Bard(GameWorld w)
+    {
+        var s = w.Defs.Diplomacy.Fame;
+        var state = w.Diplomacy;
+        if (w.Day < s.BardFromDay || state.LastBardDay > 0 && w.Day - state.LastBardDay < s.BardEveryDays || !w.Buildings.Any() || FameRules.Song(w) is null) return false;
+        var rng = new DeterministicRng(w.Seed ^ (0xC2B2AE3D27D4EB4FUL * (ulong)(w.Day + 1)) ^ 0xBA4DUL);
+        if (rng.NextDouble() >= s.BardChancePerDay) return false;
+        var homes = state.Factions.Where(f => f.Stance == Stance.Peace && !DiplomacyRules.Def(w, f).Brigands && !DiplomacyRules.EnvoyUnderway(w, f.Id) && state.Requests.All(r => r.Faction != f.Id)).ToList();
+        if (homes.Count == 0) return false;
+        state.LastBardDay = w.Day;
+        var home = homes[rng.NextInt(0, homes.Count)];
+        DiplomacySystem.SendEnvoy(w, home).Request = new DiplomaticRequest { Faction = home.Id, Kind = RequestKind.Song };
         return true;
     }
 

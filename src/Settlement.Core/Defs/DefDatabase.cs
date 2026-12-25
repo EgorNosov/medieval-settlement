@@ -798,6 +798,7 @@ public sealed partial class DefDatabase
         var fame = d.Fame;
         if (fame.Days < 1 || fame.TreatyShare < 0 || fame.PriceShare < 0 || fame.FearShare < 0 || fame.ArrivalFrom <= 0 || fame.ArrivalBonus < 0 || fame.SurrenderFrom <= 0 || fame.SurrenderRatio < 1 || fame.BrigandShare < 0
             || new[] { fame.TreatyBroken, fame.LoanOverdue, fame.Plundered, fame.CapitalRazed }.Any(x => x is > 0 or < -100)
+            || fame.BardEveryDays < 1 || fame.BardChancePerDay is < 0 or > 1 || fame.BardMeal <= 0 || fame.BardDays < 0 || fame.AtonePrice < 1 || fame.AtoneShare is < 0 or > 1 || fame.NicknameFrom <= 0
             || new[] { fame.LoanRepaid, fame.RefugeesTaken, fame.TownSpared, fame.CapitalSpared, fame.SparedAttitude }.Any(x => x is < 0 or > 100)) errors.Add("diplomacy: fame settings out of range");
         CheckUniqueIds(d.Factions.Select(f => f.Id), "faction", errors);
         var factionIds = d.Factions.Select(f => f.Id).ToHashSet();

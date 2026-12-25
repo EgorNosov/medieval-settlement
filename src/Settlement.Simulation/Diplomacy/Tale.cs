@@ -21,4 +21,8 @@ public sealed class Tale
     public Vec2 Place { get; set; }
     /// <summary>What it adds to the player's fame while it is fresh.</summary>
     public double Value { get; set; }
+    /// <summary>The day a singer made a song of it (null = nobody did): it goes faster and is as fresh as new.</summary>
+    public long? Sung { get; set; }
+    /// <summary>Monks spoke for the settlement: it weighs less, and no more can be done about it.</summary>
+    public bool Atoned { get; set; }
 }
