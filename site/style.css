@@ -1,0 +1,99 @@
+/* The look of the game: its own parchment, wood and colours (data/visuals/interface.json). */
+@font-face { font-family: "Ruslan Display"; src: url(fonts/ruslan-display-cyrillic-400-normal.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; font-display: swap; }
+@font-face { font-family: "Ruslan Display"; src: url(fonts/ruslan-display-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2014, U+2018-201E; font-display: swap; }
+@font-face { font-family: Alegreya; font-weight: 400; src: url(fonts/alegreya-cyrillic-400-normal.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; font-display: swap; }
+@font-face { font-family: Alegreya; font-weight: 400; src: url(fonts/alegreya-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2014, U+2018-201E; font-display: swap; }
+@font-face { font-family: Alegreya; font-weight: 700; src: url(fonts/alegreya-cyrillic-700-normal.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; font-display: swap; }
+@font-face { font-family: Alegreya; font-weight: 700; src: url(fonts/alegreya-latin-700-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2014, U+2018-201E; font-display: swap; }
+
+:root {
+  --ink: #35251a; --faint: #6a5536; --paper: #e3d2a8; --wood: #6f4d30; --wood-text: #f4e8cb; --accent: #e0a93a;
+  --night: #20150d; --gap: clamp(1rem, 3vw, 2.5rem);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--night); color: var(--wood-text); font: 1.2rem/1.5 Alegreya, Georgia, serif; font-variant-numeric: lining-nums; }
+h1, h2 { font-family: "Ruslan Display", Alegreya, serif; font-weight: 400; line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-size: clamp(1.8rem, 4vw, 2.9rem); }
+h3 { margin: 0 0 .4rem; font-size: 1.3rem; }
+p { margin: .8rem 0 0; max-width: 62ch; text-wrap: pretty; }
+a { color: var(--accent); text-underline-offset: .2em; }
+img { display: block; max-width: 100%; height: auto; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.small { font-size: 1rem; }
+.skip { position: absolute; left: -99rem; }
+.skip:focus { left: 1rem; top: 1rem; z-index: 9; background: var(--night); padding: .5rem 1rem; }
+
+/* The buttons and sheets are those of the game, stretched the same way. */
+.button, .tabs button {
+  display: inline-block; font: 700 1.1rem/1.2 Alegreya, serif; color: var(--wood-text); text-decoration: none; cursor: pointer;
+  border: 5px solid transparent; border-image: url(img/button_normal.png) 5 fill / 5px round stretch; background: none; padding: .55rem 1rem;
+}
+.button:hover, .tabs button:hover { border-image-source: url(img/button_hover.png); }
+.button:active, .tabs button[aria-pressed=true] { border-image-source: url(img/button_pressed.png); color: var(--accent); }
+.big { font-size: 1.35rem; padding: .7rem 1.4rem; }
+.card, .sheet { color: var(--ink); border: 10px solid transparent; border-image: url(img/panel.png) 10 fill / 10px round; }
+
+.hero { position: relative; min-height: min(100svh, 62rem); display: grid; grid-template-rows: auto 1fr auto; gap: 1rem; padding: 1rem var(--gap); overflow: hidden; isolation: isolate; }
+.scene, .scene img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene { z-index: -1; }
+.scene img { object-fit: cover; object-position: 62% 50%; opacity: 0; transition: opacity .9s; }
+.scene img.on { opacity: 1; }
+.top { display: flex; flex-wrap: wrap; gap: .3rem 1.6rem; justify-self: end; background: rgb(32 21 13 / .78); padding: .5rem 1.1rem; }
+.top a { color: var(--wood-text); text-decoration: none; }
+.top a:hover { color: var(--accent); }
+.card { align-self: center; justify-self: start; width: min(27rem, 100%); padding: 1.2rem 1.5rem 1.4rem; }
+.card h1 { font-size: clamp(2rem, 8.6vw, 3rem); }
+.card .button { margin-top: 1.2rem; }
+.year { justify-self: center; text-align: center; background: rgb(32 21 13 / .78); padding: .8rem 1.2rem; }
+.tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
+.says { margin-top: .6rem; min-height: 1.5em; }
+
+main > section { max-width: 76rem; margin: 0 auto; padding: clamp(2.5rem, 7vw, 5.5rem) var(--gap) 0; }
+.row { display: grid; grid-template-columns: 7fr 5fr; gap: var(--gap); align-items: center; }
+.row.flip > div { order: -1; }
+.row.flip { grid-template-columns: 5fr 7fr; }
+.shot { display: block; border: 7px solid var(--wood); outline: 1px solid #1a0f08; cursor: zoom-in; }
+.wide { margin-top: 1.6rem; }
+
+.folk { list-style: none; margin: 1.8rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.2rem var(--gap); }
+.folk strong { display: block; }
+.folk strong::before { content: ""; display: inline-block; width: .8em; height: .95em; margin-right: .5em; vertical-align: -.1em; background: var(--flag); clip-path: polygon(0 0, 100% 0, 100% 65%, 50% 100%, 0 65%); }
+.build { list-style: none; margin: 1.8rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(7.2rem, 1fr)); gap: 1.2rem .6rem; text-align: center; font-size: 1.05rem; line-height: 1.2; }
+.build img { width: 96px; margin: 0 auto .3rem; }
+
+.sheet { padding: clamp(1rem, 3vw, 2.4rem); }
+.sheet a:not(.button) { color: #7a3d12; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.6rem; max-width: none; margin-top: 1.4rem; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-top: 2rem; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem; margin: .8rem 0 0; }
+dt { color: var(--faint); }
+dd { margin: 0; }
+ol { margin: .6rem 0 0; padding-left: 1.4rem; }
+footer { text-align: center; padding: 3rem var(--gap); font-size: 1.05rem; }
+footer p { margin-inline: auto; }
+
+.viewer { border: 0; padding: 0; background: none; max-width: 96vw; max-height: 96vh; }
+.viewer::backdrop { background: rgb(15 9 5 / .92); }
+.viewer img { max-width: 96vw; max-height: 86vh; }
+.viewer .button { display: block; margin: .6rem auto 0; }
+
+@media (max-width: 52rem) {
+  body { font-size: 1.12rem; }
+  .hero { grid-template-rows: auto 52svh auto; min-height: 0; padding-bottom: 1.4rem; }
+  .scene { bottom: auto; height: 66svh; }
+  .scene::after { content: ""; position: absolute; inset: 70% 0 0; background: linear-gradient(transparent, var(--night)); }
+  .top { justify-self: stretch; justify-content: center; margin: -1rem calc(-1 * var(--gap)) 0; }
+  .card { grid-row: 3; width: 100%; }
+  .year { grid-row: 2; align-self: end; justify-self: stretch; margin: 0 calc(-1 * var(--gap)); padding: .5rem; }
+  .big { font-size: 1.2rem; padding: .7rem .6rem; }
+  .tabs { gap: .2rem; }
+  .tabs button { font-size: 1rem; padding: .45rem .4rem; }
+  .says { min-height: 3em; margin: .3rem auto 0; font-size: 1rem; }
+  .row, .row.flip, .two { grid-template-columns: 1fr; }
+  .row.flip > div { order: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .scene img { transition: none; }
+}

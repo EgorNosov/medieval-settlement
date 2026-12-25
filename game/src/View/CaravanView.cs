@@ -7,7 +7,7 @@ namespace Settlement.Game.View;
 public partial class CaravanView : Node2D
 {
     private Marks? _marks;
-    /// <summary>Whose merchants these are, shown under the word "Каравана".</summary>
+    /// <summary>Whose merchants these are, shown under the word "Караван".</summary>
     public string Merchant { get; set; } = "";
 
     public override void _Draw()
@@ -33,7 +33,7 @@ public partial class CaravanView : Node2D
     {
         var s = Units.PixelsPerMetre;
         var font = ThemeDB.FallbackFont;
-        var label = Merchant.Length > 0 ? "Каравана · " + Merchant : "Каравана";
+        var label = Merchant.Length > 0 ? "Караван · " + Merchant : "Караван";
         var width = font.GetStringSize(label, HorizontalAlignment.Left, -1, 12).X;
         m.DrawString(font, new Vector2(-width / 2, -1.4f * s), label, HorizontalAlignment.Left, -1, 12, Colors.White);
     }

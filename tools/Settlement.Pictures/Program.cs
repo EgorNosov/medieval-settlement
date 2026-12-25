@@ -6,10 +6,11 @@ using Settlement.Presentation.Interface;
 // Pictures of the game for what stands around it: the installer now, the site later. Drawn by the
 // same code and data as in the game (IconArt, data/visuals), so they never differ from it.
 //   dotnet run --project tools/Settlement.Pictures -- icons <folder> [size]     every building and resource, PNG
+//   dotnet run --project tools/Settlement.Pictures -- site <folder>             icons, parchment and wood into its img/, lists into its index.html
 //   dotnet run --project tools/Settlement.Pictures -- installer <folder>        game.ico, game.png, side.bmp, header.bmp
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("usage: icons <folder> [size] | installer <folder>");
+    Console.Error.WriteLine("usage: icons <folder> [size] | site <folder> | installer <folder>");
     return 2;
 }
 var root = AppContext.BaseDirectory;
@@ -26,6 +27,16 @@ switch (args[0])
         var size = args.Length > 2 ? int.Parse(args[2]) : 256;
         foreach (var b in defs.Buildings) Save($"building_{b.Id}.png", Files.Png(IconArt.Building(b, visuals, size)));
         foreach (var r in defs.Resources) Save($"resource_{r.Id}.png", Files.Png(IconArt.Resource(r, visuals, size)));
+        break;
+    case "site":
+        Directory.CreateDirectory(Path.Combine(folder, "img"));
+        var page = Path.Combine(folder, "index.html");
+        File.WriteAllText(page, SitePage.Fill(File.ReadAllText(page), defs));
+        // At twice the size they are shown at, for sharp screens.
+        foreach (var b in defs.Buildings) Save($"img/{b.Id}.png", Files.Png(IconArt.Building(b, visuals, 192)));
+        Save("img/panel.png", Files.Png(PanelArt.Panel(visuals.Interface.Colours).Image));
+        foreach (var look in new[] { ButtonLook.Normal, ButtonLook.Hover, ButtonLook.Pressed })
+            Save($"img/button_{look.ToString().ToLowerInvariant()}.png", Files.Png(PanelArt.Button(visuals.Interface.Colours, look).Image));
         break;
     case "installer":
         var art = new InstallerArt(defs, visuals);

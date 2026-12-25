@@ -18,6 +18,7 @@ game/                       Godot-проєкт (тільки презентац�
 data/defs/                  JSON-дефініції ресурсів, будівель, рецептів, технологій, рас
 data/visuals/               JSON вигляду (висоти, дахи, кольори) — симуляція їх не читає
 docs/                       ТЗ, архітектура, план, статус
+site/                       сайт гри (звичайні HTML/CSS/JS; списки й іконки з даних гри)
 ```
 
 ## Середовище
@@ -38,6 +39,7 @@ dotnet build MedievalSettlement.sln          # збирає й game/
 dotnet test  MedievalSettlement.sln          # unit-тести Core і Simulation
 dotnet run -c Release --project tools/Settlement.Balance -- --seeds=1-40 --styles=careful,slow   # баланс їжі (стиль raider воює, --battles показує штурми; ще --days --start --soil --peaceful --csv --defs)
 GODOT=<шлях> tools/release/build.sh [windows|linux]   # зібрана гра й установник у dist/ (потрібні шаблони експорту й NSIS)
+dotnet run --project tools/Settlement.Pictures -- site site   # оновити списки й іконки сайту з data/defs
 godot --path game                            # запустити гру
 godot --path game -- --seed=777              # гра з фіксованою картою
 godot --path game -- --autotest --seed=777 --shots=<папка>   # наскрізний UI-тест, код виходу 0 = успіх

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medieval Settlement — гра про середньовічне поселення</title>
+<meta name="description" content="Вісім людей, склад, криниця й зима попереду. Безкоштовна стратегія для Windows українською.">
+<meta property="og:title" content="Medieval Settlement">
+<meta property="og:description" content="Вісім людей, склад, криниця й зима попереду. Безкоштовна стратегія для Windows українською.">
+<meta property="og:image" content="img/autumn.webp">
+<meta name="theme-color" content="#2b1c12">
+<link rel="icon" href="img/icon.png">
+<link rel="preload" href="fonts/ruslan-display-cyrillic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#game">До змісту</a>
+
+<header class="hero" data-season="autumn">
+  <div class="scene" aria-hidden="true">
+    <img src="img/autumn.webp" alt="" width="1920" height="1080" fetchpriority="high" data-view="autumn" class="on">
+  </div>
+  <nav class="top" aria-label="Розділи">
+    <a href="#game">Гра</a>
+    <a href="#neighbours">Сусіди</a>
+    <a href="#buildings">Будівлі</a>
+    <a href="#download">Завантажити</a>
+  </nav>
+  <div class="card">
+    <h1>Medieval Settlement</h1>
+    <p>Вісім людей, склад, криниця й кілька днів їжі. Збудуйте село, яке переживе зиму, вовків і сусідів.</p>
+    <a class="button big" href="#download">Завантажити для Windows</a>
+    <p class="small">Безкоштовно, українською, версія <span data-version>0.1.0</span></p>
+  </div>
+  <div class="year">
+    <div class="tabs" role="group" aria-label="Пора року на малюнку">
+      <button type="button" data-view="spring" aria-pressed="false">Весна</button>
+      <button type="button" data-view="summer" aria-pressed="false">Літо</button>
+      <button type="button" data-view="autumn" aria-pressed="true">Осінь</button>
+      <button type="button" data-view="winter" aria-pressed="false">Зима</button>
+      <button type="button" data-view="evening" aria-pressed="false">Вечір</button>
+    </div>
+    <p class="says" aria-live="polite">Хліб треба зібрати, поки не вдарив мороз. Незібране згниє в полі.</p>
+  </div>
+</header>
+
+<main id="game">
+  <section class="story">
+    <h2>Зима не питає, чи ви готові</h2>
+    <p>Порахували їжу до врожаю, наготували дров, поставили вежу, і село спокійно живе далі. Забули про щось одне, і навесні людей буде менше. Є три рівні складності, а карта щоразу інша.</p>
+  </section>
+
+  <section class="row">
+    <a class="shot" href="img/room.webp"><img src="img/room.webp" alt="Таверна без даху: видно столи, лави й людей біля них" loading="lazy" width="1000" height="562"></a>
+    <div>
+      <h2>Люди живуть самі</h2>
+      <p>Ви лише позначаєте, де чому стояти. Колоди носять, хати зводять, хліб печуть і сусіда з рани виходжують самі мешканці. У кожного є ім'я, дім, робота й настрій.</p>
+      <p>Виберіть будівлю, і вона відкриється: видно, хто працює, хто гріється біля вогню й скільки лишилося на полицях.</p>
+    </div>
+  </section>
+
+  <section class="row flip">
+    <a class="shot" href="img/storm.webp"><img src="img/storm.webp" alt="Завірюха над селом: сніг летить боком, дахів майже не видно" loading="lazy" width="1200" height="675"></a>
+    <div>
+      <h2>Земля й небо мають свою думку</h2>
+      <p>Поле без перепочинку виснажується. Ягоди псуються, якщо немає льоху. Буря ламає старі дахи, блискавка палить стріхи, у тумані вежа бачить недалеко, а сніг замітає дороги.</p>
+      <p>Про все це гра попереджає завчасно. Слухати чи ні, вирішуєте ви.</p>
+    </div>
+  </section>
+
+  <section class="row">
+    <a class="shot" href="img/battle.webp"><img src="img/battle.webp" alt="Загін із казарми б'ється з бандитами на узліссі" loading="lazy" width="1200" height="675"></a>
+    <div>
+      <h2>По ваші запаси прийдуть</h2>
+      <p>Восени й узимку з лісу виходять вовки, у тепло бандити йдуть грабувати склади, а колись із гір спуститься троль. Дзвін скликає людей у хати, вежа й частокіл виграють час, загін із казарми робить решту.</p>
+      <p>Поранених несуть до травниці, загиблих ховають. Село їх пам'ятає.</p>
+    </div>
+  </section>
+
+  <section id="neighbours" class="map">
+    <h2>Семеро сусідів, і кожен чогось хоче</h2>
+    <p>Шліть послів і дарунки, торгуйте, позичайте, просіть про допомогу. Можна вступити в союз і разом піти на чуже місто. Слабший сусід не нападе на сильного, а от про кривду пам'ятатиме.</p>
+    <a class="shot wide" href="img/map.webp"><img src="img/map.webp" alt="Мапа світу з містами семи фракцій навколо вашого поселення" loading="lazy" width="1920" height="1080"></a>
+    <!-- factions:begin -->
+    <ul class="folk">
+      <li style="--flag: #d9b44a"><strong>Вільне місто Ліпова</strong>Купецьке місто. Любить торгівлю, не любить війн.</li>
+      <li style="--flag: #8a2f2f"><strong>Баронство Чорногор</strong>Гордий барон з дружиною. Шанує силу, швидко ображається.</li>
+      <li style="--flag: #4f8a3a"><strong>Лісові общини</strong>Лісовики з пущі: мисливці й травники. Мирні, але пам'ятають кривди.</li>
+      <li style="--flag: #7a7f8c"><strong>Клан Залізної Брами</strong>Гноми-рудокопи з гір. Чесні в торгівлі, вперті в суперечках.</li>
+      <li style="--flag: #e6e0cc"><strong>Монастир Святого Джерела</strong>Ченці-лікарі. Не воюють; у хворобу шлють лікаря навіть незнайомим і просять прихистити біженців.</li>
+      <li style="--flag: #c77a2e"><strong>Степова орда</strong>Степовики. Щоосені вимагають відкуп зерном: хто платить — рік у безпеці, хто ні — чекай загону.</li>
+      <li style="--flag: #4a4152"><strong>Братство Чорного Каптура</strong>Розбійники. Крадуть зі складів і грабують, поки їх не розбито або з ними не домовилися.</li>
+    </ul>
+    <!-- factions:end -->
+  </section>
+
+  <section id="buildings">
+    <h2>Що можна збудувати</h2>
+    <p>Будівлі ростуть у рівнях, старіють, горять і стоять руїнами, якщо їх не лагодити. Поставлені поруч, деякі допомагають одна одній: млин біля пекарні, наприклад.</p>
+    <!-- buildings:begin -->
+    <ul class="build">
+      <li><img src="img/house.png" alt="" width="96" height="96" loading="lazy">Хата</li>
+      <li><img src="img/storehouse.png" alt="" width="96" height="96" loading="lazy">Склад</li>
+      <li><img src="img/cellar.png" alt="" width="96" height="96" loading="lazy">Льох</li>
+      <li><img src="img/woodcutter.png" alt="" width="96" height="96" loading="lazy">Хатина лісоруба</li>
+      <li><img src="img/quarry.png" alt="" width="96" height="96" loading="lazy">Каменоломня</li>
+      <li><img src="img/mine.png" alt="" width="96" height="96" loading="lazy">Рудня</li>
+      <li><img src="img/woodshed.png" alt="" width="96" height="96" loading="lazy">Дровітня</li>
+      <li><img src="img/mill.png" alt="" width="96" height="96" loading="lazy">Млин</li>
+      <li><img src="img/bakery.png" alt="" width="96" height="96" loading="lazy">Пекарня</li>
+      <li><img src="img/tailor.png" alt="" width="96" height="96" loading="lazy">Кравецька</li>
+      <li><img src="img/smelter.png" alt="" width="96" height="96" loading="lazy">Плавильня</li>
+      <li><img src="img/smithy.png" alt="" width="96" height="96" loading="lazy">Кузня</li>
+      <li><img src="img/farm.png" alt="" width="96" height="96" loading="lazy">Ферма</li>
+      <li><img src="img/field.png" alt="" width="96" height="96" loading="lazy">Поле</li>
+      <li><img src="img/drying_shed.png" alt="" width="96" height="96" loading="lazy">Сушарня</li>
+      <li><img src="img/gatherer.png" alt="" width="96" height="96" loading="lazy">Хатина збирача</li>
+      <li><img src="img/school.png" alt="" width="96" height="96" loading="lazy">Школа</li>
+      <li><img src="img/trading_post.png" alt="" width="96" height="96" loading="lazy">Торговий пункт</li>
+      <li><img src="img/well.png" alt="" width="96" height="96" loading="lazy">Колодязь</li>
+      <li><img src="img/tavern.png" alt="" width="96" height="96" loading="lazy">Таверна</li>
+      <li><img src="img/watchtower.png" alt="" width="96" height="96" loading="lazy">Сторожова вежа</li>
+      <li><img src="img/belfry.png" alt="" width="96" height="96" loading="lazy">Дзвіниця</li>
+      <li><img src="img/palisade.png" alt="" width="96" height="96" loading="lazy">Частокіл</li>
+      <li><img src="img/stone_wall.png" alt="" width="96" height="96" loading="lazy">Кам'яна стіна</li>
+      <li><img src="img/gate.png" alt="" width="96" height="96" loading="lazy">Ворота</li>
+      <li><img src="img/barracks.png" alt="" width="96" height="96" loading="lazy">Казарма</li>
+      <li><img src="img/weaponsmith.png" alt="" width="96" height="96" loading="lazy">Зброярня</li>
+      <li><img src="img/bowyer.png" alt="" width="96" height="96" loading="lazy">Лучна майстерня</li>
+      <li><img src="img/armorer.png" alt="" width="96" height="96" loading="lazy">Обладунковий цех</li>
+      <li><img src="img/spearmaker.png" alt="" width="96" height="96" loading="lazy">Майстерня списів</li>
+      <li><img src="img/stable.png" alt="" width="96" height="96" loading="lazy">Стайня</li>
+      <li><img src="img/healer.png" alt="" width="96" height="96" loading="lazy">Хата травниці</li>
+      <li><img src="img/cemetery.png" alt="" width="96" height="96" loading="lazy">Цвинтар</li>
+    </ul>
+    <!-- buildings:end -->
+  </section>
+
+  <section id="download">
+    <div class="sheet">
+      <h2>Завантажити</h2>
+      <p>Гра безкоштовна й працює без інтернету. Вона ще росте: будуть нові механіки, трапляються й помилки.</p>
+      <p class="links">
+        <a class="button big" data-file="setup.exe" href="https://github.com/EgorNosov/medieval-settlement/releases/download/v0.1.0/MedievalSettlement-0.1.0-setup.exe">Установник, 56 МБ</a>
+        <a data-file="windows.zip" href="https://github.com/EgorNosov/medieval-settlement/releases/download/v0.1.0/MedievalSettlement-0.1.0-windows.zip">Архів без установника, 77 МБ</a>
+      </p>
+      <div class="two">
+        <div>
+          <h3>Що потрібно</h3>
+          <dl>
+            <dt>Система</dt><dd>Windows 10 або 11, 64 біти</dd>
+            <dt>Пам'ять</dt><dd>4 ГБ (гра займає близько 1 ГБ)</dd>
+            <dt>Відеокарта</dt><dd>з Vulkan або OpenGL 3.3</dd>
+            <dt>Диск</dt><dd>200 МБ</dd>
+          </dl>
+          <p class="small">Вимоги попередні: на слабких комп'ютерах гру ще мало перевіряли.</p>
+        </div>
+        <div>
+          <h3>Якщо Windows не пускає</h3>
+          <p>Побачите «Система Windows захистила ваш комп'ютер». Так буває з програмами без платного цифрового підпису, а в нас його поки немає.</p>
+          <ol>
+            <li>Натисніть «Докладніше».</li>
+            <li>Натисніть «Виконати в будь-якому разі».</li>
+          </ol>
+          <p>Права адміністратора не потрібні. Збереження лишаються, коли ви оновлюєте або видаляєте гру.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Усі малюнки на цій сторінці зроблено самою грою.</p>
+  <p><a href="https://github.com/EgorNosov/medieval-settlement">Код гри на GitHub</a> · <a href="https://github.com/EgorNosov/medieval-settlement/blob/main/data/sounds/SOURCES.md">Звідки звуки</a> · Рушій <a href="https://godotengine.org">Godot</a></p>
+</footer>
+
+<dialog class="viewer" aria-label="Збільшений малюнок"><img alt=""><button type="button" class="button">Закрити</button></dialog>
+</body>
+</html>

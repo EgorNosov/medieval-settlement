@@ -34,6 +34,9 @@ public partial class Film : Node
     private string _scene = "";
     private ulong _seed = 777;
     private Vec2 _heart;
+    private string? _stills;
+    private int _still;
+    private double _nextStill;
 
     private GameWorld World => _main.Sim.World;
 
@@ -70,12 +73,15 @@ public partial class Film : Node
     {
         try
         {
+            // Pictures of the scenes without titles, one every two seconds, in place of a film (for the site).
+            _stills = args.FirstOrDefault(a => a.StartsWith("--stills="))?["--stills=".Length..];
+            if (_stills is not null) System.IO.Directory.CreateDirectory(_stills);
             if (args.FirstOrDefault(a => a.StartsWith("--seed=")) is { } s) _seed = ulong.Parse(s["--seed=".Length..]);
             var scenes = new Dictionary<string, Func<Task>>
             {
                 ["title"] = Title, ["build"] = Build, ["work"] = Work, ["rooms"] = Rooms, ["day"] = Day, ["seasons"] = Seasons,
                 ["weather"] = Weather, ["fire"] = Fire, ["war"] = War, ["neighbours"] = Neighbours, ["panels"] = Panels,
-                ["year"] = Year, ["show"] = Show,
+                ["year"] = Year, ["show"] = Show, ["site"] = Site, ["menu"] = Menu,
             };
             _main.Camera.MaxZoom = 7; // nearer than in the game: people are small on a film
             await Frames(5);
@@ -206,10 +212,7 @@ public partial class Film : Node
         await Live(3000);
         var cal = World.Defs.Calendar;
         var perDay = (long)(cal.SecondsPerDay * sim.Clock.TicksPerSecond);
-        var from = ((15.0 / 24 - cal.DayStart) % 1 + 1) % 1;
-        sim.Clock.RestoreTick((World.Day + 1) * perDay + (long)(from * perDay));
-        for (var i = 0; i < 20; i++) sim.StepOnce();
-        sim.Enqueue(new SetTimeOfDayCommand(null));
+        await Hour(15);
         sim.Clock.SetSpeed(cal.SecondsPerDay * 0.75 / 12);
         Look(_heart, 1.6f);
         Begin("day");
@@ -359,7 +362,7 @@ public partial class Film : Node
             if (fled) over += GetProcessDeltaTime();
             if (!fled) last = Foes();
             Say("Напад", !fled ? "Бандити йдуть грабувати склади. Загін із казарми виходить назустріч" : World.EnemyCount > 0 ? "Відбилися: решта бандитів тікає" : "Напад відбито");
-            Lead(last, 3.8f, 2);
+            Lead(last, _stills is null ? 3.8f : 6.5f, 2);
         }, () => over > 4);
         await Finish();
         Marks.Show(GetViewport(), false);
@@ -633,6 +636,7 @@ public partial class Film : Node
         _scene = scene;
         _first = _frame + 1;
         _left = 0;
+        _nextStill = 1.5;
     }
 
     private double _left;
@@ -646,6 +650,11 @@ public partial class Film : Node
             _left += GetProcessDeltaTime();
             _black.Color = new Color(0, 0, 0, (float)Math.Clamp(1 - _left / Fade, 0, 1));
             await Frames(1);
+            if (_stills is null || _left < _nextStill) continue;
+            _nextStill += 2;
+            var plate = _plate.Visible;
+            await Still($"{_scene}_{_still++:00}");
+            (_plate.Visible, _big.Visible) = (plate, true);
         }
     }
 
