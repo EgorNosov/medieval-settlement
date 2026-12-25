@@ -1,0 +1,53 @@
+{
+  "parts": [
+    {
+      "beat": 0.45266,
+      "cuts": [
+        { "shot": "t_camp", "from": 1, "beats": 15, "in": 1.2, "late": 1.2, "words": "Восьмеро людей. Один склад. Перша весна.", "volume": 4 },
+        { "shot": "t_build", "from": 0.1, "beats": 12, "words": "Усе, що тут буде, вони збудують самі.", "volume": 4 },
+        { "shot": "t_sow", "from": 0.8, "beats": 6, "volume": 4 },
+        { "shot": "t_carry", "take": 1, "from": 0.6, "beats": 6, "volume": 4 },
+        { "shot": "t_smithy", "from": 1.8, "beats": 6, "words": "У кожного є ім'я, дім і ремесло.", "volume": 4 },
+        { "shot": "t_bakery", "from": 1.8, "beats": 6, "volume": 4 },
+        { "shot": "t_tavern", "from": 1.8, "beats": 6, "volume": 4 },
+        { "shot": "t_world", "crop": [0.008, 0.25, 0.6, 0.6], "from": 0.5, "beats": 9, "band": true, "words": "Довкола сім сусідів. Вони пам'ятають усе.", "volume": 2 },
+        { "shot": "t_summer", "from": 0.5, "beats": 6, "volume": 4 },
+        { "shot": "t_autumn", "from": 0.5, "beats": 6, "volume": 4 },
+        { "shot": "t_winter", "from": 0.5, "beats": 6, "volume": 4 },
+        { "shot": "t_dusk", "from": 1.5, "beats": 12, "out": 0.8, "words": "Зима спитає, чи ви готові.", "volume": 4 }
+      ]
+    },
+    {
+      "beat": 0.57116,
+      "cuts": [
+        { "shot": "t_bell", "from": 0.4, "beats": 7, "in": 0.2, "words": "Дзвін! Усі в доми!", "volume": 2.2 },
+        { "shot": "t_wolves", "from": 2.5, "beats": 5, "volume": 4 },
+        { "shot": "war", "from": 4.5, "beats": 10, "volume": 4 },
+        { "shot": "t_thunder", "from": 0.7, "beats": 3, "volume": 1.5 },
+        { "shot": "t_blizzard", "from": 1, "beats": 3, "volume": 1.3 },
+        { "shot": "t_fire", "from": 4, "beats": 6, "volume": 1.5 },
+        { "shot": "t_troll", "from": 5, "beats": 4, "volume": 5 },
+        { "shot": "t_troll", "from": 13.5, "beats": 5, "out": 0.15, "volume": 5 }
+      ]
+    },
+    {
+      "beat": 1,
+      "cuts": [
+        { "shot": "t_graves", "from": 0.5, "beats": 7.5, "in": 1.2, "out": 1, "late": 1.6, "words": "Не кожен доживе до весни.", "volume": 2 }
+      ]
+    },
+    {
+      "beat": 0.45266,
+      "cuts": [
+        { "shot": "t_spring_again", "from": 0.2, "beats": 12, "in": 0.5, "words": "Але весна прийде.", "volume": 4 },
+        { "shot": "t_evening", "from": 2.5, "beats": 24, "out": 1.6, "late": 1, "kind": "title", "words": "Medieval Settlement", "under": "Безкоштовно. Для Windows.", "volume": 3 }
+      ]
+    }
+  ],
+  "music": [
+    { "file": "harvestseason_2.mp3", "from": 0.349, "part": 0, "tail": 0.6, "out": 3.5, "volume": 1 },
+    { "file": "battle_8.mp3", "from": 0.333, "part": 1, "tail": 0.5, "out": 0.6, "volume": 0.9 },
+    { "file": "Exploration_0.mp3", "from": 0.03, "part": 2, "tail": 0.6, "in": 1.5, "out": 1.5, "volume": 0.9 },
+    { "file": "harvestseason_2.mp3", "from": 43.804, "part": 3, "tail": 0, "in": 0.05, "out": 3.5, "volume": 0.8 }
+  ]
+}

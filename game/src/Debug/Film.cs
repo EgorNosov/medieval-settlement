@@ -84,7 +84,9 @@ public partial class Film : Node
                 ["year"] = Year, ["show"] = Show, ["site"] = Site, ["menu_spring"] = () => Menu("spring", 2500), ["menu_summer"] = () => Menu("summer", 9000),
             ["menu_autumn"] = () => Menu("autumn", 3000), ["menu_winter"] = () => Menu("winter", 3000),
             };
-            _main.Camera.MaxZoom = 7; // nearer than in the game: people are small on a film
+            foreach (var (name, scene) in TrailerScenes()) scenes[name] = scene;
+            _clean = args.Contains("--clean");
+            _main.Camera.MaxZoom = _clean ? 20 : 7; // nearer than in the game: people are small on a film
             await Frames(5);
             foreach (var name in args.First(a => a.StartsWith("--scenes="))["--scenes=".Length..].Split(',')) await scenes[name]();
             GD.Print("FILM done");
@@ -352,8 +354,8 @@ public partial class Film : Node
                     sim.Enqueue(new SquadOrderCommand(squad.Id, OrderKind.Attack, Enemy: foe.Id));
         }
         sim.Clock.SetSpeed(2);
-        Marks.Show(GetViewport(), true);
-        Look(last, 2.6f);
+        Marks.Show(GetViewport(), !_clean);
+        Look(last, _clean ? 5 : 2.6f);
         Begin("war");
         var over = 0.0;
         await Hold(32, _ =>
@@ -363,7 +365,7 @@ public partial class Film : Node
             if (fled) over += GetProcessDeltaTime();
             if (!fled) last = Foes();
             Say("Напад", !fled ? "Бандити йдуть грабувати склади. Загін із казарми виходить назустріч" : World.EnemyCount > 0 ? "Відбилися: решта бандитів тікає" : "Напад відбито");
-            Lead(last, _stills is null ? 3.8f : 6.5f, 2);
+            Lead(last, _clean ? 9 : _stills is null ? 3.8f : 6.5f, 2);
         }, () => over > 4);
         await Finish();
         Marks.Show(GetViewport(), false);
@@ -609,22 +611,27 @@ public partial class Film : Node
 
     // ----- Camera, titles, time -----
 
+    /// <summary>The trailer shows the same piece of the world at any size of the picture: its zooms are for one 1280 wide.</summary>
+    private float Near(float zoom) => _clean ? zoom * GetViewport().GetVisibleRect().Size.X / 1280 : zoom;
+
     private void Look(Vec2 at, float zoom)
     {
+        zoom = Near(zoom);
         _main.Camera.Lead(null);
         _main.Camera.Zoom = new Vector2(zoom, zoom);
         _main.Camera.CenterOn(Units.ToScreen(at));
     }
 
-    private void Lead(Vec2 at, float zoom, float smooth) => _main.Camera.Lead((Units.ToScreen(at), zoom, smooth));
+    private void Lead(Vec2 at, float zoom, float smooth) => _main.Camera.Lead((Units.ToScreen(at), Near(zoom), smooth));
 
     private void Follow(Settler who, float zoom)
     {
-        if (_main.WorldView.GetSettlerView(who.Id) is { } view) _main.Camera.Lead((view.Position, zoom, 1.2f));
+        if (_main.WorldView.GetSettlerView(who.Id) is { } view) _main.Camera.Lead((view.Position, Near(zoom), 1.2f));
     }
 
     private void Say(string title, string text, bool top = false)
     {
+        if (_clean) return;
         (_title.Text, _text.Text) = (title, text);
         _plate.Visible = true;
         _plate.ResetSize();
@@ -649,7 +656,7 @@ public partial class Film : Node
         {
             each?.Invoke(t);
             _left += GetProcessDeltaTime();
-            _black.Color = new Color(0, 0, 0, (float)Math.Clamp(1 - _left / Fade, 0, 1));
+            _black.Color = new Color(0, 0, 0, _clean ? 0 : (float)Math.Clamp(1 - _left / Fade, 0, 1));
             await Frames(1);
             if (_stills is null || _left < _nextStill) continue;
             _nextStill += 2;
@@ -661,7 +668,7 @@ public partial class Film : Node
 
     private async Task Finish()
     {
-        for (var t = 0.0; t < Fade; t += GetProcessDeltaTime())
+        for (var t = 0.0; t < Fade && !_clean; t += GetProcessDeltaTime())
         {
             _black.Color = new Color(0, 0, 0, (float)(t / Fade));
             await Frames(1);
