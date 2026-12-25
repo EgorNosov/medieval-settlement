@@ -94,6 +94,12 @@ public enum RoomTask
     Lie,
 }
 
+/// <summary>Hair and beards go grey (data/visuals/people.json "grey"): each person starts at an age of their own between <see cref="From"/> and <see cref="To"/> and is grey <see cref="Years"/> later.</summary>
+public sealed record GreyHair(int From, int To, double Years, Rgb Colour)
+{
+    public static readonly GreyHair None = new(int.MaxValue, int.MaxValue, 1, Rgb.White);
+}
+
 /// <summary>
 /// Winter clothes (data/visuals/people.json "winter"; looks only, no equipment system): a share
 /// <see cref="Chance"/> of civilians put on <see cref="Over"/> (shared gear) once the cold of the
@@ -193,6 +199,7 @@ public sealed class PeopleLook
     public PropLook? Prop(string? id) => id is not null && _props.TryGetValue(id, out var p) ? p : null;
     public string CargoProp(string resource) => Cargo.GetValueOrDefault(resource, DefaultCargo);
     /// <summary>A race's fitting of shared gear or one of its own parts.</summary>
+    public GreyHair Grey { get; private init; } = GreyHair.None;
     /// <summary>Winter clothes (stage R7, looks only): who puts them on and when.</summary>
     public WinterWear Winter { get; private init; } = WinterWear.None;
 
@@ -436,6 +443,13 @@ public sealed class PeopleLook
         if (file.Fall is { } fall && (fall.Fall <= 0 || fall.Lie < 0 || fall.Fade <= 0)) errors.Add($"{FileName}: fall: seconds must be positive");
         if (figureScale is < 0.5 or > 3) errors.Add($"{FileName}: figureScale must be 0.5..3");
         var settlementColour = Colour(file.SettlementColor, $"{FileName}: settlementColor", "#3a5a9a");
+        var grey = GreyHair.None;
+        if (file.Grey is { } gd)
+        {
+            var from = gd.From ?? [];
+            if (from.Length != 2 || from[0] < 1 || from[1] < from[0] || gd.Years <= 0) errors.Add($"{FileName}: grey needs from [first, last] age and positive years");
+            else grey = new GreyHair(from[0], from[1], gd.Years, Colour(gd.Color, $"{FileName}: grey color", "#d3cfc6"));
+        }
         var winter = WinterWear.None;
         if (file.Winter is { } wd)
         {
@@ -454,6 +468,7 @@ public sealed class PeopleLook
             FigureScale = figureScale,
             Fall = file.Fall ?? new FallSettings(),
             Winter = winter,
+            Grey = grey,
             _enemies = enemies,
         };
     }
@@ -499,6 +514,7 @@ public sealed class PeopleLook
         public double? FigureScale { get; set; }
         public FallSettings? Fall { get; set; }
         public WinterData? Winter { get; set; }
+        public GreyData? Grey { get; set; }
         public Dictionary<string, RaceData>? Races { get; set; }
         public Dictionary<string, SetData>? AnimationSets { get; set; }
         public Dictionary<string, PropData>? Props { get; set; }
@@ -510,6 +526,13 @@ public sealed class PeopleLook
         public string? Envoy { get; set; }
         public string? Banner { get; set; }
         public string? SettlementColor { get; set; }
+    }
+
+    private sealed class GreyData
+    {
+        public int[]? From { get; set; }
+        public double Years { get; set; }
+        public string? Color { get; set; }
     }
 
     private sealed class WinterData

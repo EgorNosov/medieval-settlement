@@ -719,18 +719,39 @@ public sealed class GameWorld
         return true;
     }
 
-    internal Settler AddSettler(string raceId, Vec2 position)
+    /// <param name="sex">Null = as it happens.</param>
+    /// <param name="ages">Ages [from, to] it may have; null = those of newcomers.</param>
+    internal Settler AddSettler(string raceId, Vec2 position, Sex? sex = null, IReadOnlyList<int>? ages = null)
     {
         var race = Defs.Race(raceId);
+        var life = Defs.Population.Life;
         var n = _nextSettlerId++;
-        var name = race.Names[(n - 1) % race.Names.Count];
-        if (n > race.Names.Count) name += $" {(n - 1) / race.Names.Count + 1}";
-        var s = new Settler(new SettlerId(n), name, raceId, position)
+        var appearance = AppearanceTypes.For(race, Seed, n);
+        var born = sex ?? BirthRoll.SexFor(appearance, Seed, n);
+        if (appearance != Appearance.Neutral) appearance = born == Sex.Male ? Appearance.Masculine : Appearance.Feminine;
+        var s = new Settler(new SettlerId(n), FreeName(race.NamesOf(born), n), raceId, position)
         {
-            Appearance = AppearanceTypes.For(race, Seed, n),
+            Appearance = appearance,
+            Sex = born,
+            Born = Day - BirthRoll.AgeWithin(ages ?? life.NewcomerAge, Seed, n) * life.DaysPerYear,
             Needs = Enumerable.Repeat(1.0, Defs.Needs.Count).ToArray() };
         _settlers.Add(n, s);
         return s;
+    }
+
+    /// <summary>Full years of life.</summary>
+    public int AgeOf(Settler s) => (int)Math.Max(0, Math.Floor((Day - s.Born) / Defs.Population.Life.DaysPerYear));
+
+    /// <summary>A name nobody here bears, starting from the person's own place in the list; once all are taken they get numbers.</summary>
+    private string FreeName(IReadOnlyList<string> names, int n)
+    {
+        var taken = _settlers.Values.Concat(_away.Values).Select(s => s.Name).Concat(_bodies.Values.Select(b => b.Name)).ToHashSet();
+        for (var number = 1; ; number++)
+            for (var i = 0; i < names.Count; i++)
+            {
+                var name = names[(n - 1 + i) % names.Count] + (number > 1 ? $" {number}" : "");
+                if (!taken.Contains(name)) return name;
+            }
     }
 
     /// <summary>Removes a settler (death): releases claims and frees its bed and job. Cargo is lost.</summary>
@@ -762,7 +783,7 @@ public sealed class GameWorld
     {
         Mourn(s);
         RemoveSettler(s.Id);
-        LayDown(new Body { Id = s.Id, Name = s.Name, RaceId = s.RaceId, Appearance = s.Appearance, Position = s.Position, DiedAt = now, Cause = cause });
+        LayDown(new Body { Id = s.Id, Name = s.Name, RaceId = s.RaceId, Appearance = s.Appearance, Age = AgeOf(s), Position = s.Position, DiedAt = now, Cause = cause });
     }
 
     internal void LayDown(Body body) => _bodies[body.Id.Value] = body;

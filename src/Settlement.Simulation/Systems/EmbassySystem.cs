@@ -1,3 +1,4 @@
+using Settlement.Core.Defs;
 using Settlement.Core.Randomness;
 using Settlement.Simulation.Diplomacy;
 using Settlement.Simulation.Population;
@@ -159,7 +160,7 @@ public sealed class EmbassySystem : ISimulationSystem
             {
                 e.People.Remove(hurt.Id.Value);
                 w.RemoveAway(hurt.Id);
-                c.Events.Publish(new SettlerDied(hurt.Id, hurt.Name, s.RobberCause, w.Diplomacy.Find(e.Faction)!.Home));
+                c.Events.Publish(new SettlerDied(hurt.Id, hurt.Name, s.RobberCause, w.Diplomacy.Find(e.Faction)!.Home, w.AgeOf(hurt), hurt.Sex));
             }
         }
         w.Log(LogEntry.Diplomacy, text, bad: true, major: true);
@@ -317,7 +318,7 @@ public sealed class EmbassySystem : ISimulationSystem
     private static void Wed(SimContext c, Faction f, Settler s)
     {
         var w = c.World;
-        var kin = w.AddSettler(DiplomacyRules.Def(w, f).Race, f.Home);
+        var kin = w.AddSettler(DiplomacyRules.Def(w, f).Race, f.Home, s.Sex == Sex.Male ? Sex.Female : Sex.Male, w.Defs.Population.Life.KinAge);
         (kin.Spouse, s.Spouse, f.Kin) = (s.Id.Value, kin.Id.Value, kin.Id.Value);
         w.Stats.Arrived(1);
         c.Events.Publish(new SettlerSpawned(kin));

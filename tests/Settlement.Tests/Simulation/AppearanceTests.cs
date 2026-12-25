@@ -41,14 +41,15 @@ public class AppearanceTests
     }
 
     [Fact]
-    public void AppearanceDoesNotFollowTheName()
+    public void TheNameFollowsTheSexAndNotTheLooks()
     {
-        // Names alternate in races.json; the appearance must not: settlers sharing a name slot differ.
         var w = TestData.FlatWorld(60);
+        var race = w.Defs.Race("human");
         var settlers = Enumerable.Range(0, 64).Select(i => w.AddSettler("human", new Vec2(10 + i % 8, 10 + i / 8))).ToList();
-        var byName = settlers.GroupBy(s => s.Name.Split(' ')[0]);
-        Assert.Contains(byName, g => g.Select(s => s.Appearance).Distinct().Count() > 1);
-        Assert.All(settlers, s => Assert.Equal(AppearanceTypes.For(w.Defs.Race("human"), w.Seed, s.Id.Value), s.Appearance));
+        Assert.All(settlers, s => Assert.Equal(AppearanceTypes.For(race, w.Seed, s.Id.Value), s.Appearance));
+        Assert.All(settlers, s => Assert.Contains(s.Name.Split(' ')[0], race.NamesOf(s.Sex)));
+        Assert.All(settlers.Where(s => s.Appearance == Appearance.Masculine), s => Assert.Equal(Sex.Male, s.Sex));
+        Assert.All(settlers.Where(s => s.Appearance == Appearance.Feminine), s => Assert.Equal(Sex.Female, s.Sex));
     }
 
     [Fact]

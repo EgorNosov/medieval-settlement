@@ -1,3 +1,4 @@
+using Settlement.Simulation.Population;
 using Settlement.Simulation.Engine;
 using System.Text;
 using Godot;
@@ -242,7 +243,7 @@ public static class BuildingText
     private static void Graves(StringBuilder text, GameWorld w, BuildingDef def, BuildingState state)
     {
         text.AppendLine($"Могил: {state.Graves.Count} з {def.Graves}");
-        foreach (var g in state.Graves.TakeLast(5).Reverse()) text.AppendLine($"  {g.Name}: {Chronicle.CauseName(w, g.Cause)}, день {g.Day}");
+        foreach (var g in state.Graves.TakeLast(5).Reverse()) text.AppendLine($"  {g.Name}{(g.Age is { } age ? $", {AgeWords.Years(age)}" : "")}: {Chronicle.CauseName(w, g.Cause)}, день {g.Day}");
         if (state.Graves.Count >= def.Graves) text.AppendLine("Місця більше немає: потрібен ще один цвинтар");
     }
 

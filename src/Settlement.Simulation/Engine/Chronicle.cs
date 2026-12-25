@@ -1,3 +1,4 @@
+using Settlement.Core.Defs;
 using Settlement.Core.Events;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Commands;
@@ -35,7 +36,7 @@ public sealed class Chronicle
             if (!told && _w.GetBuilding(e.Id) is { } b) Bad(FireEvent, $"Пожежа: {Name(b.DefId)}", At(e.Id));
         });
         events.Subscribe<BuildingDestroyed>(e => Bad(Destroyed, $"Знищено: {Name(e.DefId)} ({CauseName(_w, e.Cause)})", At(e.Id)));
-        events.Subscribe<SettlerDied>(e => Bad("died", $"Помер(ла) {e.Name}: {CauseName(_w, e.Cause)}", new EventPlace(e.Position)));
+        events.Subscribe<SettlerDied>(e => Bad("died", $"{(e.Sex switch { Sex.Male => "Помер", Sex.Female => "Померла", _ => "Помер(ла)" })} {e.Name}{(e.Age is { } age ? $", {AgeWords.Years(age)}" : "")}: {CauseName(_w, e.Cause)}", new EventPlace(e.Position)));
         events.Subscribe<SettlerFellSick>(e =>
         {
             if (_w.GetSettler(e.Id) is { } s) Bad("sick", $"Хворіє {s.Name}: {_w.Defs.Disease(e.Disease).Name.ToLowerInvariant()}", At(s));

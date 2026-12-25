@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Godot;
 using Settlement.Presentation.Sound;
 using Settlement.Presentation.Interface;
+using Settlement.Core.Defs;
 using Settlement.Core.Geometry;
 using Settlement.Game.Bridge;
 using Settlement.Game.Controls;
@@ -658,12 +659,16 @@ public partial class AutoTest : Node
         await ClickScreen(_main.WorldView.GetSettlerView(settler.Id)!.GetGlobalTransformWithCanvas().Origin);
         await Frames(15);
         Check("settler panel shows needs and mood", hud.InfoText.Contains("Потреби:") && hud.InfoText.Contains("Настрій:"), hud.InfoText);
+        Check("the panel tells the sex and the age", hud.InfoText.Contains($"{(settler.Sex == Sex.Male ? "Чоловік" : "Жінка")}, {AgeWords.Years(world.AgeOf(settler))}"), hud.InfoText);
+        Check("hair is as grey as the age asks", world.Settlers.All(s => _main.WorldView.GetSettlerView(s.Id) is not { } v
+            || v.Grey == PersonLooks.Greyness(PeopleSprites.Look, world.Seed, s.Id.Value, world.AgeOf(s))));
         await Shot("13_settler_needs");
 
         // ---- Statistics ----
         await ClickButton("stats");
         await Frames(15);
         Check("statistics panel lists production", hud.StatsPanel.Visible && hud.StatsBody.Text.Contains("Дрова"), hud.StatsBody.Text);
+        Check("statistics tell the ages", hud.StatsBody.Text.Contains($"Вік: {world.Settlers.Min(world.AgeOf)}–"), hud.StatsBody.Text);
         await Shot("14_stats");
         await ClickButton("stats");
         Check("statistics panel closes", !hud.StatsPanel.Visible);
@@ -3918,7 +3923,7 @@ public partial class AutoTest : Node
         await ClickWorld(yard.Position + new Vec2(0, 3));
         await Frames(15);
         CheckMemorialText(world, yard);
-        Check("the cemetery names who lies there", hud.InfoText.Contains("Могил: 1") && hud.InfoText.Contains(dead.Name) && hud.InfoText.Contains("виснаження"), hud.InfoText);
+        Check("the cemetery names who lies there", hud.InfoText.Contains("Могил: 1") && hud.InfoText.Contains($"{dead.Name}, {AgeWords.Years(world.GetState(yard.Id)!.Graves[0].Age ?? -1)}") && hud.InfoText.Contains("виснаження"), hud.InfoText);
         await Shot("33g_cemetery");
         await CancelTool();
     }

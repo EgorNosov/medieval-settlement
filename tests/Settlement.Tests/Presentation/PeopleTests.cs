@@ -26,7 +26,7 @@ public class PeopleTests
         var human = TestData.Defs.Race("human");
         var defs = TestData.With(s => s with
         {
-            Races = [.. s.Races, human with { Id = "moorfolk", Name = "Болотяни", Color = "#7a8a9a", Names = ["Ряска", "Осока"] }],
+            Races = [.. s.Races, human with { Id = "moorfolk", Name = "Болотяни", Color = "#7a8a9a", MaleNames = ["Ряска", "Осока"], FemaleNames = ["Ряска", "Осока"] }],
         });
         var root = JsonNode.Parse(File.ReadAllText(PeopleFile), documentOptions: JsonOptions)!.AsObject();
         var races = root["races"]!.AsObject();
@@ -45,6 +45,26 @@ public class PeopleTests
         var look = PeopleLook.Parse(root.ToJsonString(), defs);
         return (defs, look, PeopleAtlas.Paint(look, new IsoProjection(4)));
     });
+
+    [Fact]
+    public void HairGoesGreyWithAgeAndOnlyHair()
+    {
+        for (var key = 1; key < 40; key++)
+        {
+            var person = PersonLooks.For(Look, "human", Appearance.Masculine, 777, key);
+            Assert.Same(person, PersonLooks.AtAge(Look, person, 777, key, 20));
+            var old = PersonLooks.AtAge(Look, person, 777, key, 90);
+            Assert.Equal(1, PersonLooks.Greyness(Look, 777, key, 90));
+            Assert.Equal(Look.Grey.Colour.Luma, old.Tint(TintKey.Hair).Luma, 9);
+            Assert.Equal(person.Tint(TintKey.Skin), old.Tint(TintKey.Skin));
+            Assert.True(PersonLooks.Greyness(Look, 777, key, 55) >= PersonLooks.Greyness(Look, 777, key, 45));
+        }
+        // Nobody is born grey: every hair colour of the races has some colour in it.
+        foreach (var race in TestData.Defs.Races)
+            Assert.All(Look.Race(race.Id).Palettes[TintKey.Hair], c => Assert.True(Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)) > 0.08, $"{race.Id} {c}"));
+        // Not everybody at the same age.
+        Assert.True(Enumerable.Range(1, 40).Select(k => PersonLooks.Greyness(Look, 777, k, 50)).Distinct().Count() > 10);
+    }
 
     [Fact]
     public void EveryRaceHasALookAndTheDataIsValid()

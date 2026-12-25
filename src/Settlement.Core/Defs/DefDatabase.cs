@@ -393,7 +393,11 @@ public sealed partial class DefDatabase
         if (s.Races.Count == 0) errors.Add("race: at least one race is required");
         foreach (var r in s.Races)
         {
-            if (r.Names.Count == 0) errors.Add($"race '{r.Id}': names list is empty");
+            foreach (var (key, names) in new[] { ("maleNames", r.MaleNames), ("femaleNames", r.FemaleNames) })
+            {
+                if (names.Count == 0) errors.Add($"race '{r.Id}': {key} list is empty");
+                if (names.Distinct().Count() != names.Count || names.Any(string.IsNullOrWhiteSpace)) errors.Add($"race '{r.Id}': {key} must be filled and different");
+            }
             if (r.SpeedMultiplier <= 0) errors.Add($"race '{r.Id}': speedMultiplier must be positive");
             if (!colour.IsMatch(r.Color)) errors.Add($"race '{r.Id}': colour '{r.Color}' is not #RRGGBB");
             if (r.HpMultiplier <= 0 || r.AttackMultiplier <= 0) errors.Add($"race '{r.Id}': hpMultiplier and attackMultiplier must be positive");
@@ -463,6 +467,9 @@ public sealed partial class DefDatabase
         var p = s.Population;
         if (p.WalkSpeed <= 0) errors.Add("population: walkSpeed must be positive");
         if (p.CarryCapacity <= 0) errors.Add("population: carryCapacity must be positive");
+        if (p.Life.DaysPerYear <= 0) errors.Add("population: life.daysPerYear must be positive");
+        foreach (var (key, ages) in new[] { ("newcomerAge", p.Life.NewcomerAge), ("kinAge", p.Life.KinAge) })
+            if (ages.Count != 2 || ages[0] < 1 || ages[1] < ages[0]) errors.Add($"population: life.{key} must be [from, to] with 1 <= from <= to");
         if (p.MinBuilders < 0) errors.Add("population: minBuilders must not be negative");
         if (p.MaxBuildersPerSite <= 0) errors.Add("population: maxBuildersPerSite must be positive");
         if (p.InteractDistance <= 0) errors.Add("population: interactDistance must be positive");

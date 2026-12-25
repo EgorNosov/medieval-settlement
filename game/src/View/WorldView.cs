@@ -807,6 +807,7 @@ public partial class WorldView : Node2D
             {
                 var look = PeopleSprites.Look;
                 var person = PersonLooks.For(look, body.RaceId, body.Appearance, world.Seed, body.Id.Value, null, null);
+                if (body.Age is { } age) person = PersonLooks.AtAge(look, person, world.Seed, body.Id.Value, age);
                 AddBody(body.Id, view = FallenView.Create(Units.ToScreen(body.Position), double.NegativeInfinity, body.Id.Value % 2 == 0, person, PeopleSprites.Standing(person)));
             }
             var carrier = body is { Carried: true, Bearer: { } bearer } ? _settlers.GetValueOrDefault(bearer) : null;
@@ -1052,9 +1053,9 @@ public partial class WorldView : Node2D
 
     /// <summary>A settler's figure: its race and appearance, its own clothes, or its unit's gear in the settlement's colour.</summary>
     private PersonLook SettlerLook(Settler s) =>
-        PersonLooks.For(PeopleSprites.Look, s.RaceId, s.Appearance, _sim.World.Seed, s.Id.Value,
+        PersonLooks.AtAge(PeopleSprites.Look, PersonLooks.For(PeopleSprites.Look, s.RaceId, s.Appearance, _sim.World.Seed, s.Id.Value,
             s.Soldier is { } soldier ? PeopleSprites.Look.Soldier(soldier.Unit) : null,
-            s.Soldier is null ? null : PeopleSprites.Look.SettlementColour);
+            s.Soldier is null ? null : PeopleSprites.Look.SettlementColour), _sim.World.Seed, s.Id.Value, _sim.World.AgeOf(s));
 
     // =====================================================================
     // People: pose, facing, entering houses, crowds, level of detail
@@ -1108,11 +1109,13 @@ public partial class WorldView : Node2D
         {
             if (!_settlers.TryGetValue(s.Id, out var view)) continue;
             var winter = s.Soldier is null && PersonLooks.WearsWinter(look, world.Seed, s.Id.Value, Season.Cold);
-            if (view.GearUnit != s.Soldier?.Unit || view.Winter != winter)
+            var grey = PersonLooks.Greyness(look, world.Seed, s.Id.Value, world.AgeOf(s));
+            if (view.GearUnit != s.Soldier?.Unit || view.Winter != winter || view.Grey != grey)
             {
                 var person = SettlerLook(s);
                 view.SetPerson(winter ? PersonLooks.InWinter(look, person) : person, s.Soldier?.Unit);
                 view.Winter = winter;
+                view.Grey = grey;
             }
             // Settlers move once per tick; draw them between the last two ticks for smooth motion.
             var p = s.PreviousPosition + (s.Position - s.PreviousPosition) * alpha;

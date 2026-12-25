@@ -268,6 +268,9 @@ public sealed class SettlerData
     // Format 22 (ideas after С2).
     public int? Carrier { get; set; }
     public long? MemorialDay { get; set; }
+    // Format 23 (realism С3): null in older games, see Snapshot.
+    public Sex? Sex { get; set; }
+    public double? Born { get; set; }
 }
 
 public sealed class BodyData
@@ -276,6 +279,7 @@ public sealed class BodyData
     public string Name { get; set; } = "";
     public string Race { get; set; } = "";
     public Appearance Appearance { get; set; }
+    public int? Age { get; set; }
     public Vec2 Position { get; set; }
     public double DiedAt { get; set; }
     public string Cause { get; set; } = "";

@@ -97,6 +97,9 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public string RaceId { get; } = raceId;
     /// <summary>Visual appearance type, independent of the name. Presentation only: no rule reads it.</summary>
     public Appearance Appearance { get; init; }
+    public Sex Sex { get; init; }
+    /// <summary>Game day of birth (С3), before the game began for those who came grown up. The age is <c>GameWorld.AgeOf</c>.</summary>
+    public double Born { get; init; }
 
     public Vec2 Position { get; set; } = position;
     /// <summary>Position at the start of the last tick; renderers interpolate between the two.</summary>
@@ -176,7 +179,8 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public bool Sheltered => Hiding || Soldier?.GarrisonedIn is not null;
 }
 
-public sealed record SettlerDied(SettlerId Id, string Name, string Cause, Vec2 Position) : IDomainEvent;
+/// <param name="Age">Years it lived, if known.</param>
+public sealed record SettlerDied(SettlerId Id, string Name, string Cause, Vec2 Position, int? Age = null, Sex? Sex = null) : IDomainEvent;
 public sealed record SettlerArrived(Settler Settler) : IDomainEvent;
 
 public sealed record SettlerSpawned(Settler Settler) : IDomainEvent;

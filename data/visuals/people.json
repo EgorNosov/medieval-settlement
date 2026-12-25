@@ -29,6 +29,10 @@
   // own threshold between the two "cold" numbers: the village dresses up gradually.
   "winter": { "over": "winter_cloak", "chance": 0.8, "cold": [0.3, 0.75] },
 
+  // Age (stage С3): everybody's hair and beard start to go grey at an age of their own between
+  // the two "from" numbers and are of this colour "years" later.
+  "grey": { "from": [36, 54], "years": 14, "color": "#d6d2c9" },
+
   "races": {
     "human": {
       "animations": "common",
@@ -41,7 +45,7 @@
       "ears": "round", "nose": 1.0,
       "palettes": {
         "skin": ["#f3d6bd", "#e8c39e", "#d9a982", "#c48d63", "#a8714c", "#8a5a3c"],
-        "hair": ["#2b1d14", "#4a3020", "#6b4428", "#8c5a2e", "#b07a3c", "#d2a35e", "#a34a28", "#9a948c"],
+        "hair": ["#2b1d14", "#4a3020", "#6b4428", "#8c5a2e", "#b07a3c", "#d2a35e", "#a34a28", "#7a5a3c"],
         "cloth": ["#7a8a5a", "#8a5a3a", "#5a6a8a", "#a8925a", "#7a3a32", "#5f7a6a", "#9a8a72", "#6a4a6a", "#b5a58a"],
         "cloth2": ["#d8ccb0", "#b8a888", "#8a7a62", "#c8b890", "#7a6a5a"],
         "leather": ["#7b5537", "#5e4027", "#8f6844"]
@@ -92,7 +96,7 @@
       "ears": "large", "nose": 1.65, "brow": 1.0,
       "palettes": {
         "skin": ["#f0cdb0", "#e3b694", "#d29f7c", "#bb8462", "#9c6a4c"],
-        "hair": ["#3a2216", "#6a3a1e", "#9a4a22", "#c0662e", "#d89a4a", "#7a7068", "#bdb5aa", "#2a1a12"],
+        "hair": ["#3a2216", "#6a3a1e", "#9a4a22", "#c0662e", "#d89a4a", "#7a4a2a", "#b5803a", "#2a1a12"],
         "cloth": ["#6a5a4a", "#7a4a32", "#4a5a5a", "#8a6a3a", "#5a4a3a", "#6a3a2a", "#4a4a5a", "#7a6a3a"],
         "cloth2": ["#9a8a6a", "#7a6a52", "#b0a080", "#6a5a48"],
         "leather": ["#5e4027", "#6a4a2e", "#4a3220", "#7b5537"]
@@ -139,7 +143,7 @@
         // Natural skin tones; the greenish one is just one of them (the race's disc colour in
         // races.json is a marker colour, not a skin colour).
         "skin": ["#f2dcc2", "#e2c2a0", "#cfa883", "#b48a66", "#8f6a4e", "#c4c49a"],
-        "hair": ["#3a2a1a", "#5a4a2a", "#7a5a32", "#a8884a", "#d0c08a", "#4a5a32", "#c8c2b0", "#8a3a2a"],
+        "hair": ["#3a2a1a", "#5a4a2a", "#7a5a32", "#a8884a", "#d0c08a", "#4a5a32", "#b89a5a", "#8a3a2a"],
         "cloth": ["#5a6a3a", "#6a7a4a", "#7a6a4a", "#4a5a4a", "#8a7a5a", "#3f5a44", "#6a5a3a", "#7a8a6a"],
         "cloth2": ["#a8b07a", "#c0b890", "#8a9a6a", "#9a8a6a"],
         "leather": ["#7b5537", "#8f6844", "#6a5a3a"]

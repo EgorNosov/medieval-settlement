@@ -13,5 +13,12 @@
   // Share of each storage that settlers leave free of raw goods: grain leaves room for bread,
   // firewood and tools; wood, stone and ore leave more, for the harvest too.
   "finishedGoodsShare": 0.05,
-  "foodAndGoodsShare": 0.15
+  "foodAndGoodsShare": 0.15,
+  // Ageing (stage С3). A year of a person's life is much shorter than the year of the seasons
+  // (48 days): 8 years of life pass in one, so a player sees the generations change.
+  "life": {
+    "daysPerYear": 6,          // game days in a year of life
+    "newcomerAge": [18, 42],   // ages of the founders and of those who come to live here
+    "kinAge": [17, 24]         // ages of a bride or a groom from a faction
+  }
 }

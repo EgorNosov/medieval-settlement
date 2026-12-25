@@ -44,6 +44,24 @@ public static class PersonLooks
         return person with { Parts = parts };
     }
 
+    /// <summary>How grey the hair of a person is at an age (whole years), 0..1.</summary>
+    public static double Greyness(PeopleLook look, ulong seed, long key, int age)
+    {
+        var g = look.Grey;
+        var start = g.From + ((double)g.To - g.From) * LatticeHash.Unit(key, 0, seed ^ 0x62E1_4A12_0000_0001UL);
+        return Math.Clamp((age - start) / g.Years, 0, 1);
+    }
+
+    /// <summary>The same person at an age: hair and beard go grey.</summary>
+    public static PersonLook AtAge(PeopleLook look, PersonLook person, ulong seed, long key, int age)
+    {
+        var grey = Greyness(look, seed, key, age);
+        if (grey <= 0) return person;
+        var tints = person.Tints.ToArray();
+        tints[(int)TintKey.Hair] = tints[(int)TintKey.Hair].Lerp(look.Grey.Colour, grey);
+        return person with { Tints = tints };
+    }
+
     /// <summary>Keys of party members live apart from settler ids.</summary>
     public static long PartyMemberKey(int partyId, int member) => (1L << 40) + partyId * 4096L + member;
 

@@ -229,13 +229,48 @@ public sealed record RaceDef
     /// <summary>Hit points and attack of the race's people, civilians and soldiers alike.</summary>
     public double HpMultiplier { get; init; } = 1;
     public double AttackMultiplier { get; init; } = 1;
-    public List<string> Names { get; init; } = [];
+    /// <summary>Given names by sex; see <see cref="NamesOf"/>.</summary>
+    public List<string> MaleNames { get; init; } = [];
+    public List<string> FemaleNames { get; init; } = [];
+    public IReadOnlyList<string> NamesOf(Sex sex) => sex == Sex.Male ? MaleNames : FemaleNames;
     /// <summary>
     /// How often each visual appearance type occurs among newborn settlers (key: masculine,
     /// feminine or neutral; missing = <see cref="AppearanceTypes.DefaultWeight"/>). Purely visual:
     /// no game rule reads it.
     /// </summary>
     public Dictionary<string, double> Appearances { get; init; } = [];
+}
+
+/// <summary>Sex of a person (С3): rules (names, couples, births) read this, never the looks.</summary>
+public enum Sex { Male, Female }
+
+/// <summary>
+/// What a person is born with, rolled as a pure hash of the world and the person: it draws nothing from the
+/// simulation's random streams, and an old save without the field gets the same value on every load.
+/// </summary>
+public static class BirthRoll
+{
+    /// <summary>0..1 for one trait (<paramref name="salt"/>) of settler <paramref name="settlerId"/>.</summary>
+    public static double Unit(ulong worldSeed, int settlerId, ulong salt)
+    {
+        var z = worldSeed ^ salt ^ ((ulong)(uint)settlerId * 0x9E3779B97F4A7C15UL);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        z ^= z >> 31;
+        return (z >> 11) * (1.0 / (1UL << 53));
+    }
+
+    /// <summary>The sex that goes with an appearance; people of neutral looks are of either.</summary>
+    public static Sex SexFor(Appearance appearance, ulong worldSeed, int settlerId) => appearance switch
+    {
+        Appearance.Masculine => Sex.Male,
+        Appearance.Feminine => Sex.Female,
+        _ => Unit(worldSeed, settlerId, 0x5E8_0F_B1A7_0001UL) < 0.5 ? Sex.Male : Sex.Female,
+    };
+
+    /// <summary>The age (years, with the fraction) somebody who comes as a grown-up has.</summary>
+    public static double AgeWithin(IReadOnlyList<int> range, ulong worldSeed, int settlerId) =>
+        range[0] + Unit(worldSeed, settlerId, 0xA6E_0F_B1A7_0002UL) * (range[1] + 1 - range[0]);
 }
 
 /// <summary>
@@ -268,12 +303,8 @@ public static class AppearanceTypes
     /// </summary>
     public static Appearance For(RaceDef race, ulong worldSeed, int settlerId)
     {
-        var z = worldSeed ^ 0xA77E_A2A9_CE5E_77E1UL ^ ((ulong)(uint)settlerId * 0x9E3779B97F4A7C15UL);
-        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
-        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
-        z ^= z >> 31;
         var total = All.Sum(a => Weight(race, a));
-        var roll = (z >> 11) * (1.0 / (1UL << 53)) * total;
+        var roll = BirthRoll.Unit(worldSeed, settlerId, 0xA77E_A2A9_CE5E_77E1UL) * total;
         foreach (var a in All)
         {
             roll -= Weight(race, a);
@@ -312,6 +343,18 @@ public sealed record PopulationSettings
     public double FinishedGoodsShare { get; init; }
     /// <summary>The same for raw goods that are no food either (wood, stone, ore): kept for harvests and finished goods.</summary>
     public double FoodAndGoodsShare { get; init; }
+    public LifeSettings Life { get; init; } = new();
+}
+
+/// <summary>How people age (realism stage С3).</summary>
+public sealed record LifeSettings
+{
+    /// <summary>Game days in one year of a person's life: much shorter than the year of the seasons, so that generations change within a game.</summary>
+    public double DaysPerYear { get; init; } = 6;
+    /// <summary>Ages [from, to] of the founders and of those who come to live here.</summary>
+    public List<int> NewcomerAge { get; init; } = [18, 42];
+    /// <summary>Ages [from, to] of a bride or a groom from a faction.</summary>
+    public List<int> KinAge { get; init; } = [17, 24];
 }
 
 public sealed record StartBuilding

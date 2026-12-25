@@ -695,7 +695,7 @@ public sealed class SettlerSystem : ISimulationSystem
         if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
         s.Timer -= c.Dt * s.Efficiency;
         if (s.Timer > 1e-9) return false;
-        state.Graves.Add(new Grave(body.Id.Value, body.Name, w.Day, body.Cause));
+        state.Graves.Add(new Grave(body.Id.Value, body.Name, w.Day, body.Cause, body.Age));
         w.RemoveBody(body.Id);
         Consume(w, s, ReservationKind.Burial, id, null);
         // The mourning is shorter for one laid to rest.

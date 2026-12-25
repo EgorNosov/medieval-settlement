@@ -1,3 +1,4 @@
+using Settlement.Core.Defs;
 using Settlement.Presentation.Interface;
 using System.Text;
 using Settlement.Game.Bridge;
@@ -17,6 +18,7 @@ public static class PersonText
     {
         var defs = w.Defs;
         var head = new StringBuilder();
+        head.AppendLine($"{(s.Sex == Sex.Male ? "Чоловік" : "Жінка")}, {AgeWords.Years(w.AgeOf(s))}");
         head.AppendLine($"Зараз: {Units.Describe(s.Activity)}");
         if (Names.Building(w, inside) is { } within) head.AppendLine($"Усередині: {within}");
         if (s.HasCargo) head.AppendLine($"Несе: {defs.Resource(s.CargoResource!).Name} × {s.CargoAmount}");

@@ -72,7 +72,7 @@ public static class Snapshot
             Away = w.Away.Select(CaptureSettler).ToList(),
             Bodies = w.Bodies.Select(b => new BodyData
             {
-                Id = b.Id.Value, Name = b.Name, Race = b.RaceId, Appearance = b.Appearance, Position = b.Position, DiedAt = b.DiedAt, Cause = b.Cause,
+                Id = b.Id.Value, Name = b.Name, Race = b.RaceId, Appearance = b.Appearance, Age = b.Age, Position = b.Position, DiedAt = b.DiedAt, Cause = b.Cause,
                 Bearer = b.Bearer?.Value, Carried = b.Carried,
             }).ToList(),
             Climate = new ClimateData
@@ -280,6 +280,8 @@ public static class Snapshot
         GriefFor = s.GriefFor,
         Carrier = s.Carrier?.Value,
         MemorialDay = s.MemorialDay,
+        Sex = s.Sex,
+        Born = s.Born,
     };
 
     // ----- Restore helpers -----
@@ -395,9 +397,16 @@ public static class Snapshot
         {
             var raceDef = w.Defs.Race(x.Race);
             if (x.Needs.Length != w.Defs.Needs.Count) throw new InvalidDataException("The list of needs changed.");
+            var appearance = x.Appearance ?? AppearanceTypes.For(raceDef, w.Seed, x.Id);
+            // People of games before ages are as old as newcomers are.
+            var life = w.Defs.Population.Life;
+            var born = x.Born ?? d.Day - BirthRoll.AgeWithin(life.NewcomerAge, w.Seed, x.Id) * life.DaysPerYear;
+            if (!double.IsFinite(born) || born > d.Day + 1) throw new InvalidDataException("A settler is born in the future.");
             var s = new Settler(new SettlerId(x.Id), x.Name, x.Race, x.Position)
             {
-                Appearance = x.Appearance ?? AppearanceTypes.For(raceDef, w.Seed, x.Id),
+                Appearance = appearance,
+                Sex = x.Sex ?? BirthRoll.SexFor(appearance, w.Seed, x.Id),
+                Born = born,
                 PreviousPosition = x.PreviousPosition,
                 Home = x.Home is { } h ? new BuildingId(h) : null,
                 Workplace = x.Workplace is { } wp ? new BuildingId(wp) : null,
@@ -452,7 +461,7 @@ public static class Snapshot
                 throw new InvalidDataException("A body's id is out of range or taken.");
             w.LayDown(new Body
             {
-                Id = new SettlerId(b.Id), Name = b.Name, RaceId = b.Race, Appearance = b.Appearance, Position = b.Position, DiedAt = b.DiedAt, Cause = b.Cause,
+                Id = new SettlerId(b.Id), Name = b.Name, RaceId = b.Race, Appearance = b.Appearance, Age = b.Age, Position = b.Position, DiedAt = b.DiedAt, Cause = b.Cause,
                 Bearer = b.Bearer is { } bearer ? new SettlerId(bearer) : null, Carried = b.Carried,
             });
         }

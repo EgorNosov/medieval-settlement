@@ -25,6 +25,8 @@ public sealed class Body
     public required string Name { get; init; }
     public required string RaceId { get; init; }
     public Appearance Appearance { get; init; }
+    /// <summary>Years it lived; null in the bodies of games before ages.</summary>
+    public int? Age { get; init; }
     /// <summary>Where it lies; while <see cref="Carried"/> it is with its bearer.</summary>
     public Vec2 Position { get; set; }
     /// <summary>Game days (with the fraction) at the death.</summary>
@@ -36,7 +38,7 @@ public sealed class Body
 }
 
 /// <summary>A grave at a cemetery.</summary>
-public sealed record Grave(int Id, string Name, long Day, string Cause);
+public sealed record Grave(int Id, string Name, long Day, string Cause, int? Age = null);
 
 public sealed record SettlerWounded(SettlerId Id, string Cause) : IDomainEvent;
 public sealed record WoundFestered(SettlerId Id) : IDomainEvent;

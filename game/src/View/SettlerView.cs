@@ -51,6 +51,8 @@ public partial class SettlerView : Node2D
     public PersonLook Person => _person;
     /// <summary>Wears winter clothes now (stage R7, looks only).</summary>
     public bool Winter { get; set; }
+    /// <summary>How grey the drawn hair is, 0..1.</summary>
+    public double Grey { get; set; }
     public Facing Facing => _facing;
     public PersonAction Action => _action;
     public int Frame => _frame;
