@@ -295,6 +295,7 @@ public partial class WorldView : Node2D
         {
             if (_sim!.World.GetBuilding(e.Id) is { } hit) _weather.Strike(hit.Position);
         }));
+        _subscriptions.Add(sim.Events.Subscribe<ClanNamed>(_ => SetSelectedSettler(_selectedSettler)));
         _subscriptions.Add(sim.Events.Subscribe<BuildingPlaced>(e => { AddBuilding(e.Building); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<BuildingMoved>(e => { _buildings[e.Building.Id].Place(e.Building.Position, e.Building.Rotation); _roadsDirty = true; }));
         _subscriptions.Add(sim.Events.Subscribe<BuildingRemoved>(e => { RemoveBuilding(e.Id); _roadsDirty = true; }));

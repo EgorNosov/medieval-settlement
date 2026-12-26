@@ -148,6 +148,9 @@ public sealed class GameWorld
     // ----- Families (С3) -----
     public long LastFamilyDay { get; internal set; } = -1;
     public long LastSkillDay { get; internal set; } = -1;
+    /// <summary>The player has been told that the forest is running out (until it is enough again).</summary>
+    public bool ForestWarned { get; internal set; }
+    public long LastForestDay { get; internal set; } = -1;
     /// <summary>Families that have a name, by the settler their line begins with.</summary>
     public SortedDictionary<int, Clan> Clans { get; } = [];
     /// <summary>Living masters by trade, as they were last seen.</summary>

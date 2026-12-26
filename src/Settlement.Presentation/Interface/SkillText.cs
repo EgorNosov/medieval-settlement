@@ -20,9 +20,17 @@ public static class SkillText
         if (SkillRules.IsPupil(w, s) && w.GetSettler(new SettlerId(s.Teacher!.Value)) is { } master && SkillRules.Teaches(w, master) is { } skill)
             lines.Add($"Вчиться ремесла: {master.Name}, {skill.Title(master.Sex)}");
         if (w.Settlers.Where(x => x.Teacher == s.Id.Value && SkillRules.IsPupil(w, x)).Select(x => x.Name).ToList() is { Count: > 0 } pupils) lines.Add("Учні: " + string.Join(", ", pupils));
-        if (ClanRules.Of(w, s) is { } clan) lines.Add($"Рід: {ClanRules.Family(w, clan)}, людей: {ClanRules.Members(w, clan.Id).Count()}");
+        if (ClanRules.Of(w, s) is { } clan) lines.Add($"Рід: {ClanRules.Family(w, clan)}, людей: {ClanRules.Members(w, clan.Id).Count()}"
+            + (clan.Deed is { } d ? $". Прізвище {w.Defs.Deed(d)!.For}" : clan.Secret ? $". Таємниця ремесла: +{w.Defs.Skills.SecretBonus * 100:0}%" : ""));
+        if (s.Deeds.Count > 0) lines.Add("Пам'ятають: " + string.Join(", ", s.Deeds.Where(x => w.Defs.Deed(x.Key) is not null).Select(x => $"{Deed(x.Key)}{(x.Value > 1 ? $" ×{x.Value}" : "")}")));
         return string.Concat(lines.Select(l => "\n" + l));
     }
+
+    private static string Deed(string id) => id switch
+    {
+        "peace" => "мир", "storm" => "узяте місто", "troll" => "убитий троль", "wolves" => "убитий вовк", "fight" => "здоланий нападник", "thief" => "спійманий злодій",
+        "fire" => "згашена пожежа", "rescue" => "винесений поранений", "orphan" => "взята сирота", "scar" => "пережита тяжка рана", "burnt" => "згоріла хата", _ => id,
+    };
 
     /// <summary>«підмайстер, до майстра 40%», «майстер, робота швидша на 20%».</summary>
     private static string Progress(GameWorld w, Settler s, string skill)

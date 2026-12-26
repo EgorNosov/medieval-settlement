@@ -69,6 +69,8 @@ internal static class TownBattle
         var losses = $" Полягло: {report.Dead.Count}, поранено: {report.Wounded.Count}.";
         if (report.Won) Take(c, e, f, town, report, own / Math.Max(1e-9, own + allied), rng, losses);
         else w.Log(LogEntry.Battle, $"Штурм відбито: {town.Name} встояв ({DiplomacyRules.Name(w, f.Id)})." + losses, bad: true, major: true);
+        // The one who is remembered led the storm: the strongest of those who came through it.
+        if (report is { Won: true, Surrendered: false } && EmbassyRules.People(w, e).OrderByDescending(w.AttackOf).ThenBy(x => x.Id.Value).FirstOrDefault() is { } hero) SkillRules.Did(w, hero, "storm");
         c.Events.Publish(new TownStormed(f.Id, town.Name, report.Won));
 
         if (e.People.Count > 0) return;

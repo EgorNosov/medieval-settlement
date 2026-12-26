@@ -556,6 +556,7 @@ public partial class AutoTest : Node
         Check("click selects a settler", _main.Tools.SelectedSettler == settler.Id && _main.Hud.InfoText.Contains("Зараз:"),
             $"{_main.Tools.SelectedSettler} {_main.Hud.InfoText}");
         await Shot("09_settler_selected");
+        await CheckForestWarning(world);
 
         var store = world.Storages().First().Building;
         cam.CenterOn(Bridge.Units.ToScreen(store.Position));
@@ -4056,13 +4057,32 @@ public partial class AutoTest : Node
         // Play is for fair days in health and peace; the sky is not in the test's hands, so it waits long enough.
         (child.Grief, child.Disease) = (0, null);
         var played = await StepUntil(() => child.CurrentStep?.Kind == StepKind.Play && child.StepStarted && small.Presence > 0.99, ticksPerDay * 6, 5);
+        await Step(2); // the tick in which it comes and begins still counts as walking
         cam.CenterOn(Units.ToScreen(child.Position));
         await Frames(15);
-        Check("the child plays about the house", played && PeopleSprites.Look.AnimationNames[small.Action.Anim] == "play" && _main.Tools.InsideOf(child.Id) is null, $"{child.Activity}, {world.Weather.Id}, enemies {world.EnemyCount}");
+        Check("the child plays about the house", played && PeopleSprites.Look.AnimationNames[small.Action.Anim] == "play" && _main.Tools.InsideOf(child.Id) is null, $"{child.Activity} {played} {PeopleSprites.Look.AnimationNames[small.Action.Anim]} {_main.Tools.InsideOf(child.Id)} {child.CurrentStep?.Kind} {child.StepStarted}, {world.Weather.Id}, enemies {world.EnemyCount}");
         await Shot("33j_play");
         await CheckTrades(world, groom, child);
         cam.Zoom = zoomBefore;
         await CancelTool();
+    }
+
+    /// <summary>The top bar tells that the woodcutters' forest is gone. The trees are hidden from the reckoning for a moment while the game stands still, then put back.</summary>
+    private async Task CheckForestWarning(GameWorld world)
+    {
+        var deposits = world.Map.Deposits;
+        if (ForestRules.Of(world) is null) { Fail("the top bar warns of the forest running out", "no woodcutter"); return; }
+        const string words = "Ліс закінчується";
+        Check("no word of the forest while it lasts", _main.Hud.AlertLabel.Text.Contains(words) == (ForestRules.RunsOutIn(world) is not null), _main.Hud.AlertLabel.Text);
+        var was = new List<(int X, int Y, int Resource, int Amount)>();
+        for (var y = 0; y < deposits.Height; y++)
+            for (var x = 0; x < deposits.Width; x++)
+                if (deposits.HasDeposit(x, y)) was.Add((x, y, deposits.ResourceAt(x, y), deposits.AmountAt(x, y)));
+        foreach (var d in was) deposits.Clear(d.X, d.Y);
+        await Frames(40);
+        Check("the top bar warns of the forest running out", world.Creative.Enabled || _main.Hud.AlertLabel.Text.Contains(words), _main.Hud.AlertLabel.Text);
+        foreach (var d in was) deposits.Set(d.X, d.Y, d.Resource, d.Amount);
+        await Frames(40);
     }
 
     /// <summary>A master, its family's name and a pupil at a lesson (realism stage С3). The skill and the child's years are given by the test, the rest the game does.</summary>
@@ -4100,6 +4120,16 @@ public partial class AutoTest : Node
         Check("the panel tells the trade, the teacher and the family", hud.InfoTitle.Text.Contains(ClanRules.FullName(world, child)) && hud.InfoText.Contains("Ремесло: ") && hud.InfoText.Contains($"Вчиться ремесла: {father.Name}") && hud.InfoText.Contains("Рід: "),
             $"{hud.InfoTitle.Text} | {hud.InfoText}");
         await Shot("33l_pupil");
+
+        // A great deed gives the whole family another name.
+        var before = ClanRules.Family(world, ClanRules.Of(world, father)!);
+        father.Deeds["peace"] = 1;
+        await StepUntil(() => ClanRules.Of(world, father)?.Deed == "peace", ticksPerDay * 2);
+        await Frames(15);
+        var after = ClanRules.Family(world, ClanRules.Of(world, father)!);
+        Check("a great deed renames the family", after != before && hud.InfoTitle.Text.Contains(ClanRules.FullName(world, child)) && small.PersonName == ClanRules.FullName(world, child) && hud.InfoText.Contains("Прізвище за укладений мир")
+            && world.EventLog.Any(e => e.EventId == "clan" && e.Text.Contains($"Рід {before} тепер звуть {after}")), $"{before} {after} | {hud.InfoTitle.Text} | {hud.InfoText}");
+        await Shot("33m_deed");
     }
 
     /// <summary>A belfry built by its button tolls at a wolf pack, everybody in hearing hides; a neighbour carries the badly wounded (ideas after С2).</summary>

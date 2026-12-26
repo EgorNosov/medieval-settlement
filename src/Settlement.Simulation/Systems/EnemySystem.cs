@@ -202,7 +202,7 @@ public sealed class EnemySystem : ISimulationSystem
         if (victim.Soldier is null && w.Defs.Military.CivilianAttack > 0)
         {
             e.Hp -= Combat.Damage(w.AttackOf(victim), def.Defense, w.CoverAt(e.Position), w.Defs.Military.MinDamage);
-            if (e.Hp <= 0) EnemyDeaths.Kill(c, e);
+            if (e.Hp <= 0) EnemyDeaths.Kill(c, e, victim);
         }
     }
 

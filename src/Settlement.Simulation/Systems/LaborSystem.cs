@@ -93,6 +93,26 @@ public sealed class LaborSystem : ISimulationSystem
                 w.AbortPlan(candidate); // any cargo is kept and unloaded by the next plan
             }
         }
+        MastersFirst(w, demand);
+    }
+
+    // ----- 4. A master without work takes the place of a novice at its own trade -----
+    private static void MastersFirst(GameWorld w, List<(Building Building, BuildingState State, int Wanted, int Rank)> demand)
+    {
+        foreach (var s in w.Settlers)
+        {
+            if (s is not { Workplace: null, IsSoldier: false, Embassy: null, HasCargo: false, Skills.Count: > 0 } || !FamilyRules.CanWork(w, s) || !IsInterruptible(s)) continue;
+            foreach (var (b, state, wanted, _) in demand)
+            {
+                if (wanted == 0 || w.Defs.SkillOf(b.DefId) is not { } skill || !SkillRules.IsMaster(w, s, skill.Id)) continue;
+                if (!state.Workers.Any(id => w.GetSettler(id) is { } o && SkillRules.Level(w, o, skill.Id) == SkillLevel.Novice)) continue;
+                Release(w, b, state); // the least skilled
+                s.Workplace = b.Id;
+                state.Workers.Add(s.Id);
+                w.AbortPlan(s);
+                break;
+            }
+        }
     }
 
     /// <summary>It makes food of what lies in the stores: nobody should starve beside a full granary.</summary>

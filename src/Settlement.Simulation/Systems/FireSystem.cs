@@ -64,6 +64,9 @@ public sealed class FireSystem : ISimulationSystem
 
         foreach (var b in destroyed)
         {
+            // The eldest of those who lived there.
+            if (w.GetState(b.Id)!.Residents.Select(w.GetSettler).OfType<Population.Settler>().Where(s => !FamilyRules.IsChild(w, s)).OrderBy(s => s.Born).ThenBy(s => s.Id.Value).FirstOrDefault() is { } eldest)
+                SkillRules.Did(w, eldest, "burnt");
             var ruin = w.DestroyBuilding(b.Id, BuildingDestroyed.Fire);
             c.Events.Publish(new BuildingDestroyed(b.Id, b.DefId, BuildingDestroyed.Fire));
             c.Events.Publish(new BuildingRemoved(b.Id));

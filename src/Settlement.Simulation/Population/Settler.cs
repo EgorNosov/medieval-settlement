@@ -208,6 +208,10 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     // ----- Trades and lines (С3, П4) -----
     /// <summary>Game days of work done, by trade.</summary>
     public SortedDictionary<string, double> Skills { get; init; } = new(StringComparer.Ordinal);
+    /// <summary>What it is remembered for, and how many times.</summary>
+    public SortedDictionary<string, int> Deeds { get; init; } = new(StringComparer.Ordinal);
+    /// <summary>Goods the family's secret has added that do not make a whole piece yet.</summary>
+    public double SecretWork { get; set; }
     /// <summary>Settler id of the master who teaches it, or taught it as a child.</summary>
     public int? Teacher { get; set; }
     /// <summary>The next lesson: not before this time (game days).</summary>

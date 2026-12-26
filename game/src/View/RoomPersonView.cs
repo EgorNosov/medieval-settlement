@@ -17,7 +17,7 @@ public partial class RoomPersonView : Node2D
     private readonly PersonLayer[] _layers = new PersonLayer[PersonDrawList.MaxLayers];
     private int _layerCount;
     private (PersonLook? Person, PersonAction Action, int Frame, Facing Facing, float Alpha, bool Simplified) _shown;
-    private (bool Selected, bool Sick, float Health, float Zoom) _marksShown;
+    private (bool Selected, bool Sick, float Health, float Zoom, string Name) _marksShown;
     private string _name = "";
     private Marks? _marks;
 
@@ -54,7 +54,7 @@ public partial class RoomPersonView : Node2D
             QueueRedraw();
         }
         _name = s.PersonName;
-        var marks = (s.Selected, s.Sick, s.Health, s.Selected ? Mathf.Snapped(zoom, 0.1f) : 0);
+        var marks = (s.Selected, s.Sick, s.Health, s.Selected ? Mathf.Snapped(zoom, 0.1f) : 0, _name);
         if (marks == _marksShown) return;
         _marksShown = marks;
         _marks?.QueueRedraw();

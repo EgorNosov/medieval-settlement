@@ -202,7 +202,7 @@ public sealed class MilitarySystem : ISimulationSystem
         var w = c.World;
         var def = w.Defs.Enemy(target.DefId);
         target.Hp -= Combat.Damage(w.AttackOf(s), def.Defense, w.CoverAt(target.Position), w.Defs.Military.MinDamage);
-        if (target.Hp <= 0) EnemyDeaths.Kill(c, target);
+        if (target.Hp <= 0) EnemyDeaths.Kill(c, target, s);
     }
 
     private static void Towers(SimContext c)

@@ -87,7 +87,11 @@ public sealed class FamilySystem : ISimulationSystem
             var guardian = ChildhoodRules.GuardianFor(w, child);
             child.Guardian = guardian?.Id.Value;
             if (guardian is null) child.Grief = Math.Max(child.Grief, rules.LonelyGrief);
-            else c.Events.Publish(new OrphanTakenIn(child.Id, guardian.Id));
+            else
+            {
+                SkillRules.Did(w, guardian, "orphan");
+                c.Events.Publish(new OrphanTakenIn(child.Id, guardian.Id));
+            }
         }
     }
 

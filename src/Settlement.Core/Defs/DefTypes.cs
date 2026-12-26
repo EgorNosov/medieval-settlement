@@ -538,6 +538,9 @@ public sealed record WorldGenSettings
     public TerrainMapping Terrain { get; init; } = new();
     /// <summary>The longest side of a grove marked at once, in cells.</summary>
     public int GroveSide { get; init; } = 16;
+    /// <summary>The trees in reach lasting fewer days than this are worth a warning (0 = none), reckoned at the pace of the last days.</summary>
+    public double ForestWarningDays { get; init; }
+    public int ForestPaceDays { get; init; } = 6;
     /// <summary>Side of the square area (metres) that must be fully buildable at the start position.</summary>
     public double StartAreaSize { get; init; }
     public List<DepositRule> Deposits { get; init; } = [];
@@ -594,6 +597,22 @@ public sealed record SkillDef
     public string Title(Sex sex) => Master[sex == Sex.Male ? 0 : 1];
 }
 
+/// <summary>Something people are remembered for: it may give their family a name (skills.json).</summary>
+public sealed record DeedDef
+{
+    public string Id { get; init; } = "";
+    /// <summary>«за двох убитих вовків», after the family's name.</summary>
+    public string For { get; init; } = "";
+    /// <summary>How many times one has to do it.</summary>
+    public int Times { get; init; } = 1;
+    /// <summary>Great enough to replace a name after a trade.</summary>
+    public bool Great { get; init; }
+    /// <summary>Enemies whose killing counts.</summary>
+    public List<string> Enemies { get; init; } = [];
+    public List<List<string>> Names { get; init; } = [];
+    public IReadOnlyList<SkillNames> NamesOf => [.. Names.Select(n => new SkillNames(n[0], n[1], n[2]))];
+}
+
 /// <summary>Skill in the trades, teaching and family names (realism stage С3). Days are whole game days of work.</summary>
 public sealed record SkillsSettings
 {
@@ -612,7 +631,13 @@ public sealed record SkillsSettings
     public double LessonPauseDays { get; init; } = 0.2;
     public double LessonWorth { get; init; } = 1;
     public double RenameAfterDays { get; init; } = 6;
+    /// <summary>Generations of masters in a row that make a trade's secret (0 = never), and what it adds to their work.</summary>
+    public int SecretGenerations { get; init; }
+    public double SecretBonus { get; init; }
+    /// <summary>Chance that a newcomer is a journeyman already.</summary>
+    public double SkilledNewcomers { get; init; }
     public List<SkillDef> Skills { get; init; } = [];
+    public List<DeedDef> Deeds { get; init; } = [];
     public bool Enabled => Skills.Count > 0;
 }
 

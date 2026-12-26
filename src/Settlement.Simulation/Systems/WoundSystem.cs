@@ -46,6 +46,7 @@ public sealed class WoundSystem : ISimulationSystem
                 if (lame) s.Lame = true;
                 else if (deep) s.Scar = wound.Cause;
                 s.Wound = null;
+                if (deep) SkillRules.Did(w, s, "scar");
                 c.Events.Publish(new WoundHealed(s.Id, lame, deep && !lame));
             }
             else if (!wound.Treated && rng.NextDouble() < rules.FesterPerDay * care * days)

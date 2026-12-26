@@ -311,6 +311,7 @@ public sealed class EmbassySystem : ISimulationSystem
         e.Amount -= price;
         f.Wealth += price;
         DiplomacyRules.MakePeace(w, f);
+        if (EmbassyRules.People(w, e).OrderByDescending(s => EmbassyRules.Tact(w, s)).ThenBy(s => s.Id.Value).FirstOrDefault() is { } speaker) SkillRules.Did(w, speaker, "peace");
         c.Events.Publish(new PeaceMade(f.Id));
     }
 

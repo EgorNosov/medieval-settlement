@@ -47,8 +47,8 @@ foreach (var style in styles.Where(s => s.UnderArms > 0))
 
 if (options.TryGetValue("csv", out var file))
     File.WriteAllLines(file, results.OrderBy(r => r.Style, StringComparer.Ordinal).ThenBy(r => r.Seed)
-        .SelectMany(r => r.Days.Select(d => $"{r.Style},{r.Seed},{d.Day},{d.Season},{d.People},{d.Starving},{d.FoodDays:0.0},{d.Grain},{d.Flour},{d.Bread},{d.Berries},{d.Firewood},{d.Wood},{d.Stone},{d.Fields},{d.FoodWorkers},{d.FreeSpace},{d.Outlook.Stored:0},{d.Outlook.Coming:0},{d.Outlook.Gathered:0},{d.Outlook.Missing:0},{d.Outlook.RunsOutIn},{d.Outlook.SowDaysLeft},{d.Children},{d.Births},{d.Journeymen},{d.Masters},{d.Families}"))
-        .Prepend("style,seed,day,season,people,starving,food_days,grain,flour,bread,berries,firewood,wood,stone,fields,food_workers,free_space,stored,coming,gathered,missing,runs_out_in,sow_days,children,births,journeymen,masters,families"));
+        .SelectMany(r => r.Days.Select(d => $"{r.Style},{r.Seed},{d.Day},{d.Season},{d.People},{d.Starving},{d.FoodDays:0.0},{d.Grain},{d.Flour},{d.Bread},{d.Berries},{d.Firewood},{d.Wood},{d.Stone},{d.Fields},{d.FoodWorkers},{d.FreeSpace},{d.Outlook.Stored:0},{d.Outlook.Coming:0},{d.Outlook.Gathered:0},{d.Outlook.Missing:0},{d.Outlook.RunsOutIn},{d.Outlook.SowDaysLeft},{d.Children},{d.Births},{d.Journeymen},{d.Masters},{d.Families},{d.ForestDays:0},{d.DeedNames}"))
+        .Prepend("style,seed,day,season,people,starving,food_days,grain,flour,bread,berries,firewood,wood,stone,fields,food_workers,free_space,stored,coming,gathered,missing,runs_out_in,sow_days,children,births,journeymen,masters,families,forest_days,deed_names"));
 
 static double Median(IEnumerable<double> values)
 {

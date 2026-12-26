@@ -1,4 +1,5 @@
 using Settlement.Core.Defs;
+using Settlement.Core.Randomness;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Population;
 
@@ -35,7 +36,14 @@ public static class SkillRules
     };
 
     /// <summary>Work speed for skill at a workplace (null = a building site).</summary>
-    public static double SpeedFactor(GameWorld w, Settler s, BuildingId? at) => Of(w, at) is { } skill ? Speed(w, Level(w, s, skill.Id)) : 1;
+    public static double SpeedFactor(GameWorld w, Settler s, BuildingId? at) =>
+        Of(w, at) is { } skill ? Speed(w, Level(w, s, skill.Id)) * (at is { } id && MakesGoods(w, id) ? 1 : 1 + SecretBonus(w, s, at)) : 1;
+
+    private static bool MakesGoods(GameWorld w, BuildingId at) => w.GetBuilding(at) is { } b && w.Defs.RecipeFor(b.DefId) is not null;
+
+    /// <summary>What a master whose family knows the secret of the trade adds to the work there; 0 for others.</summary>
+    public static double SecretBonus(GameWorld w, Settler s, BuildingId? at) =>
+        Of(w, at) is { } skill && ClanRules.Of(w, s) is { Secret: true, Deed: null } clan && clan.Skill == skill.Id && IsMaster(w, s, skill.Id) ? Settings(w).SecretBonus : 0;
 
     /// <summary>The best of those at work in a building, as a speed.</summary>
     public static double BestSpeed(GameWorld w, BuildingId at) =>
@@ -49,6 +57,19 @@ public static class SkillRules
             foreach (var other in state.Workers)
                 if (other != s.Id && w.GetSettler(other) is { } o && IsMaster(w, o, skill)) return rules.BesideMaster;
         return Level(w, s, skill) == SkillLevel.Novice || w.Masters.Any(m => m.Skill == skill && m.Id != s.Id.Value) ? 1 : rules.WithoutMaster;
+    }
+
+    /// <summary>Somebody did what is remembered.</summary>
+    internal static void Did(GameWorld w, Settler s, string deed)
+    {
+        if (w.Defs.Deed(deed) is not null) s.Deeds[deed] = s.Deeds.GetValueOrDefault(deed) + 1;
+    }
+
+    /// <summary>Somebody struck an enemy down.</summary>
+    internal static void Slew(GameWorld w, Settler s, string enemy)
+    {
+        foreach (var deed in w.Defs.Skills.Deeds)
+            if (deed.Enemies.Contains(enemy)) Did(w, s, deed.Id);
     }
 
     /// <summary>Adds work done; returns the new level if one was reached.</summary>
@@ -65,6 +86,13 @@ public static class SkillRules
     public static int Fitness(GameWorld w, Settler s, BuildingId at) =>
         Of(w, at) is not { } skill || Practice(s, skill.Id) is not (> 0 and var done) ? 0
         : LevelFor(w, done) switch { SkillLevel.Master => 3, SkillLevel.Journeyman => 2, _ => done >= Settings(w).JourneymanDays / 2 ? 1 : 0 };
+
+    /// <summary>A newcomer may be a journeyman of some trade.</summary>
+    internal static void MaybeSkilled(GameWorld w, Settler s, DeterministicRng rng)
+    {
+        var rules = Settings(w);
+        if (rules.Enabled && rng.NextDouble() < rules.SkilledNewcomers) s.Skills[rules.Skills[(int)(rng.NextDouble() * rules.Skills.Count)].Id] = rules.JourneymanDays;
+    }
 
     // ----- Pupils -----
 

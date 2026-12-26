@@ -92,8 +92,20 @@ public sealed class Chronicle
         events.Subscribe<ClanNamed>(e =>
         {
             if ((_w.GetSettler(e.Member) ?? _w.GetAway(e.Member)) is { } s)
-                _w.Log("clan", e.Before is null ? $"Нове прізвище в поселенні: {e.Family} ({s.Name})" : $"Рід {e.Before} тепер живе з іншого ремесла, і звуть їх {e.Family}", At(s));
+                _w.Log("clan", e.Deed is { } id && _w.Defs.Deed(id) is { } deed
+                    ? (e.Before is null ? $"Нове прізвище в поселенні: {e.Family}" : $"Рід {e.Before} тепер звуть {e.Family}") + $", {deed.For} ({s.Name})"
+                    : e.Before is null ? $"Нове прізвище в поселенні: {e.Family} ({s.Name})" : $"Рід {e.Before} тепер живе з іншого ремесла, і звуть їх {e.Family}", At(s));
         });
+        events.Subscribe<SecretFound>(e =>
+        {
+            if (_w.GetSettler(e.Member) is { } s && _w.Clans.GetValueOrDefault(e.Clan) is { } clan && _w.Defs.Skill(clan.Skill) is { } skill)
+                _w.Log("secret", $"Рід {ClanRules.Family(_w, clan)} знає таємницю ремесла: уже {_w.Defs.Skills.SecretGenerations} покоління майстрів ({s.Name}, {skill.Title(s.Sex)})", At(s));
+        });
+        events.Subscribe<SkilledNewcomer>(e =>
+        {
+            if (_w.GetSettler(e.Id) is { } s && _w.Defs.Skill(e.Skill) is { } skill) _w.Log("skilled", $"Серед новачків є підмайстер: {s.Name}, {skill.Title(s.Sex)}", At(s));
+        });
+        events.Subscribe<ForestRunsOut>(e => _w.Log("forest", $"Ліс довкола лісорубів закінчується: дерева лишилось на {e.Days} дн. Позначте «Гай» або ввімкніть лісорубам «Садити ліс»", null, bad: true));
         events.Subscribe<MasterGone>(e =>
         {
             if (_w.Defs.Skill(e.Master.Skill) is not { } skill) return;

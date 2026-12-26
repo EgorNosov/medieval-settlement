@@ -1,4 +1,6 @@
 using Settlement.Simulation.Military;
+using Settlement.Simulation.Population;
+using Settlement.Simulation.World;
 
 namespace Settlement.Simulation.Systems;
 
@@ -6,10 +8,12 @@ namespace Settlement.Simulation.Systems;
 internal static class EnemyDeaths
 {
     /// <summary>Removes a dead enemy; goods it carried go back to the nearest storages.</summary>
-    public static void Kill(SimContext c, Enemy target)
+    /// <param name="by">Who struck the last blow, if one of the people did.</param>
+    public static void Kill(SimContext c, Enemy target, Settler? by = null)
     {
         var w = c.World;
         if (!w.RemoveEnemy(target.Id)) return;
+        if (by is not null) SkillRules.Slew(w, by, target.DefId);
         if (target.LootResource is { } res && target.LootAmount > 0) w.AddToStorages(res, target.LootAmount, target.Position);
         if (w.Raids.FirstOrDefault(r => r.Id == target.Raid) is { } raid)
         {

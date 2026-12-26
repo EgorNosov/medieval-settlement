@@ -235,6 +235,7 @@ public sealed partial class DefDatabase
     public EnemyDef Enemy(string id) => _enemies[id];
     public DiseaseDef Disease(string id) => _diseases[id];
     public SkillsSettings Skills => Set.Skills;
+    public DeedDef? Deed(string id) => Set.Skills.Deeds.FirstOrDefault(d => d.Id == id);
     public SkillDef? Skill(string id) => _skills.GetValueOrDefault(id);
     /// <summary>The trade practised in a building, null if there is none.</summary>
     public SkillDef? SkillOf(string buildingId) => _skillByBuilding.GetValueOrDefault(buildingId);
@@ -517,6 +518,13 @@ public sealed partial class DefDatabase
         if (sk.LessonTime <= 0 || sk.LessonPauseDays <= 0 || sk.LessonWorth < 0 || sk.PupilsPerMaster < 0 || sk.RenameAfterDays < 0) errors.Add("skills: lesson and renaming numbers must not be negative");
         if (sk.Enabled && (sk.ApprenticeAge < p.Life.NursedAge || sk.ApprenticeAge > p.Life.AdultAge)) errors.Add("skills: apprenticeAge must be between nursedAge and adultAge");
         if (sk.Skills.Count(x => x.Construction) > 1) errors.Add("skills: only one trade can be the builders'");
+        if (sk.SecretGenerations < 0 || sk.SecretBonus is < 0 or > 1 || sk.SkilledNewcomers is < 0 or > 1) errors.Add("skills: secretGenerations must not be negative, secretBonus and skilledNewcomers must be within 0..1");
+        foreach (var x in sk.Deeds)
+        {
+            if (x.Id.Length == 0 || sk.Deeds.Count(y => y.Id == x.Id) > 1) errors.Add($"deed '{x.Id}': needs an id of its own");
+            if (x.Times < 1 || x.Names.Count == 0 || x.Names.Any(n => n.Count != 3 || n.Any(string.IsNullOrWhiteSpace))) errors.Add($"deed '{x.Id}': needs times and names [family, man, woman]");
+            foreach (var e in x.Enemies.Where(e => s.Threats.Enemies.All(d => d.Id != e))) errors.Add($"deed '{x.Id}': unknown enemy '{e}'");
+        }
         foreach (var x in sk.Skills)
         {
             if (x.Id.Length == 0 || sk.Skills.Count(y => y.Id == x.Id) > 1) errors.Add($"skill '{x.Id}': needs an id of its own");

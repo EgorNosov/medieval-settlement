@@ -35,7 +35,9 @@ public static class Snapshot
             LastArrivalDay = w.LastArrivalDay,
             LastFamilyDay = w.LastFamilyDay,
             LastSkillDay = w.LastSkillDay,
-            Clans = [.. w.Clans.Values.Select(x => new Clan { Id = x.Id, Skill = x.Skill, Name = x.Name, DriftsSince = x.DriftsSince })],
+            ForestWarned = w.ForestWarned,
+            LastForestDay = w.LastForestDay,
+            Clans = [.. w.Clans.Values.Select(x => x.Copy())],
             Masters = [.. w.Masters],
             Wedding = w.Wedding is { } wed ? wed with { Couples = [.. wed.Couples] } : null,
             LastWeddingFeast = w.LastWeddingFeast,
@@ -303,6 +305,8 @@ public static class Snapshot
         Guardian = s.Guardian,
         NextChoreAt = s.NextChoreAt,
         Skills = s.Skills.Count > 0 ? new(s.Skills, StringComparer.Ordinal) : null,
+        Deeds = s.Deeds.Count > 0 ? new(s.Deeds, StringComparer.Ordinal) : null,
+        SecretWork = s.SecretWork,
         Teacher = s.Teacher,
         NextLessonAt = s.NextLessonAt,
         Clan = s.Clan,
@@ -333,9 +337,9 @@ public static class Snapshot
         w.Day = d.Day;
         w.LastArrivalDay = d.LastArrivalDay;
         (w.LastFamilyDay, w.LastWeddingFeast) = (d.LastFamilyDay, d.LastWeddingFeast);
-        w.LastSkillDay = d.LastSkillDay;
+        (w.LastSkillDay, w.ForestWarned, w.LastForestDay) = (d.LastSkillDay, d.ForestWarned, d.LastForestDay);
         foreach (var clan in d.Clans ?? [])
-            if (w.Defs.Skill(clan.Skill) is not null) w.Clans[clan.Id] = new Clan { Id = clan.Id, Skill = clan.Skill, Name = clan.Name, DriftsSince = clan.DriftsSince };
+            if (clan.Deed is { } deed ? w.Defs.Deed(deed) is not null : w.Defs.Skill(clan.Skill) is not null) w.Clans[clan.Id] = clan.Copy();
         w.Masters.AddRange((d.Masters ?? []).Where(m => w.Defs.Skill(m.Skill) is not null));
         w.Wedding = d.Wedding is { } wed ? wed with { Couples = [.. wed.Couples] } : null;
         w.Famine = d.Famine;
@@ -493,6 +497,8 @@ public static class Snapshot
                 NextChoreAt = x.NextChoreAt,
                 // Trades that are gone from the definitions are forgotten.
                 Skills = new((x.Skills ?? []).Where(k => w.Defs.Skill(k.Key) is not null).ToDictionary(k => k.Key, k => k.Value), StringComparer.Ordinal),
+                Deeds = new(x.Deeds ?? [], StringComparer.Ordinal),
+                SecretWork = x.SecretWork,
                 Teacher = x.Teacher,
                 NextLessonAt = x.NextLessonAt,
                 Clan = x.Clan,

@@ -1,3 +1,4 @@
+using Settlement.Core.Randomness;
 using Settlement.Core.Geometry;
 using Settlement.Simulation.Population;
 using Settlement.Simulation.World;
@@ -43,12 +44,15 @@ public sealed class ImmigrationSystem : ISimulationSystem
         var anchor = w.StoragesByDistance(w.Map.StartPosition).Select(x => w.AccessPoint(x.Building.Id)).FirstOrDefault(p => p is not null);
         if (anchor is not { } spot) return;
 
+        var rng = new DeterministicRng(w.Seed ^ (0xD6E8FEB86659FD93UL * (ulong)(w.Day + 1)) ^ 0x5C111UL);
         for (var i = 0; i < count; i++)
         {
             var s = w.AddSettler(DiplomacyRules.MigrantRace(w), spot + new Vec2(i * 0.8, 0));
             if (!w.Nav.IsWalkable(s.Position)) s.Position = s.PreviousPosition = spot;
+            SkillRules.MaybeSkilled(w, s, rng);
             c.Events.Publish(new SettlerSpawned(s));
             c.Events.Publish(new SettlerArrived(s));
+            if (SkillRules.Best(w, s) is { } trade) c.Events.Publish(new SkilledNewcomer(s.Id, trade.Id));
         }
         w.Stats.Arrived(count);
         w.LastArrivalDay = w.Day;

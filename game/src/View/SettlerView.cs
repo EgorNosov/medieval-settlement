@@ -44,8 +44,12 @@ public partial class SettlerView : Node2D
     public Doorway Door = Doorway.Outside;
     /// <summary>What the person does in the opened building they are in (stage R11d), null elsewhere.</summary>
     public (Settlement.Simulation.Buildings.BuildingId Building, PersonAction Action, bool Asleep)? RoomAction;
-    /// <summary>Written over the selected person, so it is brought up to date when somebody is selected.</summary>
-    public string PersonName { get => _name; set => _name = value; }
+    /// <summary>Written over the selected person, so it is brought up to date when somebody is selected or the families' names change.</summary>
+    public string PersonName
+    {
+        get => _name;
+        set { if (_name == value) return; _name = value; _marks?.QueueRedraw(); }
+    }
     /// <summary>0 = fully inside a building (hidden) .. 1 = outside.</summary>
     public double Presence => Door.Presence;
 

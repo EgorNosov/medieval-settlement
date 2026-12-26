@@ -78,21 +78,42 @@ public sealed class SkillSystem : ISimulationSystem
 
         foreach (var line in all.GroupBy(ClanRules.IdOf).OrderBy(g => g.Key))
         {
-            if (!w.Clans.TryGetValue(line.Key, out var clan))
+            w.Clans.TryGetValue(line.Key, out var clan);
+            if (ClanRules.DeedOf(w, line.ToList(), clan) is var (deed, hero))
+            {
+                var old = clan is null ? null : ClanRules.Family(w, clan);
+                w.Clans[line.Key] = clan = new Clan { Id = line.Key, Deed = deed.Id, Hero = hero.Id.Value, Name = ClanRules.FreeName(w, "", deed.Id, line.Key) };
+                c.Events.Publish(new ClanNamed(line.Key, ClanRules.Family(w, clan), old, hero.Id, deed.Id));
+                continue;
+            }
+            if (clan is null)
             {
                 var first = line.SelectMany(s => s.Skills.Where(x => SkillRules.IsMaster(w, s, x.Key)).Select(x => (Who: s, Skill: x.Key)))
                     .OrderBy(x => x.Who.Born).ThenBy(x => x.Who.Id.Value).ThenBy(x => x.Skill, StringComparer.Ordinal).FirstOrDefault();
                 if (first.Who is null) continue;
-                w.Clans[line.Key] = clan = new Clan { Id = line.Key, Skill = first.Skill, Name = ClanRules.FreeName(w, first.Skill, line.Key) };
+                w.Clans[line.Key] = clan = new Clan { Id = line.Key, Skill = first.Skill, Name = ClanRules.FreeName(w, first.Skill, null, line.Key) };
                 c.Events.Publish(new ClanNamed(line.Key, ClanRules.Family(w, clan), null, first.Who.Id));
-                continue;
             }
+            Secret(c, clan, line);
             if (ClanRules.NewTrade(w, clan) is not { } trade) { clan.DriftsSince = null; continue; }
             clan.DriftsSince ??= w.Day;
             if (w.Day - clan.DriftsSince < w.Defs.Skills.RenameAfterDays) continue;
             var before = ClanRules.Family(w, clan);
-            (clan.Skill, clan.Name, clan.DriftsSince) = (trade, ClanRules.FreeName(w, trade, clan.Id), null);
+            w.Clans[clan.Id] = clan = new Clan { Id = clan.Id, Skill = trade, Name = ClanRules.FreeName(w, trade, null, clan.Id) };
             c.Events.Publish(new ClanNamed(clan.Id, ClanRules.Family(w, clan), before, line.OrderBy(s => s.Born).ThenBy(s => s.Id.Value).First().Id));
+        }
+    }
+
+    /// <summary>Masters of the family's trade from generation to generation come to know its secret.</summary>
+    private static void Secret(SimContext c, Clan clan, IEnumerable<Settler> line)
+    {
+        var w = c.World;
+        if (clan.Deed is not null || w.Defs.Skills.SecretGenerations is not (> 0 and var enough)) return;
+        foreach (var s in line.Where(s => SkillRules.IsMaster(w, s, clan.Skill)).OrderBy(s => s.Born).ThenBy(s => s.Id.Value))
+        {
+            if (ClanRules.Generation(clan, s) < enough || clan.Secret) continue;
+            clan.Secret = true;
+            c.Events.Publish(new SecretFound(clan.Id, s.Id));
         }
     }
 }

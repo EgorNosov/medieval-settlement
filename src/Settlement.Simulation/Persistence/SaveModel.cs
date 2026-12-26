@@ -47,6 +47,8 @@ public sealed class WorldData
     // Format 24 (families С3).
     public long LastFamilyDay { get; set; } = -1;
     public long LastSkillDay { get; set; } = -1;
+    public bool ForestWarned { get; set; }
+    public long LastForestDay { get; set; } = -1;
     public List<Clan>? Clans { get; set; }
     public List<MasterRecord>? Masters { get; set; }
     public WeddingDay? Wedding { get; set; }
@@ -295,6 +297,8 @@ public sealed class SettlerData
     public double NextChoreAt { get; set; }
     // Format 26 (trades).
     public SortedDictionary<string, double>? Skills { get; set; }
+    public SortedDictionary<string, int>? Deeds { get; set; }
+    public double SecretWork { get; set; }
     public int? Teacher { get; set; }
     public double NextLessonAt { get; set; }
     public int? Clan { get; set; }

@@ -785,7 +785,11 @@ public sealed partial class SettlerSystem : ISimulationSystem
         if (w.GetState(id) is { Burning: true } state)
         {
             state.Fire = Math.Max(0, state.Fire - step.Value);
-            if (!state.Burning) c.Events.Publish(new FireOut(id));
+            if (!state.Burning)
+            {
+                SkillRules.Did(w, s, "fire");
+                c.Events.Publish(new FireOut(id));
+            }
         }
         Consume(w, s, ReservationKind.Firefighting, id, null);
         return Advance(s);
@@ -920,6 +924,7 @@ public sealed partial class SettlerSystem : ISimulationSystem
         wounded.Position = s.Position;
         wounded.Carrier = null;
         Consume(c.World, s, ReservationKind.Rescue, null, null);
+        SkillRules.Did(c.World, s, "rescue");
         c.Events.Publish(new WoundedCarried(id, s.Id));
         return Advance(s);
     }
@@ -1262,6 +1267,14 @@ public sealed partial class SettlerSystem : ISimulationSystem
             w.Stats.Produced(res, n);
         }
         Consume(w, s, ReservationKind.StorageIn, id, null, BufferKind.Output);
+        // The secret of the family's trade: now and then one more of the same goods.
+        if (SkillRules.SecretBonus(w, s, id) is > 0 and var bonus && recipe.Outputs.OrderBy(o => o.Key, StringComparer.Ordinal).First() is var (made, count))
+        {
+            s.SecretWork += count * bonus;
+            var more = state.Output.Add(made, Math.Min((int)(s.SecretWork + 1e-9), Math.Max(0, state.Output.FreeSpace)));
+            s.SecretWork = Math.Min(1, s.SecretWork - more); // a full shed does not save it up for later
+            w.Stats.Produced(made, more);
+        }
         return Advance(s);
     }
 
