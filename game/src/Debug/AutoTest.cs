@@ -4109,11 +4109,16 @@ public partial class AutoTest : Node
         // The day's hiring may have given the father a place in another trade; the lessons are the same.
         (child.NextLessonAt, child.Grief, child.Disease) = (0, 0, null);
         var small = view.GetSettlerView(child.Id)!;
-        var learns = await StepUntil(() => child.CurrentStep?.Kind == StepKind.Learn && child.StepStarted, ticksPerDay * 6, 5);
+        var learns = await StepUntil(() =>
+        {
+            // A village with no firewood in winter falls ill, and the sick neither teach nor learn: not what is tested.
+            (child.Grief, child.Disease, father.Disease, father.Wound) = (0, null, null, null);
+            return child.CurrentStep?.Kind == StepKind.Learn && child.StepStarted;
+        }, ticksPerDay * 6, 5);
         var place = child.CurrentStep?.Building;
         cam.CenterOn(Units.ToScreen(child.Position));
         await Frames(15);
-        Check("a pupil has its lesson indoors, at the master's", learns && place is { } at && _main.Tools.InsideOf(child.Id) == at, $"{child.Activity} {place}, {world.Weather.Id}, enemies {world.EnemyCount}, {SkillText.Lines(world, child)}");
+        Check("a pupil has its lesson indoors, at the master's", learns && place is { } at && _main.Tools.InsideOf(child.Id) == at, $"{child.Activity} {place}, day {world.Day}, next lesson {child.NextLessonAt:0.00}, father {father.Activity} {father.Workplace} {father.Home}, {world.Weather.Id}, enemies {world.EnemyCount}, {SkillText.Lines(world, child)}");
         await Shot("33k_lesson");
         await StepUntil(() => small.Visible && _main.Tools.InsideOf(child.Id) is null && !child.Sheltered
             && world.Settlers.All(o => o.Id == child.Id || o.Position.DistanceTo(child.Position) > 2), ticksPerDay * 3, 5);

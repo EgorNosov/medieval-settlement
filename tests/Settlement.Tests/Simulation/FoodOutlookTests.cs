@@ -192,8 +192,8 @@ public class FoodOutlookTests
         var f = Village(settlers: 3);
         var store = f.World.GetState(f.Store)!.Storage!;
         f.World.AddToStorages("grain", store.Capacity - 20, EconomyFixture.StorePos);
-        Assert.Equal(20 - 20, f.World.RoomFor(store, "grain"));
-        Assert.Equal(20 - 60, f.World.RoomFor(store, "wood"));
+        Assert.Equal(20 - 20 - 32, f.World.RoomFor(store, "grain"));
+        Assert.Equal(0, f.World.RoomFor(store, "wood"));
         Assert.Equal(20, f.World.RoomFor(store, "bread"));
 
         // A ripe field waits; the mill still gets its flour in.

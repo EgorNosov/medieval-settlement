@@ -623,6 +623,8 @@ public sealed partial class DefDatabase
         if (n0.Immigration.MaxMissingFood < 0) errors.Add("needs: immigration.maxMissingFood must not be negative");
         if (n0.Outlook.HarvestDelayDays < 0 || n0.Outlook.PaceDays < 1 || n0.Outlook.ReserveDays < 0 || n0.Outlook.ThreatReserveDays < 0 || n0.Outlook.SowWarningDays < 1 || n0.Outlook.RoomWarningDays < 1 || n0.Outlook.HarvestShare is <= 0 or > 1)
             errors.Add("needs: outlook needs harvestDelayDays, reserveDays and threatReserveDays of 0 or more, paceDays and sowWarningDays of 1 or more, harvestShare within (0, 1]");
+        foreach (var (id, share) in s.Population.KeptShare)
+            if (s.Resources.All(r => r.Id != id) || share is <= 0 or > 0.25) errors.Add($"population: keptShare '{id}' must be a resource with a share within 0..0.25");
         if (s.Population.FinishedGoodsShare is < 0 or > 0.5 || s.Population.FoodAndGoodsShare is < 0 or > 0.5)
             errors.Add("population: finishedGoodsShare and foodAndGoodsShare must be within 0..0.5");
         if (n0.Mood.MinEfficiency is <= 0 or > 1) errors.Add("needs: mood.minEfficiency must be within (0, 1]");

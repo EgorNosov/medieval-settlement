@@ -343,6 +343,8 @@ public sealed record PopulationSettings
     public double FinishedGoodsShare { get; init; }
     /// <summary>The same for raw goods that are no food either (wood, stone, ore): kept for harvests and finished goods.</summary>
     public double FoodAndGoodsShare { get; init; }
+    /// <summary>Raw goods with a place of their own: the share of every storage other raw goods leave to each.</summary>
+    public IReadOnlyDictionary<string, double> KeptShare { get; init; } = new Dictionary<string, double>();
     public LifeSettings Life { get; init; } = new();
     public FamilySettings Family { get; init; } = new() { Enabled = false };
     public ChildhoodSettings Childhood { get; init; } = new() { Enabled = false };

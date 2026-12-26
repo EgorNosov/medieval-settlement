@@ -378,9 +378,19 @@ public sealed class GameWorld
     {
         if (storage.FoodOnly && Defs.FoodWorth(resource) <= 0) return 0;
         if (!Defs.IsRaw(resource)) return storage.FreeSpace;
-        var share = Defs.FoodWorth(resource) > 0 ? Defs.Population.FinishedGoodsShare : Defs.Population.FoodAndGoodsShare;
-        return storage.FreeSpace - (int)Math.Ceiling(storage.Capacity * share);
+        var settings = Defs.Population;
+        var forFinished = storage.FreeSpace - (int)Math.Ceiling(storage.Capacity * settings.FinishedGoodsShare);
+        var forOthers = storage.FoodOnly ? 0 : settings.KeptShare.Keys.Where(r => r != resource).Sum(r => KeptRoom(storage, r));
+        var room = Defs.FoodWorth(resource) > 0 ? forFinished - forOthers
+            : Math.Min(forFinished - forOthers, storage.FreeSpace - (int)Math.Ceiling(storage.Capacity * settings.FoodAndGoodsShare));
+        var own = KeptRoom(storage, resource);
+        return own > 0 ? Math.Max(room, Math.Min(own, forFinished)) : room;
     }
+
+    /// <summary>What is still free of a resource's own place in a storage (population.json, keptShare).</summary>
+    private int KeptRoom(Stockpile storage, string resource) =>
+        Defs.Population.KeptShare.TryGetValue(resource, out var share) ? Math.Max(0, (int)Math.Ceiling(storage.Capacity * share) - storage.Amount(resource)) : 0;
+
     public int StorageCapacityTotal => Storages().Sum(x => x.Storage.Capacity);
     public int StorageUsedTotal => Storages().Sum(x => x.Storage.Total);
 

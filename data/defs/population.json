@@ -14,6 +14,9 @@
   // firewood and tools; wood, stone and ore leave more, for the harvest too.
   "finishedGoodsShare": 0.05,
   "foodAndGoodsShare": 0.15,
+  // Raw goods with a place of their own in every storage: others leave it free, so a big harvest
+  // cannot shut out the wood without which nothing is mended, heated or built.
+  "keptShare": { "wood": 0.08 },
   // Ageing (stage С3). A year of a person's life is much shorter than the year of the seasons
   // (48 days): 8 years of life pass in one, so a player sees the generations change.
   "life": {

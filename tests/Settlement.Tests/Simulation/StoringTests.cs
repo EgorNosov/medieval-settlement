@@ -272,6 +272,22 @@ public class StoringTests
         Assert.Equal((1.0, 1.0, false), (old.World.GetState(id)!.Field!.Soil, old.World.GetState(id)!.Field!.Sown, old.World.GetState(id)!.Field!.Resting));
     }
 
+    [Fact]
+    public void AHarvestNeverShutsOutTheWoodForRepairsAndFires()
+    {
+        var f = Village();
+        var store = f.World.GetState(f.Store)!.Storage!;
+        f.World.AddToStorages("grain", f.World.RoomFor(store, "grain"), EconomyFixture.StorePos);
+        Assert.Equal(0, f.World.RoomFor(store, "grain"));
+        Assert.Equal(32, f.World.RoomFor(store, "wood"));
+        Assert.True(f.World.RoomFor(store, "stone") < 0); // only wood has a place of its own
+        f.World.AddToStorages("wood", 12, EconomyFixture.StorePos);
+        Assert.Equal(20, f.World.RoomFor(store, "wood"));
+        Assert.Equal(0, f.World.RoomFor(store, "grain")); // the wood lies in its own place
+        Assert.Equal(40, f.World.RoomFor(store, "bread"));
+        Assert.True(f.World.RoomFor(f.World.GetState(Build(f, "cellar", Near))!.Storage!, "grain") > 0);
+    }
+
     /// <summary>Stores full to the last place and somebody with a sack of grain in hand.</summary>
     private static (EconomyFixture F, Settlement.Simulation.Population.Settler Carrier) Laden()
     {
