@@ -88,13 +88,14 @@ public sealed class NeedsSystem : ISimulationSystem
                 }
                 if (s.Needs[i] <= settings.Health.RecoverAbove) allVitalOk = false;
             }
+            var slain = s.Health <= 0; // the blow was the end, whatever else was missing
             if (lacking is not null) s.Health -= harm * EnduranceOf(w, s, settings.Health.DamageSpread) * days;
             // Health at zero (wounds, disease) is fatal: recovery must not lift it back before the check.
             else if (allVitalOk && s.Disease is null && s.Wound is not { Festering: true } && s.Health > 0)
                 s.Health += settings.Health.RecoveryPerDay * (s.Wound is null ? 1 : wounds.RecoverFactor) * days;
             s.Health = Math.Clamp(s.Health, 0, 1);
-            // Cause: a missing vital need, else what hurt it last (enemy, disease), else plain health.
-            if (s.Health <= 0) dead.Add((s, lacking ?? s.HarmCause ?? WeaknessCause));
+            // Cause: the blow that killed it, a missing vital need, else what hurt it last (enemy, disease), else plain health.
+            if (s.Health <= 0) dead.Add((s, (slain ? s.HarmCause : null) ?? lacking ?? s.HarmCause ?? WeaknessCause));
         }
 
         foreach (var (s, cause) in dead)

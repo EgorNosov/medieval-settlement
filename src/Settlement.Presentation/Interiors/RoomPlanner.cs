@@ -12,8 +12,8 @@ public readonly record struct RoomBlock(double MinX, double MinY, double MaxX, d
         MinX < o.MaxX + gap - 1e-9 && o.MinX < MaxX + gap - 1e-9 && MinY < o.MaxY + gap - 1e-9 && o.MinY < MaxY + gap - 1e-9 && MinZ < o.MaxZ - 1e-9 && o.MinZ < MaxZ - 1e-9;
 }
 
-/// <summary>Whom the room is for: how many live in the building, how many can work there, its level.</summary>
-public readonly record struct RoomUse(int Level, int Residents, int Workers);
+/// <summary>Whom the room is for: how many need a bed in the building, how many can work there, its level, how many babies lie in it (С3).</summary>
+public readonly record struct RoomUse(int Level, int Residents, int Workers, int Babies = 0);
 
 /// <summary>
 /// Furnishes a room (stage R11c): puts the pieces of its rules one after another where they fit,
@@ -41,13 +41,23 @@ public static class RoomPlanner
         var first = LatticeHash.Unit(3, 11, seed) < 0.5 ? 3 : 0;
         List<PlacedFurniture>? best = null;
         int[] bestCounts = [];
+        var chosen = (Flip: false, Turn: false);
+        // Cradles come and go: they are put in last and move nothing else.
+        var settled = use with { Babies = 0 };
         for (var way = 0; way < 4; way++)
         {
-            var (placed, counts, all) = Try(footprint, variant, body, look, cutaway, projection, use, seed, ((way ^ first) & 1) != 0, ((way ^ first) & 2) != 0);
-            if (best is null || More(counts, bestCounts)) (best, bestCounts) = (placed, counts);
+            var (flip, turn) = (((way ^ first) & 1) != 0, ((way ^ first) & 2) != 0);
+            var (placed, counts, all) = Try(footprint, variant, body, look, cutaway, projection, settled, seed, flip, turn);
+            if (best is null || More(counts, bestCounts)) (best, bestCounts, chosen) = (placed, counts, (flip, turn));
             if (all) break;
         }
-        return best!;
+        if (use.Babies == 0) return best!;
+        var wanted = look.Furnishing.Where(r => r.Per == FurniturePer.Baby).Sum(r => r.CountFor(use.Level, use.Residents, use.Workers, use.Babies));
+        var with = Try(footprint, variant, body, look, cutaway, projection, use, seed, chosen.Flip, chosen.Turn).Placed;
+        if (with.Count >= best!.Count + wanted) return with;
+        // No corner left in a tiny house: the cradle goes in right after the beds, and lesser things make room.
+        var urgent = look with { Furnishing = [.. look.Furnishing.OrderBy(r => r.At == FurniturePlace.Hearth ? 0 : r.Per switch { FurniturePer.Resident => 1, FurniturePer.Baby => 2, _ => 3 })] };
+        return Try(footprint, variant, body, urgent, cutaway, projection, use, seed, chosen.Flip, chosen.Turn).Placed;
 
         static bool More(int[] a, int[] b)
         {
@@ -93,7 +103,7 @@ public static class RoomPlanner
         for (var r = 0; r < look.Furnishing.Count; r++)
         {
             var rule = look.Furnishing[r];
-            var count = rule.CountFor(use.Level, use.Residents, use.Workers);
+            var count = rule.CountFor(use.Level, use.Residents, use.Workers, use.Babies);
             if (rule.At == FurniturePlace.Rows)
             {
                 counts[r] = PlaceRows(rule.Item, count, r);

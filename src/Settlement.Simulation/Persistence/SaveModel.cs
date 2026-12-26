@@ -287,6 +287,9 @@ public sealed class SettlerData
     public bool Nursed { get; set; }
     public string? Namesake { get; set; }
     public long? CelebratedDay { get; set; }
+    // Format 25 (childhood).
+    public int? Guardian { get; set; }
+    public double NextChoreAt { get; set; }
 }
 
 public sealed class BodyData

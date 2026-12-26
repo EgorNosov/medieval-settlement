@@ -24,7 +24,7 @@ namespace Settlement.Simulation.Systems;
 /// Every claim (stock, space, deposit, site slot) is reserved while planning and released if the
 /// plan fails, so settlers never compete for the same units.
 /// </summary>
-public sealed class SettlerSystem : ISimulationSystem
+public sealed partial class SettlerSystem : ISimulationSystem
 {
     private const int MaxStepsPerTick = 4;
 
@@ -102,7 +102,11 @@ public sealed class SettlerSystem : ISimulationSystem
         if (FamilyRules.LiesIn(c.World, s)) { PlanIdle(c, s, SettlerActivity.LyingIn); return; }
         if (PlanWedding(c, s)) return;
         if (PlanMemorial(c, s)) return;
-        if (!works) { PlanIdle(c, s); return; } // children stay about the house
+        if (!works)
+        {
+            if (!PlanChildhood(c, s)) PlanIdle(c, s); // children stay about the house
+            return;
+        }
         if (c.World.BodyCount > 0 && s.Disease is null && PlanBurial(c, s)) return;
 
         if (s.Workplace is { } wp && c.World.IsComplete(wp))
@@ -801,10 +805,10 @@ public sealed class SettlerSystem : ISimulationSystem
             .Where(b => ReachableAccess(w, s, b.Id) is not null)
             .OrderBy(b => b.Id == s.Home ? 0 : 1).ThenBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value)
             .ToList();
-        var shelter = shelters.FirstOrDefault(Safe) ?? shelters.OrderBy(b => b.Position.DistanceTo(s.Position)).FirstOrDefault();
+        var shelter = CarersShelter(w, s) ?? shelters.FirstOrDefault(Safe) ?? shelters.OrderBy(b => b.Position.DistanceTo(s.Position)).FirstOrDefault();
         if (shelter is null)
         {
-            Wait(c, s, SettlerActivity.Hiding);
+            if (!PlanRunToGrownUp(w, s)) Wait(c, s, SettlerActivity.Hiding);
             return;
         }
         s.Plan.Add(Move(ReachableAccess(w, s, shelter.Id)!.Value, SettlerActivity.Hiding));
@@ -1106,6 +1110,8 @@ public sealed class SettlerSystem : ISimulationSystem
             StepKind.LayWounded => ExecuteLayWounded(c, s, step),
             StepKind.Remember => ExecuteRemember(c, s, step),
             StepKind.Celebrate => ExecuteCelebrate(c, s, step),
+            StepKind.Play => ExecutePlay(c, s, step),
+            StepKind.BringWater => AtBuilding(c, s, step) && ExecuteBringWater(c.World, s, step),
             StepKind.Tend => AtBuilding(c, s, step) && ExecuteWait(c, s, step),
             StepKind.Treat => AtBuilding(c, s, step) && ExecuteTreat(c, s, step),
             _ => Fail(c, s),

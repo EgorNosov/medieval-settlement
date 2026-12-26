@@ -26,6 +26,9 @@ public static class FamilyText
         if (s.DueAt is { } due) lines.Add($"Чекає на дитину: ще ≈{Math.Max(1, Math.Ceiling(due - w.Day)):0} дн.");
         if (FamilyRules.ChildrenOf(w, s).OrderBy(c => c.Id.Value).Select(c => $"{c.Name} ({w.AgeOf(c)})").ToList() is { Count: > 0 } children) lines.Add("Діти: " + string.Join(", ", children));
         if (new[] { Find(s.Mother), Find(s.Father) }.OfType<Settler>().Select(p => p.Name).ToList() is { Count: > 0 } parents) lines.Add("Батьки: " + string.Join(", ", parents));
+        if (Find(s.Guardian) is { } guardian) lines.Add($"Сирота, живе в родині: {guardian.Name}" + (Find(guardian.Spouse) is { } other ? $" і {other.Name}" : ""));
+        else if (ChildhoodRules.IsOrphan(w, s)) lines.Add("Сирота: нікому взяти до себе. Потрібна сім'я з вільним ліжком");
+        if (ChildhoodRules.WardsOf(w, s).OrderBy(c => c.Id.Value).Select(c => $"{c.Name} ({w.AgeOf(c)})").ToList() is { Count: > 0 } wards) lines.Add("Прийомні діти: " + string.Join(", ", wards));
         if (s.Namesake is not null) lines.Add("Ім'я на честь похованої людини");
         return string.Concat(lines.Select(l => "\n" + l));
     }

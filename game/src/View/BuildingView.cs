@@ -95,6 +95,7 @@ public partial class BuildingView : Node2D
     private bool _burning;
     private float _open;
     private int _residents, _workers;
+    private int _babies;
     private (OrientedRect, ArchitectureVariant, RoomUse, ulong)? _furnishedFor;
     private Vec2[] _hull = [];
     private ulong _pick;
@@ -536,7 +537,7 @@ public partial class BuildingView : Node2D
     /// <summary>Furniture of the room, planned again only when something it depends on has changed.</summary>
     private IReadOnlyList<PlacedFurniture> Furnish()
     {
-        var key = (_footprint, Variant, UseOverride ?? new RoomUse(_level, _residents, _workers), _pick);
+        var key = (_footprint, Variant, UseOverride ?? new RoomUse(_level, _residents, _workers, _babies), _pick);
         if (_furnishedFor == key) return Furniture;
         _furnishedFor = key;
         Furniture = RoomPlanner.Plan(_footprint, Variant, _visuals.Interiors.Room(_def.Id)!, _visuals.Interiors.Cutaway, Units.Iso, key.Item3, _pick);
@@ -705,10 +706,12 @@ public partial class BuildingView : Node2D
     public IReadOnlyList<PlacedFurniture> Furniture { get; private set; } = [];
 
     /// <summary>Who the room is for: people living here and places to work (stage R11c; from the simulation).</summary>
-    public void SetPeople(int residents, int workers)
+    /// <param name="residents">Those who need a bed.</param>
+    /// <param name="babies">Those in the cradle.</param>
+    public void SetPeople(int residents, int workers, int babies)
     {
-        if (_residents == residents && _workers == workers) return;
-        (_residents, _workers) = (residents, workers);
+        if (_residents == residents && _workers == workers && _babies == babies) return;
+        (_residents, _workers, _babies) = (residents, workers, babies);
         if (_open > 0) Rebuild();
     }
 

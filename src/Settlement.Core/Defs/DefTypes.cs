@@ -345,6 +345,7 @@ public sealed record PopulationSettings
     public double FoodAndGoodsShare { get; init; }
     public LifeSettings Life { get; init; } = new();
     public FamilySettings Family { get; init; } = new() { Enabled = false };
+    public ChildhoodSettings Childhood { get; init; } = new() { Enabled = false };
 }
 
 /// <summary>How people age (realism stage С3).</summary>
@@ -407,6 +408,40 @@ public sealed record FamilySettings
     public double RiskIsMothers { get; init; } = 0.5;
     /// <summary>Chance to name the child after a dead grandparent or somebody the settlement buried.</summary>
     public double NamesakeChance { get; init; }
+    /// <summary>Goods living parents give a newly wed from the stores: the first of these that is there and of use.</summary>
+    public List<string> Blessing { get; init; } = [];
+}
+
+/// <summary>Children between the cradle and work (realism stage С3): play, small chores, danger, orphans.</summary>
+public sealed record ChildhoodSettings
+{
+    public bool Enabled { get; init; } = true;
+    /// <summary>Hours of the day [from, to] children are out of doors, 0..1 (0 = midnight).</summary>
+    public List<double> OutTime { get; init; } = [0.3, 0.78];
+    /// <summary>Weather in which they stay at home.</summary>
+    public List<string> IndoorWeather { get; init; } = [];
+    /// <summary>They play within so many metres of a door, together with those who live this near.</summary>
+    public double PlayRadius { get; init; } = 7;
+    public double FriendsWithin { get; init; } = 30;
+    /// <summary>Seconds at one spot, and what it gives which need.</summary>
+    public double PlayTime { get; init; } = 5;
+    public string PlayNeed { get; init; } = "leisure";
+    public double PlayValue { get; init; }
+    /// <summary>From this age they do small chores, resting this many days after each.</summary>
+    public int HelpAge { get; init; } = 8;
+    public double ChorePauseDays { get; init; } = 0.1;
+    /// <summary>Farthest from home a chore takes them (m).</summary>
+    public double ChoreRadius { get; init; } = 30;
+    public string Forage { get; init; } = "berries";
+    public int ForageAmount { get; init; } = 2;
+    public double ForageTime { get; init; } = 6;
+    /// <summary>A bucket brought home gives everybody living there so much of this need.</summary>
+    public string WaterNeed { get; init; } = "water";
+    public double WaterBrought { get; init; }
+    /// <summary>In danger they run to whoever looks after them, or to a grown-up, within so many metres.</summary>
+    public double RunToCarer { get; init; } = 45;
+    /// <summary>Days of mourning an orphan nobody has taken in always has before it.</summary>
+    public double LonelyGrief { get; init; }
 }
 
 public sealed record StartBuilding

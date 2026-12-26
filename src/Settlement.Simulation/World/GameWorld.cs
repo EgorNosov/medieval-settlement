@@ -804,7 +804,7 @@ public sealed class GameWorld
         foreach (var s in _settlers.Values.Concat(_away.Values))
         {
             if (s.Id == dead.Id) continue;
-            var days = s.Spouse == dead.Id.Value || s.Mother == dead.Id.Value || s.Father == dead.Id.Value || dead.Mother == s.Id.Value || dead.Father == s.Id.Value ? rules.GriefDays : s.Home is { } home && home == dead.Home ? rules.HouseGriefDays : 0;
+            var days = s.Spouse == dead.Id.Value || s.Mother == dead.Id.Value || s.Father == dead.Id.Value || dead.Mother == s.Id.Value || dead.Father == s.Id.Value || s.Guardian == dead.Id.Value || dead.Guardian == s.Id.Value ? rules.GriefDays : s.Home is { } home && home == dead.Home ? rules.HouseGriefDays : 0;
             if (days > s.Grief) (s.Grief, s.GriefFor) = (days, dead.Id.Value);
         }
     }

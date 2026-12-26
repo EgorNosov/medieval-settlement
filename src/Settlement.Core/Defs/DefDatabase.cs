@@ -482,6 +482,21 @@ public sealed partial class DefDatabase
         if (fam.PregnancyDays <= 0 || fam.BetrothalDays < 0 || fam.RestDays < 0 || fam.LyingInDays < 0 || fam.WeddingTime < 0 || fam.WeddingMoodDays < 0 || fam.FeastFoodDays < 0 || fam.MaxChildren < 0 || fam.MaxAgeGap < 0)
             errors.Add("population: family times and numbers must not be negative");
         if (fam.FeastSeason.Length > 0 && s.Climate.Seasons.All(x => x.Id != fam.FeastSeason)) errors.Add($"population: family.feastSeason '{fam.FeastSeason}' is unknown");
+        foreach (var gift in fam.Blessing)
+            if (s.Resources.All(r => r.Id != gift)) errors.Add($"population: family.blessing: unknown resource '{gift}'");
+        var kid = p.Childhood;
+        if (kid.OutTime is not [>= 0 and var morning, <= 1 and var evening] || evening < morning) errors.Add("population: childhood.outTime must be [from, to] within 0..1");
+        if (kid.PlayRadius <= 0 || kid.PlayTime <= 0 || kid.ForageTime <= 0 || kid.ForageAmount <= 0 || kid.ChorePauseDays <= 0) errors.Add("population: childhood radii, times and amounts must be positive");
+        if (kid.PlayValue is < 0 or > 1 || kid.WaterBrought is < 0 or >= 1 || kid.LonelyGrief < 0 || kid.FriendsWithin < 0 || kid.ChoreRadius < 0 || kid.RunToCarer < 0) errors.Add("population: a childhood number is out of range");
+        if (kid.HelpAge < p.Life.NursedAge || kid.HelpAge > p.Life.AdultAge) errors.Add("population: childhood.helpAge must be between nursedAge and adultAge");
+        if (kid.Enabled)
+        {
+            foreach (var need in new[] { kid.PlayNeed, kid.WaterNeed })
+                if (s.Needs.Needs.All(n => n.Id != need)) errors.Add($"population: childhood: unknown need '{need}'");
+            if (s.Resources.All(r => r.Id != kid.Forage)) errors.Add($"population: childhood.forage: unknown resource '{kid.Forage}'");
+            foreach (var id in kid.IndoorWeather)
+                if (s.Climate.Weather.All(x => x.Id != id)) errors.Add($"population: childhood.indoorWeather: unknown weather '{id}'");
+        }
         if (p.MinBuilders < 0) errors.Add("population: minBuilders must not be negative");
         if (p.MaxBuildersPerSite <= 0) errors.Add("population: maxBuildersPerSite must be positive");
         if (p.InteractDistance <= 0) errors.Add("population: interactDistance must be positive");

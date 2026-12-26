@@ -191,6 +191,7 @@ public sealed class InteriorLook
                 else if (x.Goods != GoodsSource.None && item.Slots.Count == 0) errors.Add($"{FileName}: '{id}' {x.Item} shows goods but has no slots for them");
                 else rules.Add(new FurnishingRule(x.Goods == GoodsSource.None ? item : item with { Goods = x.Goods }, x.At, x.Per, x.Count, x.Level, x.Until));
             }
+            if (rules.SkipWhile(x => x.Per != FurniturePer.Baby).Any(x => x.Per != FurniturePer.Baby)) errors.Add($"{FileName}: '{id}': cradles come last");
             rooms[id] = new RoomLook(Material(r.Floor, $"'{id}' floor"), r.Wall is null ? null : Material(r.Wall, $"'{id}' wall"), rules);
         }
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));

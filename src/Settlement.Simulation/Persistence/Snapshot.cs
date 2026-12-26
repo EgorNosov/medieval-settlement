@@ -297,6 +297,8 @@ public static class Snapshot
         Nursed = s.Nursed,
         Namesake = s.Namesake,
         CelebratedDay = s.CelebratedDay,
+        Guardian = s.Guardian,
+        NextChoreAt = s.NextChoreAt,
     };
 
     // ----- Restore helpers -----
@@ -476,6 +478,8 @@ public static class Snapshot
                 Nursed = x.Nursed,
                 Namesake = x.Namesake,
                 CelebratedDay = x.CelebratedDay,
+                Guardian = x.Guardian,
+                NextChoreAt = x.NextChoreAt,
             };
             s.Plan.AddRange(x.Plan);
             s.Reservations.AddRange(x.Reservations);

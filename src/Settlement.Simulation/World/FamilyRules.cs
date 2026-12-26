@@ -36,6 +36,7 @@ public static class FamilyRules
     /// <summary>Whether they are parent and child, or children of the same parent.</summary>
     public static bool AreKin(Settler a, Settler b) =>
         a.Mother == b.Id.Value || a.Father == b.Id.Value || b.Mother == a.Id.Value || b.Father == a.Id.Value
+        || a.Guardian == b.Id.Value || b.Guardian == a.Id.Value
         || a.Mother is { } m && m == b.Mother || a.Father is { } f && f == b.Father;
 
     public static IEnumerable<Settler> ChildrenOf(GameWorld w, Settler s) =>
@@ -45,14 +46,14 @@ public static class FamilyRules
     public static Settler? CarerOf(GameWorld w, Settler child)
     {
         Settler? Here(int? id) => id is { } x ? w.GetSettler(new SettlerId(x)) : null;
-        return Here(child.Mother) ?? Here(child.Father)
+        return Here(child.Mother) ?? Here(child.Father) ?? Here(child.Guardian)
             ?? w.Settlers.Where(s => !IsChild(w, s))
                 .OrderBy(s => AreKin(s, child) ? 0 : s.Home is { } h && h == child.Home ? 1 : 2).ThenBy(s => s.Id.Value).FirstOrDefault();
     }
 
-    /// <summary>The parent a child lives with: the mother, or the father if she is not here.</summary>
+    /// <summary>The one a child lives with: the mother, the father if she is not here, or who took it in.</summary>
     public static Settler? ParentOf(GameWorld w, Settler child) =>
-        new[] { child.Mother, child.Father }.OfType<int>().Select(id => w.GetSettler(new SettlerId(id))).FirstOrDefault(p => p is not null);
+        new[] { child.Mother, child.Father, child.Guardian }.OfType<int>().Select(id => w.GetSettler(new SettlerId(id))).FirstOrDefault(p => p is not null);
 
     /// <summary>Free to marry: a grown-up without a living spouse and promised to nobody.</summary>
     public static bool MayMarry(GameWorld w, Settler s) => w.AgeOf(s) >= Settings(w).MatchAge[0] && s.Betrothed is null && !DealRules.Married(w, s);

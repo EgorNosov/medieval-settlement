@@ -36,7 +36,7 @@ public sealed class Chronicle
             if (!told && _w.GetBuilding(e.Id) is { } b) Bad(FireEvent, $"Пожежа: {Name(b.DefId)}", At(e.Id));
         });
         events.Subscribe<BuildingDestroyed>(e => Bad(Destroyed, $"Знищено: {Name(e.DefId)} ({CauseName(_w, e.Cause)})", At(e.Id)));
-        events.Subscribe<SettlerDied>(e => Bad("died", $"{(e.Sex switch { Sex.Male => "Помер", Sex.Female => "Померла", _ => "Помер(ла)" })} {e.Name}{(e.Age is { } age ? $", {AgeWords.Years(age)}" : "")}: {CauseName(_w, e.Cause)}", new EventPlace(e.Position)));
+        events.Subscribe<SettlerDied>(e => Bad("died", $"{(e.Age < _w.Defs.Population.Life.AdultAge ? "Не стало дитини:" : e.Sex switch { Sex.Male => "Помер", Sex.Female => "Померла", _ => "Помер(ла)" })} {e.Name}{(e.Age is { } age ? $", {AgeWords.Years(age)}" : "")}: {CauseName(_w, e.Cause)}", new EventPlace(e.Position)));
         events.Subscribe<SettlerFellSick>(e =>
         {
             if (_w.GetSettler(e.Id) is { } s) Bad("sick", $"Хворіє {s.Name}: {_w.Defs.Disease(e.Disease).Name.ToLowerInvariant()}", At(s));
@@ -71,6 +71,16 @@ public sealed class Chronicle
         events.Subscribe<ChildBorn>(e =>
         {
             if (_w.GetSettler(e.Child) is { } s) Good("born", $"{(s.Sex == Sex.Male ? "Народився" : "Народилася")} {s.Name}" + (s.Namesake is not null ? ", на честь похованої людини" : ""), At(s));
+        });
+        events.Subscribe<OrphanTakenIn>(e =>
+        {
+            if (_w.GetSettler(e.Child) is not { } s || _w.GetSettler(e.Guardian) is not { } g) return;
+            var both = DealRules.Married(_w, g) && _w.GetSettler(new SettlerId(g.Spouse!.Value)) is { } other ? $"{g.Name} і {other.Name} взяли" : g.Sex == Sex.Male ? $"{g.Name} узяв" : $"{g.Name} узяла";
+            Good("taken_in", $"{both} сироту до себе: {s.Name}", At(s));
+        });
+        events.Subscribe<BlessingGiven>(e =>
+        {
+            if (_w.GetSettler(e.Id) is { } s) Good("blessing", $"Подарунок від батьків на весілля: {s.Name}, {_w.Defs.Resource(e.Resource).Name.ToLowerInvariant()}", At(s));
         });
         events.Subscribe<ChildLost>(e => { if (_w.GetSettler(e.Mother) is { } s) Bad("child_lost", $"Дитина не вижила під час пологів. Мати: {s.Name}", At(s)); });
         events.Subscribe<SoldierTrained>(e =>

@@ -28,6 +28,7 @@ public sealed class FamilySystem : ISimulationSystem
 
         var rng = new DeterministicRng(w.Seed ^ (0xC2B2AE3D27D4EB4FUL * (ulong)(w.Day + 1)) ^ 0xFA3117UL);
         Promises(w);
+        Orphans(c);
         Weddings(c);
         if (w.Day >= rules.FromDay) Matches(c, rng);
         Conceive(c, rng, now);
@@ -54,6 +55,39 @@ public sealed class FamilySystem : ISimulationSystem
         {
             (bride.Spouse, groom!.Spouse, bride.Betrothed, groom.Betrothed) = (groom.Id.Value, bride.Id.Value, null, null);
             c.Events.Publish(new WeddingHeld(bride.Id, groom.Id, feast, place));
+            Bless(c, bride);
+            Bless(c, groom);
+        }
+    }
+
+    /// <summary>Living parents give the newly wed something useful from the stores.</summary>
+    private static void Bless(SimContext c, Settler s)
+    {
+        var w = c.World;
+        if (ChildhoodRules.BlessingFor(w, s) is not { } gift) return;
+        w.TakeFromStorages(gift, 1, s.Position);
+        w.Stats.Consumed(gift, 1);
+        if (gift == w.Defs.Population.ToolResource) s.ToolLife = w.Defs.Population.ToolLifetime;
+        foreach (var (need, value) in w.Defs.Resource(gift).Needs)
+        {
+            var i = w.Defs.NeedIndex(need);
+            s.Needs[i] = Math.Min(1, s.Needs[i] + value);
+        }
+        c.Events.Publish(new BlessingGiven(s.Id, gift));
+    }
+
+    /// <summary>Somebody takes an orphan in; while nobody has room, its mourning does not end.</summary>
+    private static void Orphans(SimContext c)
+    {
+        var w = c.World;
+        var rules = w.Defs.Population.Childhood;
+        if (!rules.Enabled) return;
+        foreach (var child in w.Settlers.Where(s => ChildhoodRules.IsOrphan(w, s) && !ChildhoodRules.HasGuardian(w, s)).ToList())
+        {
+            var guardian = ChildhoodRules.GuardianFor(w, child);
+            child.Guardian = guardian?.Id.Value;
+            if (guardian is null) child.Grief = Math.Max(child.Grief, rules.LonelyGrief);
+            else c.Events.Publish(new OrphanTakenIn(child.Id, guardian.Id));
         }
     }
 

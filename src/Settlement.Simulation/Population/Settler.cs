@@ -56,9 +56,12 @@ public enum SettlerActivity
     Celebrating,
     LyingIn,
     Nursed,
+    Playing,
+    Foraging,
+    CarryingWater,
 }
 
-public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant, LiftBody, Bury, Gather, LiftWounded, LayWounded, Remember, Celebrate }
+public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant, LiftBody, Bury, Gather, LiftWounded, LayWounded, Remember, Celebrate, Play, BringWater }
 
 /// <summary>Which stock of a building a step or reservation refers to.</summary>
 public enum BufferKind { Storage, Input, Output }
@@ -197,6 +200,10 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public bool Nursed { get; set; }
     /// <summary>Whom it was named after.</summary>
     public string? Namesake { get; set; }
+    /// <summary>Settler id of the one who took the orphan in.</summary>
+    public int? Guardian { get; set; }
+    /// <summary>A child's next small chore: not before this time (game days).</summary>
+    public double NextChoreAt { get; set; }
     /// <summary>The last day it was a guest at a wedding.</summary>
     public long? CelebratedDay { get; set; }
     /// <summary>Enemies cannot reach the settler (hiding, in the cradle or inside a tower).</summary>
@@ -209,6 +216,10 @@ public sealed record CouplePromised(SettlerId Bride, SettlerId Groom) : IDomainE
 public sealed record WeddingHeld(SettlerId Bride, SettlerId Groom, bool Feast, Vec2 Place) : IDomainEvent;
 public sealed record ChildExpected(SettlerId Mother) : IDomainEvent;
 public sealed record ChildBorn(SettlerId Child, SettlerId? Mother) : IDomainEvent;
+/// <summary>An orphan found a new home.</summary>
+public sealed record OrphanTakenIn(SettlerId Child, SettlerId Guardian) : IDomainEvent;
+/// <summary>The parents of a newly wed gave it something from the stores.</summary>
+public sealed record BlessingGiven(SettlerId Id, string Resource) : IDomainEvent;
 /// <summary>The child did not live.</summary>
 public sealed record ChildLost(SettlerId Mother) : IDomainEvent;
 public sealed record SettlerArrived(Settler Settler) : IDomainEvent;

@@ -38,6 +38,20 @@
     "conceivePerDay": 0.1,     // when there is a free bed, food for one more and peace
     "pregnancyDays": 4.5, "restDays": 15, "lyingInDays": 1.5, "maxChildren": 4,
     "birthRisk": 0.05, "birthRiskHelped": 0.005, "riskIsMothers": 0.4,
-    "namesakeChance": 0.3      // named after a dead grandparent or somebody the settlement buried
+    "namesakeChance": 0.3,     // named after a dead grandparent or somebody the settlement buried
+    "blessing": [ "tools", "clothes" ] // living parents give a newly wed one of these from the stores, if it is of use
+  },
+  // Children who walk but do not work yet (stage С3).
+  "childhood": {
+    "outTime": [0.3, 0.78],    // hours of the day they are out of doors (0 = midnight)
+    "indoorWeather": [ "storm", "thunder", "blizzard", "frost" ],
+    "playRadius": 7, "friendsWithin": 30, // play about the door, together with children living this near (m)
+    "playTime": 5, "playNeed": "leisure", "playValue": 0.05,
+    "helpAge": 8,              // from this age small chores, with a rest after each
+    "chorePauseDays": 0.12, "choreRadius": 30,
+    "forage": "berries", "forageAmount": 2, "forageTime": 6,
+    "waterNeed": "water", "waterBrought": 0.3, // a bucket for everybody living in the house
+    "runToCarer": 45,          // in danger: to the shelter of whoever looks after them, within so many metres
+    "lonelyGrief": 2           // an orphan nobody has taken in keeps mourning
   }
 }

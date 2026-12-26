@@ -33,6 +33,24 @@ public class WoundTests
     }
 
     [Fact]
+    public void WhomAnEnemyKilledDidNotStarve()
+    {
+        var w = TestData.FlatWorld();
+        var sim = new Settlement.Simulation.Engine.GameSimulation(w);
+        var causes = new List<string>();
+        sim.Events.Subscribe<SettlerDied>(e => causes.Add(e.Cause));
+        foreach (var bitten in new[] { true, false })
+        {
+            var s = w.AddSettler("human", new Settlement.Core.Geometry.Vec2(50, 50));
+            s.Needs[w.Defs.NeedIndex(w.Defs.NeedSettings.FoodNeed)] = 0;
+            s.HarmCause = "wolf";
+            s.Health = bitten ? 0 : 1e-9; // hungry too, but the bite was the end of it
+            for (var i = 0; i < 20; i++) sim.StepOnce();
+        }
+        Assert.Equal(["wolf", "food"], causes);
+    }
+
+    [Fact]
     public void AScratchIsNoWoundButADeepBlowIs()
     {
         var f = Village(1);

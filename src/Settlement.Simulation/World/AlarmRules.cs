@@ -45,8 +45,15 @@ public static class AlarmRules
         return n;
     }
 
-    /// <summary>Whom a predator goes for of those it can reach: the nearest, the lonely ones first; nobody in a large company.</summary>
+    /// <summary>Whom a predator goes for of those it can reach: the nearest, the lonely ones first; nobody in a large company. A child only when there is no grown-up to go for (С3).</summary>
     public static Settler? Prey(GameWorld w, IEnumerable<Settler> reachable, Vec2 from)
+    {
+        var all = reachable.ToList();
+        var grown = all.Where(s => !FamilyRules.IsChild(w, s)).ToList();
+        return Nearest(w, grown.Count > 0 ? grown : all, from);
+    }
+
+    private static Settler? Nearest(GameWorld w, IEnumerable<Settler> reachable, Vec2 from)
     {
         var rules = w.Defs.Threats.Company;
         Settler? best = null;

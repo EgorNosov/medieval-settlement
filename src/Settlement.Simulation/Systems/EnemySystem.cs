@@ -113,7 +113,8 @@ public sealed class EnemySystem : ISimulationSystem
         var victim = def.Behavior == EnemyBehavior.Thief ? null : hunts
             ? AlarmRules.Prey(w, w.Settlers.Where(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && w.EnemyNav.RegionOf(s.Position) == region), e.Position)
             : w.Settlers.Where(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && s.Position.DistanceTo(e.Position) <= sight && w.EnemyNav.RegionOf(s.Position) == region)
-            .OrderBy(s => s.Position.DistanceTo(e.Position)).ThenBy(s => s.Id.Value)
+            .OrderBy(s => FamilyRules.IsChild(w, s)) // children are never the first they go for (С3)
+            .ThenBy(s => s.Position.DistanceTo(e.Position)).ThenBy(s => s.Id.Value)
             .FirstOrDefault();
         // Everybody out there keeps together: the beast prowls and waits for a lonely one.
         if (victim is null && hunts && w.Settlers.Any(s => !EmbassyRules.LetsPass(w, e, s) && !s.Sheltered && w.EnemyNav.RegionOf(s.Position) == region))

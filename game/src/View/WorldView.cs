@@ -11,6 +11,7 @@ using Settlement.Presentation.Interiors;
 using Settlement.Presentation.Light;
 using Settlement.Presentation.Seasons;
 using Settlement.Presentation.Sound;
+using Settlement.Presentation.Flora;
 using Settlement.Presentation.People;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Engine;
@@ -308,7 +309,7 @@ public partial class WorldView : Node2D
         {
             // They fall where they stood and lie there until they are buried (stage С2, SyncBodies).
             if (_settlers.TryGetValue(e.Id, out var v) && v.Visible && v.Presence > 0.5 && v.LayerCount > 0)
-                AddBody(e.Id, FallenView.Create(v.Position, GameTime, v.Facing is Facing.SouthEast or Facing.NorthEast, v.Person, v.Layers));
+                AddBody(e.Id, FallenView.Create(v.Position, GameTime, v.Facing is Facing.SouthEast or Facing.NorthEast, v.Person, v.Layers), shrouded: IsChild(e.Age));
             RemoveSettler(e.Id);
         }));
         _subscriptions.Add(sim.Events.Subscribe<Settlement.Simulation.Military.EnemyKilled>(e => _killed.Add(e.Enemy)));
@@ -376,6 +377,7 @@ public partial class WorldView : Node2D
 
         SyncEnemies(world, alpha);
         SyncBodies(world);
+        SyncWedding(world);
         SyncParties(world, alpha);
         for (var i = _fallen.Count - 1; i >= 0; i--)
         {
@@ -399,6 +401,8 @@ public partial class WorldView : Node2D
         _smoke.Begin();
         var zoomNow = GetViewport()?.GetCamera2D()?.Zoom.X ?? 1f;
         Far = zoomNow < _visuals.Interface.FarZoom;
+        if (glow)
+            foreach (var fire in _wedding.Where(v => v.Piece == WeddingPiece.Bonfire)) _lightPools.Add(_visuals.Light.Pool(LightKind.Fire, fire.Ground, 0.5, 4242));
         _warningsAt.Clear();
         foreach (var b in world.Buildings)
         {
@@ -423,7 +427,11 @@ public partial class WorldView : Node2D
             if (MapFilters.Of(world, b.Id, Filter) is { } value) view.SetFilter(FilterColour(value), value.Text);
             else view.SetFilter(null, "");
             view.Level = state.Level;
-            view.SetPeople(state.Residents.Count, world.WorkersOf(b.Id));
+            // A baby lies in its cradle and needs no bed.
+            var babies = 0;
+            foreach (var id in state.Residents)
+                if (world.GetSettler(id) is { Nursed: true }) babies++;
+            view.SetPeople(state.Residents.Count - babies, world.WorkersOf(b.Id), babies);
             if (view.Bell is { } bell)
             {
                 var strokes = bell.Strokes;
@@ -791,8 +799,13 @@ public partial class WorldView : Node2D
     /// <summary>The settlement's dead who are not buried yet, as they are drawn (stage С2).</summary>
     public IReadOnlyDictionary<SettlerId, FallenView> Bodies => _bodies;
 
-    private void AddBody(SettlerId id, FallenView body)
+    private int _adultAge;
+    private bool IsChild(int? age) => age < _adultAge;
+
+    /// <param name="shrouded">A child's body lies under a cloth.</param>
+    private void AddBody(SettlerId id, FallenView body, bool shrouded)
     {
+        body.Shrouded = shrouded;
         body.Stays = true;
         _settlerLayer.AddChild(body);
         _bodies[id] = body;
@@ -801,6 +814,7 @@ public partial class WorldView : Node2D
     /// <summary>Bodies lie until somebody carries them off to the cemetery; those of a loaded game or found under a roof appear lying.</summary>
     private void SyncBodies(GameWorld world)
     {
+        _adultAge = world.Defs.Population.Life.AdultAge;
         foreach (var body in world.Bodies)
         {
             if (!_bodies.TryGetValue(body.Id, out var view))
@@ -808,7 +822,7 @@ public partial class WorldView : Node2D
                 var look = PeopleSprites.Look;
                 var person = PersonLooks.For(look, body.RaceId, body.Appearance, world.Seed, body.Id.Value, null, null);
                 if (body.Age is { } age) person = PersonLooks.AtAge(look, person, world.Seed, body.Id.Value, age);
-                AddBody(body.Id, view = FallenView.Create(Units.ToScreen(body.Position), double.NegativeInfinity, body.Id.Value % 2 == 0, person, PeopleSprites.Standing(person)));
+                AddBody(body.Id, view = FallenView.Create(Units.ToScreen(body.Position), double.NegativeInfinity, body.Id.Value % 2 == 0, person, PeopleSprites.Standing(person)), shrouded: IsChild(body.Age));
             }
             var carrier = body is { Carried: true, Bearer: { } bearer } ? _settlers.GetValueOrDefault(bearer) : null;
             view.Carried = carrier is not null;
@@ -822,6 +836,45 @@ public partial class WorldView : Node2D
             _bodies.Remove(id, out var gone);
             gone!.QueueFree();
         }
+    }
+
+    private readonly List<WeddingView> _wedding = [];
+    private (long Day, bool Feast, Vec2 Place)? _weddingShown;
+    /// <summary>What is set up for today's wedding (stage С3).</summary>
+    public IReadOnlyList<WeddingView> Wedding => _wedding;
+
+    /// <summary>No house, tree, bush or rock is drawn where something the size of the wedding arch would stand.</summary>
+    private bool InPlainSight(GameWorld world, Vec2 at)
+    {
+        // Houses nearer to the viewer: about six metres of ground are behind each.
+        for (var k = 1; k <= 5; k++)
+            foreach (var side in new[] { -0.7, 0, 0.7 })
+                if (world.FindBuildingAt(at + new Vec2(k + side, k - side)) is not null) return false;
+        var foot = Units.ToScreen(at);
+        var (half, high) = (Units.ToPixels(1.1), Units.ToPixels(2.6));
+        List<FloraInstance> covering = [];
+        _flora.StandingCovering(new Rect2(foot.X - half, foot.Y - high, half * 2, high), covering);
+        return covering.Count == 0;
+    }
+
+    /// <summary>The arch, the tables and the bonfire stand while the day of the wedding lasts.</summary>
+    private void SyncWedding(GameWorld world)
+    {
+        (long, bool, Vec2)? now = world.Wedding is { } day && day.Day == world.Day ? (day.Day, day.Feast, day.Place) : null;
+        if (now != _weddingShown)
+        {
+            _weddingShown = now;
+            foreach (var old in _wedding) old.QueueFree();
+            _wedding.Clear();
+            if (world.Wedding is { } today && now is not null)
+                foreach (var (piece, at) in WeddingDecor.Plan(today.Place, today.Feast, world.Nav.IsWalkable, at => InPlainSight(world, at)))
+                {
+                    var view = WeddingView.Create(piece, at);
+                    _settlerLayer.AddChild(view);
+                    _wedding.Add(view);
+                }
+        }
+        foreach (var view in _wedding) view.Advance(GameTime);
     }
 
     private void SyncEnemies(GameWorld world, double alpha)
@@ -1174,7 +1227,7 @@ public partial class WorldView : Node2D
                 var (_, act, sleeps) = view.RoomAction.Value;
                 var person = view.Person;
                 if (!_roomGuests.TryGetValue(roomId, out var list)) _roomGuests[roomId] = list = [];
-                list.Add(new RoomGuest(s.Id.Value, act.Room, act.Room == RoomTask.Work ? home.Workers.IndexOf(s.Id) : home.Residents.IndexOf(s.Id), sleeps,
+                list.Add(new RoomGuest(s.Id.Value, act.Room, act.Room == RoomTask.Work ? home.Workers.IndexOf(s.Id) : home.Residents.Where(id => world.GetSettler(id) is not { Nursed: true }).ToList().IndexOf(s.Id), sleeps,
                     look.HeightOf(person) / look.FigureScale, person.Tint(TintKey.Skin), person.Tint(TintKey.Hair)));
             }
             else view.RoomAction = null;

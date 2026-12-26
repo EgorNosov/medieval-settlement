@@ -273,6 +273,8 @@
     { "activity": "recovering", "moving": false, "anim": "idle", "inside": true, "room": "lie" },
     { "activity": "lyingIn", "moving": false, "anim": "idle", "inside": true, "room": "lie" },
     { "step": "celebrate", "moving": false, "anim": "dance" },
+    { "step": "play", "moving": false, "anim": "play" },
+    { "activity": "foraging", "moving": true, "anim": "walk", "tool": "basket" },
     { "activity": "carryingBody", "moving": true, "anim": "carry" },
     { "activity": "carryingWounded", "moving": true, "anim": "carry" },
     { "step": "liftWounded", "moving": false, "anim": "handle" },
@@ -303,6 +305,7 @@
     { "step": "treat", "moving": false, "anim": "tend", "inside": true, "room": "lie" },
     { "step": "extinguish", "anim": "throw", "tool": "bucket" },
     { "activity": "fetchingWater", "moving": true, "anim": "walk", "tool": "bucket" },
+    { "activity": "carryingWater", "moving": true, "anim": "walk", "tool": "bucket" },
     { "step": "visit", "building": "tavern", "moving": false, "anim": "eat", "inside": true, "room": "sit", "seated": "sit_eat" },
     { "step": "consume", "anim": "eat" },
     { "step": "pickUp", "moving": false, "anim": "handle" },
@@ -341,6 +344,10 @@
           { "armL": 168, "armR": 175, "elbowL": 45, "elbowR": 40, "outL": -18, "outR": -12, "lean": -6, "legL": 12, "legR": -10, "grip": -100 },
           { "armL": 60, "armR": 65, "elbowL": 5, "elbowR": 5, "outL": -22, "outR": -14, "lean": 30, "legL": 20, "kneeL": 20, "legR": -12, "kneeR": 18, "drop": 0.08, "grip": -60 },
           { "armL": 50, "armR": 52, "elbowL": 8, "elbowR": 8, "outL": -22, "outR": -14, "lean": 32, "legL": 20, "kneeL": 20, "legR": -12, "kneeR": 18, "drop": 0.08, "grip": -55 } ] },
+        // Children at play: crouch and leap with the arms thrown up.
+        "play": { "fps": 2.5, "frames": [
+          { "armL": 10, "elbowL": 40, "outL": -10, "armR": 10, "elbowR": 40, "outR": 10, "legL": 30, "kneeL": 50, "legR": 30, "kneeR": 50, "lean": 14, "drop": 0.12, "grip": -90 },
+          { "armL": 165, "elbowL": 10, "outL": -30, "armR": 165, "elbowR": 10, "outR": 30, "legL": 16, "kneeL": 34, "legR": -12, "kneeR": 34, "bob": 0.14, "grip": -90 } ] },
         // At a wedding: hopping from foot to foot, the arms up in turn.
         "dance": { "fps": 3, "mirror": true, "frames": [
           { "armL": 150, "elbowL": 40, "outL": -24, "armR": 40, "elbowR": 80, "outR": 24, "legL": 26, "kneeL": 40, "legR": -4, "kneeR": 4, "twist": 10, "bob": 0.03, "grip": -90 },

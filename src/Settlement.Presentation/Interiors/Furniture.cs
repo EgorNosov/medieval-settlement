@@ -93,7 +93,7 @@ public enum FurniturePlace
 }
 
 /// <summary>What the number of pieces follows.</summary>
-public enum FurniturePer { Room, Resident, Worker }
+public enum FurniturePer { Room, Resident, Worker, Baby }
 
 /// <summary>A line of a room's furnishing, in order of importance: what no longer fits is left out.</summary>
 /// <param name="Count">Pieces in the room, or people served by one piece when it goes by people.</param>
@@ -101,10 +101,11 @@ public enum FurniturePer { Room, Resident, Worker }
 /// <param name="MaxLevel">…to this one.</param>
 public sealed record FurnishingRule(FurnitureLook Item, FurniturePlace At, FurniturePer Per, int Count, int MinLevel, int MaxLevel)
 {
-    public int CountFor(int level, int residents, int workers) => level < MinLevel || level > MaxLevel ? 0 : Per switch
+    public int CountFor(int level, int residents, int workers, int babies = 0) => level < MinLevel || level > MaxLevel ? 0 : Per switch
     {
         FurniturePer.Resident => (residents + Count - 1) / Count,
         FurniturePer.Worker => (workers + Count - 1) / Count,
+        FurniturePer.Baby => (babies + Count - 1) / Count,
         _ => Count,
     };
 }

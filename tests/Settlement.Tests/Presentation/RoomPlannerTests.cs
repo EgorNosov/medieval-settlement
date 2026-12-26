@@ -89,6 +89,24 @@ public class RoomPlannerTests
     }
 
     [Fact]
+    public void ACradleComesWithABabyAndSeldomMovesAnythingElse()
+    {
+        var moved = 0;
+        var cases = Cases().Where(x => x.Id == "house").ToList();
+        foreach (var full in cases)
+        {
+            var c = full with { Use = full.Use with { Residents = full.Use.Residents - 1 } }; // the baby takes the last place
+            var before = c.Plan();
+            var with = (c with { Use = c.Use with { Babies = 1 } }).Plan();
+            Assert.DoesNotContain(before, p => p.Item.Id == "cradle");
+            if (!before.SequenceEqual(with.Where(p => p.Item.Id != "cradle"))) moved++;
+            Assert.Equal(before.Count(p => p.Item.Id == "bed"), with.Count(p => p.Item.Id == "bed"));
+            Assert.True(with.Any(p => p.Item.Id == "cradle"), $"{c}: no room for the cradle");
+        }
+        Assert.True(moved <= cases.Count / 4, $"{moved} of {cases.Count} houses were rearranged");
+    }
+
+    [Fact]
     public void NearerSolidsAreDrawnOverFartherOnes()
     {
         // Rays towards the viewer from points on every solid: whatever they meet must be drawn later.

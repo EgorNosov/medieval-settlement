@@ -25,7 +25,7 @@
 // buildings: which buildings open, with their floor, the inner wall material if it differs from
 //   "walls", and their furniture in order of importance (what no longer fits is left out): at = wall
 //   (far walls first) | near (near walls first) | centre | hearth (before the chimney) | rows;
-//   count; per = resident | worker: one piece for every "count" of them; level, until = building levels.
+//   count; per = resident | worker | baby: one piece for every "count" of them (those for babies come last); level, until = building levels.
 //   A building left out never opens (walls, towers, wells, fields, the mine's shaft).
 //   goods = storage (what this storehouse holds) | input | output (the workshop's materials and
 //   products) | village (the whole settlement's stock): its slots show the real stock, bare when empty.
@@ -71,6 +71,14 @@
       { "at": [0, 0.3, 0.38], "size": [0.7, 1.1, 0.07], "material": "cloth_ochre|leather|cloth_green" } ],
       "spots": [
         { "use": "sleep", "at": [0, -0.64, 0.44], "cover": "cloth_ochre|leather|cloth_green" } ] },
+    // Stands only while a baby lives in the house (С3).
+    "cradle": { "size": [0.55, 0.8], "solids": [
+      { "at": [0, -0.33, 0], "size": [0.55, 0.08, 0.1], "material": "wood_dark" },
+      { "at": [0, 0.33, 0], "size": [0.55, 0.08, 0.1], "material": "wood_dark" },
+      { "size": [0.42, 0.68, 0.3], "at": [0, 0, 0.1], "top": 1.15, "material": "wood" },
+      { "at": [0, 0, 0.4], "size": [0.4, 0.7, 0.06], "material": "linen" },
+      { "at": [0, 0.12, 0.46], "size": [0.36, 0.44, 0.07], "material": "cloth_red|cloth_blue|cloth_green|cloth_ochre" },
+      { "at": [0, -0.22, 0.46], "size": [0.17, 0.17, 0.14], "round": true, "top": 0.8, "material": "linen" } ] },
     "table": { "size": [1.3, 0.8], "solids": [
       { "at": [-0.5, 0, 0], "size": [0.1, 0.6, 0.66], "material": "wood_dark" },
       { "at": [0.5, 0, 0], "size": [0.1, 0.6, 0.66], "material": "wood_dark" },
@@ -591,7 +599,8 @@
       { "item": "chest", "at": "near" },
       { "item": "stool", "at": "near", "count": 2 },
       { "item": "banner", "level": 2 },
-      { "item": "rug", "at": "centre", "level": 2 } ] },
+      { "item": "rug", "at": "centre", "level": 2 },
+      { "item": "cradle", "per": "baby" } ] },
     "storehouse": { "floor": "floor_boards", "furniture": [
       { "item": "rack", "count": 3, "goods": "storage" },
       { "item": "rack", "count": 2, "level": 2, "goods": "storage" },

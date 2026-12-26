@@ -3951,7 +3951,19 @@ public partial class AutoTest : Node
         // Stores filled to the brim, as in the long game.
         foreach (var (_, storage) in _main.Sim.World.Storages()) storage.Add("wood", storage.FreeSpace);
         await CheckTheBell(_main.Sim.World);
-        await CheckFamilies(_main.Sim.World);
+        // Homes for everybody.
+        var world = _main.Sim.World;
+        for (var i = 0; i < 3; i++)
+        {
+            if (FindFreeSpot(world, "house", world.Map.StartPosition) is not { } at) break;
+            _main.Camera.CenterOn(Units.ToScreen(at));
+            await Frames(3);
+            await ClickButton("build:house");
+            await ClickWorld(at);
+            await Step();
+            await CancelTool();
+        }
+        await CheckFamilies(world);
     }
 
     /// <summary>A wedding, a birth and a small child in the picture and the panel (realism stage С3). The test itself promises the couple and sets the hour of birth.</summary>
@@ -3977,7 +3989,13 @@ public partial class AutoTest : Node
         cam.CenterOn(Units.ToScreen(bride.Position));
         await Frames(15);
         Check("the bride dances at her wedding", danced && PeopleSprites.Look.AnimationNames[view.GetSettlerView(bride.Id)!.Action.Anim] == "dance", $"{bride.Activity}");
+        var decor = view.Wedding.Select(v => v.Piece).ToList();
+        Check("an arch and a table stand at the wedding", world.Wedding is { } day && decor.Contains(WeddingPiece.Arch) && decor.Contains(WeddingPiece.Table)
+            && decor.Contains(WeddingPiece.Bonfire) == day.Feast && view.Wedding.All(v => v.Ground.DistanceTo(day.Place) < 6.5), string.Join(", ", decor));
         await Shot("33h_wedding");
+        cam.CenterOn(Units.ToScreen(world.Wedding!.Place));
+        await Frames(10);
+        await Shot("33h_wedding_place");
         cam.Zoom = zoomBefore;
 
         // The hour of birth has come.
@@ -3994,6 +4012,29 @@ public partial class AutoTest : Node
         Check("a child is born to them", child.Father == groom.Id.Value && child.Nursed && world.AgeOf(child) == 0);
         Check("a baby in arms is not drawn", view.GetSettlerView(child.Id) is not { Visible: true });
         Check("the panel names the child", FamilyText.Lines(world, groom).Contains($"Діти: {child.Name} (0)"), FamilyText.Lines(world, groom));
+
+        // A cradle stands in the opened house while the baby is small.
+        await StepUntil(() => child.Home is not null, ticksPerDay);
+        if (child.Home is null && bride.Home is { } full)
+        {
+            // The long game's village has no bed left; this birth was the test's own doing, so the test makes room as well.
+            child.Home = full;
+            world.GetState(full)!.Residents.Add(child.Id);
+        }
+        if (child.Home is { } home && view.GetBuildingView(home) is { } house && house.CanOpen)
+        {
+            view.OpenEverything = true;
+            var there = await WaitFor(() => house.Open >= 1 && house.Furniture.Any(f => f.Item.Id == "cradle"), 5);
+            Check("a cradle stands in the baby's home", there && house.Furniture.Count(f => f.Item.Id == "bed") == world.GetState(home)!.Residents.Count(id => world.GetSettler(id) is { Nursed: false }),
+                string.Join(", ", house.Furniture.Select(f => f.Item.Id)));
+            cam.CenterOn(Units.ToScreen(world.GetBuilding(home)!.Position));
+            cam.Zoom = new Vector2(3.5f, 3.5f);
+            await Frames(15);
+            await Shot("33h_cradle");
+            cam.Zoom = zoomBefore;
+            view.OpenEverything = false;
+        }
+        else Fail("a cradle stands in the baby's home", $"home {child.Home}");
 
         // Six years later, for this child alone.
         child.Born -= 6 * world.Defs.Population.Life.DaysPerYear;
@@ -4012,6 +4053,13 @@ public partial class AutoTest : Node
         await Frames(15);
         Check("a click on the child tells who it is", hud.InfoText.Contains(FamilyText.Who(world, child)) && world.AgeOf(child) is (5 or 6) && hud.InfoText.Contains("Батьки: "), hud.InfoText);
         await Shot("33i_child");
+        // Play is for fair days in health and peace; the sky is not in the test's hands, so it waits long enough.
+        (child.Grief, child.Disease) = (0, null);
+        var played = await StepUntil(() => child.CurrentStep?.Kind == StepKind.Play && child.StepStarted && small.Presence > 0.99, ticksPerDay * 6, 5);
+        cam.CenterOn(Units.ToScreen(child.Position));
+        await Frames(15);
+        Check("the child plays about the house", played && PeopleSprites.Look.AnimationNames[small.Action.Anim] == "play" && _main.Tools.InsideOf(child.Id) is null, $"{child.Activity}, {world.Weather.Id}, enemies {world.EnemyCount}");
+        await Shot("33j_play");
         cam.Zoom = zoomBefore;
         await CancelTool();
     }
