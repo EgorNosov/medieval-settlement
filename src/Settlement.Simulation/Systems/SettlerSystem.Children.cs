@@ -16,12 +16,36 @@ public sealed partial class SettlerSystem
         var seconds = c.Tick * c.Dt;
         if (!ChildhoodRules.MayBeOut(w, s, seconds)) return false;
         var now = seconds / w.Defs.Calendar.SecondsPerDay;
+        if (PlanLesson(w, s, now)) return true;
         if (ChildhoodRules.MayHelp(w, s, now) && (PlanWaterForHome(w, s) || PlanForage(w, s)))
         {
             s.NextChoreAt = now + ChildhoodRules.Settings(w).ChorePauseDays;
             return true;
         }
         return PlanPlay(c, s);
+    }
+
+    /// <summary>To its master's work for a lesson.</summary>
+    private static bool PlanLesson(GameWorld w, Settler s, double now)
+    {
+        if (now < s.NextLessonAt || s.Teacher is not { } id || w.GetSettler(new SettlerId(id)) is not { } master || !SkillRules.IsPupil(w, s)) return false;
+        if (SkillRules.Teaches(w, master) is not { } skill || master is not { Disease: null, Wound: null } || SkillRules.LessonPlace(w, master, skill) is not { } place) return false;
+        if (ReachableAccess(w, s, place) is not { } door) return false;
+        s.NextLessonAt = now + w.Defs.Skills.LessonPauseDays;
+        s.Plan.Add(Move(door, SettlerActivity.Learning));
+        s.Plan.Add(new TaskStep(StepKind.Learn) { Building = place, Resource = skill.Id, Duration = w.Defs.Skills.LessonTime, Activity = SettlerActivity.Learning });
+        return true;
+    }
+
+    private static bool ExecuteLearn(SimContext c, Settler s, TaskStep step)
+    {
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt;
+        if (s.Timer > 1e-9) return false;
+        var w = c.World;
+        var days = step.Duration / w.Defs.Calendar.SecondsPerDay * w.Defs.Skills.LessonWorth;
+        if (w.Defs.Skill(step.Resource!) is not null && SkillRules.Practise(w, s, step.Resource!, days) is { } level) c.Events.Publish(new SkillRaised(s.Id, step.Resource!, level));
+        return Advance(s);
     }
 
     /// <summary>A bucket from the well for those at home, if somebody there is thirsty.</summary>

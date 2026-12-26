@@ -36,6 +36,7 @@ public sealed partial class DefDatabase
     public const string CombosFile = "combos.json";
     public const string ConditionFile = "condition.json";
     public const string DifficultyFile = "difficulty.json";
+    public const string SkillsFile = "skills.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -57,6 +58,8 @@ public sealed partial class DefDatabase
     private readonly Dictionary<string, UnitDef> _units;
     private readonly Dictionary<string, EnemyDef> _enemies;
     private readonly Dictionary<string, DiseaseDef> _diseases;
+    private readonly Dictionary<string, SkillDef> _skills;
+    private readonly Dictionary<string, SkillDef> _skillByBuilding;
 
     public DefDatabase(DefSet set)
     {
@@ -76,6 +79,9 @@ public sealed partial class DefDatabase
         _units = set.Military.Units.ToDictionary(u => u.Id);
         _enemies = set.Threats.Enemies.ToDictionary(e => e.Id);
         _diseases = set.Threats.Diseases.ToDictionary(d => d.Id);
+        _skills = set.Skills.Skills.ToDictionary(x => x.Id);
+        _skillByBuilding = set.Skills.Skills.SelectMany(x => x.Buildings.Select(b => (b, x))).ToDictionary(x => x.b, x => x.x);
+        ConstructionSkill = set.Skills.Skills.FirstOrDefault(x => x.Construction);
         foreach (var r in set.Resources)
         {
             _foodWorth[r.Id] = WorthOf(r.Id, 0);
@@ -186,6 +192,7 @@ public sealed partial class DefDatabase
             Combos = Read<CombosSettings>(directory, CombosFile),
             Condition = Read<ConditionSettings>(directory, ConditionFile),
             Difficulty = Read<DifficultySettings>(directory, DifficultyFile),
+            Skills = Read<SkillsSettings>(directory, SkillsFile),
         });
     }
 
@@ -227,6 +234,12 @@ public sealed partial class DefDatabase
     public bool TryGetUnit(string id, out UnitDef def) => _units.TryGetValue(id, out def!);
     public EnemyDef Enemy(string id) => _enemies[id];
     public DiseaseDef Disease(string id) => _diseases[id];
+    public SkillsSettings Skills => Set.Skills;
+    public SkillDef? Skill(string id) => _skills.GetValueOrDefault(id);
+    /// <summary>The trade practised in a building, null if there is none.</summary>
+    public SkillDef? SkillOf(string buildingId) => _skillByBuilding.GetValueOrDefault(buildingId);
+    /// <summary>The builders' trade.</summary>
+    public SkillDef? ConstructionSkill { get; }
 
     /// <summary>First day of a season within the year (0-based).</summary>
     public int SeasonStartDay(int season) => Seasons.Take(season).Sum(s => s.Days);
@@ -496,6 +509,23 @@ public sealed partial class DefDatabase
             if (s.Resources.All(r => r.Id != kid.Forage)) errors.Add($"population: childhood.forage: unknown resource '{kid.Forage}'");
             foreach (var id in kid.IndoorWeather)
                 if (s.Climate.Weather.All(x => x.Id != id)) errors.Add($"population: childhood.indoorWeather: unknown weather '{id}'");
+        }
+        var sk = s.Skills;
+        if (sk.JourneymanDays <= 0 || sk.MasterDays <= sk.JourneymanDays) errors.Add("skills: needs 0 < journeymanDays < masterDays");
+        if (sk.JourneymanSpeed < 1 || sk.MasterSpeed < sk.JourneymanSpeed) errors.Add("skills: needs 1 <= journeymanSpeed <= masterSpeed");
+        if (sk.BesideMaster < 1 || sk.WithoutMaster is <= 0 or > 1) errors.Add("skills: besideMaster must be at least 1, withoutMaster within (0, 1]");
+        if (sk.LessonTime <= 0 || sk.LessonPauseDays <= 0 || sk.LessonWorth < 0 || sk.PupilsPerMaster < 0 || sk.RenameAfterDays < 0) errors.Add("skills: lesson and renaming numbers must not be negative");
+        if (sk.Enabled && (sk.ApprenticeAge < p.Life.NursedAge || sk.ApprenticeAge > p.Life.AdultAge)) errors.Add("skills: apprenticeAge must be between nursedAge and adultAge");
+        if (sk.Skills.Count(x => x.Construction) > 1) errors.Add("skills: only one trade can be the builders'");
+        foreach (var x in sk.Skills)
+        {
+            if (x.Id.Length == 0 || sk.Skills.Count(y => y.Id == x.Id) > 1) errors.Add($"skill '{x.Id}': needs an id of its own");
+            if (x.Master.Count != 2 || x.Names.Count == 0 || x.Names.Any(n => n.Count != 3 || n.Any(string.IsNullOrWhiteSpace))) errors.Add($"skill '{x.Id}': needs master [man, woman] and names [family, man, woman]");
+            foreach (var b in x.Buildings)
+            {
+                if (s.Buildings.All(d => d.Id != b)) errors.Add($"skill '{x.Id}': unknown building '{b}'");
+                if (sk.Skills.Sum(y => y.Buildings.Count(o => o == b)) > 1) errors.Add($"skill '{x.Id}': building '{b}' belongs to several trades");
+            }
         }
         if (p.MinBuilders < 0) errors.Add("population: minBuilders must not be negative");
         if (p.MaxBuildersPerSite <= 0) errors.Add("population: maxBuildersPerSite must be positive");

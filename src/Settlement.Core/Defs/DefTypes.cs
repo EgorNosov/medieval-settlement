@@ -572,6 +572,48 @@ public sealed record DefSet
     public CombosSettings Combos { get; init; } = new();
     public ConditionSettings Condition { get; init; } = new();
     public DifficultySettings Difficulty { get; init; } = new();
+    public SkillsSettings Skills { get; init; } = new();
+}
+
+/// <summary>What the family and its men and women are called after a trade.</summary>
+public sealed record SkillNames(string Family, string Man, string Woman);
+
+/// <summary>A trade people grow skilled in (skills.json).</summary>
+public sealed record SkillDef
+{
+    public string Id { get; init; } = "";
+    /// <summary>Buildings where it is practised.</summary>
+    public List<string> Buildings { get; init; } = [];
+    /// <summary>Practised on building sites.</summary>
+    public bool Construction { get; init; }
+    /// <summary>What a man and a woman of the trade are called.</summary>
+    public List<string> Master { get; init; } = [];
+    /// <summary>Family names: [family, man, woman] each.</summary>
+    public List<List<string>> Names { get; init; } = [];
+    public IReadOnlyList<SkillNames> NamesOf => [.. Names.Select(n => new SkillNames(n[0], n[1], n[2]))];
+    public string Title(Sex sex) => Master[sex == Sex.Male ? 0 : 1];
+}
+
+/// <summary>Skill in the trades, teaching and family names (realism stage С3). Days are whole game days of work.</summary>
+public sealed record SkillsSettings
+{
+    public double JourneymanDays { get; init; } = 5;
+    public double MasterDays { get; init; } = 14;
+    public double JourneymanSpeed { get; init; } = 1;
+    public double MasterSpeed { get; init; } = 1;
+    /// <summary>Learning speed in the same workplace as a master.</summary>
+    public double BesideMaster { get; init; } = 1;
+    /// <summary>Learning speed of a journeyman while no master of the trade lives here.</summary>
+    public double WithoutMaster { get; init; } = 1;
+    public int ApprenticeAge { get; init; } = 10;
+    public int PupilsPerMaster { get; init; } = 1;
+    /// <summary>Seconds of a lesson, days between lessons, and how much of work a lesson is worth.</summary>
+    public double LessonTime { get; init; } = 20;
+    public double LessonPauseDays { get; init; } = 0.2;
+    public double LessonWorth { get; init; } = 1;
+    public double RenameAfterDays { get; init; } = 6;
+    public List<SkillDef> Skills { get; init; } = [];
+    public bool Enabled => Skills.Count > 0;
 }
 
 /// <summary>How forgiving a new game can be (difficulty.json).</summary>

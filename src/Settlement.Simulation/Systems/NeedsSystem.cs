@@ -102,7 +102,7 @@ public sealed class NeedsSystem : ISimulationSystem
         {
             w.Die(s, cause, now);
             w.Stats.Died();
-            c.Events.Publish(new SettlerDied(s.Id, s.Name, cause, s.Position, w.AgeOf(s), s.Sex));
+            c.Events.Publish(new SettlerDied(s.Id, ClanRules.FullName(w, s), cause, s.Position, w.AgeOf(s), s.Sex));
         }
 
         var food = defs.NeedIndex(settings.FoodNeed);

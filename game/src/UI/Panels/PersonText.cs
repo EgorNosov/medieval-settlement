@@ -41,8 +41,8 @@ public static class PersonText
             $"Інструменти: {(s.HasTools ? $"є ({s.ToolLife / defs.Population.ToolLifetime * 100:0}%)" : "немає")}" +
             (s.Journeys > 0 ? $"\nПосольства: {s.Journeys} (дар слова +{EmbassyRules.Practice(w, s) * 100:0}%)" : "") + (s.Herbalist ? "\nЗнає трави: хвороби в поселенні минають швидше" : "") +
             (DealRules.CraftOf(w, s) is { } craft ? $"\nВміння від гостя ({craft.Name}): половина його користі" : "") +
-            FamilyText.Lines(w, s), []));
-        return new PanelInfo(s.Name, head.Tidy(),
+            SkillText.Lines(w, s) + FamilyText.Lines(w, s), []));
+        return new PanelInfo(ClanRules.FullName(w, s), head.Tidy(),
         [
             InfoBar.Level("Здоров'я", s.Health, $"{s.Health * w.MaxHpOf(s):0}/{w.MaxHpOf(s):0}"),
             InfoBar.Level("Настрій", s.Mood),

@@ -274,6 +274,7 @@
     { "activity": "lyingIn", "moving": false, "anim": "idle", "inside": true, "room": "lie" },
     { "step": "celebrate", "moving": false, "anim": "dance" },
     { "step": "play", "moving": false, "anim": "play" },
+    { "step": "learn", "moving": false, "anim": "idle", "inside": true, "room": "stand" },
     { "activity": "foraging", "moving": true, "anim": "walk", "tool": "basket" },
     { "activity": "carryingBody", "moving": true, "anim": "carry" },
     { "activity": "carryingWounded", "moving": true, "anim": "carry" },

@@ -160,7 +160,7 @@ public sealed class EmbassySystem : ISimulationSystem
             {
                 e.People.Remove(hurt.Id.Value);
                 w.RemoveAway(hurt.Id);
-                c.Events.Publish(new SettlerDied(hurt.Id, hurt.Name, s.RobberCause, w.Diplomacy.Find(e.Faction)!.Home, w.AgeOf(hurt), hurt.Sex));
+                c.Events.Publish(new SettlerDied(hurt.Id, ClanRules.FullName(w, hurt), s.RobberCause, w.Diplomacy.Find(e.Faction)!.Home, w.AgeOf(hurt), hurt.Sex));
             }
         }
         w.Log(LogEntry.Diplomacy, text, bad: true, major: true);

@@ -58,10 +58,11 @@ public enum SettlerActivity
     Nursed,
     Playing,
     Foraging,
+    Learning,
     CarryingWater,
 }
 
-public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant, LiftBody, Bury, Gather, LiftWounded, LayWounded, Remember, Celebrate, Play, BringWater }
+public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant, LiftBody, Bury, Gather, LiftWounded, LayWounded, Remember, Celebrate, Play, BringWater, Learn }
 
 /// <summary>Which stock of a building a step or reservation refers to.</summary>
 public enum BufferKind { Storage, Input, Output }
@@ -204,6 +205,15 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public int? Guardian { get; set; }
     /// <summary>A child's next small chore: not before this time (game days).</summary>
     public double NextChoreAt { get; set; }
+    // ----- Trades and lines (С3, П4) -----
+    /// <summary>Game days of work done, by trade.</summary>
+    public SortedDictionary<string, double> Skills { get; init; } = new(StringComparer.Ordinal);
+    /// <summary>Settler id of the master who teaches it, or taught it as a child.</summary>
+    public int? Teacher { get; set; }
+    /// <summary>The next lesson: not before this time (game days).</summary>
+    public double NextLessonAt { get; set; }
+    /// <summary>Settler id the line it belongs to begins with; null = its own.</summary>
+    public int? Clan { get; set; }
     /// <summary>The last day it was a guest at a wedding.</summary>
     public long? CelebratedDay { get; set; }
     /// <summary>Enemies cannot reach the settler (hiding, in the cradle or inside a tower).</summary>

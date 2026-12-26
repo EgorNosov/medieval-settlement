@@ -34,6 +34,9 @@ public static class Snapshot
             Day = w.Day,
             LastArrivalDay = w.LastArrivalDay,
             LastFamilyDay = w.LastFamilyDay,
+            LastSkillDay = w.LastSkillDay,
+            Clans = [.. w.Clans.Values.Select(x => new Clan { Id = x.Id, Skill = x.Skill, Name = x.Name, DriftsSince = x.DriftsSince })],
+            Masters = [.. w.Masters],
             Wedding = w.Wedding is { } wed ? wed with { Couples = [.. wed.Couples] } : null,
             LastWeddingFeast = w.LastWeddingFeast,
             Famine = w.Famine,
@@ -299,6 +302,10 @@ public static class Snapshot
         CelebratedDay = s.CelebratedDay,
         Guardian = s.Guardian,
         NextChoreAt = s.NextChoreAt,
+        Skills = s.Skills.Count > 0 ? new(s.Skills, StringComparer.Ordinal) : null,
+        Teacher = s.Teacher,
+        NextLessonAt = s.NextLessonAt,
+        Clan = s.Clan,
     };
 
     // ----- Restore helpers -----
@@ -326,6 +333,10 @@ public static class Snapshot
         w.Day = d.Day;
         w.LastArrivalDay = d.LastArrivalDay;
         (w.LastFamilyDay, w.LastWeddingFeast) = (d.LastFamilyDay, d.LastWeddingFeast);
+        w.LastSkillDay = d.LastSkillDay;
+        foreach (var clan in d.Clans ?? [])
+            if (w.Defs.Skill(clan.Skill) is not null) w.Clans[clan.Id] = new Clan { Id = clan.Id, Skill = clan.Skill, Name = clan.Name, DriftsSince = clan.DriftsSince };
+        w.Masters.AddRange((d.Masters ?? []).Where(m => w.Defs.Skill(m.Skill) is not null));
         w.Wedding = d.Wedding is { } wed ? wed with { Couples = [.. wed.Couples] } : null;
         w.Famine = d.Famine;
         w.EatSeed = d.EatSeed;
@@ -480,6 +491,11 @@ public static class Snapshot
                 CelebratedDay = x.CelebratedDay,
                 Guardian = x.Guardian,
                 NextChoreAt = x.NextChoreAt,
+                // Trades that are gone from the definitions are forgotten.
+                Skills = new((x.Skills ?? []).Where(k => w.Defs.Skill(k.Key) is not null).ToDictionary(k => k.Key, k => k.Value), StringComparer.Ordinal),
+                Teacher = x.Teacher,
+                NextLessonAt = x.NextLessonAt,
+                Clan = x.Clan,
             };
             s.Plan.AddRange(x.Plan);
             s.Reservations.AddRange(x.Reservations);

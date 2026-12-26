@@ -953,7 +953,11 @@ public partial class WorldView : Node2D
     {
         if (_selectedSettler is { } old && _settlers.TryGetValue(old, out var oldView)) oldView.Selected = false;
         _selectedSettler = id;
-        if (id is { } now && _settlers.TryGetValue(now, out var view)) view.Selected = true;
+        if (id is { } now && _settlers.TryGetValue(now, out var view))
+        {
+            if (_sim.World.GetSettler(now) is { } s) view.PersonName = ClanRules.FullName(_sim.World, s);
+            view.Selected = true;
+        }
     }
 
     /// <summary>Buildings shown with scaffolding whatever the simulation says (the bench only).</summary>

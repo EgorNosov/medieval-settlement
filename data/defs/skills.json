@@ -1,0 +1,46 @@
+{
+  // Skill in a trade (stage С3, П4). It grows only from doing the work: a day here is a whole game day
+  // (300 s) of work at the tools. Walking, carrying, meals and sleep do not count, and only a small part of a day is left:
+  // a journeyman takes about 2-3 years of life (15 days on the calendar), a settlement's first master a year of the seasons.
+  "journeymanDays": 0.9,
+  "masterDays": 2.4,
+  "journeymanSpeed": 1.08,
+  "masterSpeed": 1.2,
+  "besideMaster": 2,           // how much faster one learns working in the same building as a master of the trade
+  "withoutMaster": 0.5,        // a journeyman learns so much slower while the settlement has no living master of the trade
+  // Children learn from a master before they work themselves.
+  "apprenticeAge": 10, "pupilsPerMaster": 2,
+  "lessonTime": 20, "lessonPauseDays": 0.45, "lessonWorth": 0.5,
+  // A family is called after the trade of its first master. When most of its grown-ups have lived by another
+  // trade for so many days, and no master of the old one is left among them, the name changes.
+  "renameAfterDays": 6,
+  // "master": what a man and a woman of the trade are called. "names": family, man, woman; a family takes the first free one.
+  "skills": [
+    { "id": "farming", "buildings": [ "farm" ], "master": [ "хлібороб", "хліборобка" ],
+      "names": [ [ "Польові", "Польовий", "Польова" ], [ "Орачі", "Орач", "Орач" ], [ "Гречки", "Гречка", "Гречка" ], [ "Житні", "Житній", "Житня" ] ] },
+    { "id": "woodcutting", "buildings": [ "woodcutter", "woodshed" ], "master": [ "лісоруб", "лісорубка" ],
+      "names": [ [ "Рубани", "Рубан", "Рубан" ], [ "Сокири", "Сокира", "Сокира" ], [ "Дубенки", "Дубенко", "Дубенко" ] ] },
+    { "id": "mining", "buildings": [ "quarry", "mine" ], "master": [ "каменяр", "каменярка" ],
+      "names": [ [ "Каменярі", "Каменяр", "Каменяр" ], [ "Скельні", "Скельний", "Скельна" ], [ "Кайла", "Кайло", "Кайло" ] ] },
+    { "id": "smithing", "buildings": [ "smithy", "smelter", "weaponsmith", "armorer" ], "master": [ "коваль", "ковалька" ],
+      "names": [ [ "Ковалі", "Коваль", "Коваль" ], [ "Ковальчуки", "Ковальчук", "Ковальчук" ], [ "Коваленки", "Коваленко", "Коваленко" ] ] },
+    { "id": "milling", "buildings": [ "mill" ], "master": [ "мельник", "мельничиха" ],
+      "names": [ [ "Мельники", "Мельник", "Мельник" ], [ "Мірошники", "Мірошник", "Мірошник" ], [ "Мельничуки", "Мельничук", "Мельничук" ] ] },
+    { "id": "baking", "buildings": [ "bakery" ], "master": [ "пекар", "пекарка" ],
+      "names": [ [ "Пекарі", "Пекар", "Пекар" ], [ "Калачі", "Калач", "Калач" ], [ "Хлібники", "Хлібник", "Хлібник" ] ] },
+    { "id": "tailoring", "buildings": [ "tailor" ], "master": [ "кравець", "кравчиня" ],
+      "names": [ [ "Кравці", "Кравець", "Кравець" ], [ "Ткачі", "Ткач", "Ткач" ], [ "Кравчуки", "Кравчук", "Кравчук" ] ] },
+    { "id": "gathering", "buildings": [ "gatherer", "drying_shed" ], "master": [ "збирач", "збирачка" ],
+      "names": [ [ "Дички", "Дичка", "Дичка" ], [ "Калини", "Калина", "Калина" ], [ "Терни", "Терен", "Терен" ] ] },
+    { "id": "bowmaking", "buildings": [ "bowyer", "spearmaker" ], "master": [ "лучний майстер", "лучна майстриня" ],
+      "names": [ [ "Лучники", "Лучник", "Лучник" ], [ "Тятиви", "Тятива", "Тятива" ], [ "Стрільники", "Стрільник", "Стрільник" ] ] },
+    { "id": "horses", "buildings": [ "stable" ], "master": [ "конюх", "конюшка" ],
+      "names": [ [ "Конюхи", "Конюх", "Конюх" ], [ "Табунники", "Табунник", "Табунник" ] ] },
+    { "id": "healing", "buildings": [ "healer" ], "master": [ "знахар", "знахарка" ],
+      "names": [ [ "Знахарі", "Знахар", "Знахар" ], [ "Травники", "Травник", "Травник" ], [ "Полинці", "Полинець", "Полинець" ] ] },
+    { "id": "letters", "buildings": [ "school" ], "master": [ "книжник", "книжниця" ],
+      "names": [ [ "Дяки", "Дяк", "Дяк" ], [ "Писарі", "Писар", "Писар" ], [ "Дяченки", "Дяченко", "Дяченко" ] ] },
+    { "id": "building", "construction": true, "master": [ "тесля", "теслярка" ],
+      "names": [ [ "Теслі", "Тесля", "Тесля" ], [ "Будники", "Будник", "Будник" ], [ "Тесленки", "Тесленко", "Тесленко" ] ] }
+  ]
+}

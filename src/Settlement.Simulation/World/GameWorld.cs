@@ -147,6 +147,11 @@ public sealed class GameWorld
     public long LastArrivalDay { get; internal set; }
     // ----- Families (С3) -----
     public long LastFamilyDay { get; internal set; } = -1;
+    public long LastSkillDay { get; internal set; } = -1;
+    /// <summary>Families that have a name, by the settler their line begins with.</summary>
+    public SortedDictionary<int, Clan> Clans { get; } = [];
+    /// <summary>Living masters by trade, as they were last seen.</summary>
+    public List<MasterRecord> Masters { get; } = [];
     /// <summary>The last day with weddings.</summary>
     public WeddingDay? Wedding { get; internal set; }
     /// <summary>Day of the last wedding everybody celebrated.</summary>

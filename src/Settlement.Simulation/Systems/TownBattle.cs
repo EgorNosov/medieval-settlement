@@ -51,7 +51,7 @@ internal static class TownBattle
             report.Dead.Add(x.Name);
             e.People.Remove(x.Id.Value);
             w.RemoveAway(x.Id);
-            c.Events.Publish(new SettlerDied(x.Id, x.Name, d.WarEnemy, f.Home, w.AgeOf(x), x.Sex));
+            c.Events.Publish(new SettlerDied(x.Id, ClanRules.FullName(w, x), d.WarEnemy, f.Home, w.AgeOf(x), x.Sex));
         }
         foreach (var a in surrendered ? [] : e.Allies)
         {

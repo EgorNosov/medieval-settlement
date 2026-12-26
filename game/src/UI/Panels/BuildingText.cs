@@ -6,6 +6,7 @@ using Settlement.Core.Defs;
 using Settlement.Game.Bridge;
 using Settlement.Simulation.Buildings;
 using Settlement.Simulation.Farming;
+using Settlement.Presentation.Interface;
 using Settlement.Simulation.World;
 
 namespace Settlement.Game.UI.Panels;
@@ -144,7 +145,7 @@ public static class BuildingText
     private static void Work(StringBuilder text, GameWorld w, Building b, BuildingDef def, BuildingState state)
     {
         var defs = w.Defs;
-        text.AppendLine("Працюють: " + (state.Workers.Count == 0 ? "нікого" : string.Join(", ", state.Workers.Select(x => w.GetSettler(x)?.Name))));
+        text.AppendLine("Працюють: " + (state.Workers.Count == 0 ? "нікого" : string.Join(", ", state.Workers.Select(x => w.GetSettler(x) is { } p ? SkillText.Worker(w, p, b.Id) : ""))));
         if (def.Harvest is { } h)
             text.AppendLine($"Видобуток: {defs.Resource(h.Resource).Name}, радіус {h.Radius:0} м");
         if (defs.RecipeFor(def.Id) is { } recipe)

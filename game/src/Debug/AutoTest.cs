@@ -4060,8 +4060,46 @@ public partial class AutoTest : Node
         await Frames(15);
         Check("the child plays about the house", played && PeopleSprites.Look.AnimationNames[small.Action.Anim] == "play" && _main.Tools.InsideOf(child.Id) is null, $"{child.Activity}, {world.Weather.Id}, enemies {world.EnemyCount}");
         await Shot("33j_play");
+        await CheckTrades(world, groom, child);
         cam.Zoom = zoomBefore;
         await CancelTool();
+    }
+
+    /// <summary>A master, its family's name and a pupil at a lesson (realism stage С3). The skill and the child's years are given by the test, the rest the game does.</summary>
+    private async Task CheckTrades(GameWorld world, Settler father, Settler child)
+    {
+        var (view, hud, cam) = (_main.WorldView, _main.Hud, _main.Camera);
+        var ticksPerDay = (int)(world.Defs.Calendar.SecondsPerDay * _main.Sim.Clock.TicksPerSecond);
+        // The builders' trade is taught at home, so no workplace is needed.
+        var skill = world.Defs.ConstructionSkill!;
+        father.Skills.Clear();
+        father.Skills[skill.Id] = world.Defs.Skills.MasterDays;
+        if (father.Workplace is { } work)
+        {
+            world.GetState(work)!.Workers.Remove(father.Id);
+            father.Workplace = null;
+        }
+        child.Born = world.Day - 11 * world.Defs.Population.Life.DaysPerYear;
+        child.Teacher = father.Id.Value;
+        await StepUntil(() => ClanRules.Of(world, child) is not null && ClanRules.Of(world, father) is not null, ticksPerDay * 2);
+        Check("a master's family has a name", ClanRules.Of(world, father) is { } clan && ClanRules.Of(world, child) == clan && world.EventLog.Any(e => e.EventId == "clan" && e.Text.Contains(ClanRules.Family(world, clan))), SkillText.Lines(world, father));
+        // The day's hiring may have given the father a place in another trade; the lessons are the same.
+        (child.NextLessonAt, child.Grief, child.Disease) = (0, 0, null);
+        var small = view.GetSettlerView(child.Id)!;
+        var learns = await StepUntil(() => child.CurrentStep?.Kind == StepKind.Learn && child.StepStarted, ticksPerDay * 6, 5);
+        var place = child.CurrentStep?.Building;
+        cam.CenterOn(Units.ToScreen(child.Position));
+        await Frames(15);
+        Check("a pupil has its lesson indoors, at the master's", learns && place is { } at && _main.Tools.InsideOf(child.Id) == at, $"{child.Activity} {place}, {world.Weather.Id}, enemies {world.EnemyCount}, {SkillText.Lines(world, child)}");
+        await Shot("33k_lesson");
+        await StepUntil(() => small.Visible && _main.Tools.InsideOf(child.Id) is null && !child.Sheltered, ticksPerDay * 2, 10);
+        cam.CenterOn(Units.ToScreen(child.Position));
+        await Frames(5);
+        await ClickScreen(small.GetGlobalTransformWithCanvas().Origin);
+        await Frames(15);
+        Check("the panel tells the trade, the teacher and the family", hud.InfoTitle.Text.Contains(ClanRules.FullName(world, child)) && hud.InfoText.Contains("Ремесло: ") && hud.InfoText.Contains($"Вчиться ремесла: {father.Name}") && hud.InfoText.Contains("Рід: "),
+            $"{hud.InfoTitle.Text} | {hud.InfoText}");
+        await Shot("33l_pupil");
     }
 
     /// <summary>A belfry built by its button tolls at a wolf pack, everybody in hearing hides; a neighbour carries the badly wounded (ideas after С2).</summary>
@@ -4138,6 +4176,8 @@ public partial class AutoTest : Node
         Check("the top bar tells of the bell", hud.AlertLabel.Text.Contains("Дзвін б'є на сполох"), hud.AlertLabel.Text);
         var hear = world.Settlers.Where(s => !s.IsSoldier && s.Embassy is null && s.Carrier is null && AlarmRules.Hears(world, [belfry], s.Position)).ToList();
         Check("everybody who hears it runs home", hear.Count > 0 && hear.All(s => s.Activity == SettlerActivity.Hiding || s.Hiding), $"{hear.Count(s => s.Activity != SettlerActivity.Hiding)} of {hear.Count} do not");
+        // A faction's party walking past takes the click, so it is let by first.
+        await StepUntil(() => world.Diplomacy.Parties.All(p => p.Position.DistanceTo(at) > 8), 6000, 20);
         cam.CenterOn(Units.ToScreen(at));
         await Frames(3);
         await ClickWorld(at);

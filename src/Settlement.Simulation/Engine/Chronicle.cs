@@ -78,6 +78,29 @@ public sealed class Chronicle
             var both = DealRules.Married(_w, g) && _w.GetSettler(new SettlerId(g.Spouse!.Value)) is { } other ? $"{g.Name} і {other.Name} взяли" : g.Sex == Sex.Male ? $"{g.Name} узяв" : $"{g.Name} узяла";
             Good("taken_in", $"{both} сироту до себе: {s.Name}", At(s));
         });
+        // These name people and families, so each keeps its own line.
+        events.Subscribe<SkillRaised>(e =>
+        {
+            if (e.Level == SkillLevel.Master && _w.GetSettler(e.Id) is { } s && _w.Defs.Skill(e.Skill) is { } skill)
+                _w.Log("master", $"Майстер своєї справи: {ClanRules.FullName(_w, s)}, {skill.Title(s.Sex)}", At(s));
+        });
+        events.Subscribe<PupilTaken>(e =>
+        {
+            if (_w.GetSettler(e.Child) is { } s && _w.GetSettler(e.Master) is { } m && _w.Defs.Skill(e.Skill) is { } skill)
+                _w.Log("pupil", $"{m.Name}, {skill.Title(m.Sex)}, вчить ремесла: {s.Name}", At(s));
+        });
+        events.Subscribe<ClanNamed>(e =>
+        {
+            if ((_w.GetSettler(e.Member) ?? _w.GetAway(e.Member)) is { } s)
+                _w.Log("clan", e.Before is null ? $"Нове прізвище в поселенні: {e.Family} ({s.Name})" : $"Рід {e.Before} тепер живе з іншого ремесла, і звуть їх {e.Family}", At(s));
+        });
+        events.Subscribe<MasterGone>(e =>
+        {
+            if (_w.Defs.Skill(e.Master.Skill) is not { } skill) return;
+            var who = $"{e.Master.Name}, {skill.Title(e.Master.Sex)}";
+            if (e.Heir is { } id && (_w.GetSettler(id) ?? _w.GetAway(id)) is { } heir) _w.Log("heir", $"Не стало майстра: {who}. Справу продовжить {heir.Name}", null);
+            else _w.Log("craft_lost", $"Не стало майстра, і учня немає: {who}. Вміння втрачено", null, bad: true);
+        });
         events.Subscribe<BlessingGiven>(e =>
         {
             if (_w.GetSettler(e.Id) is { } s) Good("blessing", $"Подарунок від батьків на весілля: {s.Name}, {_w.Defs.Resource(e.Resource).Name.ToLowerInvariant()}", At(s));

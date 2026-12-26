@@ -847,12 +847,18 @@ public sealed partial class SettlerSystem : ISimulationSystem
         .OrderBy(b => b.Position.DistanceTo(s.Position)).ThenBy(b => b.Id.Value)
         .FirstOrDefault(b => ReachableAccess(w, s, b.Id) is not null);
 
+    private static bool ExecuteTend(SimContext c, Settler s, TaskStep step)
+    {
+        Practise(c, s, step.Building);
+        return ExecuteWait(c, s, step);
+    }
+
     private static bool ExecuteTreat(SimContext c, Settler s, TaskStep step)
     {
         var w = c.World;
         if (w.GetState(step.Building!.Value) is not { Workers.Count: > 0 }) return Fail(c, s);
         if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
-        s.Timer -= c.Dt;
+        s.Timer -= c.Dt * SkillRules.BestSpeed(w, step.Building.Value);
         if (s.Timer > 1e-9) return false;
         if (w.Cure(s)) c.Events.Publish(new SettlerRecovered(s.Id, Treated: true));
         if (w.DressWound(s)) c.Events.Publish(new WoundDressed(s.Id));
@@ -1112,7 +1118,8 @@ public sealed partial class SettlerSystem : ISimulationSystem
             StepKind.Celebrate => ExecuteCelebrate(c, s, step),
             StepKind.Play => ExecutePlay(c, s, step),
             StepKind.BringWater => AtBuilding(c, s, step) && ExecuteBringWater(c.World, s, step),
-            StepKind.Tend => AtBuilding(c, s, step) && ExecuteWait(c, s, step),
+            StepKind.Tend => AtBuilding(c, s, step) && ExecuteTend(c, s, step),
+            StepKind.Learn => AtBuilding(c, s, step) && ExecuteLearn(c, s, step),
             StepKind.Treat => AtBuilding(c, s, step) && ExecuteTreat(c, s, step),
             _ => Fail(c, s),
         };
@@ -1167,6 +1174,15 @@ public sealed partial class SettlerSystem : ISimulationSystem
         return s.Timer <= 1e-9 && Advance(s);
     }
 
+    /// <summary>A tick of work at a trade makes one better at it (null = on a building site).</summary>
+    private static void Practise(SimContext c, Settler s, BuildingId? workplace)
+    {
+        var w = c.World;
+        if (SkillRules.Of(w, workplace) is not { } skill || SkillRules.IsMaster(w, s, skill.Id)) return;
+        var days = c.Dt / w.Defs.Calendar.SecondsPerDay * SkillRules.LearningPace(w, s, skill.Id, workplace);
+        if (SkillRules.Practise(w, s, skill.Id, days) is { } level) c.Events.Publish(new SkillRaised(s.Id, skill.Id, level));
+    }
+
     /// <summary>
     /// Work done per game second at a workplace: mood efficiency, plus the tool bonus where tools
     /// are optional. Wears the tool down.
@@ -1174,7 +1190,8 @@ public sealed partial class SettlerSystem : ISimulationSystem
     private static double WorkProgress(SimContext c, Settler s, BuildingId? workplace)
     {
         var w = c.World;
-        var speed = s.Efficiency * (workplace is { } wp ? w.WorkSpeedOf(wp) : 1) * w.RaceWorkFactor(s.RaceId, workplace) * DealRules.WorkFactor(w, workplace) * DealRules.CraftFactor(w, s, workplace);
+        var speed = s.Efficiency * (workplace is { } wp ? w.WorkSpeedOf(wp) : 1) * w.RaceWorkFactor(s.RaceId, workplace) * DealRules.WorkFactor(w, workplace) * DealRules.CraftFactor(w, s, workplace) * SkillRules.SpeedFactor(w, s, workplace);
+        Practise(c, s, workplace);
         if (s.HasTools)
         {
             var required = workplace is { } id && w.GetBuilding(id) is { } b && w.Defs.Building(b.DefId).ToolsRequired;
@@ -1293,7 +1310,8 @@ public sealed partial class SettlerSystem : ISimulationSystem
         }
         if (!site.AllDelivered) return Fail(c, s);
 
-        if (site.AddWork(c.Dt * s.Efficiency * DealRules.ConstructionFactor(w) * DealRules.CraftFactor(w, s, null)))
+        Practise(c, s, null);
+        if (site.AddWork(c.Dt * s.Efficiency * DealRules.ConstructionFactor(w) * DealRules.CraftFactor(w, s, null) * SkillRules.SpeedFactor(w, s, null)))
         {
             if (state.Site is not null)
             {

@@ -153,7 +153,7 @@ public sealed class FamilySystem : ISimulationSystem
         if (!wrong) { Rest(w, mother, now); return; }
         w.Die(mother, FamilyRules.BirthCause, now);
         w.Stats.Died();
-        c.Events.Publish(new SettlerDied(mother.Id, mother.Name, FamilyRules.BirthCause, mother.Position, w.AgeOf(mother), mother.Sex));
+        c.Events.Publish(new SettlerDied(mother.Id, ClanRules.FullName(w, mother), FamilyRules.BirthCause, mother.Position, w.AgeOf(mother), mother.Sex));
     }
 
     /// <summary>She stays in bed for a while; somebody else takes her work.</summary>

@@ -12,7 +12,7 @@ namespace Settlement.Simulation.Systems;
 /// <item>While construction or upgrade sites, or high or urgent repairs (stage R9c), exist, <c>minBuilders</c> settlers stay free for building
 /// (lowest-priority workers give up their jobs first).</item>
 /// <item>Free settlers fill workplaces in priority order (5 → 1, then in a famine those that turn
-/// stored grain into food, then oldest building); if a higher-priority job is still empty, a worker
+/// stored grain into food, then oldest building), the skilled first and then the nearest; if a higher-priority job is still empty, a worker
 /// is moved from a lower-priority building.</item>
 /// </list>
 /// </summary>
@@ -43,7 +43,7 @@ public sealed class LaborSystem : ISimulationSystem
             if (state.Status is WorkStatus.NoDeposits or WorkStatus.NoInputs or WorkStatus.NoTools or WorkStatus.StorageFull
                 or WorkStatus.OutOfSeason or WorkStatus.NoFieldWork or WorkStatus.NoResearch or WorkStatus.NoPatients)
                 wanted = Math.Min(wanted, 1);
-            while (state.Workers.Count > wanted) Release(w, state);
+            while (state.Workers.Count > wanted) Release(w, b, state);
             demand.Add((b, state, wanted, state.Priority * 2 + (w.Famine && MakesFoodNow(w, b, state) ? 1 : 0)));
         }
         // Highest rank first; ties go to the older building.
@@ -58,7 +58,7 @@ public sealed class LaborSystem : ISimulationSystem
         {
             while (free < reserve && demand[i].State.Workers.Count > 0)
             {
-                Release(w, demand[i].State);
+                Release(w, demand[i].Building, demand[i].State);
                 free++;
             }
         }
@@ -75,7 +75,7 @@ public sealed class LaborSystem : ISimulationSystem
                 {
                     candidate = w.Settlers
                         .Where(s => s is { Workplace: null, IsSoldier: false, Embassy: null, HasCargo: false } && FamilyRules.CanWork(w, s) && IsInterruptible(s))
-                        .OrderBy(s => s.Position.DistanceTo(b.Position)).ThenBy(s => s.Id.Value)
+                        .OrderByDescending(s => SkillRules.Fitness(w, s, b.Id)).ThenBy(s => s.Position.DistanceTo(b.Position)).ThenBy(s => s.Id.Value)
                         .FirstOrDefault();
                     if (candidate is not null) assignable--;
                 }
@@ -84,7 +84,7 @@ public sealed class LaborSystem : ISimulationSystem
                     // Take one from the lowest-priority workplace that is strictly less important.
                     for (var j = demand.Count - 1; j > i && candidate is null; j--)
                         if (demand[j].Rank < rank && demand[j].State.Workers.Count > 0)
-                            candidate = w.GetSettler(Release(w, demand[j].State));
+                            candidate = w.GetSettler(Release(w, demand[j].Building, demand[j].State));
                 }
                 if (candidate is null) break;
 
@@ -100,11 +100,15 @@ public sealed class LaborSystem : ISimulationSystem
         w.Defs.RecipeFor(b.DefId) is { } recipe && recipe.Outputs.Keys.Any(r => w.Defs.FoodWorth(r) > 0)
         && recipe.Inputs.All(i => w.StockTotal(i.Key) + (state.Input?.Amount(i.Key) ?? 0) >= i.Value);
 
-    /// <summary>Removes the newest worker of a building; returns that settler.</summary>
-    private static SettlerId Release(GameWorld w, BuildingState state)
+    /// <summary>Removes the least skilled worker of a building, the newest among equals; returns that settler.</summary>
+    private static SettlerId Release(GameWorld w, Building b, BuildingState state)
     {
-        var id = state.Workers[^1];
-        state.Workers.RemoveAt(state.Workers.Count - 1);
+        var last = state.Workers.Count - 1;
+        for (var i = last - 1; i >= 0; i--)
+            if (FitnessOf(i) < FitnessOf(last)) last = i;
+        var id = state.Workers[last];
+        state.Workers.RemoveAt(last);
+        int FitnessOf(int i) => w.GetSettler(state.Workers[i]) is { } x ? SkillRules.Fitness(w, x, b.Id) : 0;
         if (w.GetSettler(id) is { } s)
         {
             s.Workplace = null;
