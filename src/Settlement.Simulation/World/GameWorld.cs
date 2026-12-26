@@ -159,6 +159,8 @@ public sealed class GameWorld
     public SortedDictionary<int, Ancestor> Ancestors { get; } = [];
     /// <summary>The last day nicknames were given.</summary>
     public long LastAgeDay { get; internal set; } = -1;
+    /// <summary>The respected old sit in council (С3).</summary>
+    public bool HasCouncil { get; internal set; }
     /// <summary>The last day with weddings.</summary>
     public WeddingDay? Wedding { get; internal set; }
     /// <summary>Day of the last wedding everybody celebrated.</summary>
@@ -822,7 +824,7 @@ public sealed class GameWorld
         {
             if (s.Id == dead.Id) continue;
             var days = s.Spouse == dead.Id.Value || s.Mother == dead.Id.Value || s.Father == dead.Id.Value || dead.Mother == s.Id.Value || dead.Father == s.Id.Value || s.Guardian == dead.Id.Value || dead.Guardian == s.Id.Value ? rules.GriefDays : s.Home is { } home && home == dead.Home ? rules.HouseGriefDays : 0;
-            days *= share;
+            days *= share * ElderRules.GriefShare(this, dead, s);
             if (days > s.Grief) (s.Grief, s.GriefFor) = (days, dead.Id.Value);
         }
     }

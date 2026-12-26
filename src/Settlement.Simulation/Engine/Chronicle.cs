@@ -55,7 +55,7 @@ public sealed class Chronicle
         events.Subscribe<SettlerBuried>(e => Good("buried", $"Поховано: {e.Name}", At(e.Cemetery)));
         events.Subscribe<BodyDecayed>(e => Bad("unburied", $"Тіло зотліло без поховання: {e.Name}", new EventPlace(e.Position)));
         events.Subscribe<FamineChanged>(e => { if (e.Famine) Bad("famine", "Голод! Їжі не вистачає", null); });
-        events.Subscribe<DayEnded>(e => { WarnOfHunger(); WarnOfNoRoom(); WarnOfSeed(); TellSpoiled(e.Record); WarnOfNoGraves(); TellMemorial(); });
+        events.Subscribe<DayEnded>(e => { WarnOfHunger(); WarnOfNoRoom(); WarnOfSeed(); TellSpoiled(e.Record); WarnOfNoGraves(); TellMemorial(); WarnOfAgeing(); });
         events.Subscribe<BuildingPlaced>(e => WarnOfLastWood(e.Building));
         events.Subscribe<SettlerArrived>(e => Good("arrived", $"Новий мешканець: {e.Settler.Name}", At(e.Settler)));
         events.Subscribe<CouplePromised>(e =>
@@ -116,11 +116,28 @@ public sealed class Chronicle
         {
             if (_w.GetSettler(e.Id) is { } s) _w.Log("retired", $"{ClanRules.FullName(_w, s)}: {AgeWords.Years(_w.AgeOf(s))}, служба позаду, зброя на складі", At(s));
         });
+        events.Subscribe<FamilyArrived>(e =>
+        {
+            var people = e.Members.Select(_w.GetSettler).OfType<Settler>().ToList();
+            if (people.Count < 2) return;
+            var children = string.Join(", ", people.Skip(2).Select(s => $"{s.Name} ({_w.AgeOf(s)})"));
+            _w.Log("family_came", $"Оселилася родина: {people[0].Name} і {people[1].Name}" + (children.Length > 0 ? $", діти: {children}" : ""), At(people[0]));
+        });
+        events.Subscribe<HeirloomLeft>(e =>
+        {
+            if (_w.GetSettler(e.Heir) is { Heirloom: { } left } s) _w.Log("heirloom", $"У спадок від {left.From}: {_w.Defs.Resource(left.Resource).Name.ToLowerInvariant()}. Тепер у вжитку: {s.Name}", At(s));
+        });
+        events.Subscribe<CouncilChanged>(e =>
+        {
+            var elders = e.Elders.Select(_w.GetSettler).OfType<Settler>().ToList();
+            if (elders.Count > 0) _w.Log("council", $"Рада старійшин: {string.Join(", ", elders.Take(4).Select(s => s.Name))}. До них дослухається все село", At(elders[0]));
+            else _w.Log("council", "Ради старійшин більше немає: поважних старих лишилося замало", null, bad: true);
+        });
         events.Subscribe<NicknameGiven>(e =>
         {
             if (_w.GetSettler(e.Id) is { } s && NicknameRules.Of(_w, s) is { } def) _w.Log("nickname", $"Прізвисько від сусідів: {ClanRules.FullName(_w, s)} — {NicknameRules.Text(_w, s)}, {def.For}", At(s));
         });
-        events.Subscribe<ForestRunsOut>(e => _w.Log("forest", $"Ліс довкола лісорубів закінчується: дерева лишилось на {e.Days} дн. Позначте «Гай» або ввімкніть лісорубам «Садити ліс»", null, bad: true));
+        events.Subscribe<ForestRunsOut>(e => _w.Log(ForestEnds, $"Ліс довкола лісорубів закінчується: дерева лишилось на {e.Days} дн. Позначте «Гай» або ввімкніть лісорубам «Садити ліс»", null, bad: true));
         events.Subscribe<MasterGone>(e =>
         {
             if (_w.Defs.Skill(e.Master.Skill) is not { } skill) return;
@@ -214,6 +231,23 @@ public sealed class Chronicle
     private void TellMemorial()
     {
         if (MemorialRules.IsDay(_w) && MemorialRules.Graveyards(_w).FirstOrDefault() is { } yard) Good(Memorial, "День пам'яті: село збирається на цвинтарі", At(yard.Id));
+    }
+
+    /// <summary>EventId of the warning that the woodcutters will soon have nothing to fell.</summary>
+    public const string ForestEnds = "forest";
+
+    /// <summary>EventId of the warning that there are many old and hardly a child.</summary>
+    public const string Ageing = "ageing";
+
+    /// <summary>The settlement is ageing, and what keeps the young away: food, beds or gloom.</summary>
+    private void WarnOfAgeing()
+    {
+        if (_w.Creative.Enabled || !ElderRules.IsAgeing(_w) || _w.EventLog.Any(e => e.EventId == Ageing && _w.Day - e.Day < _w.Defs.Population.OldAge.AgeingWarnDays)) return;
+        var why = _w.Famine || !FoodOutlookRules.AllowsNewcomers(_w, 1 + _w.AwayCount) ? "Молодь не прийде, поки бракує їжі до врожаю"
+            : NewcomerRules.Room(_w) < 2 ? "Збудуйте хати для молодих родин"
+            : _w.Settlers.Average(s => s.Mood) < _w.Defs.NeedSettings.Immigration.MinMood ? "Молодь не йде туди, де поганий настрій"
+            : "Місце для молодих родин є: бережіть запас їжі й добрий настрій";
+        Bad(Ageing, $"Село старіє: старих {_w.Settlers.Count(s => AgeRules.IsOld(_w, s))} із {_w.SettlerCount}, дітей {_w.Settlers.Count(s => FamilyRules.IsChild(_w, s))}. {why}", null);
     }
 
     /// <summary>EventId of the dead with nowhere to bury them.</summary>

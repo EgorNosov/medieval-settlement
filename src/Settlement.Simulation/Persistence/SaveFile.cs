@@ -40,7 +40,7 @@ public sealed class SaveException(SaveError error, string message, Exception? in
 /// </summary>
 public static class SaveFile
 {
-    public const int FormatVersion = 28;
+    public const int FormatVersion = 29;
     private static readonly byte[] Magic = "MSAVE\n"u8.ToArray();
 
     public static readonly JsonSerializerOptions Json = new()
@@ -210,6 +210,9 @@ public static class SaveFile
                 break;
             case 27:
                 // v28 (С3) adds old age, nicknames, the dead of the family trees and the stories of families: they begin with the first day here.
+                break;
+            case 28:
+                // v29 (С3) adds farewells, what the old leave behind and the council of elders: none yet in older games.
                 break;
             default:
                 throw new SaveException(SaveError.UnsupportedVersion, $"No migration from save format {from}.");

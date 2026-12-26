@@ -275,6 +275,7 @@
     { "activity": "lyingIn", "moving": false, "anim": "idle", "inside": true, "room": "lie" },
     { "step": "celebrate", "moving": false, "anim": "dance" },
     { "step": "play", "moving": false, "anim": "play" },
+    { "step": "sayGoodbye", "moving": false, "anim": "idle", "inside": true, "room": "stand" },
     { "step": "learn", "moving": false, "anim": "idle", "inside": true, "room": "stand" },
     { "activity": "foraging", "moving": true, "anim": "walk", "tool": "basket" },
     { "activity": "carryingBody", "moving": true, "anim": "carry" },

@@ -61,9 +61,10 @@ public enum SettlerActivity
     Learning,
     CarryingWater,
     Fading,
+    SayingGoodbye,
 }
 
-public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant, LiftBody, Bury, Gather, LiftWounded, LayWounded, Remember, Celebrate, Play, BringWater, Learn }
+public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant, LiftBody, Bury, Gather, LiftWounded, LayWounded, Remember, Celebrate, Play, BringWater, Learn, SayGoodbye }
 
 /// <summary>Which stock of a building a step or reservation refers to.</summary>
 public enum BufferKind { Storage, Input, Output }
@@ -222,6 +223,9 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     // ----- Old age and nicknames (С3, П5) -----
     /// <summary>Game days (with the fraction) at which it dies of old age; null = its time has not come.</summary>
     public double? FadesUntil { get; set; }
+    /// <summary>Settler ids of those who came to say goodbye in its last days.</summary>
+    public List<int> Farewells { get; init; } = [];
+    public Heirloom? Heirloom { get; set; }
     public Nickname? Nickname { get; set; }
     /// <summary>What its mood has been like for long, 0..1.</summary>
     public double Temper { get; set; } = 0.65;

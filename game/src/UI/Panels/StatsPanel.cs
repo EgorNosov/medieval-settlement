@@ -31,6 +31,7 @@ public sealed partial class StatsPanel : SidePanel
             text.AppendLine($"Вік: {ages.Min()}–{ages.Max()}, у середньому {ages.Average():0}");
         }
         text.AppendLine(FamilyText.Count(w));
+        if (KinText.Council(w) is { Length: > 0 } council) text.AppendLine(council);
         if (SkillText.Count(w) is { Length: > 0 } skills) text.AppendLine(skills);
         var last = stats.History.Count > 0 ? stats.History[^1] : null;
         if (last is not null)

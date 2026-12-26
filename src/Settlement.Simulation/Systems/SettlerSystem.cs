@@ -81,8 +81,14 @@ public sealed partial class SettlerSystem : ISimulationSystem
         }
         if (s.HasCargo)
         {
-            if (!PlanUnload(c, s)) Wait(c, s, SettlerActivity.Waiting);
-            return;
+            if (PlanUnload(c, s)) return;
+            if (!NeedsFreeHands(c.World, s))
+            {
+                // It drinks and eats with the load on its back, and waits for a place in the stores between.
+                if (!PlanUrgentNeed(c, s)) Wait(c, s, SettlerActivity.Waiting);
+                return;
+            }
+            DropCargo(s, s.CargoAmount); // nowhere to put it, and life is dearer: the load is lost
         }
         if (s.Embassy is { } embassy && c.World.Diplomacy.Embassies.FirstOrDefault(e => e.Id == embassy) is { } errand)
         {
@@ -101,6 +107,7 @@ public sealed partial class SettlerSystem : ISimulationSystem
         if (WoundRules.IsBedridden(s)) { PlanIdle(c, s, SettlerActivity.Recovering); return; }
         if (AgeRules.IsFading(s)) { PlanIdle(c, s, SettlerActivity.Fading); return; }
         if (FamilyRules.LiesIn(c.World, s)) { PlanIdle(c, s, SettlerActivity.LyingIn); return; }
+        if (PlanFarewell(c, s)) return;
         if (PlanWedding(c, s)) return;
         if (PlanMemorial(c, s)) return;
         if (!works)
@@ -118,6 +125,20 @@ public sealed partial class SettlerSystem : ISimulationSystem
 
         if (s.Workplace is null && !s.IsSoldier && PlanConstruction(c, s)) return;
         PlanIdle(c, s);
+    }
+
+    /// <summary>Whether something cannot wait and cannot be done with a load in hand: to lie down, or to warm the home.</summary>
+    private static bool NeedsFreeHands(GameWorld w, Settler s)
+    {
+        if (WoundRules.IsBedridden(s) || WoundRules.NeedsHealer(s) || AgeRules.IsFading(s) || FamilyRules.LiesIn(w, s)) return true;
+        if (s.Home is not { } home || !w.IsComplete(home)) return false;
+        for (var i = 0; i < w.Defs.Needs.Count; i++)
+        {
+            var need = w.Defs.Needs[i];
+            if (need is { Kind: NeedKind.Consume, AtHome: true } && s.Needs[i] < need.SeekBelow
+                && w.Defs.Resources.Any(r => r.Needs.ContainsKey(need.Id) && w.StockTotal(r.Id) > 0)) return true;
+        }
+        return false;
     }
 
     private static bool PlanUnload(SimContext c, Settler s)
@@ -145,7 +166,8 @@ public sealed partial class SettlerSystem : ISimulationSystem
     {
         var needs = c.World.Defs.Needs;
         var order = Enumerable.Range(0, needs.Count)
-            .Where(i => needs[i].Kind is NeedKind.Consume or NeedKind.Visit && s.Needs[i] < needs[i].SeekBelow)
+            .Where(i => needs[i].Kind is NeedKind.Consume or NeedKind.Visit && s.Needs[i] < needs[i].SeekBelow
+                && !(s.HasCargo && needs[i].AtHome)) // hands are full: nothing can be carried home
             .OrderBy(i => s.Needs[i]).ThenBy(i => i);
         foreach (var i in order)
             if (needs[i].Kind == NeedKind.Consume ? PlanConsume(c, s, needs[i]) : PlanVisit(c, s, needs[i]))
@@ -989,6 +1011,26 @@ public sealed partial class SettlerSystem : ISimulationSystem
 
     // ----- Families (С3) -----
 
+    /// <summary>To the bed of a dying one of the family, once.</summary>
+    private static bool PlanFarewell(SimContext c, Settler s)
+    {
+        var w = c.World;
+        if (ElderRules.ToSee(w, s) is not { } elder || ReachableAccess(w, s, elder.Home!.Value) is not { } door) return false;
+        s.Plan.Add(Move(door, SettlerActivity.SayingGoodbye));
+        s.Plan.Add(new TaskStep(StepKind.SayGoodbye) { Building = elder.Home, Amount = elder.Id.Value, Duration = AgeRules.Settings(w).FarewellTime, Activity = SettlerActivity.SayingGoodbye });
+        return true;
+    }
+
+    private static bool ExecuteSayGoodbye(SimContext c, Settler s, TaskStep step)
+    {
+        if (c.World.GetSettler(new SettlerId(step.Amount)) is not { } elder) return Fail(c, s); // too late
+        if (!s.StepStarted) { s.Timer = step.Duration; s.StepStarted = true; }
+        s.Timer -= c.Dt;
+        if (s.Timer > 1e-9) return false;
+        if (!elder.Farewells.Contains(s.Id.Value)) elder.Farewells.Add(s.Id.Value);
+        return Advance(s);
+    }
+
     /// <summary>A baby lies in the cradle at home; without a home it is in the arms of whoever looks after it.</summary>
     private static void BeNursed(GameWorld w, Settler s)
     {
@@ -1122,6 +1164,7 @@ public sealed partial class SettlerSystem : ISimulationSystem
             StepKind.LayWounded => ExecuteLayWounded(c, s, step),
             StepKind.Remember => ExecuteRemember(c, s, step),
             StepKind.Celebrate => ExecuteCelebrate(c, s, step),
+            StepKind.SayGoodbye => AtBuilding(c, s, step) && ExecuteSayGoodbye(c, s, step),
             StepKind.Play => ExecutePlay(c, s, step),
             StepKind.BringWater => AtBuilding(c, s, step) && ExecuteBringWater(c.World, s, step),
             StepKind.Tend => AtBuilding(c, s, step) && ExecuteTend(c, s, step),

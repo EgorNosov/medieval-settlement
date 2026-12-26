@@ -4173,15 +4173,58 @@ public partial class AutoTest : Node
         await Frames(15);
         Check("the old one lies in bed at home", lies && hud.InfoText.Contains("Доживає останні дні"), $"{old.Activity} {old.Health} | {hud.InfoText}");
         await Shot("33o_fading");
+        // Its grown child comes to the bed; what is in the way of that in this village (illness, raiders) is not what is tested.
+        var parted = await StepUntil(() =>
+        {
+            father.Disease = null;
+            return old.Farewells.Contains(father.Id.Value);
+        }, ticksPerDay * (int)world.Defs.Population.OldAge.FadingDays, 10);
+        await WaitFor(() => hud.InfoText.Contains("Приходили попрощатися"), 3);
+        Check("the family comes to say goodbye", parted && hud.InfoText.Contains("Приходили попрощатися") && hud.InfoText.Contains(father.Name), $"{father.Activity}, enemies {world.EnemyCount} | {hud.InfoText}");
+        await Shot("33q_farewell");
         view.OpenEverything = false;
-        var gone = await StepUntil(() => world.GetSettler(old.Id) is null, ticksPerDay * (int)(world.Defs.Population.OldAge.FadingDays + 2), 10);
+        var gone = await StepUntil(() =>
+        {
+            if (world.GetSettler(old.Id) is null) return true;
+            (old.ToolLife, father.ToolLife) = (world.Defs.Population.ToolLifetime / 2, 0); // something to leave, and somebody in want of it
+            return false;
+        }, ticksPerDay * (int)(world.Defs.Population.OldAge.FadingDays + 2), 10);
         Check("old age takes the old one", gone && world.Ancestors.GetValueOrDefault(old.Id.Value)?.Cause == AgeRules.Cause && world.EventLog.Any(e => e.EventId == "died" && e.Text.Contains("старість")), $"{gone}");
+        _main.Tools.SelectSettler(father.Id);
+        await WaitFor(() => hud.InfoText.Contains("Спадок від"), 3);
+        Check("the tools of the dead go to the child", father.HasTools && hud.InfoText.Contains($"Спадок від {old.Name}: інструменти") && world.EventLog.Any(e => e.EventId == "heirloom" && e.Text.Contains(father.Name)), hud.InfoText);
         _main.Tools.SelectSettler(child.Id);
         await WaitFor(() => hud.InfoText.Contains("†"), 3);
         Check("the grandchild's family tree remembers", hud.InfoText.Contains($"Діди й баби: †{old.Name}") && hud.InfoText.Contains("Як рід дістав прізвище:"), hud.InfoText);
         foreach (var scroll in _main.FindChildren("*", "ScrollContainer", true, false).OfType<ScrollContainer>().Where(x => x.IsVisibleInTree())) scroll.ScrollVertical = 100000;
         await Frames(5);
         await Shot("33p_tree");
+        await CheckCouncil(world);
+    }
+
+    /// <summary>Three respected old people sit in council and the settlement is told that it ages (С3). Their years are given and taken back by the test.</summary>
+    private async Task CheckCouncil(GameWorld world)
+    {
+        var hud = _main.Hud;
+        var ticksPerDay = (int)(world.Defs.Calendar.SecondsPerDay * _main.Sim.Clock.TicksPerSecond);
+        var rules = world.Defs.Population.OldAge;
+        var chosen = world.Settlers.Where(s => s is { IsSoldier: false, Embassy: null } && !FamilyRules.IsChild(world, s)).OrderBy(s => s.Id.Value).Take(rules.CouncilSize).Select(s => (Who: s, s.Born)).ToList();
+        foreach (var (s, _) in chosen)
+        {
+            s.Born = world.Day - (rules.From + 1) * world.Defs.Population.Life.DaysPerYear;
+            s.Deeds.TryAdd("orphan", 1);
+        }
+        var sits = await StepUntil(() => world.HasCouncil, ticksPerDay * 2);
+        await ClickButton("stats");
+        await WaitFor(() => hud.StatsBody.Text.Contains("Рада старійшин"), 3);
+        Check("the respected old sit in council", sits && hud.StatsBody.Text.Contains("Рада старійшин") && world.EventLog.Any(e => e.EventId == "council" && e.Text.Contains("дослухається")), $"{chosen.Count} {sits} | {hud.StatsBody.Text}");
+        await Shot("33r_council");
+        await ClickButton("stats");
+        foreach (var (s, born) in chosen)
+        {
+            s.Born = born;
+            s.Deeds.Remove("orphan");
+        }
     }
 
     /// <summary>A belfry built by its button tolls at a wolf pack, everybody in hearing hides; a neighbour carries the badly wounded (ideas after С2).</summary>

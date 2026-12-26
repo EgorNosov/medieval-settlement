@@ -26,6 +26,7 @@
   // maxMissingFood: how much of the food until next year's harvest may be missing for newcomers to
   // come all the same, × the share of the year left for sowing (so none once it is too late to sow).
   // New settlers arrive while there are free beds, the mood is good and food is stocked.
-  "immigration": { "intervalDays": 1, "minMood": 0.6, "maxPerArrival": 2, "minFoodPerSettler": 1.5,
-    "maxMissingFood": 0.8 }
+  // familyChance: how often it is a married couple (their ages and number of children: [from, to]), when there are beds for all of it.
+  "immigration": { "intervalDays": 2, "minMood": 0.6, "maxPerArrival": 2, "minFoodPerSettler": 1.5,
+    "maxMissingFood": 0.8, "familyChance": 0.35, "familyAge": [20, 32], "familyChildren": [0, 2] }
 }

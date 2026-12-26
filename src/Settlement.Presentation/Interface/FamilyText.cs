@@ -29,6 +29,7 @@ public static class FamilyText
         if (Find(s.Guardian) is { } guardian) lines.Add($"Сирота, живе в родині: {guardian.Name}" + (Find(guardian.Spouse) is { } other ? $" і {other.Name}" : ""));
         else if (ChildhoodRules.IsOrphan(w, s)) lines.Add("Сирота: нікому взяти до себе. Потрібна сім'я з вільним ліжком");
         if (ChildhoodRules.WardsOf(w, s).OrderBy(c => c.Id.Value).Select(c => $"{c.Name} ({w.AgeOf(c)})").ToList() is { Count: > 0 } wards) lines.Add("Прийомні діти: " + string.Join(", ", wards));
+        if (s.Heirloom is { } left) lines.Add($"Спадок від {left.From}: {w.Defs.Resource(left.Resource).Name.ToLowerInvariant()}");
         if (s.Namesake is not null) lines.Add("Ім'я на честь похованої людини");
         return string.Concat(lines.Select(l => "\n" + l));
     }

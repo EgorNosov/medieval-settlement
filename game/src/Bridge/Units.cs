@@ -103,6 +103,7 @@ public static class Units
         SettlerActivity.Remembering => "згадує померлих",
         SettlerActivity.Celebrating => "гуляє на весіллі",
         SettlerActivity.Fading => "лежить, доживає віку",
+        SettlerActivity.SayingGoodbye => "прощається з близькою людиною",
         SettlerActivity.LyingIn => "лежить після пологів",
         SettlerActivity.Learning => "вчиться ремесла в майстра",
         SettlerActivity.Playing => "грається біля дому",

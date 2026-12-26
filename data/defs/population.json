@@ -32,7 +32,14 @@
     "teaching": 1.5,           // pupils learn so much faster from an old master, who may teach at home as well
     "lifespan": [60, 82],      // everybody's own end is somewhere between, most often in the middle
     "fadingDays": 3,           // days in bed before the end: the warning
-    "grief": 0.5               // share of the usual days of mourning
+    "grief": 0.5,              // share of the usual days of mourning
+    "farewellTime": 10,        // seconds the family stays at the bed to say goodbye...
+    "farewellGrief": 0.6,      // ...and the share of the mourning that is left to those who did
+    // What the dead one leaves: tools to a grown child without any, else clothes, if the heir's own are so much worse.
+    "clothesNeed": "clothing", "clothesBetter": 0.3,
+    "councilSize": 3, "councilMood": 0.04, // so many respected old people: a council, and everybody is of better cheer
+    // "The settlement is ageing": so large a share of old people, fewer children than this; repeated after so many days.
+    "ageingShare": 0.2, "childrenShare": 0.1, "ageingWarnDays": 12
   },
   // Nicknames of single people. "from": the age, number of journeys or temper (0..1) that earns it; "perDay": chance a day.
   // No two living people bear the same one, so once all are given nobody else is called so. The temper follows the mood slowly.

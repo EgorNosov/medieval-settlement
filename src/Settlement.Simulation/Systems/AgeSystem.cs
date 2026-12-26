@@ -7,7 +7,7 @@ namespace Settlement.Simulation.Systems;
 
 /// <summary>
 /// Old age (realism stage С3): old soldiers lay down their arms; whoever has lived its years takes to bed and dies some
-/// days later. Once a day somebody may get a nickname. Lying in bed is up to <see cref="SettlerSystem"/>, lighter work to <see cref="LaborSystem"/>.
+/// days later. Its family may come to say goodbye and inherits. Once a day somebody may get a nickname and the respected old may form a council. Lying in bed is up to <see cref="SettlerSystem"/>, lighter work to <see cref="LaborSystem"/>.
 /// </summary>
 public sealed class AgeSystem : ISimulationSystem
 {
@@ -23,6 +23,25 @@ public sealed class AgeSystem : ISimulationSystem
         if (w.LastAgeDay == w.Day) return;
         w.LastAgeDay = w.Day;
         Nicknames(c);
+        var elders = ElderRules.Elders(w);
+        var council = elders.Count > 0 && elders.Count >= AgeRules.Settings(w).CouncilSize;
+        if (council == w.HasCouncil) return;
+        w.HasCouncil = council;
+        c.Events.Publish(new CouncilChanged(council ? [.. elders.Select(s => s.Id)] : []));
+    }
+
+    /// <summary>The heir works with the old one's tools, or wears its clothes, until they wear out.</summary>
+    private static void Leave(SimContext c, Settler elder, Settler heir, string thing)
+    {
+        var defs = c.World.Defs;
+        if (thing == defs.Population.ToolResource) (heir.ToolLife, elder.ToolLife) = (elder.ToolLife, 0);
+        else
+        {
+            var i = defs.NeedIndex(defs.Population.OldAge.ClothesNeed);
+            heir.Needs[i] = elder.Needs[i];
+        }
+        heir.Heirloom = new Heirloom(thing, elder.Name);
+        c.Events.Publish(new HeirloomLeft(heir.Id));
     }
 
     private static void Age(SimContext c, Settler s, double now)
@@ -37,6 +56,7 @@ public sealed class AgeSystem : ISimulationSystem
         if (s.FadesUntil is { } until)
         {
             if (now < until || s.Carrier is not null) return;
+            if (ElderRules.Heirloom(w, s) is var (heir, thing)) Leave(c, s, heir, thing);
             w.Die(s, AgeRules.Cause, now, AgeRules.Settings(w).Grief);
             w.Stats.Died();
             c.Events.Publish(new SettlerDied(s.Id, ClanRules.KnownAs(w, s), AgeRules.Cause, s.Position, w.AgeOf(s), s.Sex));

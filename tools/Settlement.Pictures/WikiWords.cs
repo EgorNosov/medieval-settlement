@@ -93,7 +93,7 @@ public sealed partial class Wiki
 
     private static readonly (string File, string Name)[] Contents =
     [
-        ("index", "Вікі"), ("first-year", "Перший рік"), ("food", "Їжа й поля"), ("people", "Люди"), ("buildings", "Будівлі"),
+        ("index", "Вікі"), ("first-year", "Перший рік"), ("food", "Їжа й поля"), ("people", "Люди"), ("generations", "Покоління"), ("buildings", "Будівлі"),
         ("goods", "Товари й ремесла"), ("weather", "Пори року й погода"), ("threats", "Напасті й військо"), ("neighbours", "Сусіди"),
     ];
 

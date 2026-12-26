@@ -55,10 +55,19 @@ public static class KinText
     /// <summary>What old age does to somebody; empty for the young.</summary>
     public static string OldAge(GameWorld w, Settler s)
     {
-        if (s.FadesUntil is { } until) return $"Доживає останні дні: ще ≈{Math.Max(1, Math.Floor(until - w.Day)):0} дн.";
+        if (s.FadesUntil is { } until)
+        {
+            var came = s.Farewells.Select(id => w.GetSettler(new SettlerId(id))?.Name).OfType<string>().ToList();
+            return $"Доживає останні дні: ще ≈{Math.Max(1, Math.Floor(until - w.Day)):0} дн." + (came.Count > 0 ? $"\nПриходили попрощатися: {string.Join(", ", came)}" : "");
+        }
         if (!AgeRules.IsOld(w, s)) return "";
         var walk = (1 - AgeRules.WalkSpeed(w, s)) * 100;
         var work = (1 - AgeRules.WorkSpeed(w, s, s.Workplace)) * 100;
-        return $"Старість: хода повільніша на {walk:0}%, робота на {work:0}%" + (s.Workplace is { } at && !AgeRules.IsLight(w, at) ? " (важка праця)" : "");
+        return $"Старість: хода повільніша на {walk:0}%, робота на {work:0}%" + (s.Workplace is { } at && !AgeRules.IsLight(w, at) ? " (важка праця)" : "")
+            + (w.HasCouncil && ElderRules.IsRespected(w, s) ? "\nУ раді старійшин: до цих слів дослухається все село" : "");
     }
+
+    /// <summary>The council of elders for the statistics; empty while there is none.</summary>
+    public static string Council(GameWorld w) =>
+        w.HasCouncil ? $"Рада старійшин: {string.Join(", ", ElderRules.Elders(w).Select(s => s.Name))} (настрій у всіх +{ElderRules.Mood(w) * 100:0}%)" : "";
 }

@@ -271,4 +271,41 @@ public class StoringTests
         }));
         Assert.Equal((1.0, 1.0, false), (old.World.GetState(id)!.Field!.Soil, old.World.GetState(id)!.Field!.Sown, old.World.GetState(id)!.Field!.Resting));
     }
+
+    /// <summary>Stores full to the last place and somebody with a sack of grain in hand.</summary>
+    private static (EconomyFixture F, Settlement.Simulation.Population.Settler Carrier) Laden()
+    {
+        var f = Village(settlers: 1);
+        var store = f.World.GetState(f.Store)!.Storage!;
+        f.World.AddToStorages("firewood", 20, EconomyFixture.StorePos);
+        f.World.AddToStorages("iron", store.FreeSpace, EconomyFixture.StorePos);
+        var s = f.World.Settlers.Single();
+        (s.CargoResource, s.CargoAmount) = ("grain", 5);
+        for (var i = 0; i < s.Needs.Length; i++) s.Needs[i] = 1;
+        return (f, s);
+    }
+
+    [Fact]
+    public void FullStoresDoNotKeepACarrierFromTheWell()
+    {
+        var (f, s) = Laden();
+        Build(f, "well", Near);
+        var water = f.World.Defs.NeedIndex("water");
+        s.Needs[water] = 0.05;
+        f.Run(Day(f) * 0.5);
+        Assert.True(s.Needs[water] > 0.3, $"water {s.Needs[water]}, {s.Activity}");
+        Assert.Equal(5, s.CargoAmount); // the sack went along and still waits for a place
+    }
+
+    [Fact]
+    public void ACarrierPutsTheLoadDownToWarmItselfAtHome()
+    {
+        var (f, s) = Laden();
+        s.Home = Build(f, "house", Near);
+        var warmth = f.World.Defs.NeedIndex("warmth");
+        s.Needs[warmth] = 0.05;
+        f.Run(Day(f) * 0.5);
+        Assert.True(s.Needs[warmth] > 0.3, $"warmth {s.Needs[warmth]}, {s.Activity}");
+        Assert.False(s.HasCargo);
+    }
 }

@@ -371,6 +371,19 @@ public sealed record OldAgeSettings
     public double FadingDays { get; init; } = 3;
     /// <summary>Share of the usual days of mourning: such a death is expected.</summary>
     public double Grief { get; init; } = 1;
+    /// <summary>Seconds the family stays to say goodbye, and the share of its mourning that is left then.</summary>
+    public double FarewellTime { get; init; } = 10;
+    public double FarewellGrief { get; init; } = 1;
+    /// <summary>The need clothes are for, and how much better the clothes of the dead must be than the heir's.</summary>
+    public string ClothesNeed { get; init; } = "clothing";
+    public double ClothesBetter { get; init; } = 0.3;
+    /// <summary>So many respected old people make a council (0 = never), which adds to everybody's mood.</summary>
+    public int CouncilSize { get; init; }
+    public double CouncilMood { get; init; }
+    /// <summary>The settlement is ageing when the old are at least, and the children less than, such a share of the people; told again after so many days.</summary>
+    public double AgeingShare { get; init; } = 0.25;
+    public double ChildrenShare { get; init; } = 0.1;
+    public int AgeingWarnDays { get; init; } = 12;
 }
 
 /// <summary>A nickname people may get (population.json); what earns it is told by the id.</summary>
@@ -860,6 +873,11 @@ public sealed record ImmigrationSettings
     /// missing × the share of the year during which more can still be sown (none once it is too late).
     /// </summary>
     public double MaxMissingFood { get; init; } = 1;
+    /// <summary>Chance that those who come are a family, if there is room for all of it.</summary>
+    public double FamilyChance { get; init; }
+    /// <summary>Ages of the couple, and how many children it brings: [from, to].</summary>
+    public List<int> FamilyAge { get; init; } = [20, 32];
+    public List<int> FamilyChildren { get; init; } = [0, 2];
 }
 
 /// <summary>How the food outlook (will the food last until next year's harvest?) is reckoned.</summary>

@@ -514,7 +514,8 @@ public sealed partial class DefDatabase
         var old = p.OldAge;
         if (old.From <= p.Life.AdultAge || old.Full <= old.From) errors.Add("population: oldAge needs adultAge < from < full");
         if (old.Lifespan is not [var soonest, var latest] || soonest < old.From || latest < soonest) errors.Add("population: oldAge.lifespan must be [from, to], not before oldAge.from");
-        if (new[] { old.WalkSpeed, old.HeavyWork, old.LightWork }.Any(x => x is <= 0 or > 1) || old.Teaching < 1 || old.FadingDays <= 0 || old.Grief is < 0 or > 1) errors.Add("population: an oldAge number is out of range");
+        if (new[] { old.WalkSpeed, old.HeavyWork, old.LightWork }.Any(x => x is <= 0 or > 1) || old.Teaching < 1 || old.FadingDays <= 0 || old.Grief is < 0 or > 1
+            || old.FarewellTime <= 0 || old.FarewellGrief is < 0 or > 1 || old.CouncilSize < 0 || old.CouncilMood < 0 || old.AgeingShare is <= 0 or > 1 || old.AgeingWarnDays <= 0) errors.Add("population: an oldAge number is out of range");
         if (p.TemperPace is < 0 or > 1) errors.Add("population: temperPace must be within 0..1");
         foreach (var n in p.Nicknames)
         {
@@ -625,6 +626,8 @@ public sealed partial class DefDatabase
         if (s.Population.FinishedGoodsShare is < 0 or > 0.5 || s.Population.FoodAndGoodsShare is < 0 or > 0.5)
             errors.Add("population: finishedGoodsShare and foodAndGoodsShare must be within 0..0.5");
         if (n0.Mood.MinEfficiency is <= 0 or > 1) errors.Add("needs: mood.minEfficiency must be within (0, 1]");
+        if (n0.Immigration.FamilyChance is < 0 or > 1 || n0.Immigration.FamilyAge is not [var young, var ripe] || young < p.Life.AdultAge || ripe < young
+            || n0.Immigration.FamilyChildren is not [var fewest, var most] || fewest < 0 || most < fewest) errors.Add("needs: an immigration number about families is out of range");
         if (n0.Immigration.IntervalDays <= 0) errors.Add("needs: immigration.intervalDays must be positive");
         if (n0.Immigration.MaxPerArrival < 0) errors.Add("needs: immigration.maxPerArrival must not be negative");
         foreach (var r in s.Resources)

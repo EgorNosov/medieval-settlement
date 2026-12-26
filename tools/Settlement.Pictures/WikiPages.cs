@@ -19,7 +19,7 @@ public sealed partial class Wiki
         var w = new Wiki(defs);
         var pages = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
-            ["first-year.html"] = w.FirstYear(), ["food.html"] = w.Food(), ["people.html"] = w.PeoplePage(), ["buildings.html"] = w.BuildingsPage(),
+            ["first-year.html"] = w.FirstYear(), ["food.html"] = w.Food(), ["people.html"] = w.PeoplePage(), ["generations.html"] = w.Generations(), ["buildings.html"] = w.BuildingsPage(),
             ["goods.html"] = w.GoodsPage(), ["weather.html"] = w.WeatherPage(), ["threats.html"] = w.Threats(), ["neighbours.html"] = w.Neighbours(),
         };
         pages["index.html"] = w.Index(); // last: it lists what the others tell of
@@ -113,7 +113,7 @@ public sealed partial class Wiki
             <h2>Що робити по черзі</h2>
             {List(steps, "ol")}
             <h2>Коли прийдуть нові люди</h2>
-            <p>Щодня можуть прийти до {_d.NeedSettings.Immigration.MaxPerArrival} новачків, якщо є вільні ліжка, настрій у селі не нижчий за {P(need.Immigration.MinMood)}, на складі є їжа, і її має вистачити до врожаю. Після {Event("migrants").MinDay}-го дня часом приходить і цілий гурт переселенців.</p>
+            <p>Раз на {Days(need.Immigration.IntervalDays)} можуть прийти до {need.Immigration.MaxPerArrival} новачків, якщо є вільні ліжка, настрій у селі не нижчий за {P(need.Immigration.MinMood)}, на складі є їжа, і її має вистачити до врожаю. Після {Event("migrants").MinDay}-го дня часом приходить і цілий гурт переселенців. Інколи це <a href="generations.html#newcomers">родина з дітьми</a>, але тільки коли в хатах є місце на всіх.</p>
             <h2>На чому спотикаються</h2>
             {List(mistakes)}
             <h2 id="difficulty">Складність</h2>

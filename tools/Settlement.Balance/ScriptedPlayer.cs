@@ -171,6 +171,21 @@ public sealed class ScriptedPlayer(GameSimulation sim, PlayStyle style)
             return;
         }
 
+        if (style.WatchFood)
+        {
+            // "Ліс довкола лісорубів закінчується" in the news: the woodcutters plant what they fell, as the line advises.
+            if (_w.EventLog.Any(e => e.EventId == Chronicle.ForestEnds))
+                foreach (var b in _w.Buildings.Where(b => b.DefId == "woodcutter" && _w.IsComplete(b.Id) && !_w.GetState(b.Id)!.Replant).ToList())
+                    sim.Enqueue(new SetReplantCommand(b.Id, true));
+            // Little bread in the stores next to plenty of grain or flour: one more mill or bakery, not more fields.
+            var pace = Math.Max(1.0, _w.SettlerCount / 2.0);
+            if (day >= 10 && foodDays < LowFoodDays && _w.ConstructionSites().All(x => x.Building.DefId is not ("mill" or "bakery")))
+            {
+                if (_w.StockTotal("flour") > pace * 2) { if (Count("bakery") < 5) Place("bakery", _start + new Vec2(-22, -4)); }
+                else if (_w.StockTotal("grain") > pace * 10 && Count("mill") < 3) Place("mill", _start + new Vec2(16, -10), 4);
+            }
+        }
+
         if (_war is { WantsBarracks: true } && !want) Place("barracks", _start + new Vec2(30, -14), 4);
         if (Count("gatherer") == 0) PlaceAtDeposit("gatherer", "berries");
         if (Count("woodcutter") == 0) PlaceAtDeposit("woodcutter", "wood");
@@ -183,7 +198,9 @@ public sealed class ScriptedPlayer(GameSimulation sim, PlayStyle style)
         if (Count("mill") == 0 && day >= 2) Place("mill", _start + new Vec2(16, -10));
         if (Count("bakery") == 0 && day >= 2) Place("bakery", _start + new Vec2(-16, -12));
         // Homes ahead of the population, so newcomers come.
-        if (day >= 2 && !hungry && beds - _w.SettlerCount < style.SpareBeds && Count("house") < style.MaxHouses)
+        // "Село старіє" in the news: more homes than planned, with room for families.
+        var ageing = style.WatchFood && _w.EventLog.Any(e => e.EventId == Chronicle.Ageing && day - e.Day < 24);
+        if (day >= 2 && !hungry && beds - _w.SettlerCount < style.SpareBeds + (ageing ? 3 : 0) && Count("house") < style.MaxHouses + (ageing ? 6 : 0))
             Place("house", _start + new Vec2(-14, 20), 4);
         if (day >= 8 && Count("tailor") == 0) Place("tailor", _start + new Vec2(20, 4));
         if (hasFarm && day >= 8 && !_w.Buildings.Any(b => _w.GetState(b.Id)?.Field?.Crop == "flax")

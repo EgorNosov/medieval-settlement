@@ -172,6 +172,7 @@ public class NeedsTests
         f.World.AddBuilding("house", new Vec2(52, 80), 0, complete: true);
         f.World.AddToStorages("bread", 60, EconomyFixture.StorePos);
         f.World.AddToStorages("grain", 200, EconomyFixture.StorePos); // enough for all until next year's harvest
+        f.World.LastArrivalDay = -10;
         var arrived = 0;
         f.Sim.Events.Subscribe<SettlerArrived>(_ => arrived++);
         f.Run(SecondsPerDay * 2.2);

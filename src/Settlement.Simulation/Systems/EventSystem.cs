@@ -165,12 +165,16 @@ public sealed class EventSystem : ISimulationSystem
     {
         var w = c.World;
         if (FreeBeds(w) <= 0 || w.EdgeEntry(Heart(w)) is not { } entry) return false;
-        for (var i = 0; i < e.Count; i++)
+        // Often a couple with children, sometimes people who only share the road.
+        var rng = new DeterministicRng(w.Seed ^ (0xA0761D6478BD642FUL * (ulong)(w.Day + 1)) ^ 0x3A1UL);
+        var family = e.Count > 1 && FamilyRules.Settings(w).Enabled && rng.NextDouble() < w.Defs.NeedSettings.Immigration.FamilyChance;
+        List<Settler> come = family ? NewcomerRules.AddFamily(w, entry, e.Count, rng) : [.. Enumerable.Range(0, e.Count).Select(_ => w.AddSettler(DiplomacyRules.MigrantRace(w), entry))];
+        foreach (var s in come)
         {
-            var s = w.AddSettler(DiplomacyRules.MigrantRace(w), entry);
             c.Events.Publish(new SettlerSpawned(s));
             c.Events.Publish(new SettlerArrived(s));
         }
+        if (family) c.Events.Publish(new FamilyArrived([.. come.Select(s => s.Id)]));
         w.Stats.Arrived(e.Count);
         return true;
     }
