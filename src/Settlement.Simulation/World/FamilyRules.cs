@@ -18,12 +18,15 @@ public static class FamilyRules
     /// <summary>In bed after giving birth.</summary>
     public static bool LiesIn(GameWorld w, Settler s) => s.LyingInUntil > w.Day;
 
-    /// <summary>Does a grown-up's work: no child and not in bed after a birth.</summary>
-    public static bool CanWork(GameWorld w, Settler s) => !IsChild(w, s) && !LiesIn(w, s);
+    /// <summary>Does a grown-up's work: no child and not in bed after a birth or in its last days.</summary>
+    public static bool CanWork(GameWorld w, Settler s) => !IsChild(w, s) && !LiesIn(w, s) && !AgeRules.IsFading(s);
 
     /// <summary>May be sent to fight or to travel: works, expects no child and has no baby to nurse.</summary>
     public static bool CanLeave(GameWorld w, Settler s) =>
         CanWork(w, s) && s.DueAt is null && (s.Sex == Sex.Male || !w.Settlers.Any(x => x.Nursed && x.Mother == s.Id.Value));
+
+    /// <summary>May be given arms: the old may not.</summary>
+    public static bool CanFight(GameWorld w, Settler s) => CanLeave(w, s) && !AgeRules.IsOld(w, s);
 
     /// <summary>Share of a grown-up's food.</summary>
     public static double Appetite(GameWorld w, Settler s)
@@ -59,7 +62,7 @@ public static class FamilyRules
     public static bool MayMarry(GameWorld w, Settler s) => w.AgeOf(s) >= Settings(w).MatchAge[0] && s.Betrothed is null && !DealRules.Married(w, s);
 
     public static bool Looks(GameWorld w, Settler s) =>
-        MayMarry(w, s) && w.AgeOf(s) <= Settings(w).MatchAge[1] && s.Grief <= 0 && s.Mood >= Settings(w).MinMood && s.Embassy is null && s.Disease is null;
+        MayMarry(w, s) && !AgeRules.IsFading(s) && w.AgeOf(s) <= Settings(w).MatchAge[1] && s.Grief <= 0 && s.Mood >= Settings(w).MinMood && s.Embassy is null && s.Disease is null;
 
     public static bool Match(GameWorld w, Settler a, Settler b) =>
         a.Sex != b.Sex && Math.Abs(w.AgeOf(a) - w.AgeOf(b)) <= Settings(w).MaxAgeGap && !AreKin(a, b);

@@ -155,6 +155,10 @@ public sealed class GameWorld
     public SortedDictionary<int, Clan> Clans { get; } = [];
     /// <summary>Living masters by trade, as they were last seen.</summary>
     public List<MasterRecord> Masters { get; } = [];
+    /// <summary>Everybody who died here, by settler id, for the family trees.</summary>
+    public SortedDictionary<int, Ancestor> Ancestors { get; } = [];
+    /// <summary>The last day nicknames were given.</summary>
+    public long LastAgeDay { get; internal set; } = -1;
     /// <summary>The last day with weddings.</summary>
     public WeddingDay? Wedding { get; internal set; }
     /// <summary>Day of the last wedding everybody celebrated.</summary>
@@ -794,25 +798,31 @@ public sealed class GameWorld
     public Body? GetBody(SettlerId id) => _bodies.GetValueOrDefault(id.Value);
 
     /// <summary>A settler died on the map: it is no longer one of the living, its body lies where it fell and its house mourns.</summary>
-    internal void Die(Settler s, string cause, double now)
+    /// <param name="grief">Share of the usual days of mourning.</param>
+    internal void Die(Settler s, string cause, double now, double grief = 1)
     {
-        Mourn(s);
+        Mourn(s, grief);
+        Remember(s, cause);
         RemoveSettler(s.Id);
         LayDown(new Body { Id = s.Id, Name = s.Name, RaceId = s.RaceId, Appearance = s.Appearance, Age = AgeOf(s), Position = s.Position, DiedAt = now, Cause = cause });
     }
+
+    private void Remember(Settler s, string cause) =>
+        Ancestors[s.Id.Value] = new Ancestor(s.Id.Value, s.Name, ClanRules.KnownAs(this, s), s.Sex, AgeOf(s), Day, cause, s.Mother, s.Father, s.Spouse, SkillRules.Best(this, s)?.Id);
 
     internal void LayDown(Body body) => _bodies[body.Id.Value] = body;
 
     internal void RemoveBody(SettlerId id) => _bodies.Remove(id.Value);
 
     /// <summary>Wife or husband and those of the same house mourn the dead one.</summary>
-    internal void Mourn(Settler dead)
+    internal void Mourn(Settler dead, double share = 1)
     {
         var rules = Defs.Threats.Burial;
         foreach (var s in _settlers.Values.Concat(_away.Values))
         {
             if (s.Id == dead.Id) continue;
             var days = s.Spouse == dead.Id.Value || s.Mother == dead.Id.Value || s.Father == dead.Id.Value || dead.Mother == s.Id.Value || dead.Father == s.Id.Value || s.Guardian == dead.Id.Value || dead.Guardian == s.Id.Value ? rules.GriefDays : s.Home is { } home && home == dead.Home ? rules.HouseGriefDays : 0;
+            days *= share;
             if (days > s.Grief) (s.Grief, s.GriefFor) = (days, dead.Id.Value);
         }
     }
@@ -840,6 +850,7 @@ public sealed class GameWorld
     {
         if (!_away.Remove(id.Value, out var s)) return;
         Mourn(s);
+        Remember(s, s.HarmCause ?? Systems.NeedsSystem.WeaknessCause);
         if (s.Home is { } home) GetState(home)?.Residents.Remove(id);
         if (s.Soldier is { } soldier && Squads.GetValueOrDefault(soldier.Squad) is { } squad)
         {

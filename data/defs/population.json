@@ -24,6 +24,29 @@
     "nursedAge": 3,            // still younger ones stay at home or in their mother's arms and live as she does
     "newbornFood": 0.3         // share of a grown-up's food; grows evenly to the whole at adultAge
   },
+  // Old age (stage С3). From "from" on people walk and work slower, evenly down to these speeds at "full" years.
+  // Trades marked "light" in skills.json suit them; the old are given such work first and take no arms.
+  "oldAge": {
+    "from": 55, "full": 75,
+    "walkSpeed": 0.65, "heavyWork": 0.55, "lightWork": 0.85,
+    "teaching": 1.5,           // pupils learn so much faster from an old master, who may teach at home as well
+    "lifespan": [60, 82],      // everybody's own end is somewhere between, most often in the middle
+    "fadingDays": 3,           // days in bed before the end: the warning
+    "grief": 0.5               // share of the usual days of mourning
+  },
+  // Nicknames of single people. "from": the age, number of journeys or temper (0..1) that earns it; "perDay": chance a day.
+  // No two living people bear the same one, so once all are given nobody else is called so. The temper follows the mood slowly.
+  "temperPace": 0.06,
+  "nicknames": [
+    { "id": "lame", "for": "бо кульгає після рани", "perDay": 0.3, "names": [ [ "Кривий", "Крива" ], [ "Шкандибай", "Шкандибайка" ], [ "Костур", "Костуриха" ] ] },
+    { "id": "scar", "for": "за шрам від рани", "perDay": 0.2, "names": [ [ "Шрам", "Шрамиха" ], [ "Мічений", "Мічена" ], [ "Різаний", "Різана" ] ] },
+    { "id": "traveller", "for": "за далекі дороги з посольствами", "from": 2, "perDay": 0.2, "names": [ [ "Мандрівник", "Мандрівниця" ], [ "Ходок", "Ходачка" ] ] },
+    { "id": "herbs", "for": "бо знає трави", "perDay": 0.1, "names": [ [ "Зілляр", "Зіллярка" ], [ "Шептун", "Шептуха" ] ] },
+    { "id": "grey", "for": "за сивину й прожиті літа", "from": 66, "perDay": 0.05, "names": [ [ "Сивий", "Сива" ], [ "Дід", "Баба" ], [ "Мудрий", "Мудра" ] ] },
+    { "id": "lone", "for": "бо живе сам по собі", "from": 40, "perDay": 0.02, "names": [ [ "Бурлака", "Бурлачка" ], [ "Одинак", "Одиначка" ] ] },
+    { "id": "cheerful", "for": "за веселу вдачу", "from": 0.85, "perDay": 0.01, "names": [ [ "Веселун", "Веселуха" ], [ "Реготун", "Реготуха" ], [ "Співак", "Співачка" ] ] },
+    { "id": "gloomy", "for": "за похмуру вдачу", "from": 0.45, "perDay": 0.03, "names": [ [ "Хмурий", "Хмура" ], [ "Буркотун", "Буркотуха" ], [ "Мовчун", "Мовчуха" ] ] }
+  ],
   // Couples, weddings and births (stage С3). Days are game days: 6 of them are a year of life.
   "family": {
     "matchAge": [17, 48], "maxAgeGap": 14, "fromDay": 4,

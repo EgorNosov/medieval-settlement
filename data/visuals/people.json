@@ -271,6 +271,7 @@
     { "step": "hide", "anim": "idle", "inside": true },
     { "activity": "resting", "moving": false, "anim": "idle", "inside": true, "room": "rest" },
     { "activity": "recovering", "moving": false, "anim": "idle", "inside": true, "room": "lie" },
+    { "activity": "fading", "moving": false, "anim": "idle", "inside": true, "room": "lie" },
     { "activity": "lyingIn", "moving": false, "anim": "idle", "inside": true, "room": "lie" },
     { "step": "celebrate", "moving": false, "anim": "dance" },
     { "step": "play", "moving": false, "anim": "play" },

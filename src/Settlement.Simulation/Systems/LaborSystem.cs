@@ -13,7 +13,7 @@ namespace Settlement.Simulation.Systems;
 /// (lowest-priority workers give up their jobs first).</item>
 /// <item>Free settlers fill workplaces in priority order (5 → 1, then in a famine those that turn
 /// stored grain into food, then oldest building), the skilled first and then the nearest; if a higher-priority job is still empty, a worker
-/// is moved from a lower-priority building.</item>
+/// is moved from a lower-priority building. Light work goes to the old first, heavy work last (stage С3).</item>
 /// </list>
 /// </summary>
 public sealed class LaborSystem : ISimulationSystem
@@ -75,7 +75,7 @@ public sealed class LaborSystem : ISimulationSystem
                 {
                     candidate = w.Settlers
                         .Where(s => s is { Workplace: null, IsSoldier: false, Embassy: null, HasCargo: false } && FamilyRules.CanWork(w, s) && IsInterruptible(s))
-                        .OrderByDescending(s => SkillRules.Fitness(w, s, b.Id)).ThenBy(s => s.Position.DistanceTo(b.Position)).ThenBy(s => s.Id.Value)
+                        .OrderByDescending(s => SkillRules.Fitness(w, s, b.Id)).ThenBy(s => AgeRules.Preference(w, s, b.Id)).ThenBy(s => s.Position.DistanceTo(b.Position)).ThenBy(s => s.Id.Value)
                         .FirstOrDefault();
                     if (candidate is not null) assignable--;
                 }
@@ -94,6 +94,35 @@ public sealed class LaborSystem : ISimulationSystem
             }
         }
         MastersFirst(w, demand);
+        LightWorkForTheOld(w, demand);
+    }
+
+    // ----- 5. An old one without work, or with heavy work it is no master of, changes places with a younger novice at light work -----
+    private static void LightWorkForTheOld(GameWorld w, List<(Building Building, BuildingState State, int Wanted, int Rank)> demand)
+    {
+        foreach (var s in w.Settlers)
+        {
+            if (s is not { IsSoldier: false, Embassy: null, HasCargo: false } || !AgeRules.IsOld(w, s) || !FamilyRules.CanWork(w, s) || !IsInterruptible(s)) continue;
+            if (s.Workplace is { } now && (AgeRules.IsLight(w, now) || SkillRules.Of(w, now) is { } heavy && SkillRules.IsMaster(w, s, heavy.Id))) continue;
+            foreach (var (b, state, wanted, _) in demand)
+            {
+                if (wanted == 0 || !AgeRules.IsLight(w, b.Id) || w.Defs.SkillOf(b.DefId) is not { } skill) continue;
+                var younger = state.Workers.Select(w.GetSettler).OfType<Settler>().FirstOrDefault(o => !AgeRules.IsOld(w, o) && SkillRules.Level(w, o, skill.Id) == SkillLevel.Novice);
+                if (younger is null) continue;
+                var old = s.Workplace;
+                state.Workers.Remove(younger.Id);
+                state.Workers.Add(s.Id);
+                if (old is { } left && w.GetState(left) is { } place)
+                {
+                    place.Workers.Remove(s.Id);
+                    place.Workers.Add(younger.Id);
+                }
+                (s.Workplace, younger.Workplace) = (b.Id, old);
+                w.AbortPlan(s);
+                w.AbortPlan(younger);
+                break;
+            }
+        }
     }
 
     // ----- 4. A master without work takes the place of a novice at its own trade -----

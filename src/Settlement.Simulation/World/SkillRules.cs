@@ -53,9 +53,11 @@ public static class SkillRules
     public static double LearningPace(GameWorld w, Settler s, string skill, BuildingId? at)
     {
         var rules = Settings(w);
+        var beside = 0.0;
         if (at is { } id && w.GetState(id) is { } state)
             foreach (var other in state.Workers)
-                if (other != s.Id && w.GetSettler(other) is { } o && IsMaster(w, o, skill)) return rules.BesideMaster;
+                if (other != s.Id && w.GetSettler(other) is { } o && IsMaster(w, o, skill)) beside = Math.Max(beside, rules.BesideMaster * AgeRules.Teaching(w, o));
+        if (beside > 0) return beside;
         return Level(w, s, skill) == SkillLevel.Novice || w.Masters.Any(m => m.Skill == skill && m.Id != s.Id.Value) ? 1 : rules.WithoutMaster;
     }
 
@@ -82,9 +84,9 @@ public static class SkillRules
         return after != before ? after : null;
     }
 
-    /// <summary>Whom a free place is given to first: the more skilled, then those who have begun to learn the trade.</summary>
+    /// <summary>Whom a free place is given to first: the more skilled, then those who have begun to learn the trade. In heavy work an old one counts only as a master.</summary>
     public static int Fitness(GameWorld w, Settler s, BuildingId at) =>
-        Of(w, at) is not { } skill || Practice(s, skill.Id) is not (> 0 and var done) ? 0
+        Of(w, at) is not { } skill || Practice(s, skill.Id) is not (> 0 and var done) || AgeRules.IsOld(w, s) && !skill.Light && !IsMaster(w, s, skill.Id) ? 0
         : LevelFor(w, done) switch { SkillLevel.Master => 3, SkillLevel.Journeyman => 2, _ => done >= Settings(w).JourneymanDays / 2 ? 1 : 0 };
 
     /// <summary>A newcomer may be a journeyman of some trade.</summary>
@@ -106,11 +108,11 @@ public static class SkillRules
         return Best(w, master) is { } best && IsMaster(w, master, best.Id) ? best : null;
     }
 
-    /// <summary>Where the lessons are: at the master's work; a builder teaches at home.</summary>
+    /// <summary>Where the lessons are: at the master's work; a builder teaches at home, and so does an old master who has no work of the trade.</summary>
     public static BuildingId? LessonPlace(GameWorld w, Settler master, SkillDef skill)
     {
-        var at = skill.Construction ? master.Home : master.Workplace;
-        return at is { } id && w.IsComplete(id) && (skill.Construction || Of(w, id)?.Id == skill.Id) ? at : null;
+        if (!skill.Construction && master.Workplace is { } work && w.IsComplete(work) && Of(w, work)?.Id == skill.Id) return work;
+        return (skill.Construction || AgeRules.IsOld(w, master)) && master.Home is { } home && w.IsComplete(home) ? home : null;
     }
 
     /// <summary>A master for a child that has none: its own parents first, then kin and family, then one of a trade nobody learns, then the nearest.</summary>
@@ -123,7 +125,7 @@ public static class SkillRules
                 && Teaches(w, m) is { } skill && LessonPlace(w, m, skill) is not null && learnt.Count(id => id == m.Id.Value) < rules.PupilsPerMaster)
             .OrderBy(m => child.Mother == m.Id.Value || child.Father == m.Id.Value || child.Guardian == m.Id.Value ? 0
                 : FamilyRules.AreKin(m, child) || ClanRules.IdOf(m) == ClanRules.IdOf(child) ? 1 : 2)
-            .ThenBy(Learners).ThenBy(m => m.Position.DistanceTo(child.Position)).ThenBy(m => m.Id.Value).FirstOrDefault();
+            .ThenBy(Learners).ThenBy(m => AgeRules.IsOld(w, m) ? 0 : 1).ThenBy(m => m.Position.DistanceTo(child.Position)).ThenBy(m => m.Id.Value).FirstOrDefault();
     }
 
     /// <summary>Who goes on with a dead master's trade: another master, else the most skilled, else a child that has begun to learn it.</summary>

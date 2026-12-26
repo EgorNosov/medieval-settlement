@@ -28,6 +28,9 @@ public static class ClanRules
     /// <summary>«Остап Коваль», «Ганна Польова»; without a family name just the name.</summary>
     public static string FullName(GameWorld w, Settler s) => Surname(w, s) is { } surname ? $"{s.Name} {surname}" : s.Name;
 
+    /// <summary>The full name and the nickname: «Остап Коваль на прізвисько Кривий».</summary>
+    public static string KnownAs(GameWorld w, Settler s) => FullName(w, s) + (NicknameRules.Text(w, s) is { } nickname ? $" на прізвисько {nickname}" : "");
+
     public static string? Surname(GameWorld w, Settler s) => Of(w, s) is { } clan ? s.Sex == Sex.Male ? Names(w, clan).Man : Names(w, clan).Woman : null;
 
     /// <summary>The first of a trade's (or a deed's) names that no family here bears; once all are taken, the rarest.</summary>

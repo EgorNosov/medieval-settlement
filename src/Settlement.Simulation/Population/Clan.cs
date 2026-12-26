@@ -25,8 +25,14 @@ public sealed class Clan
     /// <summary>It knows a secret of its trade.</summary>
     public bool Secret { get; set; }
 
-    internal Clan Copy() => new() { Id = Id, Skill = Skill, Deed = Deed, Hero = Hero, Name = Name, DriftsSince = DriftsSince, Masters = new(Masters), Secret = Secret };
+    /// <summary>The names it has borne, the oldest first.</summary>
+    public List<ClanChapter> Story { get; init; } = [];
+
+    internal Clan Copy() => new() { Id = Id, Skill = Skill, Deed = Deed, Hero = Hero, Name = Name, DriftsSince = DriftsSince, Masters = new(Masters), Secret = Secret, Story = [.. Story] };
 }
+
+/// <summary>A name a family got: when, after which trade or deed, and whose.</summary>
+public sealed record ClanChapter(long Day, string Family, string? Skill, string? Deed, string Who);
 
 /// <summary>A living master of the settlement, kept so that its death can be told.</summary>
 public sealed record MasterRecord(int Id, string Name, Sex Sex, string Skill);

@@ -70,6 +70,7 @@ public sealed class NeedsSystem : ISimulationSystem
             s.Mood = Math.Min(1, s.Mood + feast + MemorialRules.Mood(w, s, now) + FamilyRules.Mood(w, s, now));
             s.Mood = Math.Max(0, s.Mood - unburied - (s.Grief > 0 ? burial.GriefMood : 0));
             s.Efficiency = minEfficiency + (1 - minEfficiency) * s.Mood;
+            s.Efficiency *= AgeRules.WorkSpeed(w, s, s.Workplace);
             if (s.Disease is { } disease) s.Efficiency *= defs.Disease(disease).WorkSpeed;
 
             string? lacking = null;
@@ -102,7 +103,7 @@ public sealed class NeedsSystem : ISimulationSystem
         {
             w.Die(s, cause, now);
             w.Stats.Died();
-            c.Events.Publish(new SettlerDied(s.Id, ClanRules.FullName(w, s), cause, s.Position, w.AgeOf(s), s.Sex));
+            c.Events.Publish(new SettlerDied(s.Id, ClanRules.KnownAs(w, s), cause, s.Position, w.AgeOf(s), s.Sex));
         }
 
         var food = defs.NeedIndex(settings.FoodNeed);

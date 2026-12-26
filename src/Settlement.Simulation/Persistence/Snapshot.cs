@@ -39,6 +39,8 @@ public static class Snapshot
             LastForestDay = w.LastForestDay,
             Clans = [.. w.Clans.Values.Select(x => x.Copy())],
             Masters = [.. w.Masters],
+            Ancestors = [.. w.Ancestors.Values],
+            LastAgeDay = w.LastAgeDay,
             Wedding = w.Wedding is { } wed ? wed with { Couples = [.. wed.Couples] } : null,
             LastWeddingFeast = w.LastWeddingFeast,
             Famine = w.Famine,
@@ -310,6 +312,9 @@ public static class Snapshot
         Teacher = s.Teacher,
         NextLessonAt = s.NextLessonAt,
         Clan = s.Clan,
+        FadesUntil = s.FadesUntil,
+        Nickname = s.Nickname,
+        Temper = s.Temper,
     };
 
     // ----- Restore helpers -----
@@ -341,6 +346,8 @@ public static class Snapshot
         foreach (var clan in d.Clans ?? [])
             if (clan.Deed is { } deed ? w.Defs.Deed(deed) is not null : w.Defs.Skill(clan.Skill) is not null) w.Clans[clan.Id] = clan.Copy();
         w.Masters.AddRange((d.Masters ?? []).Where(m => w.Defs.Skill(m.Skill) is not null));
+        foreach (var dead in d.Ancestors ?? []) w.Ancestors[dead.Id] = dead;
+        w.LastAgeDay = d.LastAgeDay;
         w.Wedding = d.Wedding is { } wed ? wed with { Couples = [.. wed.Couples] } : null;
         w.Famine = d.Famine;
         w.EatSeed = d.EatSeed;
@@ -502,6 +509,9 @@ public static class Snapshot
                 Teacher = x.Teacher,
                 NextLessonAt = x.NextLessonAt,
                 Clan = x.Clan,
+                FadesUntil = x.FadesUntil,
+                Nickname = x.Nickname,
+                Temper = x.Temper,
             };
             s.Plan.AddRange(x.Plan);
             s.Reservations.AddRange(x.Reservations);

@@ -346,6 +346,45 @@ public sealed record PopulationSettings
     public LifeSettings Life { get; init; } = new();
     public FamilySettings Family { get; init; } = new() { Enabled = false };
     public ChildhoodSettings Childhood { get; init; } = new() { Enabled = false };
+    public OldAgeSettings OldAge { get; init; } = new() { Enabled = false };
+    public List<NicknameDef> Nicknames { get; init; } = [];
+    /// <summary>How much of the difference between today's mood and somebody's temper stays in the temper each day.</summary>
+    public double TemperPace { get; init; } = 0.1;
+}
+
+/// <summary>Old age and its end (realism stage С3). Ages are years of life.</summary>
+public sealed record OldAgeSettings
+{
+    public bool Enabled { get; init; } = true;
+    /// <summary>The age it begins at, and the age from which it weighs in full.</summary>
+    public int From { get; init; } = 55;
+    public int Full { get; init; } = 75;
+    /// <summary>Speeds at the full weight: of walking, of heavy and of light work.</summary>
+    public double WalkSpeed { get; init; } = 1;
+    public double HeavyWork { get; init; } = 1;
+    public double LightWork { get; init; } = 1;
+    /// <summary>How much more pupils learn from an old master.</summary>
+    public double Teaching { get; init; } = 1;
+    /// <summary>People die of old age between these ages, most often in the middle.</summary>
+    public List<int> Lifespan { get; init; } = [60, 82];
+    /// <summary>Game days in bed before the end: the warning.</summary>
+    public double FadingDays { get; init; } = 3;
+    /// <summary>Share of the usual days of mourning: such a death is expected.</summary>
+    public double Grief { get; init; } = 1;
+}
+
+/// <summary>A nickname people may get (population.json); what earns it is told by the id.</summary>
+public sealed record NicknameDef
+{
+    public string Id { get; init; } = "";
+    /// <summary>«бо кульгає після рани», after the nickname.</summary>
+    public string For { get; init; } = "";
+    /// <summary>The number that earns it: an age, journeys, a temper 0..1.</summary>
+    public double From { get; init; }
+    /// <summary>Chance a day for one whom it suits.</summary>
+    public double PerDay { get; init; }
+    /// <summary>[man, woman] each.</summary>
+    public List<List<string>> Names { get; init; } = [];
 }
 
 /// <summary>How people age (realism stage С3).</summary>
@@ -589,6 +628,8 @@ public sealed record SkillDef
     public List<string> Buildings { get; init; } = [];
     /// <summary>Practised on building sites.</summary>
     public bool Construction { get; init; }
+    /// <summary>Asks for skilled hands more than for strength: work for the old.</summary>
+    public bool Light { get; init; }
     /// <summary>What a man and a woman of the trade are called.</summary>
     public List<string> Master { get; init; } = [];
     /// <summary>Family names: [family, man, woman] each.</summary>

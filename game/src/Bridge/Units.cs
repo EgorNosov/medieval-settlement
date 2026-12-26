@@ -102,6 +102,7 @@ public static class Units
         SettlerActivity.AwaitingHelp => "лежить і чекає на допомогу",
         SettlerActivity.Remembering => "згадує померлих",
         SettlerActivity.Celebrating => "гуляє на весіллі",
+        SettlerActivity.Fading => "лежить, доживає віку",
         SettlerActivity.LyingIn => "лежить після пологів",
         SettlerActivity.Learning => "вчиться ремесла в майстра",
         SettlerActivity.Playing => "грається біля дому",

@@ -105,6 +105,21 @@ public sealed class Chronicle
         {
             if (_w.GetSettler(e.Id) is { } s && _w.Defs.Skill(e.Skill) is { } skill) _w.Log("skilled", $"Серед новачків є підмайстер: {s.Name}, {skill.Title(s.Sex)}", At(s));
         });
+        events.Subscribe<ElderFades>(e =>
+        {
+            if (_w.GetSettler(e.Id) is not { } s) return;
+            var days = Math.Max(1, (int)Math.Round(_w.Defs.Population.OldAge.FadingDays));
+            _w.Log("fading", $"{ClanRules.KnownAs(_w, s)}, {AgeWords.Years(_w.AgeOf(s))}, доживає останні дні (≈{days} дн.)"
+                + (e.LostSkill is { } id && _w.Defs.Skill(id) is { } skill ? $". Ремесло передати нікому: {skill.Title(s.Sex)}" : ""), At(s), bad: true);
+        });
+        events.Subscribe<ElderRetired>(e =>
+        {
+            if (_w.GetSettler(e.Id) is { } s) _w.Log("retired", $"{ClanRules.FullName(_w, s)}: {AgeWords.Years(_w.AgeOf(s))}, служба позаду, зброя на складі", At(s));
+        });
+        events.Subscribe<NicknameGiven>(e =>
+        {
+            if (_w.GetSettler(e.Id) is { } s && NicknameRules.Of(_w, s) is { } def) _w.Log("nickname", $"Прізвисько від сусідів: {ClanRules.FullName(_w, s)} — {NicknameRules.Text(_w, s)}, {def.For}", At(s));
+        });
         events.Subscribe<ForestRunsOut>(e => _w.Log("forest", $"Ліс довкола лісорубів закінчується: дерева лишилось на {e.Days} дн. Позначте «Гай» або ввімкніть лісорубам «Садити ліс»", null, bad: true));
         events.Subscribe<MasterGone>(e =>
         {
@@ -270,6 +285,7 @@ public sealed class Chronicle
         if (cause == BuildingDestroyed.Decay) return "занепад";
         if (cause == BuildingDestroyed.Storm) return "буря";
         if (cause == Systems.WoundSystem.FesterCause) return "загноєна рана";
+        if (cause == AgeRules.Cause) return "старість";
         if (cause == FamilyRules.BirthCause) return "пологи";
         if (cause == Systems.NeedsSystem.WeaknessCause) return "виснаження";
         if (cause == DebugWreckBuildingCommand.Cause) return "налагодження";

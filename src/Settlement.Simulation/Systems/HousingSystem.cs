@@ -86,5 +86,5 @@ public sealed class HousingSystem : ISimulationSystem
     }
 
     /// <summary>Nobody is turned out of bed: whoever rests or hides at home moves later.</summary>
-    private static bool Awake(Settler s) => !s.Hiding && s.Activity is not (SettlerActivity.Resting or SettlerActivity.LyingIn or SettlerActivity.GoingHome);
+    private static bool Awake(Settler s) => !s.Hiding && s.Activity is not (SettlerActivity.Resting or SettlerActivity.LyingIn or SettlerActivity.Fading or SettlerActivity.GoingHome);
 }

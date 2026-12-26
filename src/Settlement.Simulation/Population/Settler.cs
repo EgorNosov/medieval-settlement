@@ -60,6 +60,7 @@ public enum SettlerActivity
     Foraging,
     Learning,
     CarryingWater,
+    Fading,
 }
 
 public enum StepKind { MoveTo, Harvest, PickUp, Store, Deliver, Build, Wait, Produce, Consume, UseCargo, Visit, Equip, Sow, Reap, Research, Hide, FetchWater, Extinguish, Tend, Treat, Plant, LiftBody, Bury, Gather, LiftWounded, LayWounded, Remember, Celebrate, Play, BringWater, Learn }
@@ -218,6 +219,12 @@ public sealed class Settler(SettlerId id, string name, string raceId, Vec2 posit
     public double NextLessonAt { get; set; }
     /// <summary>Settler id the line it belongs to begins with; null = its own.</summary>
     public int? Clan { get; set; }
+    // ----- Old age and nicknames (С3, П5) -----
+    /// <summary>Game days (with the fraction) at which it dies of old age; null = its time has not come.</summary>
+    public double? FadesUntil { get; set; }
+    public Nickname? Nickname { get; set; }
+    /// <summary>What its mood has been like for long, 0..1.</summary>
+    public double Temper { get; set; } = 0.65;
     /// <summary>The last day it was a guest at a wedding.</summary>
     public long? CelebratedDay { get; set; }
     /// <summary>Enemies cannot reach the settler (hiding, in the cradle or inside a tower).</summary>

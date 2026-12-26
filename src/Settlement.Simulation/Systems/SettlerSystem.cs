@@ -99,6 +99,7 @@ public sealed partial class SettlerSystem : ISimulationSystem
         if (works && PlanRescue(c, s)) return;
         if (PlanUrgentNeed(c, s)) return;
         if (WoundRules.IsBedridden(s)) { PlanIdle(c, s, SettlerActivity.Recovering); return; }
+        if (AgeRules.IsFading(s)) { PlanIdle(c, s, SettlerActivity.Fading); return; }
         if (FamilyRules.LiesIn(c.World, s)) { PlanIdle(c, s, SettlerActivity.LyingIn); return; }
         if (PlanWedding(c, s)) return;
         if (PlanMemorial(c, s)) return;
@@ -1144,7 +1145,7 @@ public sealed partial class SettlerSystem : ISimulationSystem
         }
 
         var race = w.Defs.Race(s.RaceId);
-        var budget = w.Defs.Population.WalkSpeed * race.SpeedMultiplier * w.WalkSpeedFactor * WoundRules.WalkSpeed(w, s) * c.Dt;
+        var budget = w.Defs.Population.WalkSpeed * race.SpeedMultiplier * w.WalkSpeedFactor * WoundRules.WalkSpeed(w, s) * AgeRules.WalkSpeed(w, s) * c.Dt;
         while (budget > 1e-9 && s.PathIndex < s.Path.Count)
         {
             var (cx, cy) = w.Nav.CellOf(s.Position);

@@ -350,7 +350,7 @@ public sealed record TrainSoldierCommand(BuildingId Barracks, string Unit) : IGa
             return;
         }
         var recruit = w.Settlers
-            .Where(s => s is { IsSoldier: false, Disease: null, Wound: null, HasCargo: false, Embassy: null } && FamilyRules.CanLeave(w, s))
+            .Where(s => s is { IsSoldier: false, Disease: null, Wound: null, HasCargo: false, Embassy: null } && FamilyRules.CanFight(w, s))
             .OrderBy(s => s.Workplace is null ? 0 : 1).ThenBy(s => s.Position.DistanceTo(b.Position)).ThenBy(s => s.Id.Value)
             .FirstOrDefault();
         if (recruit is null) { c.Reject(this, PlacementError.NoOneAvailable); return; }
@@ -403,7 +403,7 @@ public sealed record CallToArmsCommand(bool Arm) : IGameCommand
         bool Equipped() => unit.Equipment.All(kv => w.Storages().Sum(x => x.Storage.Available(kv.Key)) >= kv.Value);
         if (!Equipped()) { c.Reject(this, PlacementError.NotEnoughResources); return; }
         var recruits = w.Settlers
-            .Where(s => s is { IsSoldier: false, Disease: null, Wound: null, HasCargo: false, Embassy: null } && FamilyRules.CanLeave(w, s))
+            .Where(s => s is { IsSoldier: false, Disease: null, Wound: null, HasCargo: false, Embassy: null } && FamilyRules.CanFight(w, s))
             .OrderBy(s => s.Id.Value)
             .ToList();
         if (recruits.Count == 0) { c.Reject(this, PlacementError.NoOneAvailable); return; }

@@ -7,13 +7,13 @@ namespace Settlement.Presentation.Interface;
 /// <summary>What a panel says of a person's age and family (С3).</summary>
 public static class FamilyText
 {
-    /// <summary>«Жінка, 34 роки», «Хлопчик, 5 років», «Немовля, хлопчик».</summary>
+    /// <summary>«Жінка, 34 роки», «Літній чоловік, 68 років», «Хлопчик, 5 років», «Немовля, хлопчик».</summary>
     public static string Who(GameWorld w, Settler s)
     {
         var male = s.Sex == Sex.Male;
         var age = w.AgeOf(s);
         if (age == 0) return "Немовля, " + (male ? "хлопчик" : "дівчинка");
-        return $"{(FamilyRules.IsChild(w, s) ? male ? "Хлопчик" : "Дівчинка" : male ? "Чоловік" : "Жінка")}, {AgeWords.Years(age)}";
+        return $"{(FamilyRules.IsChild(w, s) ? male ? "Хлопчик" : "Дівчинка" : AgeRules.IsOld(w, s) ? male ? "Літній чоловік" : "Літня жінка" : male ? "Чоловік" : "Жінка")}, {AgeWords.Years(age)}";
     }
 
     /// <summary>Lines about the family, each after a line break; empty for one who has none.</summary>
@@ -33,8 +33,8 @@ public static class FamilyText
         return string.Concat(lines.Select(l => "\n" + l));
     }
 
-    /// <summary>«Дітей 4, подружніх пар 3, чекають на дитину 1» for the statistics.</summary>
+    /// <summary>«Дітей 4, старих 2, подружніх пар 3, чекають на дитину 1» for the statistics.</summary>
     public static string Count(GameWorld w) =>
-        $"Дітей: {w.Settlers.Count(s => FamilyRules.IsChild(w, s))}, подружніх пар: {w.Settlers.Count(s => s.Sex == Sex.Female && DealRules.Married(w, s))}, "
+        $"Дітей: {w.Settlers.Count(s => FamilyRules.IsChild(w, s))}, старих: {w.Settlers.Count(s => AgeRules.IsOld(w, s))}, подружніх пар: {w.Settlers.Count(s => s.Sex == Sex.Female && DealRules.Married(w, s))}, "
         + $"чекають на дитину: {w.Settlers.Count(s => s.DueAt is not null)}, ліжок бережуть для дітей: {FamilyRules.BedsKept(w)}";
 }

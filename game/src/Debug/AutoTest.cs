@@ -4045,13 +4045,15 @@ public partial class AutoTest : Node
         var small = view.GetSettlerView(child.Id)!;
         var grown = view.GetSettlerView(groom.Id)!;
         Check("a child is drawn smaller", small.Size is > 0.5 and < 0.75 && small.Person.HeightScale < grown.Person.HeightScale * 0.85, $"{small.Size}, {small.Person.HeightScale} / {grown.Person.HeightScale}");
-        var outside = await StepUntil(() => small.Visible && !child.Sheltered && child.Activity != SettlerActivity.Resting, ticksPerDay, 50);
+        // A click among people picks the one nearest to it, so nobody may stand close by.
+        bool Alone(Settler s) => world.Settlers.All(o => o.Id == s.Id || o.Position.DistanceTo(s.Position) > 2);
+        var outside = await StepUntil(() => small.Visible && small.Presence > 0.99 && !child.Sheltered && child.Activity != SettlerActivity.Resting && Alone(child), ticksPerDay * 3, 5);
         cam.CenterOn(Units.ToScreen(child.Position));
         await Frames(5);
         cam.Zoom = new Vector2(3.5f, 3.5f);
         await Frames(3);
         if (outside) await ClickScreen(small.GetGlobalTransformWithCanvas().Origin);
-        await Frames(15);
+        await WaitFor(() => hud.InfoText.Contains(FamilyText.Who(world, child)), 3);
         Check("a click on the child tells who it is", hud.InfoText.Contains(FamilyText.Who(world, child)) && world.AgeOf(child) is (5 or 6) && hud.InfoText.Contains("Батьки: "), hud.InfoText);
         await Shot("33i_child");
         // Play is for fair days in health and peace; the sky is not in the test's hands, so it waits long enough.
@@ -4063,6 +4065,7 @@ public partial class AutoTest : Node
         Check("the child plays about the house", played && PeopleSprites.Look.AnimationNames[small.Action.Anim] == "play" && _main.Tools.InsideOf(child.Id) is null, $"{child.Activity} {played} {PeopleSprites.Look.AnimationNames[small.Action.Anim]} {_main.Tools.InsideOf(child.Id)} {child.CurrentStep?.Kind} {child.StepStarted}, {world.Weather.Id}, enemies {world.EnemyCount}");
         await Shot("33j_play");
         await CheckTrades(world, groom, child);
+        await CheckOldAge(world, groom, child);
         cam.Zoom = zoomBefore;
         await CancelTool();
     }
@@ -4112,11 +4115,12 @@ public partial class AutoTest : Node
         await Frames(15);
         Check("a pupil has its lesson indoors, at the master's", learns && place is { } at && _main.Tools.InsideOf(child.Id) == at, $"{child.Activity} {place}, {world.Weather.Id}, enemies {world.EnemyCount}, {SkillText.Lines(world, child)}");
         await Shot("33k_lesson");
-        await StepUntil(() => small.Visible && _main.Tools.InsideOf(child.Id) is null && !child.Sheltered, ticksPerDay * 2, 10);
+        await StepUntil(() => small.Visible && _main.Tools.InsideOf(child.Id) is null && !child.Sheltered
+            && world.Settlers.All(o => o.Id == child.Id || o.Position.DistanceTo(child.Position) > 2), ticksPerDay * 3, 5);
         cam.CenterOn(Units.ToScreen(child.Position));
         await Frames(5);
         await ClickScreen(small.GetGlobalTransformWithCanvas().Origin);
-        await Frames(15);
+        await WaitFor(() => hud.InfoTitle.Text.Contains(child.Name) && hud.InfoText.Contains("Рід: "), 3);
         Check("the panel tells the trade, the teacher and the family", hud.InfoTitle.Text.Contains(ClanRules.FullName(world, child)) && hud.InfoText.Contains("Ремесло: ") && hud.InfoText.Contains($"Вчиться ремесла: {father.Name}") && hud.InfoText.Contains("Рід: "),
             $"{hud.InfoTitle.Text} | {hud.InfoText}");
         await Shot("33l_pupil");
@@ -4125,11 +4129,59 @@ public partial class AutoTest : Node
         var before = ClanRules.Family(world, ClanRules.Of(world, father)!);
         father.Deeds["peace"] = 1;
         await StepUntil(() => ClanRules.Of(world, father)?.Deed == "peace", ticksPerDay * 2);
-        await Frames(15);
+        await WaitFor(() => hud.InfoText.Contains("Прізвище за укладений мир"), 3); // the panel follows a fifth of a second behind
         var after = ClanRules.Family(world, ClanRules.Of(world, father)!);
         Check("a great deed renames the family", after != before && hud.InfoTitle.Text.Contains(ClanRules.FullName(world, child)) && small.PersonName == ClanRules.FullName(world, child) && hud.InfoText.Contains("Прізвище за укладений мир")
             && world.EventLog.Any(e => e.EventId == "clan" && e.Text.Contains($"Рід {before} тепер звуть {after}")), $"{before} {after} | {hud.InfoTitle.Text} | {hud.InfoText}");
         await Shot("33m_deed");
+    }
+
+    /// <summary>A grandfather's last days in bed and his place in the family tree, a nickname (realism stage С3). The test gives him the years and the grandchild, the game does the rest.</summary>
+    private async Task CheckOldAge(GameWorld world, Settler father, Settler child)
+    {
+        var (view, hud, cam) = (_main.WorldView, _main.Hud, _main.Camera);
+        var ticksPerDay = (int)(world.Defs.Calendar.SecondsPerDay * _main.Sim.Clock.TicksPerSecond);
+        // Anybody grown up will do: the test heals it and finds it a bed; an old soldier is retired by the game itself.
+        Settler? Somebody() => world.Settlers.Where(s => s is { Embassy: null, Carrier: null } && s.Id != father.Id && s.Id != child.Id && s.Id.Value != father.Spouse && !FamilyRules.IsChild(world, s))
+            .OrderBy(s => s.IsSoldier).ThenBy(s => s.Home is null).ThenBy(s => s.Sex).ThenBy(s => s.Id.Value).FirstOrDefault();
+        await StepUntil(() => Somebody() is not null, ticksPerDay);
+        if (Somebody() is not { } old) { Fail("old age: somebody grown up", $"{world.SettlerCount} people"); return; }
+        (old.Wound, old.Disease, old.Health) = (null, null, 1);
+        if (old.Home is null && father.Home is { } roof)
+        {
+            old.Home = roof;
+            world.GetState(roof)!.Residents.Add(old.Id);
+        }
+        if (old.Sex == Sex.Male) father.Father = old.Id.Value; else father.Mother = old.Id.Value;
+        old.Lame = true;
+        old.Nickname = new Nickname("lame", 0);
+        old.Born = world.Day - (world.Defs.Population.OldAge.Lifespan[0] - 1) * world.Defs.Population.Life.DaysPerYear;
+        _main.Tools.SelectSettler(old.Id);
+        await Step(20);
+        await WaitFor(() => hud.InfoText.Contains("Старість:"), 3);
+        Check("the panel tells what old age does and the nickname", hud.InfoText.Contains("Старість: хода повільніша") && hud.InfoText.Contains($"Прізвисько: {NicknameRules.Text(world, old)}, бо кульгає") && hud.InfoText.Contains("Родовід"), hud.InfoText);
+        await Shot("33n_old");
+        old.Born = world.Day - (world.Defs.Population.OldAge.Lifespan[1] + 1) * world.Defs.Population.Life.DaysPerYear;
+        await StepUntil(() => old.FadesUntil is not null, 200);
+        Check("the last days are told beforehand", old.FadesUntil is not null && world.EventLog.Any(e => e.EventId == "fading" && e.Text.Contains(old.Name)), $"{old.Born} {world.Day}");
+        var lies = await StepUntil(() => old.Activity == SettlerActivity.Fading && _main.Tools.InsideOf(old.Id) == old.Home, ticksPerDay * 2, 10);
+        if (old.Home is not { } bed) { Fail("the old one lies in bed at home", "no home"); return; }
+        cam.CenterOn(Units.ToScreen(world.GetBuilding(bed)!.Position));
+        view.OpenEverything = true;
+        await WaitFor(() => view.GetBuildingView(bed) is { Open: >= 1 }, 5);
+        await WaitFor(() => hud.InfoText.Contains("Доживає останні дні"), 3);
+        await Frames(15);
+        Check("the old one lies in bed at home", lies && hud.InfoText.Contains("Доживає останні дні"), $"{old.Activity} {old.Health} | {hud.InfoText}");
+        await Shot("33o_fading");
+        view.OpenEverything = false;
+        var gone = await StepUntil(() => world.GetSettler(old.Id) is null, ticksPerDay * (int)(world.Defs.Population.OldAge.FadingDays + 2), 10);
+        Check("old age takes the old one", gone && world.Ancestors.GetValueOrDefault(old.Id.Value)?.Cause == AgeRules.Cause && world.EventLog.Any(e => e.EventId == "died" && e.Text.Contains("старість")), $"{gone}");
+        _main.Tools.SelectSettler(child.Id);
+        await WaitFor(() => hud.InfoText.Contains("†"), 3);
+        Check("the grandchild's family tree remembers", hud.InfoText.Contains($"Діди й баби: †{old.Name}") && hud.InfoText.Contains("Як рід дістав прізвище:"), hud.InfoText);
+        foreach (var scroll in _main.FindChildren("*", "ScrollContainer", true, false).OfType<ScrollContainer>().Where(x => x.IsVisibleInTree())) scroll.ScrollVertical = 100000;
+        await Frames(5);
+        await Shot("33p_tree");
     }
 
     /// <summary>A belfry built by its button tolls at a wolf pack, everybody in hearing hides; a neighbour carries the badly wounded (ideas after С2).</summary>

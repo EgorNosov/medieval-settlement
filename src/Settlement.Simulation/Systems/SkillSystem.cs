@@ -82,7 +82,8 @@ public sealed class SkillSystem : ISimulationSystem
             if (ClanRules.DeedOf(w, line.ToList(), clan) is var (deed, hero))
             {
                 var old = clan is null ? null : ClanRules.Family(w, clan);
-                w.Clans[line.Key] = clan = new Clan { Id = line.Key, Deed = deed.Id, Hero = hero.Id.Value, Name = ClanRules.FreeName(w, "", deed.Id, line.Key) };
+                w.Clans[line.Key] = clan = new Clan { Id = line.Key, Deed = deed.Id, Hero = hero.Id.Value, Name = ClanRules.FreeName(w, "", deed.Id, line.Key), Story = [.. clan?.Story ?? []] };
+                Remember(w, clan, hero);
                 c.Events.Publish(new ClanNamed(line.Key, ClanRules.Family(w, clan), old, hero.Id, deed.Id));
                 continue;
             }
@@ -92,6 +93,7 @@ public sealed class SkillSystem : ISimulationSystem
                     .OrderBy(x => x.Who.Born).ThenBy(x => x.Who.Id.Value).ThenBy(x => x.Skill, StringComparer.Ordinal).FirstOrDefault();
                 if (first.Who is null) continue;
                 w.Clans[line.Key] = clan = new Clan { Id = line.Key, Skill = first.Skill, Name = ClanRules.FreeName(w, first.Skill, null, line.Key) };
+                Remember(w, clan, first.Who);
                 c.Events.Publish(new ClanNamed(line.Key, ClanRules.Family(w, clan), null, first.Who.Id));
             }
             Secret(c, clan, line);
@@ -99,10 +101,16 @@ public sealed class SkillSystem : ISimulationSystem
             clan.DriftsSince ??= w.Day;
             if (w.Day - clan.DriftsSince < w.Defs.Skills.RenameAfterDays) continue;
             var before = ClanRules.Family(w, clan);
-            w.Clans[clan.Id] = clan = new Clan { Id = clan.Id, Skill = trade, Name = ClanRules.FreeName(w, trade, null, clan.Id) };
-            c.Events.Publish(new ClanNamed(clan.Id, ClanRules.Family(w, clan), before, line.OrderBy(s => s.Born).ThenBy(s => s.Id.Value).First().Id));
+            w.Clans[clan.Id] = clan = new Clan { Id = clan.Id, Skill = trade, Name = ClanRules.FreeName(w, trade, null, clan.Id), Story = [.. clan.Story] };
+            var eldest = line.OrderBy(s => s.Born).ThenBy(s => s.Id.Value).First();
+            Remember(w, clan, eldest);
+            c.Events.Publish(new ClanNamed(clan.Id, ClanRules.Family(w, clan), before, eldest.Id));
         }
     }
+
+    /// <summary>The family's story keeps every name it has borne.</summary>
+    private static void Remember(GameWorld w, Clan clan, Settler who) =>
+        clan.Story.Add(new ClanChapter(w.Day, ClanRules.Family(w, clan), clan.Deed is null ? clan.Skill : null, clan.Deed, who.Name));
 
     /// <summary>Masters of the family's trade from generation to generation come to know its secret.</summary>
     private static void Secret(SimContext c, Clan clan, IEnumerable<Settler> line)

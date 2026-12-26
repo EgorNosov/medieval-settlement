@@ -22,6 +22,7 @@ public static class PersonText
         head.AppendLine($"Зараз: {Units.Describe(s.Activity)}");
         if (Names.Building(w, inside) is { } within) head.AppendLine($"Усередині: {within}");
         if (s.HasCargo) head.AppendLine($"Несе: {defs.Resource(s.CargoResource!).Name} × {s.CargoAmount}");
+        if (KinText.OldAge(w, s) is { Length: > 0 } old) head.AppendLine(old);
         if (s.Disease is { } disease) head.AppendLine($"Хворіє: {defs.Disease(disease).Name} (ще ≈{s.DiseaseLeft:0.#} дн.)");
         if (WoundText.Of(w, s) is { Length: > 0 } wound) head.AppendLine(wound);
 
@@ -36,12 +37,13 @@ public static class PersonText
             sections.Add(new InfoSection("soldier", "Солдат", $"{unit.Name} (атака {unit.Attack:0}, захист {unit.Defense:0}, дальність {unit.Range:0.#} м)\n" +
                 $"Загін: {squad?.Name ?? "—"}, наказ: {Units.Describe(squad?.Order.Kind ?? OrderKind.None)}", []));
         }
-        sections.Add(new InfoSection("life", "Побут", $"Раса: {defs.Race(s.RaceId).Name}\nЖитло: {Names.Building(w, s.Home) ?? "немає"}\n" +
+        sections.Add(new InfoSection("life", "Побут", (NicknameRules.Of(w, s) is { } nickname ? $"Прізвисько: {NicknameRules.Text(w, s)}, {nickname.For}\n" : "") + $"Раса: {defs.Race(s.RaceId).Name}\nЖитло: {Names.Building(w, s.Home) ?? "немає"}\n" +
             $"Робота: {Names.Building(w, s.Workplace) ?? (FamilyRules.IsChild(w, s) ? "ще мала дитина" : "різнороб (будівництво)")}\n" +
             $"Інструменти: {(s.HasTools ? $"є ({s.ToolLife / defs.Population.ToolLifetime * 100:0}%)" : "немає")}" +
             (s.Journeys > 0 ? $"\nПосольства: {s.Journeys} (дар слова +{EmbassyRules.Practice(w, s) * 100:0}%)" : "") + (s.Herbalist ? "\nЗнає трави: хвороби в поселенні минають швидше" : "") +
             (DealRules.CraftOf(w, s) is { } craft ? $"\nВміння від гостя ({craft.Name}): половина його користі" : "") +
             SkillText.Lines(w, s) + FamilyText.Lines(w, s), []));
+        if (KinText.Of(w, s) is { Length: > 0 } kin) sections.Add(new InfoSection("kin", "Родовід", kin, []));
         return new PanelInfo(ClanRules.FullName(w, s), head.Tidy(),
         [
             InfoBar.Level("Здоров'я", s.Health, $"{s.Health * w.MaxHpOf(s):0}/{w.MaxHpOf(s):0}"),

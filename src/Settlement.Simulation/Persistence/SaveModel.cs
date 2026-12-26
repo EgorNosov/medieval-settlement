@@ -51,6 +51,9 @@ public sealed class WorldData
     public long LastForestDay { get; set; } = -1;
     public List<Clan>? Clans { get; set; }
     public List<MasterRecord>? Masters { get; set; }
+    // Format 28 (old age).
+    public List<Ancestor>? Ancestors { get; set; }
+    public long LastAgeDay { get; set; } = -1;
     public WeddingDay? Wedding { get; set; }
     public long LastWeddingFeast { get; set; } = -1000;
     public bool Famine { get; set; }
@@ -302,6 +305,10 @@ public sealed class SettlerData
     public int? Teacher { get; set; }
     public double NextLessonAt { get; set; }
     public int? Clan { get; set; }
+    // Format 28 (old age).
+    public double? FadesUntil { get; set; }
+    public Nickname? Nickname { get; set; }
+    public double Temper { get; set; } = 0.65;
 }
 
 public sealed class BodyData

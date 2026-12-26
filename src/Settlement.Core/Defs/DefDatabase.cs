@@ -511,6 +511,16 @@ public sealed partial class DefDatabase
             foreach (var id in kid.IndoorWeather)
                 if (s.Climate.Weather.All(x => x.Id != id)) errors.Add($"population: childhood.indoorWeather: unknown weather '{id}'");
         }
+        var old = p.OldAge;
+        if (old.From <= p.Life.AdultAge || old.Full <= old.From) errors.Add("population: oldAge needs adultAge < from < full");
+        if (old.Lifespan is not [var soonest, var latest] || soonest < old.From || latest < soonest) errors.Add("population: oldAge.lifespan must be [from, to], not before oldAge.from");
+        if (new[] { old.WalkSpeed, old.HeavyWork, old.LightWork }.Any(x => x is <= 0 or > 1) || old.Teaching < 1 || old.FadingDays <= 0 || old.Grief is < 0 or > 1) errors.Add("population: an oldAge number is out of range");
+        if (p.TemperPace is < 0 or > 1) errors.Add("population: temperPace must be within 0..1");
+        foreach (var n in p.Nicknames)
+        {
+            if (n.Id.Length == 0 || p.Nicknames.Count(y => y.Id == n.Id) > 1) errors.Add($"nickname '{n.Id}': needs an id of its own");
+            if (n.PerDay is < 0 or > 1 || n.Names.Count == 0 || n.Names.Any(x => x.Count != 2 || x.Any(string.IsNullOrWhiteSpace))) errors.Add($"nickname '{n.Id}': needs perDay within 0..1 and names [man, woman]");
+        }
         var sk = s.Skills;
         if (sk.JourneymanDays <= 0 || sk.MasterDays <= sk.JourneymanDays) errors.Add("skills: needs 0 < journeymanDays < masterDays");
         if (sk.JourneymanSpeed < 1 || sk.MasterSpeed < sk.JourneymanSpeed) errors.Add("skills: needs 1 <= journeymanSpeed <= masterSpeed");

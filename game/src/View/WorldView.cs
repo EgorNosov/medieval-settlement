@@ -1266,7 +1266,7 @@ public partial class WorldView : Node2D
 
     /// <summary>Awake and out of doors, or a guest of a loud house: part of the hum of the village.</summary>
     private static bool Hums(Settler s, Building? building, SoundLook look) =>
-        !s.Sheltered && s.Activity is not (SettlerActivity.Resting or SettlerActivity.Recovering or SettlerActivity.BeingCarried or SettlerActivity.AwaitingHelp)
+        !s.Sheltered && s.Activity is not (SettlerActivity.Resting or SettlerActivity.Recovering or SettlerActivity.Fading or SettlerActivity.BeingCarried or SettlerActivity.AwaitingHelp)
         && (s.CurrentStep?.Kind != StepKind.Produce || building is not null && look.LoudHouses.Contains(building.DefId));
 
     /// <summary>From this cold on (0..1, <see cref="SeasonView.Cold"/>) people who come in warm themselves first.</summary>
